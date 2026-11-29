@@ -292,9 +292,9 @@ function renderMiniSectorMap() {
     // dashed over the bare outline, so missing data never reads as either lap's colour or as a tie.
     const runs = [];
     for (const {start, end, winner, level, missing} of miniSectorDominanceSegments(allSeries, totalDistance)) {
-      const key = missing ? 'missing' : level ? 'level' : winner;
+      const key = missing ? 'missing' : level && showMiniSectorLevels ? 'level' : winner;
       if (missing) unavailableSegments++;
-      else if (level) levelSegments++;
+      else if (level && showMiniSectorLevels) levelSegments++;
       const last = runs[runs.length - 1];
       if (last && last.key === key && Math.abs(last.end - start) < 1e-9) last.end = end;
       else runs.push({start, end, key});

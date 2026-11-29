@@ -287,6 +287,11 @@ function bindSpeedChartControls() {
     window.ApexAnalysis?.savePreference('speed-annotations',showSpeedAnnotations);
     if (loaded.length) drawRealChart('Speed trace');
   });
+  $('#miniSectorLevelToggle')?.addEventListener('change', event => {
+    showMiniSectorLevels = event.target.checked;
+    window.ApexAnalysis?.savePreference('mini-sector-levels',showMiniSectorLevels);
+    if (loaded.length && typeof renderMiniSectorMap === 'function') renderMiniSectorMap();
+  });
   $('#hoverAllToggle')?.addEventListener('change', event => {
     window.hoverAllChannels = event.target.checked;
     try { localStorage.setItem('apex-hover-all', event.target.checked ? '1' : '0'); } catch { /* storage blocked */ }
@@ -353,7 +358,7 @@ function renderCharts() {
             <button class="trace-reset" data-zoom="reset" title="Reset zoom">Reset</button>
           </div>
         </div>
-        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
+        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="Mini-sector map: grey where two laps are closer than the timing can separate. Off: every segment goes to the quicker lap, driver against driver."><input type="checkbox" id="miniSectorLevelToggle" ${showMiniSectorLevels ? 'checked' : ''}><i aria-hidden="true"></i><span>Level mini-sectors in grey</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
         <button type="button" class="trace-focus-button" data-trace-focus="open" aria-expanded="false" aria-controls="telemetryCard" title="Show the lap details and every chart across the full page">Expand charts</button>
         <details class="trace-display-menu trace-capture-menu"><summary title="Save the charts as an image">Screenshot</summary><div class="trace-settings" aria-label="Screenshot options"><button type="button" class="trace-capture-option" data-capture="traces">Speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="cards">Lap cards, speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="all">All charts with lap details</button></div></details><button type="button" class="trace-focus-button trace-focus-close" data-trace-focus="close" title="Return to session analysis">Close view</button>
         </div>` : name === 'Timing delta' ? `
@@ -960,7 +965,7 @@ function buildSpeedAnnotations(entries, markers, totalDistance, {matchMetres=70,
     }
     return best?.marker || null;
   };
-  return anchor.extremes.map(extreme => {
+  const annotations = anchor.extremes.map(extreme => {
     const values = [{lap: anchor.entry.lap, speed: extreme.speed, fraction: extreme.fraction}];
     const missing = [];
     others.forEach((other, index) => {
@@ -991,6 +996,37 @@ function buildSpeedAnnotations(entries, markers, totalDistance, {matchMetres=70,
     values.sort((a, b) => b.speed - a.speed);
     const corner = extreme.kind === 'min' ? nearestCorner(extreme) : null;
     return {title: corner ? cornerLabel(corner) : '', kind: extreme.kind, fraction: extreme.fraction, speed: values[0].speed, values, missing};
+  });
+  return annotations.concat(cornerSpeedFillIns(entries, markers, totalDistance, annotations));
+}
+
+// Fast corners often have no dip deep enough (8 km/h of prominence) to be labelled as an extreme, or none at all when
+// taken flat out. Every turn without a label gets one: each lap's lowest measured speed inside the turn's own window,
+// or, when that lowest point is only the window's edge (no dip: flat out or still accelerating), each lap's speed at
+// the turn's geometric apex, the same place for every lap.
+function cornerSpeedFillIns(entries, markers, totalDistance, existing) {
+  if (!markers?.length || typeof sessionPerformanceZones !== 'function' || typeof cornerSpeedMinimum !== 'function') return [];
+  const zones = sessionPerformanceZones(adaptiveCornerZones(markers), totalDistance).filter(zone => zone?.kind === 'corner');
+  return zones.flatMap(zone => {
+    const from = Math.max(zone.start, zone.turnStartFraction ?? zone.apexStart ?? zone.start);
+    const to = Math.min(zone.end, zone.turnEndFraction ?? zone.apexEnd ?? zone.end);
+    if (!(to > from) || existing.some(a => a.fraction >= from && a.fraction <= to)) return [];
+    const apex = Number.isFinite(zone.apex) ? Math.min(to, Math.max(from, zone.apex)) : (from + to) / 2;
+    // One kind of value per corner: every lap's own dip when every lap has one inside the turn, otherwise every lap's
+    // speed at the apex (a dip for one lap and flat out for another would compare different things).
+    const minima = entries.map(entry => cornerSpeedMinimum(entry.samples, zone));
+    const dips = minima.every(minimum => minimum && !minimum.atBoundary);
+    const values = [], missing = [];
+    entries.forEach((entry, index) => {
+      if (dips) { values.push({lap: entry.lap, speed: minima[index].speed, fraction: minima[index].fraction}); return; }
+      const here = sharedCornerSpeed(entry, apex, totalDistance);
+      if (here) values.push({lap: entry.lap, speed: here.speed, fraction: apex, atPoint: true});
+      else missing.push(entry.lap);
+    });
+    if (!values.length) return [];
+    const placed = values[0].fraction;
+    values.sort((a, b) => b.speed - a.speed);
+    return [{title: cornerLabel(zone), kind: 'min', fraction: placed, speed: values[0].speed, values, missing, cornerFill: true}];
   });
 }
 

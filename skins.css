@@ -1505,7 +1505,12 @@
 
 /* Custom Linear scrollbars: compact 12 px tracks with a 6 px pill thumb inset by transparent borders. */
 :root[data-skin="linear"] :is(#linearWorkspace, .select-menu, .linear-command-results, .performance-table-wrap, .season-table-wrap, .session-summary-wrap, .corner-every-wrap, #lapSelectionBody, #sessionInspector, .ui-catalog-scroll) {
-  scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent;
+}
+/* Panels that scroll vertically keep their overscroll to themselves. Tables that scroll sideways are left out: with
+   contain they swallow the vertical wheel, and the panel or page around them stops scrolling under the pointer. */
+:root[data-skin="linear"] :is(#linearWorkspace, .select-menu, .linear-command-results, #lapSelectionBody, #sessionInspector, .ui-catalog-scroll) {
+  overscroll-behavior: contain;
 }
 :root[data-skin="linear"] :is(#linearWorkspace, .select-menu, .linear-command-results, .performance-table-wrap, .season-table-wrap, .session-summary-wrap, .corner-every-wrap, #lapSelectionBody, #sessionInspector, .ui-catalog-scroll)::-webkit-scrollbar {
   width: 12px; height: 12px; background: transparent;
@@ -2719,8 +2724,10 @@
 :root[data-skin="linear"] .corner-every > summary { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--lin-label-border); color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); cursor: pointer; list-style: none; }
 :root[data-skin="linear"] .corner-every > summary::-webkit-details-marker { display: none; }
 :root[data-skin="linear"] .corner-every > summary:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
-:root[data-skin="linear"] .corner-every-wrap { margin-top: 8px; overflow-x: auto; }
-:root[data-skin="linear"] .corner-every-table { width: 100%; border-collapse: collapse; font: 500 12px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] .corner-every-wrap { margin-top: 8px; overflow-x: auto; overflow-y: hidden; }
+:root[data-skin="linear"] .corner-every-table { width: max-content; min-width: 100%; border-collapse: collapse; font: 500 12px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] .corner-every-table :is(th, td).num { min-width: 52px; }
+:root[data-skin="linear"] .corner-every-table th[scope="row"], :root[data-skin="linear"] .corner-every-table thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ui-panel); }
 :root[data-skin="linear"] .corner-every-table th { height: 32px; padding: 0 8px; color: var(--ui-tertiary); font-weight: 450; text-align: left; }
 :root[data-skin="linear"] .corner-every-table th.num, :root[data-skin="linear"] .corner-every-table td.num { text-align: center; }
 :root[data-skin="linear"] .corner-every-table td { height: 30px; padding: 2px; color: var(--ui-secondary); }
@@ -2728,15 +2735,9 @@
 :root[data-skin="linear"] .corner-every-lap { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-label); font-weight: 500; }
 :root[data-skin="linear"] .corner-every-lap::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--team); }
 :root[data-skin="linear"] .corner-every-lap small { color: var(--ui-tertiary); font-size: 11px; }
-:root[data-skin="linear"] .corner-every-table td.corner-every-diff { width: 42%; }
 :root[data-skin="linear"] .corner-every-diff { white-space: nowrap; color: var(--ui-label); }
-/* The bar carries the direction in the lap colours; green and red numbers would clash with the teams' own colours. */
-:root[data-skin="linear"] .corner-every-track { position: relative; display: inline-block; vertical-align: middle; width: calc(100% - 30px); height: 8px; border-radius: 2px; }
-:root[data-skin="linear"] .corner-every-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--lin-card-border); }
-:root[data-skin="linear"] .corner-every-bar { position: absolute; top: 1px; bottom: 1px; width: calc(var(--w) / 2); border-radius: 2px; background: var(--team); }
-:root[data-skin="linear"] .corner-every-bar[data-side="right"] { left: 50%; }
-:root[data-skin="linear"] .corner-every-bar[data-side="left"] { right: 50%; }
-:root[data-skin="linear"] .corner-every-value { display: inline-block; vertical-align: middle; width: 28px; text-align: right; }
+:root[data-skin="linear"] .corner-every-diff.is-faster { color: var(--ui-positive); }
+:root[data-skin="linear"] .corner-every-diff.is-slower { color: var(--ui-negative); }
 :root[data-skin="linear"] .corner-every-pick { min-height: 24px; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; color: var(--ui-label); font: 500 12px/1 var(--ui-font); cursor: pointer; }
 :root[data-skin="linear"] .corner-every-pick:hover, :root[data-skin="linear"] .corner-every-pick[aria-pressed="true"] { background: var(--lin-nav-hover); }
 :root[data-skin="linear"] .corner-every-note { margin: 8px 0 0; color: var(--ui-tertiary); font: 450 11px/1.4 var(--ui-font); }

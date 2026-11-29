@@ -32,6 +32,8 @@ let cornerSort = 'time';
 let showCornerNumbers = window.ApexAnalysis?.preference('corner-numbers',true)!==false;
 let showDistanceNumbers = window.ApexAnalysis?.preference('distance-numbers',true)!==false;
 let showSpeedAnnotations = window.ApexAnalysis?.preference('speed-annotations',false)===true;
+// Mini-sector map: grey for segments closer than the timing resolves (on), or every segment to the quicker lap (off).
+let showMiniSectorLevels = window.ApexAnalysis?.preference('mini-sector-levels',true)!==false;
 // Deliberately opt-in on each page load, never silently restore an estimate.
 let estimateAlignmentCorrection = false;
 let speedAnnotationCache = null;
