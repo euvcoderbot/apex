@@ -989,6 +989,9 @@
     if (next && scheduleView !== 'done') out.push(nextRaceHero(data, next));
     const grid = el('div', 'season-rounds');
     grid.id = 'seasonCalendarRounds';
+    const firstColumn = el('div', 'season-round-column');
+    const secondColumn = el('div', 'season-round-column');
+    grid.append(firstColumn, secondColumn);
     const searchable = [];
     for (const r of data.rounds) {
       if ((scheduleView === 'upcoming' && r.status === 'done') || (scheduleView === 'done' && r.status !== 'done')) continue;
@@ -1077,7 +1080,6 @@
         const race = new Date(r.start);
         item.append(el('p', 'season-round-when', `Race ${race.toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}`));
       }
-      grid.append(item);
       searchable.push([item, calendarSearchText([r.name, r.circuit, r.locality, r.country, 'R' + r.round].join(' '))]);
     }
     const status = el('p', 'season-muted season-calendar-status'); status.setAttribute('role', 'status');
@@ -1088,6 +1090,16 @@
         item.hidden = !terms.every(term => /^r\d+$/.test(term) ? term === 'r' + item.dataset.calendarRound : text.includes(term));
         if (!item.hidden) matches++;
       }
+      const split = matches >= 8 ? Math.ceil(matches / 2) : matches;
+      let visible = 0;
+      firstColumn.replaceChildren();
+      secondColumn.replaceChildren();
+      for (const [item] of searchable) {
+        const column = visible < split ? firstColumn : secondColumn;
+        column.append(item);
+        if (!item.hidden) visible++;
+      }
+      grid.toggleAttribute('data-two-columns', matches >= 8);
       status.hidden = !terms.length && matches > 0;
       status.textContent = matches ? `${matches} matching ${matches === 1 ? 'round' : 'rounds'}` :
         terms.length ? 'No Grand Prix matches that search.' : scheduleView === 'done' ? 'No rounds completed yet.' : 'Every round has been run.';

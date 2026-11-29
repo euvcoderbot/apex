@@ -19,7 +19,7 @@ main > .sidebar, main > .analysis-column { grid-row: 3; }
 .loaded-lap-main { padding: 8px 10px; gap: 8px; }
 .corner-picker { flex-wrap: wrap; height: auto; max-height: 132px; overflow-y: auto; }
 .map-view-switch button { min-height: 30px; padding: 5px 9px; }
-.charts { gap: 12px; }
+.charts { --telemetry-chart-gap: 12px; gap: var(--telemetry-chart-gap); }
 .chart { padding: 14px; }
 .chart-heading { gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .chart-heading h2 small { margin-left: 5px; }

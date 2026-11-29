@@ -1693,9 +1693,10 @@ function drawRealChart(name) {
   traceEntries.forEach(({ points, teamColor, index, sourceGaps }) => {
     if (name === 'Brake application') return;
     ctx.strokeStyle = teamColor;
-    const speedWidthMultiplier = name === 'Speed trace' ? 1.15 : 1;
-    // On the delta chart the reference lap is the flat zero line: kept thin so it does not cover the wash beside it.
-    ctx.lineWidth = (index === 0 ? (name === 'Timing delta' ? 1 : 1.44) : 1.12) * speedWidthMultiplier;
+    // Give both compared laps equal weight on speed and timing delta.
+    ctx.lineWidth = name === 'Speed trace' ? 1.44 * 1.15
+      : name === 'Timing delta' ? 1
+      : index === 0 ? 1.44 : 1.12;
     ctx.shadowColor = teamColor;
     ctx.shadowBlur = 0;
     const gaps=sourceGaps.map(gap=>({start:Math.max(viewStart,gap.start),end:Math.min(viewEnd,gap.end)})).filter(gap=>gap.end>gap.start);

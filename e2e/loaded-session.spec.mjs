@@ -42,6 +42,37 @@ test('recorded qualifying comparison renders both laps and supports trace toggle
   expect(errors).toEqual([]);
 });
 
+test('lap-card export fits wider charts and draws both speed traces at the reference width', async ({page}) => {
+  await loaded(page);
+  await page.waitForFunction(() => loaded.length === 2
+    && loaded.every(lap => telemetryCache.get(telemetryKey(lap))?.length));
+  const result = await page.evaluate(async () => {
+    const cards = document.querySelector('.sector-cards');
+    cards.style.width = '60%';
+    const speed = document.querySelector('canvas[data-chart="Speed trace"]');
+    const ctx = speed.getContext('2d');
+    const colors = loaded.map(getLapColor);
+    const widths = {};
+    const stroke = ctx.stroke;
+    ctx.stroke = function (...args) {
+      if (colors.includes(this.strokeStyle)) widths[this.strokeStyle] = this.lineWidth;
+      return stroke.apply(this, args);
+    };
+    drawRealChart('Speed trace');
+    ctx.stroke = stroke;
+    const image = await buildChartCapture('cards');
+    const chart = speed.closest('.chart').getBoundingClientRect();
+    const delta = document.querySelector('canvas[data-chart="Timing delta"]').closest('.chart').getBoundingClientRect();
+    return { widths: colors.map(color => widths[color]), outputWidth: image.width,
+      chartWidth: chart.width, cardsWidth: cards.getBoundingClientRect().width, seam: delta.top - chart.bottom };
+  });
+  expect(result.cardsWidth).toBeLessThan(result.chartWidth);
+  expect(result.outputWidth).toBeGreaterThan(result.chartWidth * 2);
+  expect(result.widths[0]).toBeCloseTo(1.44 * 1.15, 6);
+  expect(result.widths[1]).toBe(result.widths[0]);
+  expect(Math.abs(result.seam)).toBeLessThan(2);
+});
+
 test('driver summary sorts the same field and toggles a fastest lap', async ({page}, info) => {
   const errors = await loaded(page);
   await page.getByRole('button', {name: 'Driver summary', exact: true}).click();

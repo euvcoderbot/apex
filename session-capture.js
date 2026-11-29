@@ -287,14 +287,16 @@ async function buildChartCapture(kind) {
     const traces = ['Speed trace', 'Timing delta'].map(name => $(`canvas[data-chart="${name}"]`).closest('.chart'));
     // 'cards': the lap cards over the speed trace and timing delta, without the time gained and lost summary between them.
     const sources = kind === 'all' ? [content] : kind === 'cards' ? [$('.sector-cards'), ...traces].filter(Boolean) : traces;
-    const first = sources[0].getBoundingClientRect();
+    const boxes = sources.map(source => source.getBoundingClientRect());
+    const left = Math.min(...boxes.map(box => box.left));
+    const right = Math.max(...boxes.map(box => box.right));
     const pad = CAPTURE_PAD * zoom, gap = 12 * zoom;
-    const width = first.width + pad * 2;
+    const width = right - left + pad * 2;
     // Each source is stacked under the previous one with a fixed gap (anything between them on the page is left out);
     // the last ends just below its last chart, whatever spare height the window had.
     const lastSource = sources.at(-1), lastChart = [...lastSource.querySelectorAll('canvas')].at(-1)?.closest('.chart');
-    const spans = sources.map(source => {
-      const box = source.getBoundingClientRect();
+    const spans = sources.map((source, index) => {
+      const box = boxes[index];
       const bottom = source === lastSource && lastChart ? lastChart.getBoundingClientRect().bottom : box.bottom;
       return {source, top: box.top, height: bottom - box.top};
     });
@@ -309,7 +311,7 @@ async function buildChartCapture(kind) {
     capturePaintHeader(ctx, width, zoom, getComputedStyle(content).fontFamily);
     let y = CAPTURE_TITLE * zoom;
     for (const span of spans) {
-      await capturePaint(ctx, span.source, {x: first.left - pad, y: span.top - y}, zoom, scale, true);
+      await capturePaint(ctx, span.source, {x: left - pad, y: span.top - y}, zoom, scale, true);
       y += span.height + gap;
     }
     return canvas;

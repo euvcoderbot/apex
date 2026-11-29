@@ -1441,12 +1441,12 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* The calendar is one list in one card: rows split by hairlines, the next race marked by an accent edge, and fixed
    columns so every outline, winner, round number and status lines up down the season. */
 #seasonHub .season-rounds { gap: 0; overflow: hidden; }
-#seasonHub .season-rounds > .season-round { border-radius: 0; background: transparent; box-shadow: none; padding: 12px 16px; }
-#seasonHub .season-rounds > .season-round + .season-round { box-shadow: inset 0 1px var(--lin-hairline); }
-#seasonHub .season-rounds > .season-round[data-status="next"] { background: color-mix(in oklch, var(--ui-accent) 7%, transparent); box-shadow: inset 2px 0 var(--ui-accent); }
-#seasonHub .season-rounds > .season-round.is-open { background: var(--lin-nav-hover); }
-@media (hover: hover) { #seasonHub .season-rounds > .season-round:not([data-status="next"]):hover { background: var(--lin-nav-hover); } }
-#seasonHub .season-rounds > .season-round[data-status="upcoming"] .season-round-name h3 { color: var(--ui-secondary); }
+#seasonHub .season-rounds .season-round { border-radius: 0; background: transparent; box-shadow: none; padding: 12px 16px; }
+#seasonHub .season-rounds .season-round + .season-round { box-shadow: inset 0 1px var(--lin-hairline); }
+#seasonHub .season-rounds .season-round[data-status="next"] { background: color-mix(in oklch, var(--ui-accent) 7%, transparent); box-shadow: inset 2px 0 var(--ui-accent); }
+#seasonHub .season-rounds .season-round.is-open { background: var(--lin-nav-hover); }
+@media (hover: hover) { #seasonHub .season-rounds .season-round:not([data-status="next"]):hover { background: var(--lin-nav-hover); } }
+#seasonHub .season-rounds .season-round[data-status="upcoming"] .season-round-name h3 { color: var(--ui-secondary); }
 @media (min-width: 761px) {
   #seasonHub .season-round-circuit { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
   #seasonHub .season-round-circuit > .season-track-link { order: -1; width: 44px; height: 40px; }
@@ -1456,25 +1456,23 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
   #seasonHub .season-round-head > .season-chip { grid-column: 2; margin: 0; }
   #seasonHub .season-round-head > .season-status { grid-column: 3; }
   /* An opened round's results sit under its name, not under the outline column. */
-  #seasonHub .season-rounds > .season-round > .season-round-detail { margin-left: 58px; }
+  #seasonHub .season-rounds .season-round > .season-round-detail { margin-left: 58px; }
   /* An upcoming round's race time sits under its name too, and its round number keeps the finished rows' column. */
-  #seasonHub .season-rounds > .season-round > .season-round-when { margin-left: 82px; }  /* under the location line */
+  #seasonHub .season-rounds .season-round > .season-round-when { margin-left: 82px; }  /* under the location line */
 }
-/* A wide window shows the season as two columns read top to bottom (rounds 1–12, then 13 on), halving the list's height.
-   Columns rather than a grid, so an opened round grows only its own column and never stretches the round beside it; a
-   short or filtered list stays one column. */
+/* Keep the two round lists independent when a result expands. */
+#seasonHub .season-round-column { display: contents; }
 @media (min-width: 1360px) {
-  #seasonHub .season-rounds:has(> .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden]) ~ .season-round:not([hidden])) {
-    display: block; column-count: 2; column-gap: 0; column-rule: 1px solid var(--lin-hairline);
-  }
-  #seasonHub .season-rounds > .season-round { break-inside: avoid; }
+  #seasonHub .season-rounds[data-two-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #seasonHub .season-rounds[data-two-columns] .season-round-column { display: block; min-width: 0; }
+  #seasonHub .season-rounds[data-two-columns] .season-round-column + .season-round-column { box-shadow: inset 1px 0 var(--lin-hairline); }
   /* A finished round's Results button already says it is done, so its "Done" status gives way to the name. */
-  #seasonHub .season-rounds > .season-round { grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
-  #seasonHub .season-rounds > .season-round .season-round-head { grid-template-columns: 30px 54px auto; }
-  #seasonHub .season-rounds > .season-round[data-status="done"] .season-round-head > .season-status { display: none; }
-  #seasonHub .season-rounds > .season-round .season-round-winner { min-width: 60px; }
+  #seasonHub .season-rounds .season-round { grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
+  #seasonHub .season-rounds .season-round .season-round-head { grid-template-columns: 30px 54px auto; }
+  #seasonHub .season-rounds .season-round[data-status="done"] .season-round-head > .season-status { display: none; }
+  #seasonHub .season-rounds .season-round .season-round-winner { min-width: 60px; }
   /* A round still to come has no Results button: its status takes that column, so its round number lines up with the rest. */
-  #seasonHub .season-rounds > .season-round:not([data-status="done"]) .season-round-head { grid-column: 2 / -1; grid-template-columns: 30px 54px minmax(64px, auto); }
+  #seasonHub .season-rounds .season-round:not([data-status="done"]) .season-round-head { grid-column: 2 / -1; grid-template-columns: 30px 54px minmax(64px, auto); }
 }
 #seasonHub .season-round-title { grid-area: title; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; }
 #seasonHub .season-round-circuit { display: flex; align-items: center; gap: 12px; min-width: 0; }

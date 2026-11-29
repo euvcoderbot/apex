@@ -31,6 +31,21 @@ test.beforeEach(async ({page}) => {
   await page.route(`**/assets/data/season/${entry.file}`, r => r.fulfill({json: fixture}));
 });
 
+test('expanding calendar results keeps the other desktop column in place', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto('/apex/season/schedule?year=2026');
+  const columns = page.locator('#seasonCalendarRounds[data-two-columns] .season-round-column');
+  const first = columns.first().locator('.season-round').first();
+  const other = columns.last().locator('.season-round').first();
+  await expect(other).toBeVisible();
+  const before = await other.boundingBox();
+  const round = await other.getAttribute('data-calendar-round');
+  await first.locator('.season-round-more').click();
+  await expect(first.locator('.season-round-detail')).toBeVisible();
+  await expect(other).toHaveAttribute('data-calendar-round', round);
+  expect(await other.boundingBox()).toEqual(before);
+});
+
 for (const width of [1440, 1024, 768, 390]) test.describe(`Forecast at ${width}px`, () => {
   test.use({viewport: {width, height: 1000}});
   test(`detailed session forecasts fit the panel at ${width}px`, async ({page}) => {

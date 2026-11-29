@@ -1916,7 +1916,7 @@
 }
 :root[data-skin="linear"] #charts .chart { margin-bottom: 12px; padding: 12px; }
 :root[data-skin="linear"] #charts .speed-chart.shares-axis { margin-bottom: 0; padding-bottom: 4px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: inset 1px 0 0 var(--lin-card-border), inset -1px 0 0 var(--lin-card-border), inset 0 1px 0 var(--lin-card-border); }
-:root[data-skin="linear"] #charts .speed-chart.shares-axis + .chart { border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 10px; box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
+:root[data-skin="linear"] #charts .speed-chart.shares-axis + .chart { margin-top: calc(-1 * var(--telemetry-chart-gap, 12px)); border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 10px; box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
 :root[data-skin="linear"] #charts .chart-heading { gap: 8px 12px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--lin-hairline); }
 :root[data-skin="linear"] #charts .chart-heading h2 { display: flex; align-items: baseline; justify-content: flex-start; gap: 6px; margin: 0; }
 :root[data-skin="linear"] #charts .chart-heading h2 small { margin: 0; }
@@ -2141,9 +2141,11 @@
 }
 
 /* ---- Lap sheet: a Linear dialog. 12 px corners, the panel colour, a hairline, the high shadow, a 44 px header. ---- */
-:root[data-skin="linear"] .linear-lap-header { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 12px; margin-bottom: 16px; border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] .linear-lap-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 12px; margin-bottom: 16px; border-bottom: 1px solid var(--lin-hairline); }
 :root[data-skin="linear"] .linear-lap-header > strong { font: 600 15px/1.33 var(--ui-font); letter-spacing: -.012em; }
 :root[data-skin="linear"] .linear-lap-actions { margin-left: auto; display: flex; gap: 6px; }
+:root[data-skin="linear"] .linear-lap-actions #compareAllFastest:not(.selected) { background: var(--lin-pill); color: var(--ui-label); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
+:root[data-skin="linear"] .linear-lap-actions #compareAllFastest:hover:not(:disabled):not(.selected) { background: var(--lin-pill-hover); }
 :root[data-skin="linear"] .linear-lap-header > button { height: 28px; min-height: 28px; padding: 0 12px; border-radius: 6px; background: var(--ui-action); color: #fff; box-shadow: none; font: 500 13px/1 var(--ui-font); }
 /* On phones the drivers come here; they stay one per row. */
 :root[data-skin="linear"] #lapSelectionBody #driverSidebar { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
