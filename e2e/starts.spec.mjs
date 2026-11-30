@@ -93,8 +93,8 @@ test('Starts opens the latest measured weekend in a multi-round selection', asyn
   await replayFixture(page);
   await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=6,21&run=1');
   const panel = page.locator('#performanceMetricPanel');
-  await expect(panel.getByText('Las Vegas Grand Prix Â· 2026', {exact: true})).toBeVisible();
+  await expect(panel.getByText('Las Vegas Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
   await panel.getByRole('combobox', {name: 'Session', exact: true}).click();
   await panel.getByRole('option', {name: 'Monaco Grand Prix', exact: true}).click();
-  await expect(panel.getByText('Monaco Grand Prix Â· 2026', {exact: true})).toBeVisible();
+  await expect(panel.getByText('Monaco Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
 });
