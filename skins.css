@@ -2108,7 +2108,7 @@
 }
 :root[data-skin="linear"] .performance-table { border-color: transparent; }
 :root[data-skin="linear"] .performance-table thead th { height: 32px; background: transparent; color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-skin="linear"] .performance-table tbody th { background: transparent; color: var(--ui-label); font: 500 13px/1.3 var(--ui-font); }
+:root[data-skin="linear"] .performance-table tbody th { background: transparent; color: var(--ui-label); font: 500 13px/1.3 var(--ui-font); text-align: left; }
 :root[data-skin="linear"] .performance-table tbody :is(td, th) { height: 36px; padding-block: 2px; border-color: transparent; }  /* Season's table density: 36 px rows, two-line cells grow */
 :root[data-skin="linear"] .performance-table tbody tr:hover { background: var(--lin-nav-hover); }
 
@@ -2556,7 +2556,7 @@
 :root[data-skin="linear"] #computeSettings .compute-actions :is(button, a) { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: 9999px; background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); color: var(--ui-label); font: 500 12px/1 var(--ui-font); text-decoration: none; cursor: pointer; }
 :root[data-skin="linear"] #computeSettings .compute-actions :is(button, a):hover { background: var(--lin-pill-hover); }
 :root[data-skin="linear"] #computeSettings [data-compute-use], :root[data-skin="linear"] #computeSettings [data-compute-start] { background: var(--ui-action); box-shadow: none; color: #fff; }
-:root[data-skin="linear"] #computeSettings[data-state="checking"] [data-compute-status]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ui-tertiary); animation: lin-pulse 1s ease-in-out infinite alternate; }
+:root[data-skin="linear"] #computeSettings:is([data-state="checking"], [data-state="starting"]) [data-compute-status]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ui-tertiary); animation: lin-pulse 1s ease-in-out infinite alternate; }
 :root[data-skin="linear"] .site-header [popovertarget="computeSettings"] { position: relative; }
 :root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="local"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-positive); box-shadow: 0 0 0 2px var(--ui-panel); }
 :root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="offline"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-tertiary); }

@@ -191,3 +191,31 @@ test('published Live entry explains setup without probing this PC', async ({page
   await expect(page.locator('[data-compute-use]')).toBeVisible();
   expect(probes).toBe(0);
 });
+
+
+test('replay seeks respect the timeline and a failed start leaves timing in place', async ({page}) => {
+  await isolate(page);
+  await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
+  const source = {kind:'replay', running:true, path:'fixture', speed:10, duration:360, position:125, laps:[[3,125]]};
+  const state = {session:{meeting:'Fixture Grand Prix',name:'Race',type:'Race'},drivers:[{number:'63',code:'RUS',position:1,best:'1:35.500'}]};
+  await page.route('**/api/live/status', route => route.fulfill({json:{
+    source, auth:{available:true}, replays:[{year:2026,event:'Fixture Grand Prix',session:'Race',path:'fixture'}],
+  }}));
+  await page.route('**/api/live/stream*', route => route.fulfill({
+    contentType:'text/event-stream', body:'data: ' + JSON.stringify({state,source}) + '\n\n',
+  }));
+  const starts = [];
+  await page.route('**/api/live/start', async route => {
+    starts.push(route.request().postDataJSON().start);
+    await route.fulfill({status:503,json:{detail:'Replay unavailable in this fixture'}});
+  });
+  await page.goto('/apex/');
+  await page.locator('#liveViewButton').click();
+  const progress = page.getByRole('slider',{name:'Replay position'});
+  await expect(progress).toHaveAttribute('aria-valuetext','2 min 5 s elapsed');
+  await progress.press('End');
+  await expect(page.getByText('Replay unavailable in this fixture')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Timing tower'})).toContainText('1:35.500');
+  await progress.press('Home');
+  await expect.poll(() => starts).toEqual([360, 0]);
+});

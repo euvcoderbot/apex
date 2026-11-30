@@ -20,7 +20,7 @@ function page({reachable = true, choice} = {}) {
     document: {getElementById: id => (id === 'computeSettings' ? panel : null), querySelector: s => (s === '[popovertarget="computeSettings"]' ? trigger : null)},
     location: {reload: () => reloads++},
     EventSource: class { constructor(url) { streams.push(url); } close() {} },
-    setInterval: fn => { timers.add(fn); return fn; }, clearInterval: fn => timers.delete(fn),
+    setTimeout: fn => { const tick = () => { timers.delete(tick); return fn(); }; timers.add(tick); return tick; },
     fetch: async (url, options = {}) => { requests.push([url, options.method || 'GET']); if (!up) throw new Error('not reachable'); return Response.json({mode: 'local', activeTabs: 1}); },
   };
   vm.runInNewContext(source, sandbox);
@@ -57,6 +57,9 @@ test('a PC that is not running offers the launcher, and connects as soon as comp
   assert.equal(p.panel.dataset.state, 'offline');
   assert.equal(p.parts.start.hidden, false);
   p.parts.start.listeners.click();
+  assert.equal(p.panel.dataset.state, 'starting');
+  assert.equal(p.parts.start.hidden, true);
+  assert.equal(p.parts.use.hidden, true);
   assert.equal(p.timers.size, 1);
   p.bringUp();
   await [...p.timers][0]();

@@ -31,14 +31,17 @@ async function loadStarts(year: number){
 type Mark = {seconds: number; kmh: number; packet_s: number};
 type Launch = {driver: string; team: string; grid: number; marks: Record<string, Mark>};
 export function StartsView({year, events}: {year: number; events: string[]}) {
-  const [all,setAll]=useState<Race[]|null>(null);
+  const [result, setResult] = useState<{year: number; rows: Race[]} | null>(null);
+  const all = result?.year === year ? result.rows : null;
   const [attempt,setAttempt]=useState(0);
-  const [failed,setFailed]=useState(false);
+  const [failedYear, setFailedYear] = useState<number | null>(null);
+  const failed = failedYear === year;
   useEffect(()=>{
     let active=true;
-    setFailed(false);
-    setAll(null);
-    loadStarts(Number(year)).then(rows=>{if(active)setAll(rows);},()=>{if(active)setFailed(true);});
+    loadStarts(year).then(
+      rows => { if (active) { setResult({year, rows}); setFailedYear(null); } },
+      () => { if (active) setFailedYear(year); },
+    );
     return ()=>{active=false;};
   },[attempt,year]);
   const hasMeasurements = (r: Race) => r.standing.length > 0 || r.rolling.length > 0;
@@ -46,10 +49,10 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
     .filter(r => r.event === name && r.year === Number(year))
     .sort((a, b) => Number(a.session === 'Sprint') - Number(b.session === 'Sprint')));
   const covered = (all || []).filter(r => r.year === Number(year) && hasMeasurements(r));
-  const [event, setEvent] = useState('');
-  const race = races.find(r => raceKey(r) === event) || races.find(hasMeasurements) || races[0];
-  const [startType, setStartType] = useState<'standing' | 'rolling'>();
-  const rolling = startType ? startType === 'rolling' : !!(race?.rolling.length && !race.standing.length);
+  const [selection, setSelection] = useState<{year: number; key: string}>();
+  const race = races.find(r => selection?.year === year && raceKey(r) === selection.key) || races.find(hasMeasurements) || races[0];
+  const [startType, setStartType] = useState<{race: Race; rolling: boolean}>();
+  const rolling = startType && startType.race === race ? startType.rolling : !!(race?.rolling.length && !race.standing.length);
   const [teams, setTeams] = useState(false);
   const [speed, setSpeed] = useState(false);
   return <section className="start-performance">
@@ -58,9 +61,9 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
         <h2>Starts &amp; restarts</h2>
         {race && <p className="start-context">{raceLabel(race)} · {race.year}</p>}
       </div>
-      {races.length > 1 && <label>Session <select value={raceKey(race)} onChange={e => setEvent(e.target.value)}>{races.map(r => <option key={raceKey(r)} value={raceKey(r)}>{raceLabel(r)}</option>)}</select></label>}
+      {races.length > 1 && <label>Session <select value={raceKey(race)} onChange={e => setSelection({year, key: e.target.value})}>{races.map(r => <option key={raceKey(r)} value={raceKey(r)}>{raceLabel(r)}</option>)}</select></label>}
     </header>
-    {failed ? <p className="performance-quality-status" role="status">Start measurements could not load. <button type="button" onClick={()=>setAttempt(attempt+1)}>Retry</button></p> :
+    {failed ? <p className="performance-quality-status" role="status">Start measurements could not load. <button type="button" onClick={() => { setFailedYear(null); setResult(null); setAttempt(attempt + 1); }}>Retry</button></p> :
     !all ? <p className="performance-quality-status" role="status">Loading start measurements…</p> : !race ? <p className="performance-quality-status">
       {covered.length
         ? `No verified launches for the selected weekends. Choose a covered weekend: ${[...new Set(covered.map(r => r.event))].join(', ')}.`
@@ -68,12 +71,12 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
     </p> : <>
       <div className="start-type">
         <div className="performance-scope-toggle" role="group" aria-label="Start type">
-          <button type="button" aria-pressed={!rolling} onClick={() => setStartType('standing')}>Standing start</button>
-          <button type="button" aria-pressed={rolling} onClick={() => setStartType('rolling')}>Safety-car releases</button>
+          <button type="button" aria-pressed={!rolling} onClick={() => setStartType({race, rolling: false})}>Standing start</button>
+          <button type="button" aria-pressed={rolling} onClick={() => setStartType({race, rolling: true})}>Safety-car releases</button>
         </div>
       </div>
       {rolling ? race.rolling.length === 0
-        ? <p className="performance-quality-status">No verified safety-car release measurements for this race.</p>
+        ? <p className="performance-quality-status">No verified safety-car release measurements for this session.</p>
         : <section className="start-table">
         <div className="start-section-heading">
           <h3 className="perf-chart-heading">Speed around green</h3>
@@ -85,7 +88,7 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
           r.release,...r.speeds
         ])}/>
       </section> : race.standing.length === 0
-        ? <p className="performance-quality-status">{race.unavailable || 'No verified standing start measurements for this session.'}</p>
+        ? <p className="performance-quality-status">{race.unavailable || (race.session === 'Sprint' ? 'No verified standing start measurements for this sprint.' : 'No verified standing start measurements for this race.')}</p>
         : <>
         <div className="start-comparison">
           <LaunchProfile starts={race.standing}/>

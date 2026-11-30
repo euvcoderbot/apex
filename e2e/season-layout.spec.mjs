@@ -143,7 +143,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', {name: 'All circuits', exact: true}).click();
     await expect(page.getByRole('button', {name: /Las Vegas/})).toHaveCount(0);
     const table = page.getByRole('region', {name: 'Circuit comparison'});
-    const sort = table.getByRole('button', {name: 'Sort by Gear changes'});
+    const sort = table.getByRole('button', {name: 'Gear changes, sort column'});
     await sort.focus();
     const offset = await table.evaluate(node => node.scrollLeft);
     await sort.press('Enter');

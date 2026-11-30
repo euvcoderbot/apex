@@ -288,7 +288,7 @@ function renderCornerAnalysis() {
       return `<tr><th scope="row"><button type="button" class="corner-every-pick" data-corner-every="${i}" aria-pressed="${selectedCornerIndices.has(i)}">${escapeUI(z.label||cornerLabel(z))}</button></th>${cells}${diffCell}</tr>`;
     }).join('');
     root.insertAdjacentHTML('beforeend',`<details class="corner-every" ${cornerEveryOpen?'open':''}><summary>Minimum corner speeds <small>km/h</small></summary>
-      <div class="corner-every-wrap" tabindex="0" role="region" aria-label="Minimum corner speeds"><table class="corner-every-table">
+      <div class="corner-every-wrap" tabindex="0" role="region" aria-label="Minimum corner speeds in kilometres per hour"><table class="corner-every-table">
         <thead><tr><th scope="col">Corner</th>${lapHead}${loaded.length===2?`<th scope="col" class="num" title="Speed difference in km/h; positive means the second lap carried a higher minimum">${escapeUI(loaded[1].code)} − ${escapeUI(loaded[0].code)}</th>`:''}</tr></thead>
         <tbody>${body}</tbody></table></div>
       <p class="corner-every-note explanation-only">The values are the lowest plotted speeds inside each geometry-defined turn. The filled cell has the higher minimum, not necessarily the quicker corner time. The map compares elapsed time. Select a corner to mark each lap’s minimum on the speed trace; hover a value for its distance.</p></details>`);
@@ -300,7 +300,15 @@ function renderCornerAnalysis() {
       if(selectedCornerIndices.has(index))selectedCornerIndices.delete(index);else selectedCornerIndices.add(index);
       const linked=selectLinkingStraights(zones,selectedCornerIndices,automaticStraightIndices);
       selectedCornerIndices=linked.selection;automaticStraightIndices=linked.automatic;
-      renderCornerAnalysis();renderMiniSectorMap();drawAll();
+      const offset = every.querySelector('.corner-every-wrap').scrollLeft;
+      renderCornerAnalysis();
+      renderMiniSectorMap();
+      drawAll();
+      const next = root.querySelector('.corner-every-wrap');
+      if (next) {
+        next.scrollLeft = offset;
+        next.querySelector('[data-corner-every="' + index + '"]')?.focus({preventScroll: true});
+      }
     });
   }
   root.querySelectorAll('[data-corner-sort]').forEach(button => {

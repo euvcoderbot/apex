@@ -36,7 +36,7 @@ for(const width of [390,1440])test('Las Vegas start coverage '+width,async({page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await panel.screenshot({path:info.outputPath('standing.png')});
   await panel.getByRole('button',{name:'Safety-car releases'}).click();
-  await expect(panel.getByText('No verified safety-car release measurements for this race.')).toBeVisible();
+  await expect(panel.getByText('No verified safety-car release measurements for this session.')).toBeVisible();
 });
 
 test('Mexico City shows long checkpoints and keeps partial coverage visible on phones',async({page})=>{

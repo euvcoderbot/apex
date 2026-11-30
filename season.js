@@ -520,6 +520,10 @@
     state.tab = TABS.some(([id]) => id === tab) ? tab : 'schedule';
     if (!SECTION_TABS.includes(state.tab)) lastSeasonTab = state.tab;
     if (params.year && Number(params.year) !== state.year) { state.year = Number(params.year); state.calendarRound = null; }
+    if (fromHistory) {
+      if (state.tab === 'drivers') state.driver = params.driver || null;
+      if (state.tab === 'h2h') [state.a, state.b] = [params.a || null, params.b || null];
+    }
     for (const key of ['driver', 'a', 'b', 'team', 'track']) if (params[key]) state[key] = params[key];
     if (state.tab === 'tracks' && fromHistory && !params.track) delete state.track;
     if (state.tab === 'results' && (params.round || params.session || fromHistory)) {
@@ -642,6 +646,8 @@
   async function render() {
     hideChartTip();
     const token = ++renderToken, tab = state.tab, year = state.year;
+    const saved = page.querySelector('.season-saved');
+    if (saved) { saved.hidden = true; saved.textContent = ''; }
     body.setAttribute('aria-busy', 'true');
     const loading = el('p', 'season-loading', tab === 'upgrades' ? 'Loading FIA car presentation documents…' : `Loading ${TABS.find(([id]) => id === tab)[1].toLowerCase()}…`);
     loading.setAttribute('role', 'status');
@@ -684,7 +690,7 @@
       const view = {home: renderHome, schedule: renderSchedule, results: renderResults, standings: renderStandings, form: renderForm, drivers: renderDrivers,
         h2h: renderH2H, upgrades: renderUpgrades, units: renderUnits, tracks: renderTracks}[tab];
       setCodes(data); currentData = data;
-      const note = savedNote(extra?.saved_at ? extra : data), saved = page.querySelector('.season-saved');
+      const note = savedNote(extra?.saved_at ? extra : data);
       if (saved) { saved.textContent = note; saved.hidden = !note; }
       paint(() => view(data, tab === 'drivers' ? form : extra));
       prefetchSeason(year, data);
@@ -696,10 +702,12 @@
       const detail = error.message || String(error);
       const unpublished = /(?:not (?:been )?published|no published)/i.test(detail);
       const state = el('div', 'season-empty');
-      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : `Could not load this view. ${detail}`);
+      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : 'Could not load this view.');
       message.setAttribute('role', unpublished ? 'status' : 'alert'); state.append(message);
       if (!unpublished) {
-        const retry = el('button', null, 'Retry'); retry.type = 'button'; retry.addEventListener('click', render);
+        const retry = el('button', null, 'Retry'); retry.type = 'button';
+        retry.setAttribute('aria-label', 'Retry loading ' + TABS.find(([id]) => id === tab)[1]);
+        retry.addEventListener('click', render);
         state.append(retry);
       }
       body.setAttribute('aria-busy', 'false'); body.replaceChildren(state);
@@ -1440,7 +1448,9 @@
     const circuit = t.circuit || pick.replace(' Grand Prix', '');
     const identity = el('div', 'season-track-identity');
     identity.append(el('h2', null, circuit));
-    const context = [round && 'Round ' + round.round, round?.status === 'next' && 'Next race',
+    const raceStart = Date.parse(round?.sessions?.find(session => session.name === 'Race')?.start);
+    const upcomingRace = round?.status === 'next' && (!Number.isFinite(raceStart) || raceStart > now());
+    const context = [round && 'Round ' + round.round, upcomingRace && 'Next race',
       circuit.toLowerCase() !== pick.replace(' Grand Prix', '').toLowerCase() && pick].filter(Boolean);
     if (context.length) identity.append(el('small', 'season-muted', context.join(' · ')));
     title.append(identity);
@@ -1604,7 +1614,8 @@
     const head = el('tr'), th0 = el('th', null, 'Track'); th0.scope = 'col'; head.append(th0);
     for (const [key, label] of TRACK_COLUMNS) {
       const th = el('th', 'num season-sortable'); th.scope = 'col';
-      const b = el('button', 'season-sort-button', label); b.type = 'button'; b.setAttribute('aria-label', `Sort by ${label}`);
+      const b = el('button', 'season-sort-button', label); b.type = 'button';
+      b.setAttribute('aria-label', label + ', sort column');
       if (sort.key === key) th.setAttribute('aria-sort', sort.dir === -1 ? 'descending' : 'ascending');
       b.addEventListener('click', () => { state.trackSort = sort.key !== key ? {key, dir: -1} : sort.dir === -1 ? {key, dir: 1} : {key: null, dir: -1}; redraw(b.getAttribute('aria-label')); });
       th.append(b); head.append(th);
@@ -2216,7 +2227,11 @@
         if (viewport) viewport.scrollLeft = offset;
         replacement?.focus({preventScroll: true});
       };
-      tr.addEventListener('click', toggle);
+      tr.addEventListener('click', event => {
+        const action = event.target.closest('button, a, input, select, summary');
+        if ((action && action !== gpName) || (!action && window.getSelection()?.isCollapsed === false)) return;
+        toggle();
+      });
       tbody.append(tr);
       if (state.expanded === r.round) {
         const detail = el('tr', 'season-detail'); detail.id = detailId;

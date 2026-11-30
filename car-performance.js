@@ -2320,7 +2320,7 @@ function renderContent() {
   const modeBar = `<div class="performance-toolbar">${categoryPicker}<div class="performance-mode" role="tablist" aria-label="Performance metric" aria-orientation="horizontal">${modes.map(([key,label])=>`<button type="button" role="tab" data-performance-metric="${key}" aria-controls="performanceMetricPanel" tabindex="${activeMetric===key?0:-1}" aria-selected="${activeMetric===key}"><span class="metric-nav-emoji" aria-hidden="true">${navEmoji[key]}</span>${label}</button>`).join('')}</div>${refreshButton}</div>`;
 
   if(activeMetric==='starts'&&context){
-    root.innerHTML=modeBar+'<div id="performanceMetricPanel" role="tabpanel" aria-label="Starts and restarts">'+reactView('starts',{year:context.year,events:[...(context.requestedRounds||events)].sort((a,b)=>b.round-a.round).map(e=>e.name)})+'</div>';
+    root.innerHTML=modeBar+'<div id="performanceMetricPanel" role="tabpanel" aria-label="Starts and restarts">'+reactView('starts',{year:Number(context.year),events:[...(context.requestedRounds||events)].sort((a,b)=>b.round-a.round).map(e=>e.name)})+'</div>';
     return;
   }
   if (running && !events.length && activeMetric !== 'pits') {

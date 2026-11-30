@@ -27,6 +27,7 @@
   const TYRES = {SOFT: ['S', '#ff3b30'], MEDIUM: ['M', '#ffd60a'], HARD: ['H', '#f2f2f7'], INTERMEDIATE: ['I', '#34c759'], WET: ['W', '#0a84ff']};
   const FLAGS = {'2': 'yellow', '4': 'sc', '5': 'red', '6': 'vsc', '7': 'vsc'};
   let page, button, stream, statusTimer, active = false;
+  let streamOffline = false, startBusy = false;
   let state = null, source = null, outline = null, telemetry = {}, bounds = null;
   const chosen = [];
   let lapLists = {}, compareTraces = [], lapsFetchedAt = 0, compareKey = '', currentLaps = null;
@@ -55,7 +56,7 @@
       <header class="live-head">
         <div class="live-title"><span class="workspace-eyebrow">LIVE TIMING</span><h1 data-live="title">No session running</h1><p data-live="subtitle">Connect during a session, or replay one from this PC's cache.</p></div>
         <div class="live-meta">
-          <span class="live-badge" data-live="badge">Idle</span>
+          <span class="live-badge" data-live="badge" role="status">Idle</span>
           <span class="live-chip" data-live="lap" hidden></span>
           <span class="live-chip" data-live="clock" hidden></span>
         </div>
@@ -78,7 +79,7 @@
           <select id="liveReplay" data-live="replay" aria-label="Session to replay"></select>
           <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
           <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
-          <button type="button" class="live-button" data-live="play">Play replay</button>
+          <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
         </div>
         <form id="liveSignin" class="live-signin" data-live="signinForm" hidden>
           <label>F1 TV email <input name="email" type="email" autocomplete="username" required></label>
@@ -93,7 +94,7 @@
         </form>
         <p class="live-help" data-live="help" hidden></p>
         <div class="live-seek" data-live="seek" hidden>
-          <div class="live-progress" data-live="progress" role="slider" tabindex="0" aria-label="Replay position: select to jump there" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+          <div class="live-progress" data-live="progress" role="slider" tabindex="0" aria-label="Replay position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><span></span></div>
           <select data-live="jumpLap" aria-label="Jump to a lap"></select>
         </div>
       </section>
@@ -189,17 +190,23 @@
       settings.hidden = !settings.hidden;
       event.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
     });
+    $(page, 'replay').addEventListener('change', syncSource);
     $(page, 'play').addEventListener('click', () => {
       const path = $(page, 'replay').value; if (!path) return;
       start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
     $(page, 'stop').addEventListener('click', () => post('stop').then(applyStatus).catch(showError));
     // Seek: restart the same replay at the chosen point and speed (everything before it is applied at once).
-    const seekTo = seconds => { const path = source?.path || $(page, 'replay').value; if (!path || !Number.isFinite(seconds)) return; start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, seconds)}); };
+    const seekTo = seconds => { const path = source?.path || $(page, 'replay').value; if (!path || !Number.isFinite(seconds)) return;
+      start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Math.min(seconds, source?.duration ?? seconds))});
+     };
     $(page, 'progress').addEventListener('click', event => { const r = event.currentTarget.getBoundingClientRect(); seekTo((event.clientX - r.left) / r.width * (source?.duration || 0)); });
     $(page, 'progress').addEventListener('keydown', event => {
       const step = {ArrowRight: 60, ArrowLeft: -60, PageUp: 300, PageDown: -300}[event.key];
-      if (step) { event.preventDefault(); seekTo((source?.position || 0) + step); }
+      if (step || event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        seekTo(event.key === 'Home' ? 0 : event.key === 'End' ? source?.duration : (source?.position || 0) + step);
+      }
     });
     $(page, 'jumpLap').addEventListener('change', event => { const at = Number(event.target.value); if (Number.isFinite(at)) seekTo(at - 5); event.target.value = 'none'; window.syncSelectUI?.(event.target); });
     $(page, 'tower').addEventListener('click', event => {
@@ -303,13 +310,17 @@
   // ---------- data ----------
   function connect() {
     disconnect();
+    streamOffline = false;
     stream = new EventSource(base + '/api/live/stream' + (chosen.length ? '?drivers=' + chosen.join(',') : ''));
+    stream.onopen = () => { streamOffline = false; syncSource(); };
+    stream.onerror = () => { streamOffline = true; syncSource(); };
     stream.onmessage = event => {
       let payload; try { payload = JSON.parse(event.data); } catch { return; }
       if (state?.session?.path && payload.state?.session?.path && state.session.path !== payload.state.session.path) {
         resetLapComparison();
         outline = null; bounds = null; currentLaps = null; telemetry = {};
       }
+      streamOffline = false;
       state = payload.state; source = payload.source;
       if (payload.telemetry) telemetry = payload.telemetry;
       if (payload.current) currentLaps = payload.current;
@@ -414,17 +425,26 @@
       if (current && status.replays.some(s => s.path === current)) select.value = current;
     }
     if (source?.kind === 'replay' && source.path) $(page, 'replay').value = source.path;
-    window.syncSelectUI?.($(page, 'replay'));
+    const replay = $(page, 'replay');
+    replay.disabled = ![...replay.options].some(option => option.value);
+    window.syncSelectUI?.(replay);
     syncSource(); syncDot();
   }
   async function start(body) {
-    const help = $(page, 'help');
+    if (startBusy) return;
+    startBusy = true;
+    syncSource();
     try {
-      state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
-      resetLapComparison();
-      applyStatus({...(await post('start', body)), replays: null});
-      connect(); render();
-    } catch (error) { showError(error); help.hidden = false; }
+      const status = await post('start', body);
+      const sameReplay = body.mode === 'replay' && source?.kind === 'replay' && source.path === body.path;
+      if (!sameReplay) resetLapComparison();
+      else currentLaps = null;
+      state = null; outline = null; telemetry = {}; bounds = null;
+      applyStatus({...status, replays: null});
+      if (active) connect();
+      render();
+    } catch (error) { showError(error); }
+    finally { startBusy = false; syncSource(); }
   }
   function showError(error) {
     const help = $(page, 'help'); help.hidden = false; help.textContent = error.message || String(error);
@@ -449,12 +469,16 @@
     $(page, 'backfill').hidden = source?.kind !== 'live';
     const running = !!source?.running, badge = $(page, 'badge');
     badge.dataset.kind = running ? source.kind : 'idle';
-    badge.textContent = running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Idle';
+    const badgeText = startBusy ? 'Starting…' : streamOffline ? 'Reconnecting…' :
+      running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Idle';
+    if (badge.textContent !== badgeText) badge.textContent = badgeText;
     $(page, 'stop').hidden = !running;
     if (active) { const crumb = document.getElementById('windowTitle'); if (crumb) crumb.textContent = source?.kind === 'replay' && running ? 'Replay' : 'Timing'; }
     $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Stop replay';
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
-    $(page, 'connect').disabled = running && source.kind === 'live';
+    $(page, 'connect').disabled = startBusy || (running && source.kind === 'live');
+    $(page, 'play').disabled = startBusy || !$(page, 'replay').value;
+    $(page, 'stop').disabled = startBusy;
     if (running && source.kind === 'replay') {
       const speed = $(page, 'speed');
       if ([...speed.options].some(o => Number(o.value) === Number(source.speed)) && Number(speed.value) !== Number(source.speed)) { speed.value = String(source.speed); window.syncSelectUI?.(speed); }
@@ -464,10 +488,16 @@
     const progress = $(page, 'progress'), seek = $(page, 'seek');
     seek.hidden = !(source?.kind === 'replay' && source.duration);
     if (!seek.hidden) {
-      const share = Math.min(100, 100 * (source.position || 0) / source.duration);
-      progress.firstElementChild.style.width = share + '%'; progress.setAttribute('aria-valuenow', String(Math.round(share)));
+      const position = Math.max(0, Math.min(source.duration, source.position || 0));
+      const elapsed = Math.round(position);
+      progress.firstElementChild.style.width = (100 * position / source.duration) + '%';
+      progress.setAttribute('aria-valuemax', String(Math.ceil(source.duration)));
+      progress.setAttribute('aria-valuenow', String(elapsed));
+      progress.setAttribute('aria-valuetext', `${Math.floor(elapsed / 60)} min ${elapsed % 60} s elapsed`);
       const laps = source.laps || [], jump = $(page, 'jumpLap');
-      if (jump.options.length !== laps.length + 1) {
+      const changed = jump.options.length !== laps.length + 1 || laps.some(([lap, at], i) =>
+        jump.options[i + 1].value !== String(at) || jump.options[i + 1].text !== `Lap ${lap}`);
+      if (changed) {
         jump.replaceChildren(new Option('Jump to lap', 'none'), ...laps.map(([lap, at]) => new Option(`Lap ${lap}`, String(at))));
         jump.value = 'none'; window.syncSelectUI?.(jump);
       }
@@ -675,7 +705,12 @@
     if (!race) return;
     const drivers = (state.drivers || []).filter(d => d.position && !d.retired && !d.stopped).sort((a, b) => a.position - b.position);
     const leader = drivers[0];
-    if (!leader) return;
+    if (!leader) {
+      $(page, 'engineerTiles').replaceChildren();
+      $(page, 'engineerRows').replaceChildren();
+      card.hidden = true;
+      return;
+    }
     const recent = number => { const laps = cleanLaps(number).slice(-3); return laps.length === 3 ? {pace: mean(laps.map(l => l.seconds)), laps: laps.map(l => l.lap)} : null; };
     const leaderPace = recent(leader.number);
     const loss = pitLoss();
@@ -1013,7 +1048,11 @@
       const b = el('button', 'live-picker-driver'); b.type = 'button';
       b.setAttribute('aria-pressed', String(d.number === pickerDriver)); b.style.setProperty('--team', colour(d));
       b.append(el('i'), el('strong', null, d.code), el('small', null, d.position ? `P${d.position}` : ''));
-      b.addEventListener('click', () => { pickerDriver = d.number; renderPicker(); });
+      b.addEventListener('click', () => {
+        pickerDriver = d.number;
+        renderPicker();
+        $(page, 'pickerDrivers').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+      });
       return b;
     }));
     const laps = lapLists[pickerDriver] || [], fastest = resolve({driver: pickerDriver, lap: 'fastest'});

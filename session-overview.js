@@ -441,7 +441,11 @@
       ${content}`;
     if (renderedOverview !== html || !root.firstChild) {
       root.innerHTML = html; renderedOverview = html;
-      root.querySelector('.session-summary')?.addEventListener('toggle', event => { summaryOpen = event.target.open; renderedOverview = ''; });
+      root.querySelector('.session-summary')?.addEventListener('toggle', event => {
+        if (!event.target.isConnected) return;
+        summaryOpen = event.target.open;
+        renderedOverview = '';
+      });
     }
     drawnWidth = chartWidth();
   }
