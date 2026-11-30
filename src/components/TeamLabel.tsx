@@ -10,6 +10,8 @@ export function TeamLogo({team}: {team?: string}) {
   return <span style={{display: 'contents'}} dangerouslySetInnerHTML={{__html: teamLogoMarkup(team)}} />;
 }
 
+type Marks = {teamMark: (team: string) => {colour: string} | null};
+
 type Faces = {srcByCode?: (code: string) => string | null};
 
 /** Team logo, colour dot and name (`.performance-team`). A driver (named by code, 'VER' or 'VER · Red Bull Racing') shows
@@ -17,13 +19,16 @@ type Faces = {srcByCode?: (code: string) => string | null};
 export function TeamLabel({team}: {team: TeamLike | string}) {
   const t: TeamLike = typeof team === 'object' && team !== null ? team : {team: String(team || '')};
   const name = t.displayName || t.team || t.name || '';
-  const teamColor = t.color ? color(t.color) : 'var(--ui-label)';
+  const marks = typeof window !== 'undefined' ? (window as unknown as {ApexTeamMarks?: Marks}).ApexTeamMarks : undefined;
+  const logoTeam = t.logoTeam || t.team || name;
+  const paletteColor = t.color || marks?.teamMark(logoTeam)?.colour;
+  const teamColor = paletteColor ? color(paletteColor) : 'var(--ui-label)';
   const code = String(t.displayName || t.name || '').split(' · ')[0];
   const faces = typeof window !== 'undefined' ? (window as unknown as {apexDriverFaces?: Faces}).apexDriverFaces : undefined;
   const photo = /^[A-Z]{3}$/.test(code) ? faces?.srcByCode?.(code) : null;
   return (
     <div className={`performance-team${photo ? ' has-face' : ''}`} style={{'--team-color': teamColor} as CSSProperties}>
-      <TeamLogo team={t.logoTeam || t.team || name} />
+      <TeamLogo team={logoTeam} />
       {photo ? <img className="driver-face" src={photo} alt="" aria-hidden="true" loading="lazy" decoding="async" style={{'--team': teamColor} as CSSProperties} />
         : <span className="team-dot" style={{backgroundColor: teamColor}} />}
       <span className="team-name">{name}</span>

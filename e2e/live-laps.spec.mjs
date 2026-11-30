@@ -175,3 +175,19 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     url.searchParams.get('round') === '21' && url.searchParams.get('session') === 'Practice 3' &&
     url.searchParams.get('laps') === 'NOR.9,VER.7,RUS.11');
 });
+
+test('published Live entry explains setup without probing this PC', async ({page}) => {
+  let probes = 0;
+  await page.route('**/config.js*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;',
+  }));
+  await page.route('http://127.0.0.1:54123/**', route => { probes++; return route.abort(); });
+  await page.goto('/apex/session');
+  const setup = page.locator('#liveSetupButton');
+  await expect(setup).toBeVisible();
+  await setup.click();
+  await expect(page.locator('#computeSettings')).toBeVisible();
+  await expect(page.locator('[data-compute-use]')).toBeVisible();
+  expect(probes).toBe(0);
+});

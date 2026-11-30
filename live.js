@@ -255,6 +255,7 @@
     button.setAttribute('aria-pressed', 'false'); button.title = 'Live timing';
     button.innerHTML = '<span class="live-dot" aria-hidden="true"></span><span class="live-view-label">Live</span>';
     button.addEventListener('click', () => (active ? null : enter()));
+    document.getElementById('liveSetupButton')?.remove();
   }
 
   // In the header's tab list the button is one more tab (aria-selected); in the Linear rail it is a toggle (aria-pressed).

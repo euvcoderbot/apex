@@ -63,6 +63,7 @@
         <button type="button" data-analysis-view="session" aria-selected="true"><span class="view-label">Session analysis</span><span class="view-short">Sessions</span></button>
         <button type="button" data-analysis-view="performance" aria-selected="false"><span class="view-label">Car performance</span><span class="view-short">Cars</span></button>
       </nav>
+      <button id="liveSetupButton" class="live-view-button" type="button" title="Set up live timing" aria-controls="computeSettings"><span class="live-dot" aria-hidden="true"></span><span class="live-view-label">Live</span></button>
     </div>
     <div class="workspace-tools" role="group" aria-label="Display options">
       <button type="button" popovertarget="computeSettings" aria-label="Compute settings" title="Compute settings"><svg class="ui-symbol" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/><rect x="6.3" y="6.3" width="3.4" height="3.4" rx=".6"/><path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg></button>
@@ -140,7 +141,10 @@
                 <h2 id="cornerAnalysisTitle"><button id="cornerAnalysisToggle" class="corner-analysis-toggle" type="button" aria-expanded="true" aria-controls="cornerWorkspace"><i aria-hidden="true"></i><span>Corner performance</span></button></h2>
               </div>
               <div class="corner-collapse-region"><div class="corner-workspace" id="cornerWorkspace">
-                <div class="corner-picker-row" id="cornerPickerRow"></div>
+                <details class="corner-picker-row session-summary" id="cornerPickerDisclosure">
+                  <summary>Corners and straights</summary>
+                  <div id="cornerPickerRow"></div>
+                </details>
                 <div class="corner-metric-grid" id="cornerMetricGrid"></div>
                 <section class="dominance-map" aria-labelledby="dominanceTitle">
               <div class="dominance-map-header">
@@ -318,14 +322,39 @@
     // A published snapshot can be explored without downloading the live timing client.
     (() => {
       const source = document.currentScript.previousElementSibling.src;
+      const setup = document.getElementById('liveSetupButton');
+      const headerActions = setup.parentElement;
+      const placeSetup = () => {
+        if (setup.isConnected) (document.querySelector('#linearWorkspace .linear-navigation') || headerActions).append(setup);
+      };
+      addEventListener('DOMContentLoaded', placeSetup);
+      placeSetup();
       let loading = false;
+      let openAfterLoad = false;
+      setup.addEventListener('click', () => {
+        if (window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN) {
+          openAfterLoad = true;
+          connectLive();
+        } else document.getElementById('computeSettings').showPopover();
+      });
       const connectLive = () => {
         if (loading || window.ApexLive || !(window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN)) return;
         loading = true;
         const client = document.createElement('script');
         client.src = source;
-        client.onload = () => { loading = false; };
-        client.onerror = () => { loading = false; };
+        client.onload = () => {
+          loading = false;
+          if (openAfterLoad && window.ApexLive) {
+            if (document.readyState === 'loading') addEventListener('DOMContentLoaded', window.ApexLive.enter, {once: true});
+            else window.ApexLive.enter();
+          }
+          openAfterLoad = false;
+        };
+        client.onerror = () => {
+          loading = false;
+          if (openAfterLoad) document.getElementById('computeSettings').showPopover();
+          openAfterLoad = false;
+        };
         document.head.append(client);
       };
       addEventListener('apex-compute', connectLive);

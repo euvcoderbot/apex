@@ -41,11 +41,15 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
     loadStarts(Number(year)).then(rows=>{if(active)setAll(rows);},()=>{if(active)setFailed(true);});
     return ()=>{active=false;};
   },[attempt,year]);
-  const races = (all||[]).filter(r => r.year === Number(year) && events.includes(r.event));
-  const covered = (all||[]).filter(r => r.year === Number(year) && r.standing.length);
+  const hasMeasurements = (r: Race) => r.standing.length > 0 || r.rolling.length > 0;
+  const races = events.flatMap(name => (all || [])
+    .filter(r => r.event === name && r.year === Number(year))
+    .sort((a, b) => Number(a.session === 'Sprint') - Number(b.session === 'Sprint')));
+  const covered = (all || []).filter(r => r.year === Number(year) && hasMeasurements(r));
   const [event, setEvent] = useState('');
-  const race = races.find(r => raceKey(r) === event) || races.find(r => r.session !== 'Sprint') || races[0];
-  const [rolling, setRolling] = useState(false);
+  const race = races.find(r => raceKey(r) === event) || races.find(hasMeasurements) || races[0];
+  const [startType, setStartType] = useState<'standing' | 'rolling'>();
+  const rolling = startType ? startType === 'rolling' : !!(race?.rolling.length && !race.standing.length);
   const [teams, setTeams] = useState(false);
   const [speed, setSpeed] = useState(false);
   return <section className="start-performance">
@@ -64,8 +68,8 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
     </p> : <>
       <div className="start-type">
         <div className="performance-scope-toggle" role="group" aria-label="Start type">
-          <button type="button" aria-pressed={!rolling} onClick={() => setRolling(false)}>Standing start</button>
-          <button type="button" aria-pressed={rolling} onClick={() => setRolling(true)}>Safety-car releases</button>
+          <button type="button" aria-pressed={!rolling} onClick={() => setStartType('standing')}>Standing start</button>
+          <button type="button" aria-pressed={rolling} onClick={() => setStartType('rolling')}>Safety-car releases</button>
         </div>
       </div>
       {rolling ? race.rolling.length === 0

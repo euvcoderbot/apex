@@ -20,6 +20,7 @@ for (const height of [850, 1000]) test(`corner results stay contained at ${heigh
       + ['before T1', 'T3–T4', 'T6–T7'].map(t => `<button class="corner-pick"><strong>${t}</strong></button>`).join('') + '</nav></section>';
     document.querySelector('#cornerMetricGrid').innerHTML = '<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>';
   });
+  await page.locator('#cornerPickerDisclosure summary').click();
   const before = await page.locator('.corner-picker').first().locator('button').evaluateAll(els => els.map(e => e.getBoundingClientRect().y));
   await page.evaluate(() => {
     document.querySelector('#cornerMetricGrid').innerHTML = '<article class="corner-detail-card"><div class="corner-measurement-wrap"><table class="corner-measurement-table"><thead><tr><th>Driver</th>'

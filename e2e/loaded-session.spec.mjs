@@ -355,7 +355,8 @@ test('qualifying phases, empty comparison alignment and compute settings remain 
 test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
   const action = page.locator('#timeSummary [data-inspect-zone]').first();
-  // Time gained and lost is a folded section: open it from its summary.
+  await expect(page.locator('#cornerPickerDisclosure')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#cornerMetricGrid > .corner-every + #timeSummary summary')).toHaveText('Time gained and lost');
   await expect(page.locator('#timeSummary details.time-summary-disclosure')).not.toHaveAttribute('open', '');
   await page.locator('#timeSummary summary').click();
   await expect(action).toBeVisible();

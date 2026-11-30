@@ -456,10 +456,15 @@
   }
 
   function renderTimeSummary() {
+    const minimums = document.querySelector('#cornerMetricGrid > .corner-every');
+    if (!minimums) return;
     let root = document.getElementById('timeSummary');
-    const sectors = document.querySelector('.sector-times');
-    if (!root && sectors) { root = document.createElement('div'); root.id = 'timeSummary'; root.className = 'time-summary'; sectors.after(root); }
-    if (!root) return;
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'timeSummary';
+      root.className = 'time-summary';
+      minimums.after(root);
+    }
     const reference = loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
     if (loaded.length < 2 || !reference?.length || typeof adaptiveCornerZones !== 'function') { root.hidden = true; root.innerHTML = ''; return; }
     const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
@@ -504,13 +509,12 @@
       renderCornerAnalysis();
       renderMiniSectorMap();
       drawAll();
+      document.getElementById('cornerPickerDisclosure').open = true;
       document.querySelector(selector)?.focus();
     };
     root.hidden = !cards.length;
-    // A disclosure like "Best lap, ultimate lap and consistency": the summary names the section and gives the headline total.
-    const headline = readouts.length === 1 ? ` <span class="time-summary-headline">${esc(readouts[0].lap.code)} L${readouts[0].lap.lap}: corners ${signedS(readouts[0].corners)} · straights ${signedS(readouts[0].straights)}</span>` : '';
-    root.innerHTML = cards.length ? `<details class="session-summary time-summary-disclosure"${timeSummaryOpen ? ' open' : ''}><summary>Time gained and lost${headline}</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
-    root.querySelector('.time-summary-disclosure')?.addEventListener('toggle', event => { timeSummaryOpen = event.target.open; });
+    root.innerHTML = cards.length ? `<details class="session-summary time-summary-disclosure"${timeSummaryOpen ? ' open' : ''}><summary>Time gained and lost</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    root.querySelector('.time-summary-disclosure')?.addEventListener('toggle', event => { if (event.target.isConnected) timeSummaryOpen = event.target.open; });
   }
 
   // Bound on the section itself: page-level handlers elsewhere stop some clicks before they reach the document.
