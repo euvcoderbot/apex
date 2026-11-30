@@ -436,10 +436,8 @@
     syncSource();
     try {
       const status = await post('start', body);
-      const sameReplay = body.mode === 'replay' && source?.kind === 'replay' && source.path === body.path;
-      if (!sameReplay) resetLapComparison();
-      else currentLaps = null;
-      state = null; outline = null; telemetry = {}; bounds = null;
+      resetLapComparison();
+      state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
       applyStatus({...status, replays: null});
       if (active) connect();
       render();

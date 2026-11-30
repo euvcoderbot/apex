@@ -119,6 +119,7 @@ for (const width of [1440, 390]) {
   test('Tracks previews the next race and prefers the latest qualifying lap at ' + width + 'px', async ({page}, testInfo) => {
     await page.setViewportSize({width, height: 1000});
     await page.addInitScript(theme => localStorage.setItem('apex-theme', theme), width === 390 ? 'light' : 'dark');
+    await page.clock.setFixedTime(new Date('2026-11-19T12:00:00Z'));
     const vegas = 'Las Vegas Grand Prix';
     const profiles = [2025, 2026].map(year => JSON.parse(readFileSync(new URL('../assets/data/track-profiles/' + year + '.json', import.meta.url))));
     const nextLap = profiles[0].tracks[vegas];
@@ -152,9 +153,11 @@ for (const width of [1440, 390]) {
     expect(await table.evaluate(node => node.scrollLeft)).toBeCloseTo(offset, 0);
 
     profiles[1].tracks[vegas] = {...nextLap, lap_time: 91.234};
+    await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));
     await page.goto('/apex/season/tracks?year=2026');
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
     await expect(header).toContainText('1:31.234');
+    await expect(header).not.toContainText('Next race');
     await expect(header).not.toContainText('telemetry pending');
     const saoPaulo = page.getByRole('group', {name: 'Track'}).getByRole('button', {name: 'São Paulo Grand Prix'});
     await saoPaulo.press('Enter');
