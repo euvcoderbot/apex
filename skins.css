@@ -1940,7 +1940,7 @@
 }
 /* Heading roles (spec §2). Card title: 500 13 tertiary, every card's heading, whatever its tag. */
 :root[data-skin="linear"] :is(.chart-heading, .chart-heading h2, .perf-chart-heading, .corner-analysis-header h2, .dominance-map-header h2, .overview-chart > h3,
-  .performance-chart-card > h4, #cornerPickerRow header h3, main .panel-heading > h2, #carPerformance .panel-heading > h2) { font: 600 14px/1.3 var(--ui-font); letter-spacing: -.005em; color: var(--ui-label); }  /* a section title reads above its data (was the data-label grey) */
+  .performance-chart-card > h4, #cornerPickerRow header h3, #cornerPickerRow .circuit-section-title, main .panel-heading > h2, #carPerformance .panel-heading > h2) { font: 600 14px/1.3 var(--ui-font); letter-spacing: -.005em; color: var(--ui-label); }  /* a section title reads above its data (was the data-label grey) */
 /* Units in a card title read as part of it, quieter (sentence case: no capitals). */
 :root[data-skin="linear"] :is(.chart-heading h2, .dominance-map-header h2) small { font: 450 12px/1 var(--ui-font); color: var(--ui-tertiary); }
 /* The circuit guide's source note reads as a caption, not 10 px bold under the title. */
@@ -1950,9 +1950,9 @@
 /* Before any lap is loaded the corner picker has nothing in it: no empty outlined strip under the map. */
 :root[data-skin="linear"] #cornerPickerRow:not(:has(> section)) { display: none; }   /* nothing to pick yet: no bare disclosure */
 /* Cards that drew their own outline: the one card (spec §8). */
-:root[data-skin="linear"] :is(#cornerPickerRow, #sessionOverview .overview-chart) { border: 0; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
+:root[data-skin="linear"] :is(#sessionOverview .overview-chart) { border: 0; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
 /* One inset for every card in the session column (spec: card padding 12), so titles line up down the page. */
-:root[data-skin="linear"] :is(#cornerPickerRow, #sessionOverview .overview-chart) { padding: 12px; }
+:root[data-skin="linear"] :is(#sessionOverview .overview-chart) { padding: 12px; }
 /* Hover readout with every channel: a compact table, the hovered chart's column brightest. */
 :root[data-skin="linear"] #realTooltip .hover-readout { margin-top: 4px; border-collapse: collapse; font: 500 12px/1.4 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] #realTooltip .hover-readout :is(th, td) { padding: 2px 6px; text-align: right; white-space: nowrap; }
@@ -2364,8 +2364,8 @@
 
 /* ---- Lap cards, inspector, frame edge, sidebar toggle, status and menus ---- */
 :root[data-skin="linear"] body > main#top > .app-inspector .corner-analysis { padding: 0; background: transparent; box-shadow: none; }
-:root[data-skin="linear"] .app-inspector :is(.dominance-map, #cornerPickerRow, .corner-detail-card) { border: 0; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
-:root[data-skin="linear"] .app-inspector :is(.dominance-map, #cornerPickerRow) { padding: 12px; }
+:root[data-skin="linear"] .app-inspector :is(.dominance-map, .corner-detail-card) { border: 0; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
+:root[data-skin="linear"] .app-inspector :is(.dominance-map) { padding: 12px; }
 :root[data-skin="linear"] .app-inspector .corner-detail-card { padding: 6px 2px 8px; }
 :root[data-skin="linear"] .app-inspector .dominance-map { position: relative; margin-bottom: 0; }
 :root[data-skin="linear"] .app-inspector .dominance-map::after { display: none; }
@@ -2792,10 +2792,15 @@
 :root[data-skin="linear"] .time-summary { display: block; margin: 0 0 16px; }
 :root[data-skin="linear"] .time-summary-disclosure { margin-top: 0; }
 /* The inspector grid owns spacing between the map, picker and results. */
-:root[data-skin="linear"] #cornerPickerRow { display: block; margin: 0; }
+:root[data-skin="linear"] #cornerPickerRow { display: block; position: relative; isolation: isolate; margin: 0; }
 :root[data-skin="linear"] #cornerPickerRow > summary { margin-bottom: 0; }
-:root[data-skin="linear"] #cornerPickerRow > section { margin-top: 8px; }
-:root[data-skin="linear"] #cornerPickerRow > section + section { margin-top: 12px; }
+/* The disclosure is the picker: its card is a layer starting below the summary, so the summary sits above the card as
+   the other disclosures do, and the two groups read as one card. */
+:root[data-skin="linear"] #cornerPickerRow[open]::before { content: ""; position: absolute; inset: 38px 0 0; z-index: -1; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
+:root[data-skin="linear"] #cornerPickerRow > section { padding: 0 12px; }
+:root[data-skin="linear"] #cornerPickerRow > summary + section { margin-top: 8px; padding-top: 12px; }
+:root[data-skin="linear"] #cornerPickerRow > section + section { margin-top: 0; padding-top: 12px; }
+:root[data-skin="linear"] #cornerPickerRow > section:last-of-type { padding-bottom: 12px; }
 :root[data-skin="linear"] #cornerMetricGrid { gap: 12px; }
 :root[data-skin="linear"] #cornerMetricGrid > :is(.corner-every, #timeSummary) { margin: 0; }
 :root[data-skin="linear"] .corner-every > summary small { color: var(--ui-tertiary); font-size: 11px; }
@@ -3165,5 +3170,4 @@
    colour, with the code beside it, instead of a 20 px photo jammed against the edges of a 24 px pill. */
 :root[data-skin="linear"] :is(.trace-pill-group, .overview-legend > .overview-legend-item):has(:is(.trace-swatch[data-face], .overview-swatch.has-face)) { height: 26px; padding: 0 10px 0 3px; gap: 7px; color: var(--ui-label); }
 :root[data-skin="linear"] :is(.trace-pill-group .trace-swatch[data-face], .overview-swatch.has-face) { box-shadow: 0 0 0 1.5px var(--c, var(--team)); }
-:root[data-skin="linear"] .circuit-section-group > .circuit-section-title { margin: 0 0 8px; font-size: var(--type-callout); color: var(--ui-secondary); letter-spacing: 0; }
-:root[data-skin="linear"] #cornerPickerRow:not([open]) { padding: 0; background: none; box-shadow: none; }   /* closed: the bare summary, as the other disclosures */
+:root[data-skin="linear"] .circuit-section-group > .circuit-section-title { margin: 0 0 8px; }
