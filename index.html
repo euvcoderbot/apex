@@ -141,10 +141,7 @@
                 <h2 id="cornerAnalysisTitle"><button id="cornerAnalysisToggle" class="corner-analysis-toggle" type="button" aria-expanded="true" aria-controls="cornerWorkspace"><i aria-hidden="true"></i><span>Corner performance</span></button></h2>
               </div>
               <div class="corner-collapse-region"><div class="corner-workspace" id="cornerWorkspace">
-                <details class="corner-picker-row session-summary" id="cornerPickerDisclosure">
-                  <summary>Corners and straights</summary>
-                  <div id="cornerPickerRow"></div>
-                </details>
+                <details class="corner-picker-row session-summary" id="cornerPickerRow"></details>
                 <div class="corner-metric-grid" id="cornerMetricGrid"></div>
                 <section class="dominance-map" aria-labelledby="dominanceTitle">
               <div class="dominance-map-header">
@@ -330,12 +327,27 @@
       addEventListener('DOMContentLoaded', placeSetup);
       placeSetup();
       let loading = false;
+      // Opened from Live: say what the panel is for and open it beside the Live item, not at the far corner.
+      const showComputeForLive = () => {
+        const panel = document.getElementById('computeSettings'), heading = panel.querySelector('strong');
+        heading.textContent = 'Live timing needs compute on this PC';
+        panel.showPopover();
+        const anchor = setup.getBoundingClientRect(), width = panel.offsetWidth, gutter = 8;
+        const left = anchor.right + gutter + width <= innerWidth - gutter ? anchor.right + gutter : Math.max(gutter, Math.min(anchor.left, innerWidth - width - gutter));
+        const top = anchor.right + gutter + width <= innerWidth - gutter ? anchor.top : anchor.bottom + gutter;
+        Object.assign(panel.style, {inset: 'auto', left: left + 'px', top: Math.max(gutter, Math.min(top, innerHeight - panel.offsetHeight - gutter)) + 'px', margin: '0'});
+        panel.addEventListener('toggle', event => {
+          if (event.newState !== 'closed') return;
+          heading.textContent = 'Compute';
+          for (const key of ['inset', 'left', 'top', 'margin']) panel.style.removeProperty(key);
+        }, {once: true});
+      };
       let openAfterLoad = false;
       setup.addEventListener('click', () => {
         if (window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN) {
           openAfterLoad = true;
           connectLive();
-        } else document.getElementById('computeSettings').showPopover();
+        } else showComputeForLive();
       });
       const connectLive = () => {
         if (loading || window.ApexLive || !(window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN)) return;
@@ -352,7 +364,7 @@
         };
         client.onerror = () => {
           loading = false;
-          if (openAfterLoad) document.getElementById('computeSettings').showPopover();
+          if (openAfterLoad) showComputeForLive();
           openAfterLoad = false;
         };
         document.head.append(client);

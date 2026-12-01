@@ -715,8 +715,22 @@ function getDriverColor(code) {
   return typeof window !== 'undefined' && window.apexTeamColour ? window.apexTeamColour(display[3]) : display[3];
 }
 
+// Teammates (and two laps by one driver) share a team colour, which made their traces impossible to tell apart. In load
+// order, the second lap on a colour takes a lighter shade and the third a darker one; a colour the person chose wins.
+function shadeColour(hex, toward, share) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return hex;
+  const n = parseInt(m[1], 16), mix = c => Math.round(c + (toward - c) * share);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(c => mix(c).toString(16).padStart(2, '0')).join('');
+}
 function getLapColor(lap) {
-  return lapColorOverrides.get(telemetryKey(lap)) || getDriverColor(lap.code);
+  const chosen = lapColorOverrides.get(telemetryKey(lap));
+  if (chosen) return chosen;
+  const base = getDriverColor(lap.code);
+  const index = loaded.findIndex(item => item.code === lap.code && item.lap === lap.lap);
+  if (index <= 0) return base;
+  const before = loaded.slice(0, index).filter(item => !lapColorOverrides.has(telemetryKey(item)) && getDriverColor(item.code) === base).length;
+  return before === 0 ? base : before === 1 ? shadeColour(base, 255, .45) : shadeColour(base, 0, .35);
 }
 
 function currentQuery() {

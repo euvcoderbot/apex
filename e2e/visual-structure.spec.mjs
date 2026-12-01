@@ -19,7 +19,7 @@ for (const theme of ['dark', 'light']) for (const width of [1440, 390]) {
         const mid = r => r.top + r.height / 2;
         return box.width > 0 && label.right <= track.left && track.right <= value.left && track.width / box.width > .2
           && Math.abs(mid(track) - mid(label)) <= 2 && Math.abs(mid(value) - mid(label)) <= 2;
-      })).toBe(true);
+      }), {timeout: 15000}).toBe(true);   // the bars animate in; a busy parallel run needed more than 5 s
       await expect(page.locator('#performanceSelectAllTracks')).toBeHidden();
       await page.locator('#performanceTrackToggle').click();
       await expect(page.locator('#performanceSelectAllTracks')).toBeVisible();

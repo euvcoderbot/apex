@@ -255,7 +255,9 @@
     const span = el('span', 'season-who'); span.dataset.driver = id;
     const t = data.drivers[id]?.team;
     span.append(avatar(data, id));
-    span.append(el('strong', null, code ? driverCode(data, id) : family ? (data.drivers[id]?.family || driverName(data, id)) : driverName(data, id)));
+    const name = el('strong', null, code ? driverCode(data, id) : family ? (data.drivers[id]?.family || driverName(data, id)) : driverName(data, id));
+    name.title = driverName(data, id);   // the full name wherever a narrow column cuts it short
+    span.append(name);
     if (team && t) span.append(el('small', null, teamName(data, t)));
     return span;
   }
@@ -702,7 +704,9 @@
       const detail = error.message || String(error);
       const unpublished = /(?:not (?:been )?published|no published)/i.test(detail);
       const state = el('div', 'season-empty');
-      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : 'Could not load this view.');
+      // The reason stays visible (text, not markup): "Could not load this view." alone gives nothing to act on.
+      const reason = detail && !/^(?:Failed to fetch|Load failed|NetworkError)/i.test(detail) ? ` ${detail.replace(/\.?$/, '.')}` : ' Check the connection and try again.';
+      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : 'Could not load this view.' + reason);
       message.setAttribute('role', unpublished ? 'status' : 'alert'); state.append(message);
       if (!unpublished) {
         const retry = el('button', null, 'Retry'); retry.type = 'button';
@@ -3158,7 +3162,14 @@
       svg += '</g>';
     }
     svg += endKey(ends, W - R + 12, row, H - B);
-    return htmlNode(svg + xLabels(rounds, x, H, slot) + '</svg>');
+    const chart = htmlNode(svg + xLabels(rounds, x, H, slot) + '</svg>');
+    if (n <= 8) return chart;
+    // As the points chart: a phone draws this at under half size, where names one position apart overlap, so a key of
+    // every line follows instead (season.css shows one or the other by width), teammates marked as on the lines.
+    const wrap = el('div', 'season-chart-keyed'), key = el('div', 'season-legend season-chart-key');
+    for (const s of series) { const k = el('span', dashed.has(s) ? 'is-dashed' : null, s.short || s.label); k.dataset.tone = 'custom'; k.style.setProperty('--tone', s.colour); k.dataset.id = s.id; key.append(k); }
+    wrap.append(chart, key);
+    return wrap;
   }
   // Round ticks for a value range. Outward (the default): the first tick is at or below the smallest value and the last at or
   // above the largest, so the labelled range always encloses the data and nothing runs past the outer gridlines. Inward

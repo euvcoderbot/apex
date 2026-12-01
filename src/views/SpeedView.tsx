@@ -82,6 +82,23 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
   const px = (v: number) => L + (v / maxX) * (W - L - R);
   const py = (v: number) => H - B - (v / maxY) * (H - T - B);
   const diagEnd = Math.min(maxX, maxY);
+  // Each code takes the first of right, left, above, below (then the diagonals) that clears every dot and
+  // every label already placed; only as a last resort does it overlap, at its right.
+  const codeOf = (pt: typeof points[number]) => name(pt.team).replace(/ F1 Team| Racing| GP/gi, '').slice(0, 3).toUpperCase();
+  const dots = points.map(pt => ({x: px(pt.vx), y: py(pt.vy)}));
+  const boxes: {x0: number; y0: number; x1: number; y1: number}[] = [];
+  const clear = (b: {x0: number; y0: number; x1: number; y1: number}) => b.x0 >= L - 4 && b.x1 <= W - 2 && b.y0 >= 0 && b.y1 <= H - B
+    && !boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
+    && !dots.some(d => d.x > b.x0 - 4 && d.x < b.x1 + 4 && d.y > b.y0 - 4 && d.y < b.y1 + 4);
+  const placed = points.map((pt, i) => {
+    const {x, y} = dots[i], w = codeOf(pt).length * 7.6 + 2, h = 11;   // 11 px semibold capitals, with a hair of room
+    const spots: [number, number, 'start' | 'end' | 'middle'][] = [[x + 6, y + 3.5, 'start'], [x - 6, y + 3.5, 'end'], [x, y - 7, 'middle'], [x, y + 13, 'middle'],
+      [x + 5, y - 6, 'start'], [x - 5, y - 6, 'end'], [x + 5, y + 12, 'start'], [x - 5, y + 12, 'end']];
+    const box = ([tx, ty, a]: [number, number, string]) => { const x0 = a === 'start' ? tx : a === 'end' ? tx - w : tx - w / 2; return {x0, y0: ty - h + 2, x1: x0 + w, y1: ty + 2}; };
+    const spot = spots.find(sp => clear(box(sp))) || spots[0];
+    boxes.push(box(spot));
+    return spot;
+  });
   return (
     <section className="corner-profile">
       <div className="corner-profile-grid">
@@ -125,12 +142,12 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
                 const label = name(pt.team);
                 const code = label.replace(/ F1 Team| Racing| GP/gi, '').slice(0, 3).toUpperCase();
                 const tip = `${label} · ${colX.label} +${fmt(pt.vx, colX.digits, colX.unit)} · ${colY.label} +${fmt(pt.vy, colY.digits, colY.unit)}`;
-                const dy = i % 2 === 1 && points[i - 1] && Math.abs(px(pt.vx) - px(points[i - 1].vx)) < 26 && Math.abs(py(pt.vy) - py(points[i - 1].vy)) < 16 ? -7 : 3.5;
+                const [tx, ty, anchor] = placed[i] || [px(pt.vx) + 6, py(pt.vy) + 3.5, 'start'];
                 return <g key={label} className="corner-scatter-pt" data-entrant={label}>
                   <circle className="pt" cx={px(pt.vx)} cy={py(pt.vy)} r="4" fill={String(pt.team.color || 'var(--ui-accent)')} tabIndex={i === 0 ? 0 : -1} data-chart-value={`Corner balance:${label}`} aria-label={tip}>
                     <title>{tip}</title>
                   </circle>
-                  <text className="label" x={px(pt.vx) + 6} y={py(pt.vy) + dy} fill="var(--ui-secondary)">{code}</text>
+                  <text className="label" x={tx} y={ty} textAnchor={anchor} fill="var(--ui-secondary)">{code}</text>
                 </g>;
               })}
               <text className="axis-title" x={(L + W - R) / 2} y={H - 2} textAnchor="middle">{colX.label} deficit ({colX.unit})</text>

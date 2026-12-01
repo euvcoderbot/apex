@@ -14,13 +14,13 @@ for (const height of [850, 1000]) test(`corner results stay contained at ${heigh
     document.querySelector('#dominanceEmpty').style.display = 'none';
     document.querySelector('#dominanceCanvas').style.display = 'block';
     document.querySelector('#dominanceLegend').innerHTML = '<span class="map-north">N</span>' + ['HAM L19', 'RUS L21', 'LEC L23', 'VER L10'].map(t => `<span class="legend-item"><i class="legend-color"></i>${t}</span>`).join('');
-    document.querySelector('#cornerPickerRow').innerHTML = '<section class="circuit-section-group"><header><h3>Corners</h3><span>Choose one or more</span></header><nav class="corner-picker">'
+    document.querySelector('#cornerPickerRow').innerHTML = '<summary>Corners and straights</summary><section class="circuit-section-group"><header><h3>Corners</h3><span>Choose one or more</span></header><nav class="corner-picker">'
       + Array.from({length: 17}, (_, i) => `<button class="corner-pick"><strong>T${i + 1}</strong></button>`).join('')
       + '</nav></section><section class="circuit-section-group"><header><h3>Straights</h3></header><nav class="corner-picker straight-zone-picker">'
       + ['before T1', 'T3–T4', 'T6–T7'].map(t => `<button class="corner-pick"><strong>${t}</strong></button>`).join('') + '</nav></section>';
     document.querySelector('#cornerMetricGrid').innerHTML = '<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>';
   });
-  await page.locator('#cornerPickerDisclosure summary').click();
+  await page.locator('#cornerPickerRow summary').click();
   const before = await page.locator('.corner-picker').first().locator('button').evaluateAll(els => els.map(e => e.getBoundingClientRect().y));
   await page.evaluate(() => {
     document.querySelector('#cornerMetricGrid').innerHTML = '<article class="corner-detail-card"><div class="corner-measurement-wrap"><table class="corner-measurement-table"><thead><tr><th>Driver</th>'

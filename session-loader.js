@@ -116,6 +116,12 @@ function enhanceSelect(select) {
   menu.id = `${select.id}Options`;
   trigger.setAttribute('aria-controls', menu.id);
   const close = () => closeSelectMenu(shell);
+  // A value set by code (a command, a link handler) changes the native select without the menu: the remembered pick
+  // would otherwise win in selectValue() and the button keep the old label. Capture runs before the page's handlers.
+  select.addEventListener('change', () => {
+    if (customSelectValues.has(select) && customSelectValues.get(select) !== select.value) customSelectValues.delete(select);
+    syncSelectUI(select);
+  }, true);
   trigger.addEventListener('click', event => {
     event.stopPropagation();
     document.querySelectorAll('.select-shell.is-open').forEach(openShell => {

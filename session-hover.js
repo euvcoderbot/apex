@@ -111,8 +111,9 @@ function bindAllChartHover() {
     });
 
     canvas.setAttribute('aria-valuenow', String(Math.round(fraction * 1000)));
-    const firstSummary = entries[0] ? `${entries[0].lap.code}: ${readingFor(hoveredChartName, entries[0].lap, entries[0].index, entries[0].series)}` : '';
-    canvas.setAttribute('aria-valuetext', `${((fraction * maxDistance) / 1000).toFixed(2)} km${firstSummary ? ' · ' + firstSummary : ''}`);
+    // Every visible lap, as the tooltip shows them: a screen reader heard only the reference lap's value before.
+    const summary = entries.map(({lap, index, series}) => `${lap.code}: ${readingFor(hoveredChartName, lap, index, series)}`).join(', ');
+    canvas.setAttribute('aria-valuetext', `${((fraction * maxDistance) / 1000).toFixed(2)} km${summary ? ' · ' + summary : ''}`);
 
     const allChannels = window.hoverAllChannels !== false;
     let body;
@@ -206,12 +207,21 @@ function bindAllChartHover() {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const span = Math.max(0.0001, traceZoom.end - traceZoom.start);
-      const step = span * (event.shiftKey ? 0.05 : 0.01);
       const base = hoverFraction !== null && hoverFraction >= traceZoom.start && hoverFraction <= traceZoom.end
         ? hoverFraction : traceZoom.start + span * 0.5;
+      const forward = event.key === 'ArrowRight';
+      // Arrows step to the reference lap's next measured sample (the label promises exact samples); Shift jumps 5% of the
+      // view. Without aligned samples in view, a 1% step.
+      const sampleStep = () => {
+        const samples = telemetryCache.get(telemetryKey(loaded[0])) || [];
+        const inView = samples.map(point => point.AlignedFraction)
+          .filter(f => Number.isFinite(f) && f >= traceZoom.start && f <= traceZoom.end);
+        const target = forward ? inView.find(f => f > base + 1e-7) : inView.findLast(f => f < base - 1e-7);
+        return target ?? base + (forward ? span : -span) * 0.01;
+      };
       const next = event.key === 'Home' ? traceZoom.start
         : event.key === 'End' ? traceZoom.end
-        : Math.max(traceZoom.start, Math.min(traceZoom.end, base + (event.key === 'ArrowRight' ? step : -step)));
+        : Math.max(traceZoom.start, Math.min(traceZoom.end, event.shiftKey ? base + (forward ? span : -span) * 0.05 : sampleStep()));
       showTelemetryHover(canvas, next);
     });
 
@@ -353,6 +363,8 @@ async function drawAll() {
     renderSectors();
     renderTraceVisibilityControls();
     renderStints();
+    // The address must not keep sharing a lap that is no longer shown.
+    if (typeof syncSessionUrl === 'function') syncSessionUrl();
   }
   paintReadyTelemetry();
 }

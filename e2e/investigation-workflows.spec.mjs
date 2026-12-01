@@ -181,7 +181,7 @@ test.describe('phone investigation', () => {
     await expect(plot).toBeVisible();
     const sensitivity = page.getByRole('region', {name:'Fuel sensitivity'});
     await expect(sensitivity.getByRole('columnheader')).toHaveText(['Fuel assumption', 'Slope (s/lap)']);
-    await expect(sensitivity.locator('tbody td:first-child')).toHaveText(['Observed', '+0.03 s/lap fuel gain', '+0.06 s/lap fuel gain', '+0.09 s/lap fuel gain']);
+    await expect(sensitivity.locator('tbody tr > :first-child')).toHaveText(['Observed', '+0.03 s/lap fuel gain', '+0.06 s/lap fuel gain', '+0.09 s/lap fuel gain']);
     await sensitivity.screenshot({path:info.outputPath('fuel-sensitivity-phone.png')});
     await plot.locator('summary').click();
     await expect(plot.locator('tbody tr').first()).toBeVisible();

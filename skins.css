@@ -1819,7 +1819,7 @@
 :root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill:hover:not([aria-pressed="true"]) { background: var(--lin-nav-hover); }
 :root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill[aria-pressed="true"] { background: var(--lin-nav-active); }
 :root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill[aria-pressed="true"] .driver-pill-identity { color: var(--ui-label); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .section-empty { padding: 4px 6px; font-size: 12px; color: var(--ui-quaternary); }
+:root[data-skin="linear"] #linearWorkspace #driverPills .section-empty { padding: 4px 6px; font-size: 12px; color: var(--ui-tertiary); }   /* readable hint: quaternary is for disabled and decorative text (2.8:1) */
 :root[data-skin="linear"] #linearWorkspace #tireCard .panel-heading h2 { margin: 6px 0 4px; padding-left: 6px; font: 500 12px/14px var(--ui-font); color: var(--lin-nav-text); }
 :root[data-skin="linear"] #linearWorkspace #tireCard .tire-nomination-container { display: grid; gap: 2px; padding-left: 6px; font-size: 12px; color: var(--ui-secondary); }
 
@@ -1948,7 +1948,7 @@
 :root[data-skin="linear"] .dominance-map-header .legend small a { color: var(--ui-accent); text-decoration: none; }
 :root[data-skin="linear"] .dominance-map-header .legend small a:hover { text-decoration: underline; }
 /* Before any lap is loaded the corner picker has nothing in it: no empty outlined strip under the map. */
-:root[data-skin="linear"] #cornerPickerDisclosure:not(:has(#cornerPickerRow > *)) { display: none; }
+:root[data-skin="linear"] #cornerPickerRow:not(:has(> section)) { display: none; }   /* nothing to pick yet: no bare disclosure */
 /* Cards that drew their own outline: the one card (spec §8). */
 :root[data-skin="linear"] :is(#cornerPickerRow, #sessionOverview .overview-chart) { border: 0; border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
 /* One inset for every card in the session column (spec: card padding 12), so titles line up down the page. */
@@ -2031,7 +2031,9 @@
 :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-main :is(b, strong) { font-size: 12px; font-weight: 500; color: var(--ui-label); }
 :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-main span { font-size: 12px; color: var(--ui-tertiary); }
 :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill.reference .loaded-lap-main::after { content: "Ref"; padding: 1px 4px; border-radius: 4px; box-shadow: inset 0 0 0 .5px var(--ui-border-strong); color: var(--ui-tertiary); font: 500 11px/14px var(--ui-font); }
-:root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > .remove { width: 20px; min-width: 20px; height: 20px; min-height: 20px; color: var(--ui-quaternary); }
+:root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > .remove { width: 20px; min-width: 20px; height: 20px; min-height: 20px; color: var(--ui-tertiary); }   /* a control's glyph needs 3:1; quaternary is 2.8:1 in dark */
+/* Touch and phone: 24 px, the smallest target WCAG 2.5.8 allows (20 px is easy to miss with a finger). */
+@media (pointer: coarse), (max-width: 640px) { :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > .remove { width: 24px; min-width: 24px; height: 24px; min-height: 24px; } }
 
 /* Ranked comparisons -> Linear Cleveland lollipop / range plots: 2 px hairline tracks + team dot markers at exact value. */
 :root[data-skin="linear"] :is(.performance-bar-track, .performance-tyre-age-track) { height: 2px; overflow: visible; border-radius: 9999px; background: var(--lin-hairline); box-shadow: none; }
@@ -2790,9 +2792,10 @@
 :root[data-skin="linear"] .time-summary { display: block; margin: 0 0 16px; }
 :root[data-skin="linear"] .time-summary-disclosure { margin-top: 0; }
 /* The inspector grid owns spacing between the map, picker and results. */
-:root[data-skin="linear"] #cornerPickerDisclosure { display: block; margin: 0; }
-:root[data-skin="linear"] #cornerPickerDisclosure > summary { margin-bottom: 0; }
-:root[data-skin="linear"] #cornerPickerDisclosure[open] > #cornerPickerRow { display: grid; gap: 12px; margin-top: 8px; }
+:root[data-skin="linear"] #cornerPickerRow { display: block; margin: 0; }
+:root[data-skin="linear"] #cornerPickerRow > summary { margin-bottom: 0; }
+:root[data-skin="linear"] #cornerPickerRow > section { margin-top: 8px; }
+:root[data-skin="linear"] #cornerPickerRow > section + section { margin-top: 12px; }
 :root[data-skin="linear"] #cornerMetricGrid { gap: 12px; }
 :root[data-skin="linear"] #cornerMetricGrid > :is(.corner-every, #timeSummary) { margin: 0; }
 :root[data-skin="linear"] .corner-every > summary small { color: var(--ui-tertiary); font-size: 11px; }
@@ -3162,3 +3165,5 @@
    colour, with the code beside it, instead of a 20 px photo jammed against the edges of a 24 px pill. */
 :root[data-skin="linear"] :is(.trace-pill-group, .overview-legend > .overview-legend-item):has(:is(.trace-swatch[data-face], .overview-swatch.has-face)) { height: 26px; padding: 0 10px 0 3px; gap: 7px; color: var(--ui-label); }
 :root[data-skin="linear"] :is(.trace-pill-group .trace-swatch[data-face], .overview-swatch.has-face) { box-shadow: 0 0 0 1.5px var(--c, var(--team)); }
+:root[data-skin="linear"] .circuit-section-group > .circuit-section-title { margin: 0 0 8px; font-size: var(--type-callout); color: var(--ui-secondary); letter-spacing: 0; }
+:root[data-skin="linear"] #cornerPickerRow:not([open]) { padding: 0; background: none; box-shadow: none; }   /* closed: the bare summary, as the other disclosures */

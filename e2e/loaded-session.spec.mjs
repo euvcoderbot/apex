@@ -355,7 +355,7 @@ test('qualifying phases, empty comparison alignment and compute settings remain 
 test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
   const action = page.locator('#timeSummary [data-inspect-zone]').first();
-  const picker = page.locator('#cornerPickerDisclosure');
+  const picker = page.locator('#cornerPickerRow');
   await expect(picker).not.toHaveAttribute('open', '');
   const gaps = await picker.evaluate(node => {
     const bounds = selector => document.querySelector(selector).getBoundingClientRect();

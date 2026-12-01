@@ -1532,6 +1532,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #seasonHub .season-info:hover, #seasonHub .season-info:focus-visible { color: var(--ui-label); background: var(--lin-nav-hover); }
 /* The skins' button minimum (28 px) and fill made it a 20 x 28 oval that also raised the title row: a 20 px circle, filled on hover. */
 :root[data-skin] #seasonHub .season-info { width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 0; border-radius: 50%; background: none; box-shadow: none; vertical-align: -1px; }   /* centred on the title's capitals */
+@media (pointer: coarse), (max-width: 640px) { :root[data-skin] #seasonHub .season-info { width: 24px; height: 24px; min-width: 24px; min-height: 24px; vertical-align: -3px; } }   /* 24 px touch target */
 :root[data-skin] #seasonHub .season-info:is(:hover, :focus-visible) { background: var(--lin-nav-hover); }
 body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .season-footnote, .season-explain) { display: none; }   /* record cards' footnotes are content (the race, the span) */
 /* Grids: the name column (left) and the season columns (right) stay in view while the rounds scroll sideways, on the card's
@@ -1646,7 +1647,7 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
     width: 100%;
   }
   #seasonHub .season-detail-body .season-mini .season-who > :is(.season-avatar, i) { grid-row: 1 / span 2; }
-  #seasonHub .season-detail-body .season-mini .season-who > :is(strong, small) { grid-column: 2; white-space: normal; overflow-wrap: anywhere; }
+  #seasonHub .season-detail-body .season-mini .season-who > :is(strong, small) { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: rows stay 36 px */
 }
 #seasonHub .season-next-title { flex-wrap: wrap; }
 #seasonHub .season-next-links { display: inline-flex; align-items: baseline; gap: 14px; margin-left: 6px; }

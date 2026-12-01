@@ -39,7 +39,9 @@
     // The ideal can only be at or below the best lap; a gap above a second means the sector bests came from different
     // conditions (or a mis-timed sector) and is not a fair "time left" figure.
     const left = Number.isFinite(best) && Number.isFinite(ideal) && best - ideal >= -0.0005 && best - ideal < 1 ? Math.max(0, best - ideal) : null;
-    return {code: driver.code, team: driver.team, number: driver.number, best, ideal, trap: Number.isFinite(trap) ? trap : null, left};
+    // Timed laps with all three sectors: with one, the ideal is that lap and "time left" is a trivial 0.000.
+    const sectoredLaps = laps.filter(lap => timed(lap) && ['s1', 's2', 's3'].every(f => Number.isFinite(lap[f]) && lap[f] > 0)).length;
+    return {code: driver.code, team: driver.team, number: driver.number, best, ideal, trap: Number.isFinite(trap) ? trap : null, left, sectoredLaps};
   }
 
   // Session summary: every driver in one table. Representative laps are timed, not in/out laps and within 107% of that
@@ -101,7 +103,8 @@
     const fastest = pick('best', (a, b) => a - b);
     const ideal = pick('ideal', (a, b) => a - b);
     // Execution only among drivers within 2% of the fastest lap: a slow car's tidy lap is not the session's best execution.
-    const quick = rows.filter(r => Number.isFinite(r.left) && fastest && r.best <= fastest.best * 1.02);
+    // ...and only among drivers with at least two complete timed laps (one lap is always its own ideal).
+    const quick = rows.filter(r => Number.isFinite(r.left) && r.sectoredLaps >= 2 && fastest && r.best <= fastest.best * 1.02);
     const execution = quick.sort((a, b) => a.left - b.left)[0];
     const leftOver = rows.filter(r => Number.isFinite(r.left)).sort((a, b) => b.left - a.left)[0];
     const trap = pick('trap', (a, b) => b - a);
@@ -513,7 +516,7 @@
       renderCornerAnalysis();
       renderMiniSectorMap();
       drawAll();
-      document.getElementById('cornerPickerDisclosure').open = true;
+      document.getElementById('cornerPickerRow').open = true;
       document.querySelector(selector)?.focus();
     };
     root.hidden = !cards.length;
