@@ -706,7 +706,7 @@ def matched_braking_measurements(selected, windows, grid, candidates=None, fixed
                     # no supported zone yet. Maximising rows alone repeatedly
                     # selects the same packet-rich drivers and can erase an
                     # otherwise valid driver's entire lap.
-                    score = (len(supported)>=3, paired>=3,
+                    score = (len(supported)>=3, paired>=3, newly_supported,
                              len(supported), len(cohort), high-low, paired, repeat_count)
                     options.append((score, high, low, cohort))
         if not options:
