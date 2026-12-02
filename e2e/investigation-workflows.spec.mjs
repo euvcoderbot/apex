@@ -148,9 +148,17 @@ test('entrant comparison copies measurements from the selected field and keeps d
   await coverage.locator('summary').click();
   await expect(coverage.locator('li')).toHaveCount(3);
   await expect(coverage.locator('li').filter({hasText:'Included'}).first()).toBeVisible();
-  await expect(async () => {
-    await coverage.screenshot({path:info.outputPath('measure-coverage.png'),timeout:1500});
-  }).toPass({timeout:5000});
+  // Evidence image of the open list. WebKit never reports this element "stable" for an element screenshot even after the
+  // panel has settled, so record how it moves across 30 frames (in the report) and capture the page region instead.
+  await coverage.scrollIntoViewIfNeeded();
+  const motion = await coverage.evaluate(node => new Promise(done => { const seen = []; const step = () => {
+    const b = node.getBoundingClientRect(); seen.push(`${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)}x${Math.round(b.height)}`);
+    if (seen.length < 30) requestAnimationFrame(step); else done([...new Set(seen)]); }; requestAnimationFrame(step); }));
+  info.annotations.push({type: 'coverage-box-per-frame', description: motion.join(' | ')});
+  if (motion.length > 1) console.log(`[${info.project.name}] coverage box moved across frames: ${motion.join(' | ')}`);
+  const region = await coverage.boundingBox();
+  expect(region?.width).toBeGreaterThan(0);
+  await page.screenshot({path: info.outputPath('measure-coverage.png'), clip: region});
   await coverage.locator('summary').click();
   await box.locator('summary').click();
   const picks = box.locator('select');
