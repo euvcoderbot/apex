@@ -7,13 +7,21 @@
   const frame = window.frameElement;
   if (!frame) return;
 
+  // The frame takes its card's height. Growing the frame can add the host page's scrollbar, which narrows the card and
+  // changes its height again; in WebKit that flipped between two heights every frame, so nothing below the frame ever
+  // settled (Live's "Open in Session analysis" could not be clicked). When the height swings straight back to the
+  // previous value within a moment, keep the taller of the two instead of following it.
+  let heights = [], swungAt = 0;
   function resize() {
     const expanded = document.body.classList.contains('trace-focus');
     frame.toggleAttribute('data-expanded', expanded);
-    if (!expanded) {
-      const height = Math.ceil(card.getBoundingClientRect().height) + 'px';
-      if (frame.style.height !== height) frame.style.height = height;
-    }
+    if (expanded) return;
+    let next = Math.ceil(card.getBoundingClientRect().height);
+    const now = performance.now(), [previous, before] = heights;
+    if (before != null && Math.abs(next - before) <= 1 && Math.abs(next - previous) > 1 && now - swungAt < 400) next = Math.max(next, previous);
+    if (next === previous) return;
+    swungAt = now; heights = [next, previous];
+    frame.style.height = next + 'px';
   }
   const observer = new ResizeObserver(() => requestAnimationFrame(resize));
   observer.observe(card);

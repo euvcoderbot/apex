@@ -2,7 +2,9 @@
    never runs on progressive data refreshes and cancels cleanly under reduced motion. */
 (() => {
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const supported = () => typeof document.startViewTransition === 'function' && !document.hidden && !reduced();
+  // WebKit's compositor crashes if the viewport resizes while a ViewTransition snapshot is live.
+  const webkit = () => typeof navigator !== 'undefined' && /AppleWebKit\//.test(navigator.userAgent) && !/Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent);
+  const supported = () => typeof document.startViewTransition === 'function' && !document.hidden && !reduced() && !webkit();
 
   // Run a synchronous DOM update inside a view transition. Callers that need
   // the new DOM immediately (keyboard focus moves) must call update directly.

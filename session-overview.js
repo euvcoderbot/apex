@@ -525,8 +525,16 @@
       document.querySelector(selector)?.focus();
     };
     root.hidden = !cards.length;
-    root.innerHTML = cards.length ? `<details class="session-summary time-summary-disclosure"${timeSummaryOpen ? ' open' : ''}><summary>Time gained and lost</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
-    root.querySelector('.time-summary-disclosure')?.addEventListener('toggle', event => { if (event.target.isConnected) timeSummaryOpen = event.target.open; });
+    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Time gained and lost</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    if (root.dataset.summaryHtml !== html) {
+      root.dataset.summaryHtml = html;
+      root.innerHTML = html;
+      const disclosure = root.querySelector('.time-summary-disclosure');
+      if (disclosure) {
+        disclosure.open = timeSummaryOpen;
+        disclosure.addEventListener('toggle', event => { if (event.target.isConnected) timeSummaryOpen = event.target.open; });
+      }
+    }
   }
 
   // Bound on the section itself: page-level handlers elsewhere stop some clicks before they reach the document.

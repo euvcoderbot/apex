@@ -157,6 +157,19 @@ function combinedCornerPerformance(samples,zones,totalDistance,indices=zones.map
 }
 
 let cornerEveryOpen=true;   // the every-corner table's fold, kept across re-renders
+// Replace #cornerMetricGrid content without detaching #timeSummary when a sibling resize/redraw runs.
+function setCornerGridMarkup(root, html) {
+  const summary = document.getElementById('timeSummary');
+  if (!summary || summary.parentNode !== root) {
+    root.innerHTML = html;
+    return;
+  }
+  for (const child of [...root.childNodes]) if (child !== summary) child.remove();
+  if (!html) return;
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  while (box.firstChild) root.insertBefore(box.firstChild, summary);
+}
 function renderCornerAnalysis() {
   const section = $('#cornerAnalysis');
   const root = $('#cornerMetricGrid');
@@ -167,20 +180,20 @@ function renderCornerAnalysis() {
   section.hidden = !enabled;
   if (!enabled) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '';
+    setCornerGridMarkup(root, '');
     return;
   }
 
   if (!loaded.length) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '';
+    setCornerGridMarkup(root, '');
     return;
   }
   const referenceLap = loaded[0];
   const reference = telemetryCache.get(telemetryKey(referenceLap));
   if (!reference?.length || typeof adaptiveCornerZones !== 'function' || typeof cornerPerformance !== 'function') {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '<span class="section-empty">Corner analysis is waiting for aligned position data.</span>';
+    setCornerGridMarkup(root, '<span class="section-empty">Corner analysis is waiting for aligned position data.</span>');
     return;
   }
   // Corner windows are circuit locations: measured on the circuit path and its distance scale, whichever lap is the reference.
@@ -190,7 +203,7 @@ function renderCornerAnalysis() {
   const zones = sessionPerformanceZones(adaptiveCornerZones(markers), totalDistance);
   if (!zones.length) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '<span class="section-empty">Official corner positions are unavailable for this lap.</span>';
+    setCornerGridMarkup(root, '<span class="section-empty">Official corner positions are unavailable for this lap.</span>');
     return;
   }
 
@@ -261,7 +274,7 @@ function renderCornerAnalysis() {
   const pickedCorners=pickedZones.filter(z=>z.kind==='corner').map(cornerLabel);
   const pickedStraights=pickedZones.filter(z=>z.kind!=='corner');
   const selectionLabel=combined?[...pickedCorners,...(pickedStraights.length?[`${pickedStraights.length} link${pickedStraights.length===1?'':'s'}`]:[])].join(' + '):zone.label||cornerLabel(zone);
-  root.innerHTML = !pickedZones.length?'<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>':`
+  const detailMarkup = !pickedZones.length?'<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>':`
     <article class="corner-detail-card">
       <div class="corner-measurement-wrap" tabindex="0" role="region" aria-label="Selected section measurements"><table class="corner-measurement-table">
         <caption class="visually-hidden">${escapeUI(selectionLabel)} lap comparison</caption><thead><tr><th scope="col">Driver</th>${[['time','Time','s','time'],['delta','Delta','s','delta'],['minimum',averageSpeed?'Avg':'Min','km/h',averageSpeed?'average speed':'minimum speed']].map(([key,label,unit,name]) => {
@@ -275,6 +288,7 @@ function renderCornerAnalysis() {
   // Every corner at once: each loaded lap's minimum speed in every corner, the quickest lap's cell filled (the heat-grid
   // look), and with two laps the difference. A corner's name selects it above.
   const everyCorner=cornerOrder.filter(([,i])=>allMetrics[i]?.length);
+  let everyMarkup='';
   if(everyCorner.length&&loaded.length){
     const lapHead=loaded.map(lap=>`<th scope="col" class="num"><span class="corner-every-lap" style="--team:${escapeUI(getLapColor(lap))}">${escapeUI(lap.code)} <small>L${lap.lap}</small></span></th>`).join('');
     const body=everyCorner.map(([z,i])=>{
@@ -287,11 +301,14 @@ function renderCornerAnalysis() {
       const diffCell=loaded.length===2?`<td class="num corner-every-diff ${diff==null?'':diff>0.5?'is-faster':diff<-0.5?'is-slower':''}">${diff==null?'—':Math.abs(diff)<0.5?'0':`${diff>0?'+':'−'}${Math.abs(diff).toFixed(0)}`}</td>`:'';
       return `<tr><th scope="row"><button type="button" class="corner-every-pick" data-corner-every="${i}" aria-pressed="${selectedCornerIndices.has(i)}">${escapeUI(z.label||cornerLabel(z))}</button></th>${cells}${diffCell}</tr>`;
     }).join('');
-    root.insertAdjacentHTML('beforeend',`<details class="corner-every" ${cornerEveryOpen?'open':''}><summary>Minimum corner speeds <small>km/h</small></summary>
+    everyMarkup=`<details class="corner-every" ${cornerEveryOpen?'open':''}><summary>Minimum corner speeds <small>km/h</small></summary>
       <div class="corner-every-wrap" tabindex="0" role="region" aria-label="Minimum corner speeds in kilometres per hour"><table class="corner-every-table">
         <thead><tr><th scope="col">Corner</th>${lapHead}${loaded.length===2?`<th scope="col" class="num" title="Speed difference in km/h; positive means the second lap carried a higher minimum">${escapeUI(loaded[1].code)} − ${escapeUI(loaded[0].code)}</th>`:''}</tr></thead>
         <tbody>${body}</tbody></table></div>
-      <p class="corner-every-note explanation-only">The values are the lowest plotted speeds inside each geometry-defined turn. The filled cell has the higher minimum, not necessarily the quicker corner time. The map compares elapsed time. Select a corner to mark each lap’s minimum on the speed trace; hover a value for its distance.</p></details>`);
+      <p class="corner-every-note explanation-only">The values are the lowest plotted speeds inside each geometry-defined turn. The filled cell has the higher minimum, not necessarily the quicker corner time. The map compares elapsed time. Select a corner to mark each lap’s minimum on the speed trace; hover a value for its distance.</p></details>`;
+  }
+  setCornerGridMarkup(root, detailMarkup + everyMarkup);
+  if(everyMarkup){
     const every=root.querySelector('.corner-every');
     every.addEventListener('toggle',()=>{if(every.isConnected)cornerEveryOpen=every.open;});
     every.addEventListener('click',event=>{

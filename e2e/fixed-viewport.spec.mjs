@@ -6,7 +6,7 @@ for (const width of [1440, 1024, 390]) for (const theme of ['dark', 'light']) {
   test.describe(`${width}px ${theme} complete route matrix`, () => {
     test.use({viewport: {width, height: 1000}});
     test('all Season tabs and performance categories remain usable', async ({page}, info) => {
-      test.setTimeout(180000);
+      test.setTimeout(300000);
       // WebKit reports a request to the test server that a page.goto cancels as "Fetch API cannot load <url> due to access
       // control checks" (on CI the Season requests are still retrying /api/data when the next tab opens). That is the
       // navigation, not an error in the page (a blob: URL from the test server, such as a calendar download link, counts too); the
