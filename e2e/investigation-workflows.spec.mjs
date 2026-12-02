@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {isolate, replayFixture} from './helpers.mjs';
+import {isolate, replayFixture, waitForSettledPerformance} from './helpers.mjs';
 
 test('Season result facts keep consistent insets without clipping on narrow screens', async ({page}, info) => {
   await page.goto('/apex/season/results?year=2026');
@@ -139,8 +139,7 @@ test('entrant comparison copies measurements from the selected field and keeps d
   await page.emulateMedia({reducedMotion:'reduce'});
   await isolate(page); await replayFixture(page);
   await page.goto('/apex/cars?year=2026&scope=tracks&races=16,17,18&run=1');
-  await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true', {timeout: 30000});
-  await page.waitForLoadState('networkidle');
+  await waitForSettledPerformance(page);
   const box = page.locator('.entrant-comparison');
   await expect(box).toBeVisible();
   const coverage = page.locator('.performance-round-coverage');
@@ -178,8 +177,7 @@ test.describe('phone investigation', () => {
   test('inspect tyre laps and follow a development round on a phone', async ({page}, info) => {
     await isolate(page); await replayFixture(page);
     await page.goto('/apex/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
-    await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true', {timeout: 30000});
-    await page.waitForLoadState('networkidle');
+    await waitForSettledPerformance(page);
     await page.getByRole('button', {name:'Inspect a stint'}).click();
     const plot = page.locator('.performance-tyre-stint-plot');
     await expect(plot).toBeVisible();
