@@ -61,6 +61,29 @@
     return `${minutes}:${(rounded - minutes * 60).toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`;
   }
 
+  // ---------- text ----------
+  /** HTML-escape for markup built as strings. */
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  /**
+   * A signed number as the site prints it: "+0.123", "−0.123" (a true minus sign, U+2212), and an unsigned zero when the
+   * value rounds to zero at this precision.
+   */
+  const signed = (value, digits = 3, suffix = '') => {
+    if (!finite(value)) return '—';
+    const rounded = Math.abs(value) < .5 * 10 ** -digits ? 0 : value;
+    return `${rounded > 0 ? '+' : rounded < 0 ? '\u2212' : ''}${Math.abs(rounded).toFixed(digits)}${suffix}`;
+  };
+  /**
+   * Milliseconds since the epoch for a timing timestamp. Timestamps without an offset are UTC (FastF1 and OpenF1 send
+   * them that way; the browser would otherwise read them as local time). "2026-03-08 04:00:00" is accepted too.
+   */
+  const parseUtc = value => {
+    if (value == null || value === '') return NaN;
+    let text = String(value).trim().replace(/^(\d{4}-\d{2}-\d{2}) (\d)/, '$1T$2');
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) text += 'Z';
+    return Date.parse(text);
+  };
+
   // ---------- tyres ----------
   // Pirelli's compound colours, as F1's graphics draw them.
   const TYRE_COLOURS = Object.freeze({SOFT: '#ff493e', MEDIUM: '#ffd735', HARD: '#f5f5f7', INTERMEDIATE: '#43cf79', INTER: '#43cf79', WET: '#3395ff'});
@@ -89,5 +112,5 @@
   }
 
   globalThis.ApexChartKit = Object.freeze({finite, mean, median, quantileSorted, percentile, wilsonInterval, medianInterval, seededRandom, niceTicks, stepDecimals, lapClock,
-    TYRE_COLOURS, tyreColour, NAV_KEYS, rovingTabStop, stepMarks});
+    TYRE_COLOURS, tyreColour, NAV_KEYS, rovingTabStop, stepMarks, escapeHtml, signed, parseUtc});
 })();

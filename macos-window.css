@@ -99,7 +99,6 @@ body > footer { box-sizing: border-box; max-width: none; margin: 0; padding: 10p
 .app-sidebar #tireCard { gap: 6px; }
 .app-sidebar #tireNomination { display: grid; grid-template-columns: minmax(0,1fr); gap: 1px; padding: 0; }
 .app-sidebar .tire-option { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; justify-items: start; gap: 8px; width: auto; min-width: 0; min-height: 26px; padding: 2px 8px 2px 6px; overflow: visible; }
-.app-sidebar .tire-option .tyre-image { width: 20px; height: 20px; }
 .app-sidebar .tire-copy { display: flex; align-items: baseline; gap: 6px; min-width: 0; text-align: left; }
 .app-sidebar .tire-copy strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 

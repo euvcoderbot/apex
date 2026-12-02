@@ -125,13 +125,13 @@ test('development view: single-GP explanation, ranking switch and coverage', () 
   assert.match(html, /data-trend-view="fitted" aria-pressed="true"/);
   assert.match(html, />Observed change</);
   assert.match(html, />Fitted change</);
-  assert.match(html, /trend-change is-improvement[^>]*>-0\.800%/);
-  assert.match(html, /trend-change trend-fitted is-improvement[^>]*>-0\.700%/);
-  assert.match(html, /-0\.350%\/round/);
+  assert.match(html, /trend-change is-improvement[^>]*>−0\.800%/);
+  assert.match(html, /trend-change trend-fitted is-improvement[^>]*>−0\.700%/);
+  assert.match(html, /−0\.350%\/round/);
   assert.doesNotMatch(html, / pp\b/);
   assert.match(html, /data-trend-fit=""/);
   assert.match(html, /stroke-dasharray="4 3"/);
-  assert.match(html, /-0\.500 to -0\.300%\/round/);
+  assert.match(html, /−0\.500 to −0\.300%\/round/);
   assert.match(html, /FIA event documents/);
 });
 
@@ -237,7 +237,7 @@ test('race cornering view: band control, load action, gaps and snapshot evidence
     snapshots: [{event: 'Bahrain Grand Prix', team: 'McLaren', driver: 'NOR', lap: 22, compound: 'HARD', age: 9, corners: 15, alignment: 'GPS'}], problems: ['Singapore Grand Prix · timeout', 'Monaco Grand Prix · no laps']});
   assert.match(html, /data-corner-band="low" aria-pressed="true" title="Low-speed corners">Low/);
   assert.match(html, /data-race-corners-load="">Calculate matched race corners/);
-  assert.match(html, />-0\.012 s</);
+  assert.match(html, />−0\.012 s</);
   assert.match(html, />14 · sparse</);
   assert.match(html, /NOR L22/);
   assert.match(html, /Singapore Grand Prix · timeout<br\/>Monaco Grand Prix · no laps/);

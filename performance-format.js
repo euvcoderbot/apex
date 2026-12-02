@@ -3,7 +3,7 @@
 import './chart-kit.js';
 const kit = globalThis.ApexChartKit;
 export const $ = id => document.getElementById(id);
-export const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const escape = kit.escapeHtml;
 export const finite = value => typeof value === 'number' && Number.isFinite(value);
 export const avg = kit.mean;
 export const median = kit.median;
@@ -20,7 +20,8 @@ export const fmt = (n, digits=3, suffix='') => finite(n) ? `${n.toFixed(digits)}
 export const exactSeconds = n => finite(n) ? `${n} s` : '—';
 // Team colours are drawn as formula1.com shows them (team-colours.js); without that script (tests, prerender) the data's colour is used.
 export const color = value => /^#[a-f\d]{6}$/i.test(value || '') ? (globalThis.apexTeamColour?.(value) ?? value) : '#888888';
-export const signed = (n, digits=3, suffix='%') => finite(n) ? `${n>0?'+':''}${Math.abs(n)<.5*10**(-digits)?(0).toFixed(digits):n.toFixed(digits)}${suffix}` : '—';
+export const signed = (n, digits=3, suffix='%') => kit.signed(n, digits, suffix);
+export const parseUtc = kit.parseUtc;
 
 // A season score gives each field member equal weight, including self at zero.
 // Every pair needs direct
@@ -91,7 +92,8 @@ export function sharedPace(entries, mode, draws = 600) {
     eligible.forEach(({index,series},i)=>{
       const used=[...series].filter(([gp])=>eligible.some(rival=>rival.index!==index&&rival.series.has(gp)));
       result[index]={...result[index],value:Math.expm1(matched.values[i]-best)*100,
-        rivalRange:samples[i].length>=30?[percentile(samples[i],.05),percentile(samples[i],.95)]:null,
+        // Same 90% GP-resample range as the shared-weekend case below, so the chart draws it (it read `range`).
+        range:samples[i].length>=30?[percentile(samples[i],.05),percentile(samples[i],.95)]:null,
         count:used.length,provisional:used.filter(([,row])=>row.provisional).length,rivalOverlap:matched.overlap};
     });
     return result;

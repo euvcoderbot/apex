@@ -212,15 +212,9 @@ async function loadCalendar() {
   }
 }
 
+// Session timestamps are UTC; one without an offset must not be read as the visitor's local time (chart-kit.js).
 function parsedSessionTimestamp(value) {
-  if (!value) return NaN;
-  const text = String(value).trim();
-  // FastF1 historically emitted UTC timestamps with a space separator. That
-  // shape is not parsed consistently by every browser, so normalize it to ISO.
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:/.test(text)
-    ? text.replace(' ', 'T')
-    : text;
-  return new Date(normalized).getTime();
+  return ApexChartKit.parseUtc(value);
 }
 
 function latestCompletedSelection(events, now = Date.now()) {

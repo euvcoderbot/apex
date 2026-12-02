@@ -475,12 +475,11 @@ test('team marks and tyres are drawn by the app, never loaded from image files',
   assert.doesNotMatch(h.run("teamLogoMarkup('<img>')"), /<img/);
   const colours = {hard: '#f5f5f7', medium: '#ffd735', soft: '#ff493e', intermediate: '#43cf79', wet: '#3395ff'};
   for (const [compound, colour] of Object.entries(colours)) {
-    const tyre = h.run(`tyreImageMarkup('${compound}')`);
-    assert.match(tyre, /^<svg class="tyre-image"/);
-    assert.match(tyre, new RegExp(`stroke="${colour}"`));
-    assert.doesNotMatch(tyre, /<img|\.png/);
+    const badge = h.run(`compoundBadgeMarkup('${compound}')`);
+    assert.match(badge, /^<svg class="compound-badge"/);
+    assert.match(badge, new RegExp(`stroke="${colour}"`));
+    assert.doesNotMatch(badge, /<img|\.png/);
   }
-  assert.equal(h.run("tyreImageMarkup('unknown')"), '');
 });
 
 test('driver list has fixed leading columns and stretched left-aligned names', () => {
@@ -737,7 +736,8 @@ test('car performance controls hide irrelevant GP and expose sortable methodolog
   const css = legacySource('car-performance.css');
   const html = readFileSync('index.html', 'utf8');
   assert.match(css, /\.performance-toolbar \[hidden\]\s*\{\s*display:none!important/);
-  assert.match(performance, /performanceEventField.*hidden=.*performanceScope.*season/);
+  // Season scope hides the race picker (the old GP select and scope dropdown are gone).
+  assert.match(performance, /const isSeason = activeScope === 'season';\s*const tray = \$\('performanceTrackTray'\);\s*if \(tray\) tray\.hidden = isSeason;/);
   assert.match(performance, /data-performance-sort/);
   assert.doesNotMatch(performance, /Exit-inclusive lap attribution \(previous chart\)/);
   assert.match(html, /\+0\.102 s means about a tenth of a second longer per measured braking zone/);
@@ -1141,7 +1141,7 @@ test('corner minima retain native trace knots and use the whole turn rather than
   const h=context();
   const alignment=readFileSync('alignment.js','utf8');
   h.run(alignment.slice(alignment.indexOf('function cornerSpeedMinimum('),alignment.indexOf('function cornerPhaseBreakdown(')));
-  h.run('referenceDistance=()=>1000;enhancedInterpolationEnabled=()=>false;traceSampleFraction=(s,p)=>p.AlignedFraction;traceTelemetryValue=(s,f)=>{const p=s.find(p=>p.AlignedFraction===f);return p?p.Speed:200};performanceSectionDuration=()=>4;');
+  h.run('referenceDistance=()=>1000;traceSampleFraction=(s,p)=>p.AlignedFraction;traceTelemetryValue=(s,f)=>{const p=s.find(p=>p.AlignedFraction===f);return p?p.Speed:200};performanceSectionDuration=()=>4;');
   h.sandbox.samples=[{AlignedFraction:.1,Speed:180},{AlignedFraction:.12,Speed:170},{AlignedFraction:.14,Speed:121},{AlignedFraction:.16,Speed:175},{AlignedFraction:.18,Speed:190}];
   h.sandbox.zone={start:.08,end:.22,turnStartFraction:.1,turnEndFraction:.2,apexStart:.15,apexEnd:.19};
   const result=h.run('cornerPerformance(samples,zone)');
@@ -1160,7 +1160,7 @@ test('São Paulo NOR L52 and VER L48 T11 table values and selected speed markers
   const source=readFileSync('alignment.js','utf8');
   h.run(source.slice(source.indexOf('function cornerSpeedMinimum('),source.indexOf('function cornerPhaseBreakdown(')));
   h.sandbox.fixture=fixture;
-  h.run(`referenceDistance=()=>fixture.total;enhancedInterpolationEnabled=()=>false;traceSampleFraction=(s,p)=>p.AlignedFraction;
+  h.run(`referenceDistance=()=>fixture.total;traceSampleFraction=(s,p)=>p.AlignedFraction;
     traceTelemetryValue=(s,f)=>{const i=s.findIndex(p=>p.AlignedFraction>=f);if(i<1)return null;const a=s[i-1],b=s[i];return a.Speed+(b.Speed-a.Speed)*(f-a.AlignedFraction)/(b.AlignedFraction-a.AlignedFraction)};
     performanceSectionDuration=()=>4;selectedCornerIndices=new Set([0]);adaptiveCornerZones=()=>[fixture.zone];sessionPerformanceZones=z=>z.map(v=>({...v,kind:'corner'}));
     var entries=fixture.laps.map(l=>({lap:{code:l.code,lap:l.lap},samples:l.samples}));`);
@@ -1267,10 +1267,6 @@ test('mini-sector colours cover every dense track vertex and exact 25 m boundari
     assert.equal(segment.winner,0);
     if(index)assert.equal(segment.start,segments[index-1].end);
     assert.ok(Math.abs((segment.end-segment.start)*5476.622-25)<1e-8||index===219);
-    h.sandbox.fraction=(segment.start+segment.end)/2;
-    const hover=h.run('miniSectorBounds(5476.622,fraction)');
-    assert.equal(hover.start,segment.start);
-    assert.equal(hover.end,segment.end);
   });
   h.sandbox.geometry=Array.from({length:3000},(_,i)=>({x:i,y:Math.sin(i/20)}));
   h.sandbox.segments=segments;

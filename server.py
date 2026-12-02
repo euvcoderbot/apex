@@ -1432,6 +1432,14 @@ def enrich_recent_openf1_statuses(year: int, events: list[dict[str, Any]]) -> No
                 event.setdefault("session_statuses", {})[session_name] = status
 
 
+
+def utc_session_date(value) -> str:
+    """A schedule timestamp with an explicit timezone. FastF1's older schedule backend supplies UTC times without a
+    suffix; local times carry an offset, which can be negative (the Americas), so look for one at the end rather than
+    for a "+" (appending "Z" to "...-04:00" made the date unparseable)."""
+    text = str(value)
+    return text if re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", text) else text + "Z"
+
 def event_calendar(year: int) -> list[dict[str, Any]]:
     try:
         schedule = fastf1_runtime().get_event_schedule(year, include_testing=False)
@@ -1453,13 +1461,7 @@ def event_calendar(year: int) -> list[dict[str, Any]]:
                 if date_value is None or str(date_value) in {"NaT", "nan", "None"}:
                     date_value = event.get(f"Session{index}Date")
                 if date_value is not None and str(date_value) not in {"NaT", "nan", "None"}:
-                    date_text = str(date_value)
-                    # FastF1's older schedule backend supplies UTC timestamps
-                    # without an explicit suffix. Make the timezone unambiguous
-                    # for the browser's completed-session calculation.
-                    if "+" not in date_text and not date_text.endswith("Z"):
-                        date_text += "Z"
-                    session_dates[session_name] = date_text
+                    session_dates[session_name] = utc_session_date(date_value)
         country_value = event.get("Country")
         country = "" if country_value is None or str(country_value) in {"nan", "None"} else str(country_value)
         result.append({
@@ -3122,8 +3124,8 @@ def telemetry(
         samples = [] if pit_out else openf1_lap_telemetry(year, gp, session, driver_number, lap)
         if samples:
             return finish(samples, project_corners_onto_lap(data, samples), "OpenF1")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.info('OpenF1 telemetry fallback failed for %s %s %s %s L%s: %s', year, gp, session, driver_number, lap, exc)
     raise HTTPException(422, "No telemetry is published for this session/lap yet. Try a completed session or a 2023+ event with OpenF1 coverage.")
 
 

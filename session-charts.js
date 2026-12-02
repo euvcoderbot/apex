@@ -417,9 +417,7 @@ function renderTelemetryReadout() {
     for(const [field,name] of fields){
       const unread=['Speed','Throttle'].includes(field)&&telemetryChannelGapRanges(samples,field).some(range=>fraction>range.start&&fraction<range.end);
       const value=unread?null:(samples?.alignmentMethod==='live-distance'||['Speed','Throttle'].includes(field))&&typeof traceTelemetryValue==='function'?traceTelemetryValue(samples,fraction,field):interpolate(samples,fraction*maxDistance,field);
-      const estimated=typeof isReconstructedTelemetry==='function'&&isReconstructedTelemetry(samples,fraction,field);
-      const low=typeof telemetryEstimateInfo==='function'&&telemetryEstimateInfo(samples,fraction,field)?.confidence==='low';
-      values[field]=!Number.isFinite(value)?'—':field==='Brake'?(value>=50?'On':'Off'):field==='DRS'?(value>=.5?'Open':'Closed'):(estimated?'~':'')+(['Speed','Throttle'].includes(field)?value.toFixed(3):Math.round(value))+(low?' (low confidence)':'');
+      values[field]=!Number.isFinite(value)?'—':field==='Brake'?(value>=50?'On':'Off'):field==='DRS'?(value>=.5?'Open':'Closed'):(['Speed','Throttle'].includes(field)?value.toFixed(3):Math.round(value));
     }
     const delta=window.ApexTelemetryFrame?.partial()||lap.real?.out_lap||loaded[0]?.real?.out_lap?null:index===0?0:typeof displayDeltaAt==='function'?displayDeltaAt(samples,reference,fraction):deltaAt(samples,reference,fraction*maxDistance);
     const deltaText=Number.isFinite(delta)?(delta>=0?'+':'')+delta.toFixed(3):'—';
@@ -857,7 +855,6 @@ function sharedCornerSpeed(entry, fraction, totalDistance) {
     && after.ElapsedSeconds-before.ElapsedSeconds>.6)return null;
   // Bounded interpolation of native speed at one shared spatial position,
   // not each driver's independently selected minimum or reconstructed curve.
-  if(typeof telemetryEstimateInfo==='function'&&telemetryEstimateInfo(samples,fraction,'Speed'))return null;
   const ratio=(fraction-bf)/(af-bf);
   return {lap:entry.lap,speed:+before.Speed+(+after.Speed-before.Speed)*ratio,fraction,estimated:true};
 }
@@ -912,7 +909,7 @@ function lapSpeedExtremes(samples, totalDistance, {prominence=8, reach=900, gapS
       result.push({kind, ...here, fraction: mid.fraction, x: mid.x, y: mid.y, prominence: depth});
     }
   }
-  return result.filter(e => !(typeof telemetryEstimateInfo === 'function' && telemetryEstimateInfo(samples, e.fraction, 'Speed')));
+  return result;
 }
 
 // Raw GPS units per metre of this lap, so a 70 m match radius works whether
@@ -983,7 +980,7 @@ function buildSpeedAnnotations(entries, markers, totalDistance, {matchMetres=70,
       // No matching extreme: that lap's own raw extreme in the same segment.
       const span = segmentMetres / totalDistance;
       const own = lapSegmentExtreme(other.entry.samples, extreme.kind, extreme.fraction - span, extreme.fraction + span);
-      if (own && !(typeof telemetryEstimateInfo === 'function' && telemetryEstimateInfo(other.entry.samples, own.fraction, 'Speed'))) { values.push({lap: other.entry.lap, speed: own.speed, fraction: own.fraction, segment: true}); return; }
+      if (own) { values.push({lap: other.entry.lap, speed: own.speed, fraction: own.fraction, segment: true}); return; }
       // No dip or peak of its own: this lap held a steady speed through here
       // (flat out where the anchor lifted). Its measured speed at the same
       // place is the comparison, not a blank. Only when steady: on a slope a
@@ -1231,29 +1228,6 @@ function measuredDiscreteTrace(series, field, viewStart, viewEnd) {
 }
 
 function finiteTelemetryTime(value) { return value!==null && value!==undefined && Number.isFinite(+value); }
-
-function sampledEnhancedTrace(series, field, viewStart, viewEnd, steps) {
-  // Build the model once, then include every model knot as well as the display
-  // grid. This guarantees measured extrema/gear landmarks are drawn even when
-  // they fall between two uniform canvas samples.
-  traceTelemetryValue(series, viewStart, field);
-  const model = field === 'Speed' ? series.speedModel : series.throttleModel;
-  const candidates = [];
-  for (let step = 0; step <= steps; step++) {
-    const fraction = viewStart + (viewEnd - viewStart) * step / steps;
-    candidates.push({ x: fraction, y: traceTelemetryValue(series, fraction, field) });
-  }
-  model?.points?.forEach(point => {
-    if (point.x > viewStart && point.x < viewEnd) candidates.push({ x: point.x, y: point.y });
-  });
-  if (hoverFraction !== null && hoverFraction >= viewStart && hoverFraction <= viewEnd) {
-    candidates.push({ x: hoverFraction, y: traceTelemetryValue(series, hoverFraction, field) });
-  }
-  candidates.sort((a, b) => a.x - b.x);
-  const points = [];
-  candidates.forEach(point => appendTracePoint(points, point.x, point.y));
-  return points;
-}
 
 function renderedTraceValue(points, fraction, stepped = false) {
   if (!points?.length) return null;
@@ -1549,21 +1523,18 @@ function drawRealChart(name) {
     const teamColor = getLapColor(lap);
     const refSeries = telemetryCache.get(telemetryKey(loaded[0]));
     
-    // Accurate mode uses every supplied speed/throttle sample. Enhanced mode
-    // samples the bounded reconstruction. Discrete channels are built at the
+    // Speed and throttle use every supplied sample. Discrete channels are built at the
     // observed packet transitions used by alignedValue, including missing data.
     let domainPoints = [];
     if (name === 'Speed trace' || name === 'Throttle application') {
-      domainPoints = enhancedInterpolationEnabled()
-        ? sampledEnhancedTrace(series, field, viewStart, viewEnd, name === 'Speed trace' ? 640 : 420)
-        : measuredContinuousTrace(series, field, viewStart, viewEnd);
+      domainPoints = measuredContinuousTrace(series, field, viewStart, viewEnd);
     } else if (name === 'Engine speed') {
       // Every native RPM packet, as the measured speed trace: a fixed grid could step over the peak before a shift.
       domainPoints = measuredContinuousTrace(series, field, viewStart, viewEnd);
     } else if (name === 'Brake application' || name === 'Gear' || name === 'DRS') {
       domainPoints = measuredDiscreteTrace(series, field, viewStart, viewEnd);
     } else {
-      const steps = name === 'Timing delta' ? (enhancedInterpolationEnabled() ? 1200 : 360) : 180;
+      const steps = name === 'Timing delta' ? 360 : 180;
       for (let step = 0; step <= steps; step++) {
         const fraction = viewStart + viewSpan * step / steps;
         const targetDist = totalDist * fraction;

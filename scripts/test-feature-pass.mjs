@@ -51,7 +51,7 @@ function discreteHarness(){
   const context={clampTelemetry:n=>Math.max(0,Math.min(1,n)),hasTelemetryNumber:n=>n!==null&&n!==undefined&&Number.isFinite(+n),rawFractionAt:(_,p)=>p.AlignedFraction,
     traceSampleFraction:(_,p)=>p.AlignedFraction};vm.createContext(context);
   vm.runInContext(alignment.slice(alignment.indexOf('function alignedValue('),alignment.indexOf('\nfunction interpolate(',alignment.indexOf('function alignedValue('))),context);
-  vm.runInContext(app.slice(app.indexOf('function discreteTraceState('),app.indexOf('\nfunction sampledEnhancedTrace(')),context);
+  vm.runInContext(app.slice(app.indexOf('function discreteTraceState('),app.indexOf('\nfunction renderedTraceValue(')),context);
   vm.runInContext(app.slice(app.indexOf('function renderedTraceValue('),app.indexOf('\nconst TRACE_PLOT_LEFT')),context);
   return context;
 }

@@ -99,7 +99,6 @@ main.sidebar-collapsed #lapSelectionBody > #stintPanels { grid-area: 1 / 1; }
 #driverSidebar #driverPills .driver-pill-identity strong { white-space: normal; overflow: visible; text-overflow: clip; }
 #driverSidebar #tireCard { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 6px 10px; }
 #driverSidebar .tire-option { display: inline-flex; flex-direction: row; align-items: center; min-height: 24px; width: auto; gap: 5px; padding: 0; }
-#driverSidebar .tire-option .tyre-image { width: 18px; height: 18px; }
 #driverSidebar .tire-copy strong { white-space: nowrap; }
 .lap-workspace .lap-chip { display: grid; grid-template-columns: minmax(0,1fr) auto 20px; grid-template-rows: auto auto; align-items: center; overflow: hidden; }
 .lap-workspace .lap-chip .lap-token { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }

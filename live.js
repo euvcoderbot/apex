@@ -24,7 +24,8 @@
   }
   const $ = (scope, name) => scope.querySelector(`[data-live="${name}"]`);
   const SPEEDS = [1, 2, 5, 10, 30, 60];
-  const TYRES = {SOFT: ['S', '#ff3b30'], MEDIUM: ['M', '#ffd60a'], HARD: ['H', '#f2f2f7'], INTERMEDIATE: ['I', '#34c759'], WET: ['W', '#0a84ff']};
+  // Compound letters with the site's one set of tyre colours (chart-kit.js), as Session analysis and Season draw them.
+  const TYRES = Object.fromEntries(['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET'].map(c => [c, [c[0], globalThis.ApexChartKit.tyreColour(c)]]));
   const FLAGS = {'2': 'yellow', '4': 'sc', '5': 'red', '6': 'vsc', '7': 'vsc'};
   let page, button, stream, statusTimer, active = false;
   let streamOffline = false, startBusy = false;
@@ -773,13 +774,6 @@
     else return;
     renderChips(); loadCompare(); renderLapChart();
   }
-  const tyreBadge = tyre => {
-    if (!tyre?.compound) return null;
-    const [letter, fill] = TYRES[String(tyre.compound).toUpperCase()] || ['?', '#8e8e93'];
-    const b = el('span', 'live-tyre-mini', letter); b.style.setProperty('--tyre', fill);
-    b.title = `${String(tyre.compound).toLowerCase()}${tyre.new ? ', new' : ''}${tyre.age != null ? `, ${tyre.age} laps old` : ''}`;
-    return b;
-  };
   function renderLapChart() {
     const box = $(page, 'lapChart');
     if (!box) return;
@@ -838,7 +832,7 @@
       for (const l of s.laps) {
         const picked = isPicked(s.d.number, l.lap);
         const c = node('circle', {class: `point${picked ? ' is-loaded' : ''}${hollow ? ' is-hollow' : ''}`, cx: x(l.lap).toFixed(1), cy: y(l.seconds).toFixed(1), r: picked ? 5 : 3.5,
-          style: `--c:${s.colour}`, tabindex: 0, role: 'button', 'data-driver': s.d.number, 'data-lap': l.lap,
+          style: `--c:${s.colour}`, tabindex: -1, role: 'button', 'data-driver': s.d.number, 'data-lap': l.lap,
           'aria-label': `${s.d.code} lap ${l.lap}, ${l.time}${l.tyre?.compound ? ', ' + String(l.tyre.compound).toLowerCase() : ''}. ${picked ? 'In the comparison; select to remove' : 'Select to compare'}`});
         svg.append(c);
       }
@@ -847,10 +841,8 @@
     const card = $(page, 'chartCard');
     const hide = () => { guide.setAttribute('visibility', 'hidden'); card.hidden = true; chartHoverLap = null; };
     svg.addEventListener('pointerleave', hide);
-    svg.addEventListener('pointermove', event => {
-      const box2 = svg.getBoundingClientRect(), vx = (event.clientX - box2.left) * W / box2.width;
-      const lap = Math.round(lapLo + Math.min(1, Math.max(0, (vx - L) / (W - L - R))) * (lapHi - lapLo));
-      if (lap === chartHoverLap) return;
+    const showLap = (lap, clientY) => {
+      const box2 = svg.getBoundingClientRect();
       chartHoverLap = lap;
       const rows = series.map(s => [s, s.laps.find(l => l.lap === lap)]).filter(([, l]) => l).sort((a, b) => a[1].seconds - b[1].seconds);
       if (!rows.length) { hide(); return; }
@@ -863,11 +855,29 @@
       card.hidden = false;
       const px = box2.left + x(lap) * box2.width / W, w = card.offsetWidth;
       card.style.left = `${px + 14 + w > innerWidth - 8 ? px - 14 - w : px + 14}px`;
-      card.style.top = `${Math.min(innerHeight - card.offsetHeight - 8, Math.max(8, event.clientY - card.offsetHeight / 2))}px`;
+      card.style.top = `${Math.min(innerHeight - card.offsetHeight - 8, Math.max(8, clientY - card.offsetHeight / 2))}px`;
+    };
+    svg.addEventListener('pointermove', event => {
+      const box2 = svg.getBoundingClientRect(), vx = (event.clientX - box2.left) * W / box2.width;
+      const lap = Math.round(lapLo + Math.min(1, Math.max(0, (vx - L) / (W - L - R))) * (lapHi - lapLo));
+      if (lap !== chartHoverLap) showLap(lap, event.clientY);
     });
+    // Keyboard: one tab stop for the plot; arrows, Home and End step through the laps and show the same card.
+    const marks = [...svg.querySelectorAll('.point')];
+    if (marks.length) globalThis.ApexChartKit.rovingTabStop(marks, marks.find(p => p.classList.contains('is-loaded')) || marks[0]);
+    svg.addEventListener('focusin', event => {
+      const p = event.target.closest?.('.point'); if (!p) return;
+      chartHoverLap = null; const b = p.getBoundingClientRect(); showLap(Number(p.dataset.lap), b.top + b.height / 2);
+    });
+    svg.addEventListener('focusout', hide);
     const activate = target => { const p = target.closest?.('.point'); if (p) toggleLapPick(p.dataset.driver, Number(p.dataset.lap)); };
     svg.addEventListener('click', event => activate(event.target));
-    svg.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(event.target); } });
+    svg.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { hide(); return; }
+      const p = event.target.closest?.('.point');
+      if (p && globalThis.ApexChartKit.stepMarks(event, marks, p)) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(event.target); }
+    });
     plot.replaceChildren(svg);
     renderLapList(chosen);
   }

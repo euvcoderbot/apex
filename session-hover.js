@@ -63,8 +63,6 @@ function bindAllChartHover() {
     const refSamples = telemetryCache.get(telemetryKey(loaded[0]));
     const maxDistance = refSamples?.length ? referenceDistance() : NaN; // unknown without reference telemetry
 
-    let hasReconstructedValue = false;
-    let hasLowConfidenceValue = false;
     const sourceGapNotes = new Map();
     const noteSourceGap = (lap, series) => {
       const gap = telemetrySourceGapAt(series, fraction);
@@ -84,10 +82,8 @@ function bindAllChartHover() {
       } else if (chartName === 'Timing delta') {
         val = null;
       } else if ((series?.alignmentMethod === 'live-distance' || chartName === 'Speed trace' || chartName === 'Throttle application')
-          && typeof smoothedTelemetryValue === 'function') {
-        val = typeof traceTelemetryValue === 'function'
-          ? traceTelemetryValue(series, fraction, field)
-          : smoothedTelemetryValue(series, fraction, field);
+          && typeof traceTelemetryValue === 'function') {
+        val = traceTelemetryValue(series, fraction, field);
       } else {
         val = interpolate(series, targetDist, field);
       }
@@ -97,11 +93,8 @@ function bindAllChartHover() {
       if (chartName === 'Timing delta') return `${val >= 0 ? '+' : ''}${val.toFixed(3)}s`;
       if (field === 'DRS') return val >= 0.5 ? 'open' : 'closed';
       if (chartName === 'Brake application') return val >= 50 ? 'on' : 'off';
-      const reconstructed = typeof isReconstructedTelemetry === 'function' && isReconstructedTelemetry(series, fraction, field);
-      if (reconstructed) hasReconstructedValue = true;
-      if (telemetryEstimateInfo(series, fraction, field)?.confidence === 'low') hasLowConfidenceValue = true;
       const precision = (chartName === 'Speed trace' || chartName === 'Throttle application') ? val.toFixed(1) : Math.round(val);
-      return `${reconstructed ? '~' : ''}${precision}${unit ? ' ' + unit : ''}`;
+      return `${precision}${unit ? ' ' + unit : ''}`;
     };
 
     const entries = visibleTraceLaps().map(({ lap, index }) => {
@@ -127,9 +120,6 @@ function bindAllChartHover() {
       body = entries.map(({lap, index, series}) => `<span style="color: ${getLapColor(lap)}">●</span> ${lap.code} L${lap.lap} · <b>${readingFor(hoveredChartName, lap, index, series)}</b>`).join('<br>');
     }
     const lines = [body];
-    const reconstructionNote = hasReconstructedValue
-      ? `<br><small>~ ${hasLowConfidenceValue ? 'Low-confidence gap estimate' : 'Estimated repair'}</small>`
-      : '';
     const zoomedMetres = (traceZoom.end - traceZoom.start) * maxDistance;
     const brakeNotes = (hoveredChartName === 'Brake application' || hoveredChartName === 'Speed trace') && zoomedMetres <= 1500
       ? entries.map(({lap, series}) => { const t = brakeTransitionNear(series, fraction, maxDistance); return t ? `${escapeUI(lap.code)} ${t.kind} between ${Math.round(t.from)} and ${Math.round(t.to)} m (${Math.round(t.to - t.from)} m)` : null; }).filter(Boolean)
@@ -147,7 +137,7 @@ function bindAllChartHover() {
     const deltaNote = deltaNotes.length ? `<br><small>Δ estimates · ${deltaNotes.join('; ')}</small>` : '';
     const sourceGapNote = sourceGapNotes.size ? `<br><small>Source gap · ${[...sourceGapNotes.values()].map(escapeUI).join('; ')}<br>Curve inside the gap is interpolated.</small>` : '';
 
-    tooltip.innerHTML = `${lines.join('<br>')}${brakeNote}${deltaNote}${sourceGapNote}${reconstructionNote}`;
+    tooltip.innerHTML = `${lines.join('<br>')}${brakeNote}${deltaNote}${sourceGapNote}`;
     tooltip.classList.toggle('has-readout', allChannels);
     window.ApexMotion?.warmTooltip?.(tooltip);
     tooltip.style.display = 'block';
@@ -281,10 +271,8 @@ function bindTrackMapHover() {
         const canDelta = !window.ApexTelemetryFrame?.partial() && !refLap?.real?.out_lap && !!refSeries?.length;
         const lines = hoverEntries.map(({ lap, index }) => {
           const series = telemetryCache.get(telemetryKey(lap));
-          const speed = typeof smoothedTelemetryValue === 'function'
-            ? (typeof traceTelemetryValue === 'function'
-                ? traceTelemetryValue(series, bestFraction, 'Speed')
-                : smoothedTelemetryValue(series, bestFraction, 'Speed'))
+          const speed = typeof traceTelemetryValue === 'function'
+            ? traceTelemetryValue(series, bestFraction, 'Speed')
             : interpolate(series, bestFraction * totalDistance, 'Speed');
           const speedDisplay = Number.isFinite(speed) ? `${speed.toFixed(1)} km/h` : '—';
           let deltaDisplay = '';

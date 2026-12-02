@@ -12,6 +12,12 @@ import server
 
 
 class SessionYearBoundaryTests(unittest.TestCase):
+    def test_schedule_dates_keep_negative_offsets_and_mark_naive_times_utc(self):
+        self.assertEqual(server.utc_session_date('2025-06-15 14:00:00-04:00'), '2025-06-15 14:00:00-04:00')
+        self.assertEqual(server.utc_session_date('2025-03-16 15:00:00+11:00'), '2025-03-16 15:00:00+11:00')
+        self.assertEqual(server.utc_session_date('2025-03-16 04:00:00'), '2025-03-16 04:00:00Z')
+        self.assertEqual(server.utc_session_date('2025-03-16T04:00:00Z'), '2025-03-16T04:00:00Z')
+
     def test_2017_rejected_before_any_backend_request(self):
         with patch.object(server, "load_session", side_effect=AssertionError("backend called")):
             with self.assertRaises(HTTPException) as raised:

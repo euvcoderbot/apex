@@ -11,7 +11,7 @@
     starts: ['09', 'Starts & restarts', 'Observed standing launches and safety-car releases'],
     results: ['08', 'Finishes & retirements', 'Race outcomes, finishes & retirement causes']
   };
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const escape = globalThis.ApexChartKit.escapeHtml;
   function syncPerformanceRows(root=document){
     for(const split of root.querySelectorAll('.performance-split-view')){
       if(split.classList.contains('is-independent-rows'))continue;

@@ -17,7 +17,7 @@
   const ELEMENT_NAMES = {ICE: 'Internal combustion engine', TC: 'Turbocharger', EXH: 'Exhaust set', 'MGU-K': 'Motor generator unit, kinetic',
     ES: 'Energy store', 'PU-CE': 'Control electronics', 'PU-ANC': 'Ancillary components',
     'MGU-H': 'Motor generator unit, heat', CE: 'Control electronics', EX: 'Exhaust system'};
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  const esc = kit.escapeHtml;
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   // Each earlier season's official team colours (FastF1's per-season table, fastf1/plotting/constants.json, 'official'),
   // so a season shows its own teams in their own colours: Toro Rosso, Racing Point, Force India and Renault included, and a
@@ -465,14 +465,6 @@
     drivers: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/>',
     h2h: '<circle cx="5.5" cy="6" r="2"/><circle cx="10.5" cy="6" r="2"/><path d="M2 13c.4-2 1.8-3 3.5-3S8.6 11 9 13M7 13c.4-2 1.8-3 3.5-3s3.1 1 3.5 3"/>',
   };
-  // A rail row: the page's icon and name, as the rail's own rows.
-  function railRow(id, label) {
-    const b = el('button', 'season-view-button season-analysis-row'); b.type = 'button'; b.dataset.seasonTab = id;
-    b.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id] || ''}</svg>`;
-    b.append(el('span', null, label));
-    b.addEventListener('click', () => show(id));
-    return b;
-  }
   let railWatch = null;
   function place() {
     const rail = document.querySelector('#linearWorkspace .linear-navigation');
@@ -2814,7 +2806,7 @@
     }
     return null;
   }
-  const signed = (v, digits = 2, unit = '') => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}${unit}`;
+  const signed = (v, digits = 2, unit = '') => kit.signed(v, digits, unit);
   const median = kit.median;
 
   // ---------- race codes: three letters per Grand Prix, as F1's own graphics use ----------

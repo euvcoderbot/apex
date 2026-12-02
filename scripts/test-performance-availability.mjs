@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=readFileSync('car-performance.js','utf8');
 const rules=source.slice(source.indexOf('function performanceSessionTime'),source.indexOf('function syncSelect'));
-function harness(){const box={};vm.createContext(box);vm.runInContext(rules,box);return box;}
+function harness(){const box={};vm.createContext(box);vm.runInContext(readFileSync('chart-kit.js','utf8'),box);box.parseUtc=box.ApexChartKit.parseUtc;vm.runInContext(rules,box);return box;}
 const start=Date.parse('2026-10-24T21:00:00Z'),end=start+3600000;
 const event=(status='')=>({name:'United States Grand Prix',session_dates:{Qualifying:new Date(start).toISOString()},
   session_end_dates:{Qualifying:new Date(end).toISOString()},session_statuses:{Qualifying:status}});

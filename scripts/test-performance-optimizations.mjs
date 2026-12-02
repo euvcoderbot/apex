@@ -18,7 +18,9 @@ test('pace retains directly matched rivals when the complete field covers too fe
   assert.deepEqual(a.rivalOverlap,[6,6]);
   assert.equal(a.value,0);
   assert.ok(Math.abs(b.value-1)<1e-10 && Math.abs(c.value-2)<1e-10 && Math.abs(d.value-3)<1e-10);
-  assert.equal(b.range,null);
+  // Matched rivals get the same 90% GP-resample range as a shared field (it was computed and then dropped);
+  // with exact ratios every resample agrees with the estimate.
+  assert.ok(Math.abs(b.range[0]-1)<1e-9 && Math.abs(b.range[1]-1)<1e-9);
 });
 
 test('pace compares shared GPs only and reports their provisional measurements',()=>{

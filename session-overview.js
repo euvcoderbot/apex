@@ -12,10 +12,10 @@
    Classic script: uses the session globals (realDrivers, loaded, selected, telemetryCache...) at call time only. */
 (() => {
   const SVG = 'http://www.w3.org/2000/svg';
-  const esc = value => (typeof escapeUI === 'function' ? escapeUI(value) : String(value ?? ''));
+  const esc = globalThis.ApexChartKit.escapeHtml;
   const kit = globalThis.ApexChartKit;
   const fmtLap = t => kit.lapClock(t);
-  const signedS = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)} s`;
+  const signedS = v => globalThis.ApexChartKit.signed(v, 3, ' s');
   let showSlowLaps = false, renderedOverview = '', drawnWidth = 0;
   // Draw at the card's live width, so axis labels stay readable as the page narrows.
   const chartWidth = () => {

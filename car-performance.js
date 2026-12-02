@@ -6,7 +6,7 @@ import {SPEED_DOMAIN_METRICS,speedDomainSeason,speedDomainEventValues,speedDomai
 // Full parity with Session Analysis design language: Apple UI, official team logos, GP country flags, custom select menus.
 // Scientific rigor aligned with Astra GPT-6 Hybrid principles: no speculative physical regressions, sampling-aware bounds.
 
-import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals,wilsonInterval,medianInterval} from './performance-format.js';
+import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals,wilsonInterval,medianInterval,parseUtc} from './performance-format.js';
 import {VERIFIED_DRY_ALLOCATIONS,TYRE_ALLOCATION_SOURCES,verifiedDryGrade,grandPrixCountryCode,teamLabel} from './performance-identity.js';
 
 function rebase(rows, keys) {
@@ -34,10 +34,7 @@ async function get(path, signal, cache='default') {
 }
 
 function performanceSessionTime(value) {
-  if(!value)return NaN;
-  const text=String(value).trim();
-  const iso=text.replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T');
-  return Date.parse(/^\d{4}-\d{2}-\d{2}T/.test(iso)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)?iso+'Z':iso);
+  return parseUtc(value);
 }
 function completed(event, session, now=Date.now()) {
   const status=String(event.session_statuses?.[session]||'').toLowerCase();
@@ -133,13 +130,10 @@ async function loadQualifyingMetrics(retry=false,automatic=false) {
         if(id!==generation||signal.aborted)return;
         if(subject==='driver')event.qualifyingDrivers=measured.entrants;
         event.cornerMeasurements ||= {};event.cornerMeasurements[subject]={};
-        event.cornerLegacyMeasurements ||= {};event.cornerLegacyMeasurements[subject]={};
         for(const entity of measured.entrants||[]){
           const trace=measured.traces?.[entity.driver];
           event.cornerMeasurements[subject][entity.team]=trace?{...trace,corner_selection:trace.selection}:
             {selection:entity.lap,corners:[],categories:{},corner_contribution:null,corner_missing:['Native lap or circuit geometry unavailable']};
-          const old=measured.legacyTraces?.[entity.driver];
-          event.cornerLegacyMeasurements[subject][entity.team]=old?{...old,corner_selection:old.selection}:event.cornerMeasurements[subject][entity.team];
         }
         event.cornerSubjects ||= {};event.cornerSubjects[subject]=measured.complete;
         event.cornerAudit ||= {};event.cornerAudit[subject]={expected:(measured.markers||[]).map(z=>z.corner),
@@ -172,7 +166,7 @@ async function loadRaceCorners(automatic=false) {
       const key=year+':'+event.name+':'+subject+suffix;if(raceCornerCache.get(key)?.complete)continue;
       raceCornerAttempts.set(key,id);
       updateStatus(`Race cornering · matching laps at ${event.name}…`,true);
-      const observations=[],legacyObservations=[],requestErrors=[];let entrants=[],sourceCoverage=null,lastPaint=0;
+      const observations=[],requestErrors=[];let entrants=[],sourceCoverage=null,lastPaint=0;
       try {
         const cached=await get('/api/race-corners?'+new URLSearchParams({year,gp:event.name,round:event.round,subject,cached:'1',...extra}),signal);
         entrants=cached.entrants||[];
@@ -186,10 +180,9 @@ async function loadRaceCorners(automatic=false) {
           for(const hit of cached.snapshots||[]){
             if(!groups.some(g=>g.lap===hit.lap&&g.compound===hit.compound&&g.cohort===hit.cohort)||!hit.snapshot?.complete)continue;
             cachedGroups.add(hit.lap+':'+hit.compound+':'+hit.cohort);observations.push(...hit.snapshot.observations||[]);finished++;
-            legacyObservations.push(...hit.snapshot.legacyObservations||[]);
           }
           if(id!==generation||signal.aborted)return;
-          raceCornerCache.set(key,{observations:[...observations],legacyObservations:[...legacyObservations],entrants,sourceCoverage,groups:groups.length,finished,complete:groups.length>0&&finished===groups.length,requestErrors:[]});render();
+          raceCornerCache.set(key,{observations:[...observations],entrants,sourceCoverage,groups:groups.length,finished,complete:groups.length>0&&finished===groups.length,requestErrors:[]});render();
         }catch(error){if(signal.aborted)throw error;}
         const jobs=[...groups.entries()].filter(([,g])=>!cachedGroups.has(g.lap+':'+g.compound+':'+g.cohort));
         async function snapshotWorker(){while(jobs.length){const [index,group]=jobs.shift();
@@ -199,18 +192,17 @@ async function loadRaceCorners(automatic=false) {
             const snapshot=await get('/api/race-corners?'+new URLSearchParams({year,gp:event.name,round:event.round,lap:group.lap,compound:group.compound,cohort:group.cohort,subject,...extra}),signal);
             observations.push(...snapshot.observations||[]);requestErrors.push(...snapshot.requestErrors||[]);
             if(snapshot.sourcePaused){sourcePaused=true;jobs.length=0;requestErrors.push('Native source rate limited; retry after one minute. Completed cached observations are retained.');}
-            legacyObservations.push(...snapshot.legacyObservations||[]);
             if(!snapshot.complete)requestErrors.push(`L${group.lap}: ${snapshot.reason||'Incomplete matched telemetry'}`);
           }catch(error){if(signal.aborted)throw error;requestErrors.push('L'+group.lap+': '+error.message);}
           if(id!==generation)return;
           // Publish each supported snapshot immediately, not after the last GP.
-          finished++;raceCornerCache.set(key,{observations:[...observations],legacyObservations:[...legacyObservations],entrants,sourceCoverage,groups:groups.length,finished,complete:false,requestErrors:[...requestErrors]});
+          finished++;raceCornerCache.set(key,{observations:[...observations],entrants,sourceCoverage,groups:groups.length,finished,complete:false,requestErrors:[...requestErrors]});
           if(Date.now()-lastPaint>=250){lastPaint=Date.now();render();}
         }}
         await Promise.all([snapshotWorker(),snapshotWorker()]);
         if(id!==generation||signal.aborted)return;
-        raceCornerCache.set(key,{observations,legacyObservations,entrants,sourceCoverage,groups:groups.length,finished,complete:requestErrors.length===0,requestErrors});
-      } catch(error){if(signal.aborted)break;raceCornerCache.set(key,{observations,legacyObservations,entrants,sourceCoverage,complete:false,error:error.message,requestErrors});}
+        raceCornerCache.set(key,{observations,entrants,sourceCoverage,groups:groups.length,finished,complete:requestErrors.length===0,requestErrors});
+      } catch(error){if(signal.aborted)break;raceCornerCache.set(key,{observations,entrants,sourceCoverage,complete:false,error:error.message,requestErrors});}
       render();
     }
   } finally {
@@ -374,21 +366,9 @@ async function loadCalendar() {
   calendarInventory=[];
   calendarLoading=true;updateStatus('Loading race calendar…',true);renderTrackPills();
   $('performanceLoad').disabled=true;
-  if ($('performanceEvent')) {
-    $('performanceEvent').innerHTML='<option>Loading calendar…</option>';
-    syncSelect($('performanceEvent'));
-  }
   try {
     calendarInventory=await get(`/api/events?year=${$('performanceYear').value}`,signal);
     calendar=calendarInventory.filter(e=>sessionAvailable(e,'Qualifying'));
-    if ($('performanceEvent')) {
-      $('performanceEvent').innerHTML=calendar.map(e=>{
-        const country = grandPrixCountryCode(e) || '';
-        return `<option value="${escape(e.name)}" data-country="${country}">R${e.round} · ${escape(e.name)}</option>`;
-      }).join('');
-      $('performanceEvent').value=calendar.at(-1)?.name || '';
-      syncSelect($('performanceEvent'));
-    }
     calendarLoading=false;renderTrackPills();
     updateStatus(calendar.length ? 'Ready. Data loads only when you choose Analyse; live or incomplete results are provisional.' : 'No qualifying sessions have started yet for this season.');
     updateTrackCount();
@@ -396,10 +376,6 @@ async function loadCalendar() {
     if(signal.aborted) return;
     calendarLoading=false;renderTrackPills();
     updateStatus(`Calendar unavailable: ${e.message}. Change season to retry.`);
-    if ($('performanceEvent')) {
-      $('performanceEvent').innerHTML='<option>Calendar unavailable</option>';
-      syncSelect($('performanceEvent'));
-    }
   }
 }
 
@@ -2398,7 +2374,6 @@ document.querySelectorAll('[data-analysis-view]').forEach(button=>button.addEven
     const year=new Date().getFullYear();
     $('performanceYear').innerHTML=Array.from({length:year-2017},(_,i)=>`<option value="${year-i}">${year-i}</option>`).join('');
     syncSelect($('performanceYear'));
-    if ($('performanceScope')) syncSelect($('performanceScope'));
     calendarReady=loadCalendar();
     // On the published site the season's analysis is already computed: open on it, not on an empty "click Analyse" page.
     if(!restoringUrl&&publishedAuto())calendarReady.then(()=>{if(!events.length&&!running&&activeScope==='season'){autoRun=true;void analyse();}}).catch(()=>{});
@@ -2482,8 +2457,6 @@ document.querySelectorAll('[data-performance-scope]').forEach(btn => {
     const isSeason = activeScope === 'season';
     const tray = $('performanceTrackTray');
     if (tray) tray.hidden = isSeason;
-    // Satisfy compatibility check: performanceEventField hidden when performanceScope is season
-    if ($('performanceEventField')) $('performanceEventField').hidden=($('performanceScope')?.value === 'season' || activeScope === 'season');
     renderTrackPills();
     updateTrackCount();
     reset();
@@ -2536,22 +2509,6 @@ $('performanceTrackPills')?.addEventListener('click', (ev) => {
   }
   reset();
 });
-
-// Fallback legacy event listeners if present in DOM
-if ($('performanceEvent')) {
-  $('performanceEvent').addEventListener('change', () => {
-    reset();
-    syncSelect($('performanceEvent'));
-  });
-}
-if ($('performanceScope')) {
-  $('performanceScope').addEventListener('change', () => {
-    reset();
-    const isSeason = $('performanceScope').value === 'season';
-    if ($('performanceEventField')) $('performanceEventField').hidden = isSeason;
-    syncSelect($('performanceScope'));
-  });
-}
 
 // Folding the race picker on the click itself, not when results arrive: a shift right after input is not a layout shift.
 $('performanceLoad').addEventListener('click',()=>{autoRun=false;setTrackTrayCollapsed(true);void analyse();});

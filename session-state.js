@@ -636,7 +636,7 @@ function grandPrixCountryCode(event) {
 }
 
 function escapeUI(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+  return ApexChartKit.escapeHtml(value);
 }
 
 function selectOptionContent(option) {
@@ -785,17 +785,6 @@ function compoundBadgeMarkup(compound) {
   return `<svg class="compound-badge" viewBox="0 0 32 32" role="img" aria-label="${name}" width="26" height="26"><title>${name}</title><circle cx="16" cy="16" r="15" fill="#202124"/><circle cx="16" cy="16" r="12" fill="none" stroke="${spec[1]}" stroke-width="3" stroke-dasharray="31.7 6" transform="rotate(-76 16 16)"/><text x="16" y="16.5" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="15" font-weight="700">${spec[0]}</text></svg>`;
 }
 
-// A tyre drawn by the app (dark sidewall, the compound's colour stripe, a five-spoke rim), in place of the tyre maker's images.
-function tyreImageMarkup(compound) {
-  const colour = ApexChartKit.tyreColour(compound);
-  if (!colour) return '';
-  const spokes = [0, 72, 144, 216, 288].map(a => { const r = a * Math.PI / 180; return `M${(16 + 2.6 * Math.sin(r)).toFixed(2)} ${(16 - 2.6 * Math.cos(r)).toFixed(2)}L${(16 + 7 * Math.sin(r)).toFixed(2)} ${(16 - 7 * Math.cos(r)).toFixed(2)}`; }).join('');
-  return `<svg class="tyre-image" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">`
-    + `<circle cx="16" cy="16" r="15.5" fill="#18181a"/><circle cx="16" cy="16" r="15.1" fill="none" stroke="#2c2c30" stroke-width=".8"/>`
-    + `<circle cx="16" cy="16" r="11.7" fill="none" stroke="${colour}" stroke-width="2.3"/>`
-    + `<circle cx="16" cy="16" r="8.7" fill="#2b2b2f" stroke="#46464c" stroke-width=".8"/>`
-    + `<path d="${spokes}" stroke="#5e5e66" stroke-width="1.3" stroke-linecap="round"/><circle cx="16" cy="16" r="2.3" fill="#707078"/></svg>`;
-}
 
 function traceLapIsVisible(lap) {
   return !hiddenTraceKeys.has(telemetryKey(lap));

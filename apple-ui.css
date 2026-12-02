@@ -76,10 +76,8 @@ main.sidebar-collapsed .sidebar { display: flex; opacity: 0; visibility: hidden;
 #driverPills .driver-pill-identity strong { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .driver-pill-identity small { text-align: left; }
 .team-logo { display: inline-grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; margin: 0; }
-.tyre-image { display: block; flex: 0 0 auto; width: 32px; height: 32px; object-fit: contain; }
 .team-logo-fallback { display: block; width: 7px; height: 20px; }
 .tire-option::before { display: none; }
-.tire-option .tyre-image { width: 40px; height: 40px; }
 .tire-option { grid-template-columns: 40px minmax(0, 1fr); }
 .tire-copy { display: grid; gap: 3px; }
 .run-toolbar .compare-all-btn:hover:not(:disabled) { transform: none; }

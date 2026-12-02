@@ -732,11 +732,6 @@ function renderGenericCircuit(canvas, empty) {
   }
 }
 
-function miniSectorBounds(totalDistance, fraction, segmentLength = 25) {
-  const index = Math.max(0, Math.min(Math.ceil(totalDistance / segmentLength) - 1, Math.floor(fraction * totalDistance / segmentLength)));
-  return {start: index * segmentLength / totalDistance, end: Math.min(1, (index + 1) * segmentLength / totalDistance)};
-}
-
 function miniSectorGeometryPoints(geometry, start, end, pointAt) {
   const points = [pointAt(start)];
   // Use the very same dense vertices as the outline, not coarser chords
