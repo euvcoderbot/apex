@@ -120,10 +120,20 @@ class LiveAuthentication(unittest.TestCase):
                 else:
                     manager.source.stop()
 
+        # CI installs FastF1 without its optional live-timing dependencies (signalrcore, websockets: see pyproject.toml),
+        # so FastF1's live client cannot be imported there. Stand in for the two modules LiveSource.run imports.
+        import types
+        client = types.ModuleType('fastf1.livetiming.client'); client.SignalRClient = Client
+        completion = types.ModuleType('signalrcore.messages.completion_message')
+        completion.CompletionMessage = type('CompletionMessage', (), {})
+        stubs = {'fastf1.livetiming.client': client, 'signalrcore': types.ModuleType('signalrcore'),
+                 'signalrcore.messages': types.ModuleType('signalrcore.messages'),
+                 'signalrcore.messages.completion_message': completion}
+        import fastf1.livetiming as livetiming
         with tempfile.TemporaryDirectory() as folder:
             manager = lt.LiveManager(Path(folder))
             with patch.object(lt, 'stored_token_status', side_effect=lambda: dict(auth)), \
-                 patch('fastf1.livetiming.client.SignalRClient', Client):
+                 patch.dict(sys.modules, stubs), patch.object(livetiming, 'client', client, create=True):
                 manager.source = lt.LiveSource(manager.state, Path(folder))
                 manager.source.run()
 
