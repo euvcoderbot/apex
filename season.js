@@ -3,6 +3,7 @@
    (parsed FIA documents), fetched through the same cached data path as the other views. Loaded after the page
    (lazy module), so it never delays the session view. Text from data is always set as text or escaped. */
 (() => {
+  const kit = globalThis.ApexChartKit; // chart-kit.js: statistics, ticks, lap times, tyre colours, chart keys
   // The rail lists the sections (Home, Session analysis, Car performance, Season, Tracks); a section's pages are the small
   // pills at the top of its page. Season's pills: Calendar to Reliability. Form is part of Drivers (?tab=form opens it).
   const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
@@ -2277,23 +2278,21 @@
     return card('Grand Prix results', pills, el('p', 'season-footnote', note),
       rows.length ? wrap(table) : empty('No ' + sessionName.toLowerCase() + ' results published for ' + data.year + ' yet.'));
   }
-  const lapTime = t => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(3).padStart(6, '0')}`; };
+  const lapTime = t => kit.lapClock(t);
   // Sprint qualifying: each sprint weekend's captured session, its classification and every driver's best timed lap.
   const sprintQualifying = new Map();
   function loadSprintQualifying(data) {
     const year = data.year, request = window.apexDataRequest;
     if (sprintQualifying.get(year) || typeof request !== 'function') return Promise.resolve();
-    return seasonEvents(year).then(events => Promise.all(data.rounds.filter(r => r.sprint?.length).map(async r => {
+    return Promise.all([seasonEvents(year), loadSeasonPace(year)]).then(([events, summary]) => Promise.all(data.rounds.filter(r => r.sprint?.length).map(async r => {
       const event = events.find(e => e.round === r.round);
       if (!event) return [r.round, []];
+      // The season summary carries finished rounds (scripts/build-season-pace.mjs); only newer ones load the whole session.
+      const saved = summary?.sprintQualifying?.[r.round];
+      if (saved?.length) return [r.round, saved];
       const session = await request('/api/session?' + new URLSearchParams({year, gp: event.name, session: 'Sprint Qualifying', round: r.round})).catch(() => null);
-      const rows = (session?.drivers || []).map(d => {
-        const laps = (d.laps || []).filter(l => Number.isFinite(l.time) && l.time > 0 && !l.deleted && !l.in_lap && !l.out_lap);
-        // Best lap in each part (SQ1, SQ2, SQ3 come through as Q1-Q3 phases) and overall.
-        const part = k => { const t = laps.filter(l => l.phase === k).map(l => l.time); return t.length ? Math.min(...t) : null; };
-        return {code: d.code, position: d.position, best: laps.length ? Math.min(...laps.map(l => l.time)) : null, q1: part('Q1'), q2: part('Q2'), q3: part('Q3')};
-      }).filter(x => x.position);
-      return [r.round, rows.sort((a, b) => a.position - b.position)];
+      // Best lap in each part (SQ1, SQ2, SQ3 come through as Q1-Q3 phases) and overall.
+      return [r.round, ApexLapRules.partBests(session)];
     }))).then(entries => { sprintQualifying.set(year, new Map(entries)); });
   }
   function sprintQualifyingClassification(data, rows) {
@@ -2346,7 +2345,7 @@
     return eventsCache[year];
   };
   const reportCache = {};
-  const TYRE = {SOFT: '#ff493e', MEDIUM: '#ffd735', HARD: '#f5f5f7', INTERMEDIATE: '#43cf79', WET: '#3395ff'};
+  const TYRE = kit.TYRE_COLOURS;
   function loadReport(year, round) {
     const key = `${year}:${round}`;
     if (reportCache[key]) return reportCache[key];
@@ -2402,7 +2401,7 @@
       const sc = periods('SC'), vsc = periods('VSC'), red = periods('RED');
       const visits = (report.pits?.visits || []).filter(v => v.visit_type === 'service');
       const best = (list, key) => list.reduce((a, b) => (a == null || b[key] < a[key] ? b : a), null);
-      const fastestLap = best(drivers.flatMap(d => d.laps.filter(l => Number.isFinite(l.time) && !l.deleted).map(l => ({code: d.code, time: l.time, lap: l.lap}))), 'time');
+      const fastestLap = best(drivers.flatMap(d => d.laps.filter(ApexLapRules.timed).map(l => ({code: d.code, time: l.time, lap: l.lap}))), 'time');
       const longest = best(drivers.flatMap(d => stintsOf(d).map(s => ({code: d.code, laps: -s.laps, compound: s.compound}))), 'laps');
       const fastestStop = best(visits.filter(v => Number.isFinite(v.stop_duration)), 'stop_duration');
       const mover = best(r.race.filter(x => x.position && x.grid).map(x => ({id: x.driver, gain: -(x.grid - x.position)})), 'gain');
@@ -2816,7 +2815,7 @@
     return null;
   }
   const signed = (v, digits = 2, unit = '') => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}${unit}`;
-  const median = values => { const v = values.filter(Number.isFinite).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+  const median = kit.median;
 
   // ---------- race codes: three letters per Grand Prix, as F1's own graphics use ----------
   const RACE_CODES = [['australia', 'AUS'], ['chin', 'CHN'], ['japan', 'JPN'], ['bahrain', 'BHR'], ['saudi', 'KSA'], ['miami', 'MIA'],
@@ -2910,10 +2909,7 @@
     scope.addEventListener('focusout', hideChartTip);
     scope.addEventListener('keydown', event => {
       const mark = event.target.closest?.('[data-tip]');
-      if (!mark || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      const marks = [...(mark.closest(TIP_GROUP) || mark.parentElement).querySelectorAll('[data-tip]')], index = marks.indexOf(mark);
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? marks.length - 1 : Math.max(0, Math.min(marks.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)));
-      event.preventDefault(); marks.forEach((node, i) => node.setAttribute('tabindex', i === next ? '0' : '-1')); marks[next].focus();
+      if (mark) kit.stepMarks(event, [...(mark.closest(TIP_GROUP) || mark.parentElement).querySelectorAll('[data-tip]')], mark);
     });
     scope.addEventListener('pointerleave', event => { if (!tipCard?.contains(event.relatedTarget)) hideChartTip(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hideChartTip(); });
@@ -3174,13 +3170,7 @@
   // Round ticks for a value range. Outward (the default): the first tick is at or below the smallest value and the last at or
   // above the largest, so the labelled range always encloses the data and nothing runs past the outer gridlines. Inward
   // keeps every tick inside the range (positions: there is no P0).
-  function niceTicks(lo, hi, count, {outward = true} = {}) {
-    const span = hi - lo || 1, raw = span / Math.max(1, count), mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw - 1e-12) * mag;
-    const first = (outward ? Math.floor(lo / step + 1e-9) : Math.ceil(lo / step - 1e-9)) * step;
-    const last = (outward ? Math.ceil(hi / step - 1e-9) : Math.floor(hi / step + 1e-9)) * step;
-    const out = []; for (let v = first; v <= last + step * 1e-6; v += step) out.push(Math.round(v * 1e6) / 1e6);
-    return out;
-  }
+  const niceTicks = kit.niceTicks;
   // Room left of the plot for the longest axis label (about 6.2 px a character at the axis size, plus the gap).
   const axisRoom = labels => Math.max(36, Math.ceil(Math.max(...labels.map(t => String(t).length)) * 6.2 + 12));
   function htmlNode(markup) { const t = document.createElement('template'); t.innerHTML = markup; return t.content.firstElementChild; }
@@ -4136,7 +4126,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
           const session = await request('/api/session?' + new URLSearchParams({year, gp: event.name, session: name, round: r.round})).catch(() => null);
           const best = {};
           for (const d of session?.drivers || []) {
-            const t = (d.laps || []).filter(l => Number.isFinite(l.time) && l.time > 0 && !l.deleted && !l.in_lap && !l.out_lap).map(l => l.time);
+            const t = (d.laps || []).filter(ApexLapRules.timed).map(l => l.time);
             if (t.length) best[d.code] = Math.min(...t);
           }
           out.push({r, name, best});

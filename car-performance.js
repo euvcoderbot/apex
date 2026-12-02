@@ -1,12 +1,12 @@
 import {connectedRaceCornerScores,ageAdjustedRaceCornerScores} from './race-cornering.js';
 import {qualifyingRepresentatives} from './corner-geometry.js';
-import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath} from './qualifying-telemetry.js';
+import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath,driverPhaseSelections,driverPhaseWindows,representativeWindows} from './qualifying-telemetry.js';
 import {SPEED_DOMAIN_METRICS,speedDomainSeason,speedDomainEventValues,speedDomainTradeOff,speedDomainPhases,speedDomainIsLowConfidence} from './speed-domain.js';
 // APEX - Car Performance Section
 // Full parity with Session Analysis design language: Apple UI, official team logos, GP country flags, custom select menus.
 // Scientific rigor aligned with Astra GPT-6 Hybrid principles: no speculative physical regressions, sampling-aware bounds.
 
-import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace} from './performance-format.js';
+import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals} from './performance-format.js';
 import {VERIFIED_DRY_ALLOCATIONS,TYRE_ALLOCATION_SOURCES,verifiedDryGrade,grandPrixCountryCode,teamLabel} from './performance-identity.js';
 
 function rebase(rows, keys) {
@@ -24,23 +24,13 @@ async function get(path, signal, cache='default') {
   if(refreshPerformance&&!refreshedPaths.has(path)){refreshedPaths.add(path);path+=(path.includes('?')?'&':'?')+(measured?'refresh=1':'fresh=true');}
   if(measured&&window.apexMeasurementRequest)return window.apexMeasurementRequest(path,signal);
   if(window.apexDataRequest&&!path.startsWith('/api/race-corners'))return window.apexDataRequest(path,signal);
-  for(let attempt=0;attempt<4;attempt++) {
-    try {
-      const response=await fetch(path.startsWith('/api/race-corners')?path:'/api/data?'+new URLSearchParams({path}), {signal,cache});
-      const payload=await response.json().catch(()=>{if(!response.ok)return {};const error=new Error('API returned an invalid response');error.status=502;throw error;});
-      if(response.ok)return payload;
-      const error=new Error(typeof payload.detail==='string'?payload.detail:`Request failed (${response.status})`);
-      error.status=response.status;throw error;
-    } catch(error) {
-      if(signal?.aborted||error.name==='AbortError'||attempt===3||/not been published/i.test(error.message)||error.status&&!([408,429,502,503,504].includes(error.status)))throw error;
-      await new Promise((resolve,reject)=>{
-        const abort=()=>{clearTimeout(timer);reject(signal.reason||new DOMException('Stopped','AbortError'));};
-        const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},1000*2**attempt);
-        signal?.addEventListener('abort',abort,{once:true});
-        if(signal?.aborted)abort();
-      });
-    }
-  }
+  // Retries, timeouts and caching live in one place (session-state.js fetchSessionData behind apexDataRequest).
+  // Without it (tools, tests) this is one plain request.
+  const response=await fetch(path.startsWith('/api/race-corners')?path:'/api/data?'+new URLSearchParams({path}), {signal,cache});
+  const payload=await response.json().catch(()=>{if(!response.ok)return {};const error=new Error('API returned an invalid response');error.status=502;throw error;});
+  if(response.ok)return payload;
+  const error=new Error(typeof payload.detail==='string'?payload.detail:`Request failed (${response.status})`);
+  error.status=response.status;throw error;
 }
 
 function performanceSessionTime(value) {
@@ -123,19 +113,21 @@ function telemetrySubjectControls() {
 function cornerSessionControls() {
   return `<div class="performance-scope-toggle" role="group" aria-label="Cornering session">${[['qualy','Qualifying'],['race','Race']].map(([key,label])=>`<button type="button" data-corner-session="${key}" aria-pressed="${cornerSession===key}">${label}</button>`).join('')}</div>`;
 }
+// Qualifying Cornering: /api/qualifying-corners. Straight line and Braking (both subjects) come from loadSpeedDomain,
+// one trace-batch per GP and subject, so these views never fetch the same laps twice under two lap rules.
 async function loadQualifyingMetrics(retry=false,automatic=false) {
-  if(qualifyingMetricsRunning||!context||activeMetric==='corners'&&cornerSession==='race')return;
-  const subject=telemetrySubject,wantCorners=activeMetric==='corners',id=generation,year=context.year;
-  const jobs=events.filter(e=>e.Q&&(!(wantCorners?e.cornerSubjects?.[subject]:e.driverTelemetryReady)||retry)
-    &&firstTelemetryAttempt(e,(wantCorners?'corners:':'telemetry:')+subject,automatic));
+  if(qualifyingMetricsRunning||!context||activeMetric!=='corners'||cornerSession!=='qualy')return;
+  const subject=telemetrySubject,id=generation,year=context.year;
+  const jobs=events.filter(e=>e.Q&&(!e.cornerSubjects?.[subject]||retry)
+    &&firstTelemetryAttempt(e,'corners:'+subject,automatic));
   if(!jobs.length)return;
   qualifyingMetricsController=new AbortController();const signal=qualifyingMetricsController.signal;
   qualifyingMetricsRunning=true;render();
   async function worker(){while(jobs.length&&!signal.aborted){
     const event=jobs.shift();
-    updateStatus(`Qualifying ${wantCorners?'corners':'driver telemetry'} · ${event.name} · ${subject}…`,true);
+    updateStatus(`Qualifying corners · ${event.name} · ${subject}…`,true);
     try{
-      if(wantCorners){
+      {
         const p=new URLSearchParams({year,gp:event.name,round:event.round,subject,...(retry?{refresh:'1'}:{})});
         const measured=await get('/api/qualifying-corners?'+p,signal);
         if(id!==generation||signal.aborted)return;
@@ -156,25 +148,6 @@ async function loadQualifyingMetrics(retry=false,automatic=false) {
           entries:measured.received,requested:measured.requested,
           requestErrors:(measured.requestErrors||[]).map(e=>e.driver+': '+e.reason),
           incomplete:(measured.entrants||[]).filter(e=>!measured.traces?.[e.driver]||measured.traces[e.driver].corner_missing?.length).map(e=>e.team)};
-      }else{
-        const base=new URLSearchParams({year,gp:event.name,round:event.round,session:'Q'});
-        event.qualifyingSession ||= await get('/api/session?'+base,signal);
-        const session={...event.qualifyingSession,year,event:event.name};
-        const rows=qualifyingRepresentatives(session,subject,event.Q.teams);
-        const identities=rows.map(row=>({team:row.driver.code,color:row.driver.team_color,displayName:row.driver.name,
-          logoTeam:row.driver.team,driver:row.driver.code,lap:{driver:row.driver.code,number:row.driver.number,
-            lap:row.lap,time:row.time,start:row.lap_start_seconds,end:row.lap_end_seconds,
-            sectors:[row.s1,row.s2,row.s3],phase:row.phase,compound:row.compound}}));
-        event.qualifyingDrivers=identities;
-        const windows=identities.map(t=>({...t.lap,team:t.team,team_name:t.team,driver_number:t.lap.number,
-          qualifying_best_time:t.lap.time,qualifying_best_driver:t.lap.driver,qualifying_best_lap:t.lap.lap}));
-        const batch=windows.length>=3?await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp:event.name,windows:JSON.stringify(windows)}),signal):{teams:{}};
-        if(id!==generation||signal.aborted)return;
-        event.driverTraces=batch.teams||{};event.driverTraceExcluded=batch.excluded||{};
-        if(batch.speed_domain?.cars)(event.speedDomain ||= {}).driver=batch.speed_domain;
-        event.driverTelemetryReady=!batch.error&&!Object.keys(event.driverTraceExcluded).length;
-        event.driverNativeSpeedObservations=batch.native_speed_observations||{};
-        for(const trace of Object.values(event.driverTraces)){trace.braking_selection_policy='fastest-qualifying-lap-only';trace.braking_selection ||= trace.selection;}
       }
       delete event.qualifyingMetricsError;
     }catch(error){if(signal.aborted)return;event.qualifyingMetricsError=error.message;}
@@ -505,7 +478,7 @@ async function analyse(refresh=false) {
   // Pit timing is independent of qualifying/race laps and telemetry. Fetch it
   // immediately when that view is open, rather than waiting for every trace.
   if(activeMetric==='pits') loadPitData();
-  if((activeMetric==='corners'&&cornerSession==='qualy')||telemetrySubject==='driver'&&['straight','braking'].includes(activeMetric))void loadQualifyingMetrics();
+  if(activeMetric==='corners'&&cornerSession==='qualy')void loadQualifyingMetrics();
 
   async function worker() {
     while(jobs.length && !signal.aborted) {
@@ -541,16 +514,9 @@ async function analyse(refresh=false) {
 function speedDomainActive() {
   return speedDomainMethod==='speed'&&(activeMetric==='braking'||activeMetric==='straight'||activeMetric==='corners'&&cornerSession==='qualy');
 }
-// Speed-domain metrics come from the same trace-batch as straight line and
-// braking: the fastest qualifying lap per team (or per driver).
-function driverSelectionsFromQualifying(teams) {
-  const best=new Map();
-  for(const team of teams||[])for(const p of team.phase_details||[]){
-    if(!finite(p.time)||!finite(p.start)||!finite(p.end)||p.lap==null||p.number==null||!p.driver)return null;
-    if(!best.has(p.driver)||p.time<best.get(p.driver).time)best.set(p.driver,{...p,teamName:team.team,color:team.color});
-  }
-  return best.size>=3?[...best.values()]:null;
-}
+// Speed-domain metrics (Straight line, Braking, qualifying Cornering bands): one trace-batch per GP and subject.
+// Teams: each team's fastest qualifying lap. Drivers: qualifying-telemetry.js driverPhaseSelections, else the
+// session's representative laps (the rule shared with scripts/precompute-local.mjs).
 async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
   if(!context||speedDomainRunning[subject])return;
   const id=generation,year=context.year;
@@ -573,7 +539,7 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
           if(id!==generation||signal.aborted)return;
           if(Object.values(expanded?.speed_domain?.cars||{}).filter(car=>car.lap_evidence?.laps>=2).length>=3){
             if(subject==='driver'){
-              const identities=driverSelectionsFromQualifying(event.Q.teams)||[];
+              const identities=driverPhaseSelections(event.Q.teams)||[];
               event.qualifyingDrivers ||= identities.map(p=>({team:p.driver,color:p.color,displayName:p.driver,logoTeam:p.teamName,driver:p.driver}));
             }
             (event.speedDomain ||= {})[subject]={...expanded.speed_domain,samplePolicy:'repeat'};
@@ -585,23 +551,19 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
       }
       let windows;
       if(subject==='team')windows=fastestTeamTelemetrySelections(event.Q.teams);
-      else if(driverSelectionsFromQualifying(event.Q.teams)){
+      else if(driverPhaseSelections(event.Q.teams)){
         // Each driver's fastest qualifying lap is already in the qualifying
         // analysis; loading the whole session again cost ~20 s per GP cold.
-        const picked=driverSelectionsFromQualifying(event.Q.teams);
+        const picked=driverPhaseSelections(event.Q.teams);
         event.qualifyingDrivers ||= picked.map(p=>({team:p.driver,color:p.color,displayName:p.driver,logoTeam:p.teamName,driver:p.driver}));
-        windows=picked.map(p=>({driver:p.driver,number:p.number,lap:p.lap,time:p.time,start:p.start,end:p.end,sectors:p.sectors,phase:p.phase,
-          compound:p.compound,team:p.driver,team_name:p.driver,driver_number:p.number,qualifying_best_time:p.time,qualifying_best_driver:p.driver,qualifying_best_lap:p.lap}));
+        windows=driverPhaseWindows(picked);
       }
       else{
         const base=new URLSearchParams({year,gp:event.name,round:event.round,session:'Q'});
         event.qualifyingSession ||= await get('/api/session?'+base,signal);
-        const identities=qualifyingRepresentatives({...event.qualifyingSession,year,event:event.name},subject,event.Q.teams).map(row=>({team:row.driver.code,
-          color:row.driver.team_color,displayName:row.driver.name,logoTeam:row.driver.team,driver:row.driver.code,lap:{driver:row.driver.code,number:row.driver.number,
-          lap:row.lap,time:row.time,start:row.lap_start_seconds,end:row.lap_end_seconds,sectors:[row.s1,row.s2,row.s3],phase:row.phase,compound:row.compound}}));
-        event.qualifyingDrivers ||= identities;
-        windows=identities.map(t=>({...t.lap,team:t.team,team_name:t.team,driver_number:t.lap.number,
-          qualifying_best_time:t.lap.time,qualifying_best_driver:t.lap.driver,qualifying_best_lap:t.lap.lap}));
+        const rows=qualifyingRepresentatives({...event.qualifyingSession,year,event:event.name},subject,event.Q.teams);
+        event.qualifyingDrivers ||= rows.map(row=>({team:row.driver.code,color:row.driver.team_color,displayName:row.driver.name,logoTeam:row.driver.team,driver:row.driver.code}));
+        windows=representativeWindows(rows);
       }
       if(windows.length<3)throw new Error('Fewer than three qualifying laps have exact timing boundaries.');
       // Speed-only: skip the retired window-timing alignment on the server.
@@ -1058,7 +1020,8 @@ function tradeOffPlot(model) {
   });
   const unit=model.several?'% of lap':'s';
   // Four to seven round ticks on each axis, labelled with the step's decimals so 0.25 and 0.5 read alike.
-  const ticks=(a,b,most=7)=>{const step=[.001,.002,.0025,.005,.01,.02,.025,.05,.1,.2,.25,.5,1,2].find(st=>(b-a)/st<=most)||5;const digits=(String(step).split('.')[1]||'').length;const out=[];for(let v=Math.ceil(a/step-1e-9)*step;v<=b+1e-12;v+=step)out.push((+v.toFixed(4)).toFixed(digits));return out;};
+  // Inside the plotted range, at most `most` intervals (chart-kit.js niceTicks), labelled with the decimals the step needs.
+  const ticks=(a,b,most=7)=>{const t=niceTicks(a,b,most,{outward:false}),digits=t.length>1?stepDecimals(t[1]-t[0]):0;return t.map(v=>v.toFixed(digits));};
   let svg=`<svg class="trade-off-plot" viewBox="0 0 ${W} ${H}" role="group" aria-label="Time lost on the straights against time lost in corners, per team; use arrow keys to inspect values">`;
   for(const v of ticks(x0,x1,W<500?4:7))svg+=`<line class="grid" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${T}" y2="${H-B}"/><text class="axis" x="${X(v).toFixed(1)}" y="${H-B+14}" text-anchor="middle">${v}</text>`;
   for(const v of ticks(y0,y1,5))svg+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="axis" x="${L-6}" y="${(Y(v)+3.5).toFixed(1)}" text-anchor="end">${v}</text>`;

@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {withLapRules} from './app-source.mjs';
 
 // session-overview.js in a sandbox: its pure parts need nothing from the page.
 function overview() {
   const box = {window: {}, document: {getElementById: () => null, addEventListener() {}}};
-  vm.createContext(box);
+  withLapRules(box);
   vm.runInContext(readFileSync('session-overview.js', 'utf8'), box);
   return box.window.ApexSessionOverview;
 }

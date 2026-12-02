@@ -1,5 +1,5 @@
 // Requires the loopback runner. No hosted API fallback is permitted.
-import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath} from '../qualifying-telemetry.js';
+import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath,driverPhaseSelections,driverPhaseWindows,representativeWindows} from '../qualifying-telemetry.js';
 import {qualifyingRepresentatives} from '../corner-geometry.js';
 import {readFile,readdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -84,16 +84,9 @@ const session=await get('/api/session?'+new URLSearchParams({year,gp,round,sessi
 // Use the browser's exact representative-selection function and property order.
 const windows=fastestTeamTelemetrySelections(q.teams);
 batch=await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp,windows:JSON.stringify(windows),measures:'speed'}));
-// Same driver windows, field order included, as the page (car-performance.js
-// driverSelectionsFromQualifying), so the cached batch is the one it requests.
-const fromPhases=(()=>{const best=new Map();for(const team of q.teams||[])for(const p of team.phase_details||[]){
-  if(![p.time,p.start,p.end].every(Number.isFinite)||p.lap==null||p.number==null||!p.driver)return null;
-  if(!best.has(p.driver)||p.time<best.get(p.driver).time)best.set(p.driver,p);}
-  return best.size>=3?[...best.values()].map(p=>({driver:p.driver,number:p.number,lap:p.lap,time:p.time,start:p.start,end:p.end,sectors:p.sectors,phase:p.phase,
-    compound:p.compound,team:p.driver,team_name:p.driver,driver_number:p.number,qualifying_best_time:p.time,qualifying_best_driver:p.driver,qualifying_best_lap:p.lap})):null;})();
-const driverWindows=fromPhases||qualifyingRepresentatives({...session,year,event:gp},'driver',q.teams).map(row=>({driver:row.driver.code,number:row.driver.number,lap:row.lap,time:row.time,start:row.lap_start_seconds,end:row.lap_end_seconds,
-  sectors:[row.s1,row.s2,row.s3],phase:row.phase,compound:row.compound,team:row.driver.code,team_name:row.driver.code,driver_number:row.driver.number,
-  qualifying_best_time:row.time,qualifying_best_driver:row.driver.code,qualifying_best_lap:row.lap}));
+// The page's own driver rule and window builder (qualifying-telemetry.js), so the cached batch is the one it requests.
+const picked=driverPhaseSelections(q.teams);
+const driverWindows=picked?driverPhaseWindows(picked):representativeWindows(qualifyingRepresentatives({...session,year,event:gp},'driver',q.teams));
 await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp,windows:JSON.stringify(driverWindows),measures:'speed'}));
 for(const subject of ['team','driver']){
   const expanded=repeatQualifyingTelemetrySelections(q.teams,subject);

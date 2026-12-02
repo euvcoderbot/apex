@@ -1406,7 +1406,8 @@ function drawRealChart(name) {
   const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
   const refLap = circuit?.lap || loaded.find(lap => telemetryCache.get(telemetryKey(lap))?.length) || loaded[0];
   const refSamples = circuit?.samples || telemetryCache.get(telemetryKey(refLap));
-  const totalDist = refSamples?.length ? referenceDistance() : 5891;
+  // Without reference telemetry the lap length is unknown: no distance ticks, corners or sector lines (never a made-up length).
+  const totalDist = refSamples?.length ? referenceDistance() : NaN;
   const axisLeft = TRACE_PLOT_LEFT;
   const speedCornerMarkers = resolveCornerMarkers(refSamples, totalDist, refLap?.cornerMarkers);
   // The speed trace gets up to two rows of turn tags (one when narrow); the shorter channels one row.

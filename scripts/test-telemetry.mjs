@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import '../chart-kit.js'; // telemetry-model.js reads ApexChartKit, loaded before it on the page
 import '../telemetry-model.js';
 
 const { build, evaluate } = globalThis.TelemetryReconstruction;

@@ -794,17 +794,19 @@ test('straight common coverage retains the widest field before extra GPs',()=>{
   assert.deepEqual([...corrected.coverage.events],['One']);
 });
 
-test('temporary telemetry errors retry, permanent failures and cancellation do not',async()=>{
+test('car performance requests go through the one retrying data path; without it a request is made once',async()=>{
+  // Retries and timeouts are session-state.js fetchSessionData's job (tested above); car-performance.js must not add a second loop.
   const source=readFileSync('car-performance.js','utf8');let requests=0;
-  const box={window:{},URLSearchParams,refreshPerformance:false,DOMException,setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},
-    fetch:async()=>({ok:++requests===3,status:503,json:async()=>({detail:'busy'})})};
+  const box={window:{},URLSearchParams,refreshPerformance:false,DOMException,
+    fetch:async()=>({ok:false,status:503,json:async()=>({detail:'busy'})})};
   vm.createContext(box);vm.runInContext(source.slice(source.indexOf('async function get('),source.indexOf('function completed(')),box);
-  await box.get('/api/telemetry');assert.equal(requests,3);
-  requests=0;box.fetch=async()=>{requests++;return {ok:false,status:422,json:async()=>({detail:'unsupported'})};};
-  await assert.rejects(()=>box.get('/api/telemetry'),/unsupported/);assert.equal(requests,1);
-  const controller=new AbortController();controller.abort();
-  box.fetch=async()=>{requests++;throw controller.signal.reason;};
-  await assert.rejects(()=>box.get('/api/telemetry',controller.signal),{name:'AbortError'});assert.equal(requests,2);
+  box.fetch=async()=>{requests++;return {ok:false,status:503,json:async()=>({detail:'busy'})};};
+  await assert.rejects(()=>box.get('/api/telemetry'),/busy/);assert.equal(requests,1);
+  const routed=[];box.window.apexDataRequest=async path=>{routed.push(path);return {ok:true};};
+  box.window.apexMeasurementRequest=async path=>{routed.push('measured:'+path);return {ok:true};};
+  assert.deepEqual(await box.get('/api/telemetry'),{ok:true});
+  await box.get('/api/race-corners?year=2026');
+  assert.deepEqual(routed,['/api/telemetry','measured:/api/race-corners?year=2026']);assert.equal(requests,1);
   assert.match(source,/cornerSubjects\[subject\]=measured.complete/);
   assert.match(source,/if\(activeMetric==='pits'\) loadPitData\(\);\s*if\([^\n]+loadQualifyingMetrics\(\)/);
 });

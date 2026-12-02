@@ -61,7 +61,7 @@ function bindAllChartHover() {
     drawMapHover();
 
     const refSamples = telemetryCache.get(telemetryKey(loaded[0]));
-    const maxDistance = refSamples?.length ? referenceDistance() : 5891;
+    const maxDistance = refSamples?.length ? referenceDistance() : NaN; // unknown without reference telemetry
 
     let hasReconstructedValue = false;
     let hasLowConfidenceValue = false;
@@ -113,7 +113,7 @@ function bindAllChartHover() {
     canvas.setAttribute('aria-valuenow', String(Math.round(fraction * 1000)));
     // Every visible lap, as the tooltip shows them: a screen reader heard only the reference lap's value before.
     const summary = entries.map(({lap, index, series}) => `${lap.code}: ${readingFor(hoveredChartName, lap, index, series)}`).join(', ');
-    canvas.setAttribute('aria-valuetext', `${((fraction * maxDistance) / 1000).toFixed(2)} km${summary ? ' · ' + summary : ''}`);
+    canvas.setAttribute('aria-valuetext', [Number.isFinite(maxDistance) ? `${((fraction * maxDistance) / 1000).toFixed(2)} km` : `${Math.round(fraction * 100)}% of lap`, summary].filter(Boolean).join(' · '));
 
     const allChannels = window.hoverAllChannels !== false;
     let body;

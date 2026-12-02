@@ -1269,8 +1269,15 @@ def openf1_lap_telemetry(
     )
 
 
-@lru_cache(maxsize=16)
 def load_session(year: int, gp: str, session_name: str, round_number: int | None = None):
+    """One loaded FastF1 session per (year, GP, session). The calendar round is
+    accepted for callers' convenience but never used to pick the event (see
+    _load_session), so it must not split the cache into two copies."""
+    return _load_session(year, gp, session_name)
+
+
+@lru_cache(maxsize=16)
+def _load_session(year: int, gp: str, session_name: str):
     # Do not pass the calendar round straight to the F1 Timing schedule. That
     # schedule may only contain weekends with timing data available, so its
     # round numbers are not always the championship round numbers. In the

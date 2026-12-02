@@ -10,11 +10,10 @@ import math
 import numpy as np
 
 from fia_energy_params import get_fia_energy_envelope
+from lap_rules import DRY_COMPOUNDS, TELEMETRY_CANDIDATE_RATIO, clean
 from pace_models import tyre_curve, compound_age_basis, qualifying_conditions
 from telemetry_sources import observed_brake, observed_throttle
 
-DRY_COMPOUNDS = {'SOFT', 'MEDIUM', 'HARD', 'HYPERSOFT', 'ULTRASOFT',
-                 'SUPERSOFT', 'SUPERHARD'}
 TYRE_FUEL_GAIN_S_PER_LAP = 0.060  # Explicit approximation, not a measured fuel load.
 
 
@@ -259,13 +258,6 @@ def joint_tyre_slopes(stints):
         centre = float(median(values.values()))
         out.update({(driver, compound): value-centre for driver, value in values.items()})
     return out
-
-
-def clean(lap):
-    return (lap['time'] is not None and lap['time'] > 0 and lap['accurate']
-            and not lap['pit'] and not lap['deleted'] and lap['track'] == '1'
-            and lap['compound'] in DRY_COMPOUNDS
-            and lap.get('rain') is False)
 
 
 def records(data):
@@ -1068,7 +1060,7 @@ def analyze(data, traffic=2):
                 'telemetry_candidates': sorted(
                     [r for r in valid if r['team'] == name and r['compound'] in DRY_COMPOUNDS
                      and r['rain'] is False and laps
-                     and r['time'] <= min(x['time'] for x in laps)*1.01],
+                     and r['time'] <= min(x['time'] for x in laps)*TELEMETRY_CANDIDATE_RATIO],
                     key=lambda r: r['time'])[:6],
                 'phase_count': len(phases),
                 'phase_details': team_phase_details,

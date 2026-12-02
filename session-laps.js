@@ -120,7 +120,7 @@ function renderDrivers() {
 
 
 function fastestTimedLap(driver) {
-  const timed = driver?.laps?.filter(lap => Number.isFinite(lap.time) && lap.time > 0 && !lap.in_lap && !lap.out_lap && !lap.deleted) || [];
+  const timed = driver?.laps?.filter(ApexLapRules.timed) || [];
   return timed.length ? timed.reduce((fastest, lap) => lap.time < fastest.time ? lap : fastest) : null;
 }
 
@@ -146,7 +146,7 @@ function lapRoles(laps, sessionName) {
   const ordered = [...(laps || [])].sort((a, b) => a.lap - b.lap);
   const qualifying = /qualifying|shootout/i.test(sessionName || ''), race = /^(race|sprint)$/i.test(sessionName || '');
   const set = (lap, kind) => roles.set(lap.lap, {kind, label: LAP_ROLES[kind][0], reason: LAP_ROLES[kind][1]});
-  const flagged = lap => /[2-7]/.test(String(lap.track_status || ''));
+  const flagged = ApexLapRules.flagged; // any flag, yellow included: not a push lap
   const finite = value => Number.isFinite(value) && value > 0;
   // Best time and first sector per phase, from laps that were not out-laps, under a flag or deleted.
   const bests = new Map();
@@ -236,7 +236,7 @@ function renderStints() {
       return `<article class="driver-run-card" data-motion-key="run-card-${code}" style="--team:${teamColor}"><header class="run-card-header"><div class="run-driver">${teamLogoMarkup(display[4], display[1])}<div class="run-driver-copy"><h3>${escapeUI(naturalDriverName(driver.name))}</h3><small>${code}</small></div></div></header><p class="section-empty">No laps in this session.</p></article>`;
     }
 
-    const timedLaps = driver.laps.filter(lap => Number.isFinite(lap.time) && lap.time > 0 && !lap.in_lap && !lap.out_lap);
+    const timedLaps = driver.laps.filter(ApexLapRules.completed); // driven line to line, deleted times included
     const fastest = fastestTimedLap(driver);
     const fastestLoaded = fastest && loaded.some(item => item.code === code && item.lap === fastest.lap);
     const hasQualifyingPhases = /^(Qualifying|Q|Sprint Qualifying|Sprint Shootout|SQ)$/i.test(loadedSessionName)
@@ -355,8 +355,7 @@ function renderLoaded() {
     return;
   }
   
-  const fullTime = item => Number.isFinite(item.time) && item.time > 0 &&
-    !item.real?.in_lap && !item.real?.out_lap && !item.real?.deleted ? item.time : null;
+  const fullTime = item => ApexLapRules.timed({...item.real, time: item.time}) ? item.time : null;
   const referenceTime = fullTime(loaded[0]);
   replaceUI(root, loaded.map((item, index) => {
     const measured = fullTime(item);
@@ -411,8 +410,7 @@ function renderSectors() {
     const finite = values.filter(value => Number.isFinite(value) && value > 0);
     return finite.length ? Math.min(...finite) : null;
   };
-  const fullLapTime = item => !item.real?.in_lap && !item.real?.out_lap && !item.real?.deleted &&
-    !item.real?.display_time_estimated && Number.isFinite(item.time) && item.time > 0 ? item.time : null;
+  const fullLapTime = item => ApexLapRules.timed({...item.real, time: item.time}) && !item.real?.display_time_estimated ? item.time : null;
   const fastestLap = finiteMinimum(loaded.map(fullLapTime));
   const personalBests = new Map([...realDrivers.entries()].map(([code, driver]) => [
     code,

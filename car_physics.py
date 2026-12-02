@@ -35,6 +35,8 @@ import math
 import hashlib
 import numpy as np
 
+from lap_rules import CAR_LAP_RATIO, SESSION_LAP_RATIO
+
 G = 9.80665
 METHOD = 'speed-domain-v5-official-reference'
 # Field-median apex speed thresholds, the same convention as performance_tracks.
@@ -48,9 +50,8 @@ APEX_MATCH_M = 70.
 # Dwell near the apex: time within this fraction above the apex speed.
 DWELL_MARGIN = .15
 # Laps slower than this multiple of the car's own best are not flying laps...
-MAX_LAP_RATIO = 1.03
-# ...nor laps outside the 107% rule.
-SESSION_LAP_RATIO = 1.07
+MAX_LAP_RATIO = CAR_LAP_RATIO
+# ...nor laps outside the 107% rule (SESSION_LAP_RATIO, lap_rules.py).
 # Longitudinal speed ranges (km/h). Traction is wheelspin-limited out of slow
 # corners; the straight-line range is power/drag (and energy deployment).
 TRACTION_RANGE = (70., 170.)

@@ -8,10 +8,7 @@
   const finite = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
   const number = value => finite(value) ? Number(value) : null;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const median = values => {
-    const a = values.filter(Number.isFinite).sort((x, y) => x - y);
-    return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : null;
-  };
+  const median = globalThis.ApexChartKit.median;
   const slope = (a, b) => (b.y - a.y) / (b.t - a.t);
   const state = p => p.brake !== null && p.brake > 0 && p.throttle !== null && p.throttle <= 5
     ? 'brake' : p.brake === 0 && p.throttle !== null && p.throttle >= 97 ? 'power' : 'other';

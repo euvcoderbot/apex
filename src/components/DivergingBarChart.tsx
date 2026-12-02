@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {color, signed} from '../../performance-format.js';
+import {color, signed, quantileSorted} from '../../performance-format.js';
 import {TeamLabel, type TeamLike} from './TeamLabel';
 import {useExplanations} from './useExplanations';
 
@@ -25,7 +25,7 @@ export function DivergingBarChart({title, subtitle, rows, unit, extent, seriesKe
   // of the quartiles (one driver with a single odd stint) does not set it. Its bar runs to the edge with a break near the end
   // (is-capped); its number is shown as it is.
   const sorted = rows.map(row => row.value).sort((a, b) => a - b);
-  const quantile = (q: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+  const quantile = (q: number) => quantileSorted(sorted, q) as number;
   const iqr = sorted.length >= 8 ? quantile(.75) - quantile(.25) : 0;
   const fenceLow = iqr > 0 ? quantile(.25) - 3 * iqr : -Infinity, fenceHigh = iqr > 0 ? quantile(.75) + 3 * iqr : Infinity;
   const inside = sorted.filter(v => v >= fenceLow && v <= fenceHigh);

@@ -13,7 +13,8 @@
 (() => {
   const SVG = 'http://www.w3.org/2000/svg';
   const esc = value => (typeof escapeUI === 'function' ? escapeUI(value) : String(value ?? ''));
-  const fmtLap = t => (typeof time === 'function' ? time(t) : `${t.toFixed(3)}`);
+  const kit = globalThis.ApexChartKit;
+  const fmtLap = t => kit.lapClock(t);
   const signedS = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)} s`;
   let showSlowLaps = false, renderedOverview = '', drawnWidth = 0;
   // Draw at the card's live width, so axis labels stay readable as the page narrows.
@@ -26,7 +27,7 @@
     Math.max(1, Math.ceil(range / Math.max(1, Math.min(limit, Math.floor(width / 28)))));
 
   // A lap that counts as a representative timed lap: timed, not deleted, not a pit in- or out-lap.
-  const timed = lap => Number.isFinite(lap?.time) && lap.time > 0 && !lap.deleted && !lap.in_lap && !lap.out_lap;
+  const timed = ApexLapRules.timed;
   const bestOf = (laps, field) => { const v = laps.map(l => l[field]).filter(x => Number.isFinite(x) && x > 0); return v.length ? Math.min(...v) : null; };
 
   /** Per driver: best lap, ideal lap (sum of their best sectors), best speed trap. Exported for tests. */
@@ -144,8 +145,8 @@
   // fastest lap anyone set on that lap, so laps everyone ran slowly (rain arriving on slicks, a drying track) stay; a
   // safety car, red flag or virtual safety car always counts as slow.
   const tyreKind = lap => (/INTER|WET/i.test(String(lap.compound || '')) ? 'wet' : 'slick');
-  const isPit = lap => Boolean(lap.in_lap || lap.out_lap);
-  const neutralised = lap => /[4567]/.test(String(lap.track_status || '')) || /^(SC|VSC|RED)$/.test(lap.neutralised || '');
+  const isPit = ApexLapRules.pit;
+  const neutralised = ApexLapRules.neutralised; // SC, VSC or red: yellows are judged by pace, not excluded
   let fieldBest = null;   // lap number -> fastest timed lap of the race on that lap; rebuilt each render
   function representative(laps) {
     const best = {wet: bestOf(laps.filter(l => tyreKind(l) === 'wet'), 'time'), slick: bestOf(laps.filter(l => tyreKind(l) === 'slick'), 'time')};
@@ -181,7 +182,7 @@
       // Every lap with a time is a candidate. The driver's bests come from representative laps only. In a race the pit
       // in- and out-laps are always drawn, so a stop never breaks the line; the scale is set by the other laps and a pit
       // lap beyond it sits on the top edge (marked, with its real time in the hover card).
-      const d = realDrivers.get(code), laps = (d?.laps || []).filter(l => Number.isFinite(l?.time) && l.time > 0 && !l.deleted);
+      const d = realDrivers.get(code), laps = (d?.laps || []).filter(l => ApexLapRules.hasTime(l) && !l.deleted);
       const keep = representative(laps.filter(timed));
       return {code, colour: styles.get(code).colour, dashed: styles.get(code)?.dashed, laps: laps.filter(l => showSlowLaps || keep(l) || (fieldBest && isPit(l)))};
     }).filter(s => s.laps.length);
@@ -205,7 +206,7 @@
     let svg = `<svg class="overview-lap-chart${dense ? ' is-dense' : ''}" ${hover} viewBox="0 0 ${W} ${H}" role="group" aria-label="Lap times by lap for ${esc(codes.join(', '))}">`;  // a group: its lap points are buttons
     // Tick labels carry only the decimals the step needs: 1:16 for whole seconds, 1:16.5 for halves, 1:16.25 for quarters.
     const decimals = step >= 1 ? 0 : step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), sec = t - m * 60; return `${m}:${sec.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`; };
+    const tick = t => kit.lapClock(t, decimals);
     for (let t = yLo; t <= yHi + 1e-9; t += step) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="axis" x="${L - 8}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${esc(tick(t))}</text>`;
     const lapStep = lapAxisStep(lapHi - lapLo, W - L - R, 10);
     for (let lap = lapLo; lap <= lapHi; lap += lapStep) svg += `<text class="axis" x="${x(lap).toFixed(1)}" y="${H - 8}" text-anchor="middle">${lap}</text>`;
@@ -262,10 +263,9 @@
   // near the centre line, the median a cyan diamond (joined driver to driver by a dotted line), and a dashed line at the
   // session's fastest representative lap. Lap time runs up the chart as in the lap chart (quicker lower). Same slow-lap rule
   // as the lap chart; safety car and pit laps always left out. Hover a column for the stints.
-  const TYRE = {SOFT: '#ff493e', MEDIUM: '#ffd735', HARD: '#f5f5f7', INTERMEDIATE: '#43cf79', WET: '#3395ff'};
-  const tyreColour = c => TYRE[String(c || '').toUpperCase()] || 'var(--ui-tertiary)';
-  const quantile = (sorted, q) => { const at = (sorted.length - 1) * q, lo = Math.floor(at); return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (at - lo); };
-  const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
+  const tyreColour = c => kit.tyreColour(c, 'var(--ui-tertiary)');
+  const quantile = kit.quantileSorted;
+  const mean = kit.mean;
   let distRows = [], distGeometry = null;
   function lapDistribution() {
     const chosen = new Set(selected);
@@ -294,7 +294,7 @@
     const cx = i => L + col * (i + .5);
     distGeometry = {W, L, col};
     const decimals = step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), sec = t - m * 60; return `${m}:${sec.toFixed(decimals).padStart(3 + decimals, '0')}`; };
+    const tick = t => kit.lapClock(t, decimals);
     const f = v => v.toFixed(1);
     let svg = `<svg class="overview-lap-chart overview-dist" data-dist="1" viewBox="0 0 ${W} ${H}" role="img" aria-label="Lap time distribution of every driver">`;
     for (let t = yLo; t <= yHi + 1e-9; t += step) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${f(y(t))}" y2="${f(y(t))}"/><text class="axis" x="${L - 8}" y="${f(y(t) + 3.5)}" text-anchor="end">${esc(tick(t))}</text>`;
@@ -444,6 +444,11 @@
       ${content}`;
     if (renderedOverview !== html || !root.firstChild) {
       root.innerHTML = html; renderedOverview = html;
+      // One tab stop per plot (a loaded lap if there is one); arrow keys, Home and End step through the points.
+      for (const svg of root.querySelectorAll('svg.overview-lap-chart')) {
+        const points = [...svg.querySelectorAll('.point[data-lap]')];
+        if (points.length) kit.rovingTabStop(points, points.find(p => p.classList.contains('is-loaded')) || points[0]);
+      }
       root.querySelector('.session-summary')?.addEventListener('toggle', event => {
         if (!event.target.isConnected) return;
         summaryOpen = event.target.open;
@@ -617,6 +622,7 @@
   host.addEventListener('keydown', event => {
     if (event.key === 'Escape') hideHover();
     const point = event.target.closest?.('#sessionOverview .point');
+    if (point && kit.stepMarks(event, [...point.closest('svg').querySelectorAll('.point[data-lap]')], point)) return;
     if (point && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggleLoadedLap(point.dataset.code, Number(point.dataset.lap)); }
   });
 

@@ -1,4 +1,4 @@
-import {appSource} from './app-source.mjs';
+import {appSource,withLapRules} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -12,7 +12,7 @@ test('sector differences precede their measured times, with labelled weather rea
   let html='';const root={querySelectorAll:()=>[]};
   const box={loaded:laps,drivers:[],realDrivers:new Map(laps.map(l=>[l.code,{laps:[l.real]}])),nominatedCompounds:[],teamLogoMarkup:()=>'<i class="team-logo"></i>',
     $:()=>root,replaceUI:(r,value)=>{html=value;},getLapColor:()=> '#4781d7',getCompoundCode:()=> 'SOFT (C5)',getCompoundToneClass:()=> 'soft',tyreImageMarkup:()=> '',compoundBadgeMarkup:c=>`<svg class="compound-badge" data-c="${c}"></svg>`,time:t=>t.toFixed(3)};
-  vm.createContext(box);vm.runInContext(app.slice(app.indexOf('function renderSectors()'),app.indexOf('// Chart Constants and Configuration')),box);box.renderSectors();
+  withLapRules(box);vm.runInContext(app.slice(app.indexOf('function renderSectors()'),app.indexOf('// Chart Constants and Configuration')),box);box.renderSectors();
   const second=html.slice(html.indexOf('data-motion-key="summary-VER'));
   assert.match(html,/title="Gap to fastest compared lap">\+0\.123s/);
   assert.match(second,/title="Gap to fastest compared lap">Fastest<[\s\S]*?<strong>91\.373<\/strong>/);

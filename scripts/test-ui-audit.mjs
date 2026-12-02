@@ -46,7 +46,8 @@ test('loaded session context comes from loaded data, not pending selector values
 test('mean and median apply to multi-GP qualifying and race pace alike',()=>{
   const box={};vm.createContext(box);
   // Shared helpers live in performance-format.js (plain consts once exports are dropped).
-  vm.runInContext(readFileSync('performance-format.js','utf8').replace(/^export /gm,''),box);
+  vm.runInContext(readFileSync('chart-kit.js','utf8'),box);
+  vm.runInContext(readFileSync('performance-format.js','utf8').replace(/^export /gm,'').replace(/^import .*$/gm,''),box);
   vm.runInContext(car.slice(car.indexOf('function rebase('),car.indexOf('async function get(')),box);
   vm.runInContext(car.slice(car.indexOf('function summarisePaceTeams('),car.indexOf('function renderPace(')),box);
   const entry=(team,qualifying,race)=>({team,q:qualifying.map((pace,event)=>({event,pace,adjustedPace:pace})),

@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import time
 
+from lap_rules import OPENF1_IN_LAP_RATIO
+
 
 def retained_bundle(year, gp, code, now=None):
     """Exact, expiring completed-session inputs, never previously calculated scores."""
@@ -222,7 +224,7 @@ def pit_entry_laps(feeds, code):
             continue
         last = max(durations[driver])
         times = [t for at, t in durations[driver].items() if t and at not in exits.get(driver, ())]
-        if not durations[driver][last] or not times or durations[driver][last] > min(times) * 1.04:
+        if not durations[driver][last] or not times or durations[driver][last] > min(times) * OPENF1_IN_LAP_RATIO:
             entries.add((driver, last))
     return entries
 

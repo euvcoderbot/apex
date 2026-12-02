@@ -674,7 +674,7 @@
   // leader's over the same laps, seconds per lap (negative = catching). Pit loss: measured from this race's stops so far,
   // the median of (in-lap + out-lap - two clean laps around them); until a stop is seen it is not shown. Rejoin: where a car
   // would come out if it pitted now, counting the cars whose gap to the leader is below its gap plus the pit loss.
-  const lapClock = t => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(3).padStart(6, '0')}`; };
+  const lapClock = t => globalThis.ApexChartKit.lapClock(t);
   const gapSeconds = text => { const n = parseFloat(String(text || '').replace('+', '')); return /L/i.test(String(text || '')) ? null : (Number.isFinite(n) ? n : null); };
   function cleanLaps(number) {
     const laps = (lapLists[number] || []).filter(l => l.seconds && !l.pit);
@@ -823,7 +823,7 @@
     const y = t => T + (yHi - t) / ((yHi - yLo) || 1) * (H - T - B);
     const dense = (W - L - R) / Math.max(1, lapHi - lapLo) < 16;
     const decimals = step >= 1 ? 0 : step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`; };
+    const tick = t => globalThis.ApexChartKit.lapClock(t, decimals);
     const NS = 'http://www.w3.org/2000/svg', node = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = text; return n; };
     const svg = node('svg', {class: `overview-lap-chart live-lap-chart${dense ? ' is-dense' : ''}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Lap times by lap for ${chosen.map(d => d.code).join(', ')}`});
     for (let t = yLo; t <= yHi + 1e-9; t += step) { svg.append(node('line', {class: 'grid', x1: L, x2: W - R, y1: y(t).toFixed(1), y2: y(t).toFixed(1)}), node('text', {class: 'axis', x: L - 8, y: (y(t) + 3.5).toFixed(1), 'text-anchor': 'end'}, tick(t))); }

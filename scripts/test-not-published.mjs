@@ -8,7 +8,8 @@ test('a result that was never published is not retried', () => {
   const state = readFileSync('session-state.js', 'utf8'), performance = readFileSync('car-performance.js', 'utf8');
   assert.match(state, /const notPublished = async response => response\.status === 503 && \/not been published\/i/);
   assert.match(state, /attempt === attempts - 1 \|\| await notPublished\(response\)\) return response;/);
-  assert.match(performance, /attempt===3\|\|\/not been published\/i\.test\(error\.message\)\|\|/);
+  // car-performance.js has no retry loop of its own: its requests go through this one (apexDataRequest).
+  assert.doesNotMatch(performance, /for\(let attempt=0;attempt<4/);
 });
 
 test('the alignment note is shown only for laps that kept their original distance', () => {
