@@ -20,7 +20,7 @@ export type TyresViewProps = {metric: 'age' | 'relative'; subject: 'team' | 'dri
   | {metric: 'age'; noGrades: true}
   | {metric: 'age'; noGrades?: false; note: string; compound: Compound; correction: 'raw' | 'fuel'; correctionText: string;
      quality: string; commonCoverage: string | null;
-     coverage: {mapped: number; loaded: number; unmapped: number; source: string}; legacy: boolean;
+     coverage: {mapped: number; loaded: number; unmapped: number; source: string}; legacy: boolean; joint?: boolean;
      chart: {title: string; rows: (Team & {value: number})[]; extent: number} | null; driverChart?: {title: string; rows: (Team & {value: number})[]; extent: number} | null; emptyMessage: string;
      sort: Record<'name' | 'value' | 'events' | 'stints' | 'laps', SortHeaderModel>;
      rows: {team: Team; value: number | null; shortfall: string | null; events: number; stints: number; laps: number; outliers: number; coverage: string}[];
@@ -106,7 +106,7 @@ export function TyresView(p: TyresViewProps) {
         <CompoundControl compound={p.compound} />
         <div className="performance-toolbar performance-tyre-toolbar">
           <SegmentedControl name="tyre-correction" label="Tyre trend fuel correction" value={p.correction} options={[['raw', 'Observed pace'], ['fuel', 'Fuel-adjusted estimate']]} />
-          <p className="performance-quality-status">{p.correctionText}<span className="explanation-only"> Screened laps · balanced drivers · median GP trend.</span></p>
+          <p className="performance-quality-status">{p.joint ? 'Joint clean-air model estimates shared race-lap evolution from the field instead of applying the fixed fuel constant.' : p.correctionText}<span className="explanation-only"> Screened laps · balanced drivers · median GP trend.</span></p>
         </div>
         </div>
         </div>
@@ -132,8 +132,8 @@ export function TyresView(p: TyresViewProps) {
           </section> : null}
         </> : <>
         {p.chart ? <div className={p.driverChart ? 'subject-pair' : undefined}>
-          <DivergingBarChart title={p.driverChart ? `${p.chart.title} · Teams` : p.chart.title} subtitle="Seconds per additional tyre-age lap · left of zero improves, right of zero worsens" rows={p.chart.rows} unit=" s/lap" extent={p.chart.extent} />
-          {p.driverChart ? <DivergingBarChart title={`${p.driverChart.title} · Drivers`} subtitle="Seconds per additional tyre-age lap · left of zero improves, right of zero worsens" rows={p.driverChart.rows} unit=" s/lap" extent={p.driverChart.extent} /> : null}
+          <DivergingBarChart title={p.driverChart ? `${p.chart.title} · Teams` : p.chart.title} subtitle={p.joint ? 'Seconds per lap vs field median · left degrades slower, right degrades faster' : 'Seconds per additional tyre-age lap · left of zero improves, right of zero worsens'} rows={p.chart.rows} unit=" s/lap" extent={p.chart.extent} />
+          {p.driverChart ? <DivergingBarChart title={`${p.driverChart.title} · Drivers`} subtitle={p.joint ? 'Seconds per lap vs field median · left degrades slower, right degrades faster' : 'Seconds per additional tyre-age lap · left of zero improves, right of zero worsens'} rows={p.driverChart.rows} unit=" s/lap" extent={p.driverChart.extent} /> : null}
         </div>
           : <p className="section-empty">{p.emptyMessage}</p>}
         {/* The bars above show these values; the table is for exact numbers and evidence, folded unless nothing was charted. */}

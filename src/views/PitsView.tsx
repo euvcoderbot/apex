@@ -5,7 +5,7 @@ import {DataTable, type SortHeaderModel} from '../components/DataTable';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {EventLabel, TeamLabel, type TeamLike} from '../components/TeamLabel';
 
-type Sample = {mean: number | null; median: number | null; fastest: number | null; p25: number | null; p75: number | null; count: number; spread: number | null};
+type Sample = {mean: number | null; median: number | null; trimmed?: number | null; fastest: number | null; p25: number | null; p75: number | null; ci90?: [number, number] | null; outliers5s?: number; count: number; spread: number | null};
 export type PitRow = TeamLike & {team: string; driver?: string; sample: Sample; eventCount: number};
 export type PitsViewProps = {
   note: string; serviceNote: string; failures: {name: string; error: string}[]; noStationary: boolean;
@@ -48,7 +48,7 @@ export function PitsView(p: PitsViewProps) {
           <SegmentedControl name="pit-subject" label="Pit timing subject" value={p.isDriver ? 'driver' : 'team'} options={[['team', 'Teams'], ['driver', 'Drivers']]} />
           {p.isLane ? <SegmentedControl name="pit-lane-basis" label="Pit-lane comparison basis" value={p.relativeLane ? 'event' : 'raw'} options={[['raw', 'Raw seconds'], ['event', 'Vs GP median']]} /> : null}
           <SegmentedControl name="pit-chart" label="Pit timing chart statistic" value={p.chartMetric}
-            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'Consistency · IQR']]} />
+            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'Consistency · IQR'], ['trimmed', '10% trimmed']]} />
           {/* The refresh sits at the end of the controls row rather than alone on a line of its own. */}
           {p.quality.refresh ? <button type="button" className="performance-pit-retry" data-pit-retry="">Refresh missing timing</button> : null}
         </div>
@@ -71,7 +71,9 @@ export function PitsView(p: PitsViewProps) {
           heat={(['mean', 'median', 'fastest'] as const).map((k, i) => ({col: (p.isDriver ? 2 : 1) + i, values: p.rows.map(r => r.sample[k]), better: 'low' as const}))}
           rows={p.rows.map(r => [
             p.isDriver ? r.driver : <TeamLabel team={r} />, ...(p.isDriver ? [<TeamLabel team={r} />] : []),
-            seconds(r.sample.mean), seconds(r.sample.median), seconds(r.sample.fastest),
+            <>{seconds(r.sample.mean)}{!p.isLane && r.sample.outliers5s ? <small className="explanation-only">{r.sample.outliers5s} slow stops &gt;5 s</small> : null}</>,
+            <>{seconds(r.sample.median)}{r.sample.ci90 ? <small className="explanation-only">90% CI {seconds(r.sample.ci90[0])}–{seconds(r.sample.ci90[1])}</small> : null}</>,
+            seconds(r.sample.fastest),
             finite(r.sample.spread)
               ? <>{fmt(r.sample.spread, 3, ' s')}<small>{fmt(r.sample.p25, 3)}–{fmt(r.sample.p75, 3)} s</small></>
               : <>—<small className="explanation-only">{r.sample.count ? `Needs 4 ${unit} · ${r.sample.count} measured` : 'No timed samples'}</small></>,

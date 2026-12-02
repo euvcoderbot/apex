@@ -8,11 +8,12 @@ import {TeamLabel, type TeamLike} from '../components/TeamLabel';
 
 export type TrendRow = {
   team: TeamLike & {team: string}; first: number | null; last: number | null; label: string; count: number; sampleTier: string;
-  change: number | null; midSeason?: number | null; fittedChange: number | null; slopePerRound: number | null; range: [number, number] | null; points: SparkPoint[]; fit?: SparkFit;
+  change: number | null; midSeason?: number | null; fittedChange: number | null; slopePerRound: number | null;
+  ci90?: [number, number] | null; tStat?: number | null; significant?: boolean; range: [number, number] | null; points: SparkPoint[]; fit?: SparkFit;
 };
 export type TrendViewProps =
   | {single: true; event: string}
-  | {single?: false; view: 'observed' | 'fitted'; showSensitivity: boolean; rows: TrendRow[];
+  | {single?: false; view: 'observed' | 'fitted'; showSensitivity: boolean; wetExcluded?: string[]; rows: TrendRow[];
      rounds: {round: string; name: string}[]; round: string; qualifyingHref?: string; declarationsHref?: string;
      spark: {lo: number; hi: number; ceiling: number}; sort: {team: SortHeaderModel; last: SortHeaderModel; change: SortHeaderModel}};
 
@@ -28,14 +29,14 @@ export function TrendView(props: TrendViewProps) {
       </div>
     </Card>
   );
-  const {view, showSensitivity, rows, spark, sort} = props, fitted = view === 'fitted';
-  const ranked = rows.map(r => ({...r.team, value: fitted ? r.fittedChange : r.change, count: r.count, evidenceLabel: `${r.count} GPs`}))
+  const {view, showSensitivity, wetExcluded = [], rows, spark, sort} = props, fitted = view === 'fitted';
+  const ranked = rows.map(r => ({...r.team, value: fitted ? r.fittedChange : r.change, count: r.count, ci90: fitted ? r.ci90 : null, significant: fitted ? r.significant : undefined, evidenceLabel: `${r.count} GPs${fitted && r.ci90 && r.significant === false ? ' · within noise' : ''}`}))
     .filter((r): r is typeof r & {value: number} => r.count >= 2 && finite(r.value)).sort((a, b) => a.value - b.value);
   return (
     <Card title="Relative qualifying progress"
       note={`Ranked by ${fitted ? 'a robust fitted rate across measured rounds' : 'the observed change between median opening and latest event groups'}. More negative means the team closed the gap to the quickest car. This measures relative one-lap progress, not a proven upgrade effect.`}>
       <SegmentedControl name="trend-view" label="Rank development by" value={view} options={[['observed', 'Opening → latest'], ['fitted', 'Fitted trend']]} />
-      <p className="performance-note">The dots, opening/latest medians and fit use the same evolution-adjusted gaps (raw gaps where adjustment is unavailable). Observed change compares the endpoint groups; fitted change uses every measured round. {fitted ? 'The dashed line shows that fit. ' : ''}Missing rounds are not filled. Circuit suitability, setup and driver changes affect the trend.</p>
+      <p className="performance-note">The dots, opening/latest medians and fit use the same evolution-adjusted gaps (raw gaps where adjustment is unavailable). Observed change compares the endpoint groups; fitted change uses every measured round. {fitted ? 'The dashed line shows that fit. ' : ''}Missing rounds are not filled. Circuit suitability, setup and driver changes affect the trend.{wetExcluded.length ? ` Screened out wet qualifying: ${wetExcluded.join(', ')}.` : ''}</p>
       <div className="trend-round-tools">
         <label>Highlight <select data-trend-entrant="">
           <option value="">All teams</option>
@@ -84,7 +85,7 @@ export function TrendView(props: TrendViewProps) {
                   Not a steady trend · mid-season {fmt(r.midSeason, 3, '%')}</small> : null}
               </> : 'Needs ≥ 2 events',
               r.count >= 2 && finite(r.change) ? <span className={`trend-change ${r.change! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Observed opening-to-latest percentage-point change · ${r.label}`}>{signed(r.change, 3, '%')}</span> : '—',
-              r.count >= 2 && finite(r.fittedChange) ? <span className={`trend-change trend-fitted ${r.fittedChange! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Robust fitted rate: ${rate}`}>{signed(r.fittedChange, 3, '%')}</span> : '—',
+              r.count >= 2 && finite(r.fittedChange) ? <><span className={`trend-change trend-fitted ${r.fittedChange! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Robust fitted rate: ${rate}`}>{signed(r.fittedChange, 3, '%')}</span>{r.ci90 ? <small className="explanation-only">90% CI {signed(r.ci90[0], 3, '%')} to {signed(r.ci90[1], 3, '%')}{r.significant === false ? ' · within noise' : ''}</small> : null}</> : '—',
               ...(showSensitivity ? [r.range ? `${signed(r.range[0], 3, "")} to ${signed(r.range[1], 3, "")}%/round` : '—'] : []),
               <span className="trend-coverage" title={r.sampleTier}>{r.count}</span>,
             ];

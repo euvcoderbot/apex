@@ -18,6 +18,24 @@
     return a[lower] + (a[upper] - a[lower]) * (position - lower);
   };
   const percentile = (values, fraction) => quantileSorted(sorted(values), fraction);
+  /** 95% (z = 1.96) Wilson score interval of a proportion, as fractions; null without a sample. */
+  const wilsonInterval = (successes, total, z = 1.96) => {
+    if (!finite(successes) || !finite(total) || total <= 0) return null;
+    const p = Math.min(1, Math.max(0, successes / total)), z2 = z * z, denom = 1 + z2 / total;
+    const center = (p + z2 / (2 * total)) / denom;
+    const margin = (z / denom) * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total);
+    return [Math.max(0, center - margin), Math.min(1, center + margin)];
+  };
+  /** Distribution-free interval for a median from order statistics (z = 1.645: about 90%); needs four values. */
+  const medianInterval = (values, z = 1.645) => {
+    const a = sorted(values);
+    if (a.length < 4) return null;
+    const lo = Math.max(0, Math.floor(a.length / 2 - (z * Math.sqrt(a.length)) / 2));
+    const hi = Math.min(a.length - 1, Math.ceil(a.length / 2 + (z * Math.sqrt(a.length)) / 2) - 1);
+    return lo <= hi ? [a[lo], a[Math.max(lo, hi)]] : null;
+  };
+  /** Deterministic xorshift32 in [0, 1): resampled ranges are identical on every load and in tests. */
+  const seededRandom = seed => () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
 
   // ---------- axis ticks ----------
   /**
@@ -70,6 +88,6 @@
     return true;
   }
 
-  globalThis.ApexChartKit = Object.freeze({finite, mean, median, quantileSorted, percentile, niceTicks, stepDecimals, lapClock,
+  globalThis.ApexChartKit = Object.freeze({finite, mean, median, quantileSorted, percentile, wilsonInterval, medianInterval, seededRandom, niceTicks, stepDecimals, lapClock,
     TYRE_COLOURS, tyreColour, NAV_KEYS, rovingTabStop, stepMarks});
 })();

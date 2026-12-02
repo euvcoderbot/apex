@@ -84,6 +84,15 @@ def fit_tyre_stint(laps):
     fit_intercept = float(median(r['time']-raw*r['age'] for r in used))
     spread = float(median(abs(r['time']-fit_intercept-raw*r['age']) for r in used))
     ages = [r['age'] for r in used]
+    mean_age = sum(ages) / len(ages)
+    ssx = sum((a - mean_age) ** 2 for a in ages)
+    if len(used) >= 4 and ssx > 0:
+        res_used = [r['time'] - fit_intercept - raw * r['age'] for r in used]
+        rms = math.sqrt(sum(rv * rv for rv in res_used) / max(1, len(used) - 2))
+        slope_se = round(rms / math.sqrt(ssx), 5)
+    else:
+        slope_se = None
+    high_variance = slope_se is not None and slope_se > 0.08
     early = late = None
     # Delete consecutive blocks, not independent laps: adjacent lap errors are
     # correlated. This is a sensitivity diagnostic, never a confidence interval.
@@ -116,10 +125,12 @@ def fit_tyre_stint(laps):
                             for r, residual in zip(candidates, residuals)
                             if abs(residual-residual_mid) > limit],
         'residual_spread_s': round(spread, 3),
+        'slope_se': slope_se,
+        'high_variance': high_variance,
         'block_sensitivity_raw': [round(min(sensitivity), 5), round(max(sensitivity), 5)] if len(sensitivity) >= 4 else None,
         'block_sensitivity_fits': len(sensitivity),
-        'supported': len(used) >= 6 and max(ages)-min(ages) >= 5,
-        'low_sample': len(used) < 8 or max(ages)-min(ages) < 7,
+        'supported': len(used) >= 6 and max(ages)-min(ages) >= 5 and not high_variance,
+        'low_sample': len(used) < 8 or max(ages)-min(ages) < 7 or high_variance,
         'used_start': min(ages) > 3,
         'early_slope': round(early, 5) if early is not None else None,
         'late_slope': round(late, 5) if late is not None else None,
@@ -188,7 +199,7 @@ def matched_tyre_trend(stint_rows, field_rows, team_name):
         theirs = [r for r in rival if lo <= r['lap'] <= hi]
         if len(mine) < 6 or len(theirs) < 6:
             continue
-        if abs(median(r['age'] for r in mine)-median(r['age'] for r in theirs)) > 10:
+        if abs(median(r['age'] for r in mine)-median(r['age'] for r in theirs)) > 6:
             continue
         mine_slope = slope([(r['age'], r['time']) for r in mine])
         peer_slope = slope([(r['age'], r['time']) for r in theirs])
@@ -243,14 +254,28 @@ def joint_tyre_slopes(stints):
         X[k, bi[(r[0], r[2])]] = r[4]
     keep = np.ones(len(rows), dtype=bool)
     for _ in range(3):
+        if keep.sum() <= X.shape[1]:
+            return {}
         beta = np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]
         residual = y-X@beta
         centre = float(np.median(residual[keep]))
         mad = 1.4826*float(np.median(np.abs(residual[keep]-centre)))
         keep = np.abs(residual-centre) <= max(.3, 3*mad)
+    Xk = X[keep]
+    dof = int(Xk.shape[0] - Xk.shape[1])
+    if dof < 10 or np.linalg.matrix_rank(Xk) < Xk.shape[1]:
+        return {}
+    rk = residual[keep]
+    sigma2 = float(np.dot(rk, rk)) / dof
+    try:
+        cov_diag = np.diag(np.linalg.pinv(Xk.T @ Xk)) * sigma2
+    except np.linalg.LinAlgError:
+        return {}
     by_compound = defaultdict(dict)
     for (driver, compound), i in bi.items():
-        by_compound[compound][driver] = float(beta[i])
+        se = math.sqrt(max(0.0, float(cov_diag[i])))
+        if se <= 0.08:
+            by_compound[compound][driver] = float(beta[i])
     out = {}
     for compound, values in by_compound.items():
         if len(values) < 4:
@@ -545,6 +570,8 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
     inverse = np.linalg.pinv(matrix*np.sqrt(weights)[:, None], rcond=1e-10)
     anchor = int(np.argmin(solution[:len(drivers)]))
     gains = {d: float(np.linalg.norm(inverse[i]-inverse[anchor])) for i, d in enumerate(drivers)}
+    res_centre = float(np.median(residual))
+    res_sigma = max(.03, 1.4826 * float(np.median(np.abs(residual - res_centre))))
     deletion = defaultdict(list)
     if diagnostics:
         runs = Counter((r['driver'], r.get('stint')) for r in selected)
@@ -572,7 +599,8 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
             'supported_age_ranges': {c:[min(r['age'] for r in observed if r['compound']==c),max(r['age'] for r in observed if r['compound']==c)] for c in {r['compound'] for r in observed}},
             'samples': counts[d],
             'contrast_noise_gain': gains[d],
-            'practical_stability': converged and gains[d] <= 10,
+            'contrast_se': round(gains[d] * res_sigma, 4),
+            'practical_stability': converged and gains[d] <= 10 and (gains[d] * res_sigma <= 1.5),
             'leave_stint_out_range': [min(deletion[d]), max(deletion[d])] if deletion[d] else None,
             'leave_stint_out_fits': len(deletion[d]),
             'residual_by_stint': {str(stint): float(np.median(np.abs(residual[
@@ -607,20 +635,24 @@ def recover_race_estimates(candidates, gaps, standard, standard_support):
         if not any(n >= 5 and d not in estimates for d, n in counts.items()):
             continue
         fitted, detail = race_estimates(rows, diagnostics=False, minimum_laps=5, traffic_adjusted=adjusted)
-        common = set(fitted) & set(standard)
+        common = sorted(set(fitted) & set(standard))
         if len(common) < 3:
             continue
+        offsets = [math.log1p(standard[d]/100.) - math.log1p(fitted[d]/100.) for d in common]
+        cohort_shift = float(median(offsets))
         anchor = min(common, key=lambda d: standard[d])
         for driver, value in fitted.items():
             info = detail.get(driver, {})
-            # Large or unstable traffic effects are not a defensible recovery.
+            # Large or negative/unstable traffic effects are not a defensible recovery.
+            tc = info.get('traffic_coefficient')
             if driver in estimates or not info.get('practical_stability'):
                 continue
-            if adjusted and abs(info.get('traffic_coefficient') or 0) > 2.:
+            if adjusted and (tc is None or tc < -0.05 or tc > 2.):
                 continue
-            estimates[driver] = ((100.+value)/(100.+fitted[anchor])*(100.+standard[anchor])-100.)
+            estimates[driver] = math.expm1(math.log1p(value/100.) + cohort_shift)*100.
             support[driver] = {**info, 'provisional': True, 'estimate_basis': kind,
-                               'reference_driver': anchor,
+                               'reference_driver': f'{len(common)}-driver median ({anchor} best)',
+                               'reference_cohort_size': len(common),
                                'clear_air_extrapolation': adjusted and info['traffic_gap_range'][1] < 2.}
             basis[driver] = kind
     return estimates, support, basis
@@ -1524,6 +1556,25 @@ def compute_development_progression(rounds_data):
     b_round = float(beta[1])
     round_span = float(rounds[-1] - rounds[0])
     modelled_shift = b_round * round_span
+    slope_se = shift_se = t_stat = None
+    significant = False
+    dof = n - X.shape[1]
+    if dof >= 1:
+        resid_h = y - X @ beta
+        sigma2 = float(np.sum(weights * resid_h * resid_h)) / dof
+        try:
+            cov = np.linalg.pinv(X.T @ (X * weights[:, None])) * sigma2
+            if cov[1, 1] >= 0:
+                slope_se = math.sqrt(float(cov[1, 1]))
+                shift_se = slope_se * round_span
+                if slope_se > 1e-9:
+                    t_stat = abs(b_round) / slope_se
+                    significant = n >= 6 and t_stat >= 1.96
+                elif abs(b_round) > 1e-6:
+                    t_stat = 999.0
+                    significant = n >= 6
+        except np.linalg.LinAlgError:
+            pass
     leave_event_rates = []
     if n >= 5:
         for omitted in range(n):
@@ -1545,6 +1596,10 @@ def compute_development_progression(rounds_data):
     return {
         'progression_rate': round(b_round, 4),
         'modelled_shift': round(modelled_shift, 3),
+        'slope_se': round(slope_se, 4) if slope_se is not None else None,
+        'shift_se': round(shift_se, 3) if shift_se is not None else None,
+        't_stat': round(t_stat, 2) if t_stat is not None else None,
+        'significant': significant,
         'opening_median': round(opening_med, 3),
         'closing_median': round(closing_med, 3),
         'observed_shift': round(observed_shift, 3),

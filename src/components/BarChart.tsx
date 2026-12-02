@@ -57,24 +57,31 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
   ) : null;
 
   const values = valid.map(r => r[valueKey] as number);
-  // Whiskers move with the bar: the same shift that puts the best entrant at zero.
-  const range = (r: Row, shift: number): [number, number] | null => {
+  // Whiskers move with the bar: shifted to best when rebased, or kept exact when preserving signed / raw units.
+  const range = (r: Row, shift: number, clampZero: boolean): [number, number] | null => {
     const v = intervalKey ? r[intervalKey] as [number, number] | undefined : undefined;
-    return v && finite(v[0]) && finite(v[1]) ? [Math.max(0, v[0] - shift), Math.max(0, v[1] - shift)] : null;
+    if (!v || !finite(v[0]) || !finite(v[1])) return null;
+    const lo = v[0] - shift, hi = v[1] - shift;
+    return clampZero ? [Math.max(0, lo), Math.max(0, hi)] : [lo, hi];
   };
   const ranges = new Map<Row, [number, number]>();
   if (signedValue && !preserveSignedValues) {
     const best = invertBest ? Math.max(...values) : Math.min(...values);
-    for (const r of valid) { const w = !invertBest && range(r, best); if (w) ranges.set(r, w); }
+    for (const r of valid) { const w = !invertBest && range(r, best, true); if (w) ranges.set(r, w); }
     for (const r of valid) r.chart = Math.max(0, invertBest ? best - (r[valueKey] as number) : (r[valueKey] as number) - best);
     valid.sort((a, b) => a.chart - b.chart);
   } else {
+    for (const r of valid) { const w = range(r, 0, false); if (w) ranges.set(r, w); }
     for (const r of valid) r.chart = r[valueKey] as number;
     valid.sort((a, b) => invertBest ? b.chart - a.chart : a.chart - b.chart);
   }
   const charted = valid.map(r => r.chart);
-  const lo = zeroBaseline ? Math.min(0, ...charted) : Math.min(...charted);
-  const hi = Math.max(lo + 0.001, ...charted, ...[...ranges.values()].map(w => w[1]), preserveSignedValues ? 0 : -Infinity);
+  // The bars set the scale. An interval may widen it by at most a quarter of the bars' own span, so one wide interval
+  // (a few slow pit stops) cannot squash every bar; longer whiskers run to the edge and their exact ends are in the label.
+  const barLo = Math.min(...charted), barHi = Math.max(...charted), reach = 0.25 * Math.max(Math.abs(barHi - Math.min(0, barLo)), 0.001);
+  const ends = [...ranges.values()];
+  const lo = Math.min(zeroBaseline ? 0 : barLo, barLo, ...ends.map(w => Math.max(w[0], barLo - reach)));
+  const hi = Math.max(lo + 0.001, barHi, ...ends.map(w => Math.min(w[1], barHi + reach)), preserveSignedValues ? 0 : -Infinity);
   const span = Math.max(0.0001, hi - lo);
   const zero = (-lo / span) * 100;
 
@@ -102,7 +109,7 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
           const whisker = ranges.get(r);
           const badge = r.evidenceBadge ?? (r.evidenceLabel !== evidence.common ? r.evidenceLabel : '');
           const seconds = perLapSeconds && unit === '%' && signedValue && !preserveSignedValues && value > 0.00001 ? value / 100 * perLapSeconds : null;
-          const summary = `${label}: ${display}${seconds != null ? ` (about ${seconds.toFixed(2)} s per lap)` : ''}${whisker ? ` · 90% GP-resample range ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : ''}${plotted === 0 && value !== 0 ? ` · Exact change ${value}${unit}; below displayed precision` : ''}${explanations && r.traceProvisional ? ' · Provisional: source gaps over 0.6 s; inspect corner evidence' : ''}${explanations && r.evidenceLabel ? ' · ' + r.evidenceLabel : ''}`;
+          const summary = `${label}: ${display}${seconds != null ? ` (about ${seconds.toFixed(2)} s per lap)` : ''}${whisker ? ` · 90% ${signedValue ? 'GP-resample range' : 'interval'} ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : ''}${plotted === 0 && value !== 0 ? ` · Exact change ${value}${unit}; below displayed precision` : ''}${explanations && r.traceProvisional ? ' · Provisional: source gaps over 0.6 s; inspect corner evidence' : ''}${explanations && r.evidenceLabel ? ' · ' + r.evidenceLabel : ''}`;
           return (
             <div key={label + i} className="performance-bar-row"
               title={summary} aria-label={summary} role="img" data-chart-value={`${title}:${label}`} data-entrant={label} tabIndex={i === 0 ? 0 : -1}>
@@ -110,7 +117,8 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
               <div className="performance-bar-track">
                 {preserveSignedValues ? <i className="performance-zero" style={{left: `${zero.toFixed(2)}%`}} /> : null}
                 <i className="performance-bar" style={{'--bar-color': color(r[colorKey] as string), left: `${left.toFixed(2)}%`, width: `${width.toFixed(2)}%`} as React.CSSProperties} />
-                {whisker ? <i className="performance-bar-range" aria-hidden="true" style={{left: `${((whisker[0] - lo) / span * 100).toFixed(2)}%`, width: `${((whisker[1] - whisker[0]) / span * 100).toFixed(2)}%`}} /> : null}
+                {whisker ? (() => { const from = Math.max(lo, whisker[0]), to = Math.min(hi, whisker[1]);
+                  return <i className="performance-bar-range" aria-hidden="true" style={{left: `${((from - lo) / span * 100).toFixed(2)}%`, width: `${(Math.max(0, to - from) / span * 100).toFixed(2)}%`}} />; })() : null}
               </div>
               <span className={`performance-bar-val ${gain}${r.traceProvisional ? ' is-provisional' : ''}`.trim()}>
                 {display}

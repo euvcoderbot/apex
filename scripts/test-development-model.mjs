@@ -18,7 +18,7 @@ test('development medians, sparkline and fit share inputs and keep observed/fitt
   assert.equal(model.round,'3');
   assert.equal(row.count,17);
   assert.ok(Math.abs(row.change-.0007378306412286761)<1e-10);
-  assert.ok(Math.abs(row.fittedChange-(-.14097037370921486))<1e-10);
+  assert.ok(Math.abs(row.fittedChange-(-0.1472206009403863))<1e-10);
   assert.ok(Math.abs(row.fittedChange-row.slopePerRound*16)<1e-10);
   assert.ok(Math.abs(row.fit[1].pace-row.fit[0].pace-row.fittedChange)<1e-10);
   assert.equal(model.spark.ceiling,1,'shared chart scale uses the same adjusted observations');

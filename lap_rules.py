@@ -17,6 +17,8 @@ TELEMETRY_CANDIDATE_RATIO = 1.01
 CAR_LAP_RATIO = 1.03
 # ...and inside the sporting 107% of the session's fastest.
 SESSION_LAP_RATIO = 1.07
+# Speed-domain corner timing: repeat laps within 1.5% of the entrant's quickest are pooled (median).
+REPEAT_LAP_RATIO = 1.015
 # OpenF1 qualifying: a final lap slower than 104% of the driver's quickest is
 # taken to be the drive back to the pits.
 OPENF1_IN_LAP_RATIO = 1.04

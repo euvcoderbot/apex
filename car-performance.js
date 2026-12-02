@@ -6,7 +6,7 @@ import {SPEED_DOMAIN_METRICS,speedDomainSeason,speedDomainEventValues,speedDomai
 // Full parity with Session Analysis design language: Apple UI, official team logos, GP country flags, custom select menus.
 // Scientific rigor aligned with Astra GPT-6 Hybrid principles: no speculative physical regressions, sampling-aware bounds.
 
-import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals} from './performance-format.js';
+import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals,wilsonInterval,medianInterval} from './performance-format.js';
 import {VERIFIED_DRY_ALLOCATIONS,TYRE_ALLOCATION_SOURCES,verifiedDryGrade,grandPrixCountryCode,teamLabel} from './performance-identity.js';
 
 function rebase(rows, keys) {
@@ -956,9 +956,11 @@ function teamProfileModel(paceTeams) {
     {key:'race',label:'Race pace',unit:'%',values:new Map(paceTeams.map(t=>[t.team,t.race]))},
   ];
   const speedLoaded=events.some(e=>e.speedDomain?.team?.cars);
+  const excludedLowConfidence=[];
   if(speedLoaded)for(const [key,label] of PROFILE_SPEED_KEYS){
     const k=speedKey(key),meta=SPEED_DOMAIN_METRICS[k];
     const lowConfidence=speedDomainIsLowConfidence(context?.year,k,events.map(e=>e.speedDomain?.team?.reliability?.[meta.reliability]).filter(Boolean));
+    if(lowConfidence){excludedLowConfidence.push(label);continue;}
     measures.push({key:k,label,lowConfidence,unit:meta.unit,digits:meta.digits,values:new Map(speedDomainSeason(events,'team',k).rows.map(r=>[r.name,r.value]))});
   }
   for(const m of measures){
@@ -971,7 +973,7 @@ function teamProfileModel(paceTeams) {
     let best=null;measures.forEach((m,i)=>{if(!m.lowConfidence&&ranks[i]!=null&&m.count>2&&(best==null||ranks[i]/m.count<ranks[best]/measures[best].count))best=i;});
     return {team:t,ranks,strongest:best==null?null:measures[best].label};
   });
-  return {measures,rows,speedLoaded,several};
+  return {measures,rows,speedLoaded,several,excludedLowConfidence};
 }
 function teamProfileCard(paceTeams) {
   if(!paceTeams.length)return '';
@@ -990,6 +992,7 @@ function teamProfileCard(paceTeams) {
     <p class="performance-note">Each team’s rank among the teams measured, 1 = best, in every measurement on this page set. Deeper shading is a better rank; the measured value is on hover. Ranks hide how close teams are: check the gaps before reading much into neighbouring places.</p>
     ${loadButton}<div class="performance-table-wrap" tabindex="0" role="region" aria-label="Car strengths and weaknesses"><table class="performance-table team-profile-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     ${missing.length&&model.speedLoaded?`<p class="team-profile-missing">Not measured on these weekends: ${escape(missing.join(', ').toLowerCase().replace(/^./,c=>c.toUpperCase()))}.</p>`:''}
+    ${model.excludedLowConfidence?.length&&model.speedLoaded?`<p class="team-profile-missing">Excluded from rank table due to weak 4 Hz car-to-car signal: ${escape(model.excludedLowConfidence.join(', '))} (inspect in tabs above).</p>`:''}
     ${model.speedLoaded?tradeOffPlot(model):''}</section>`;
 }
 // Plot both measured deficits on the same set of qualifying weekends.
@@ -1266,7 +1269,7 @@ function tyreAgeView(teams) {
     note:`The number is the change in lap time for each additional lap on the tyre: +0.050 s/lap means a 0.500-second loss over ten tyre-age steps if the trend continues. Each driver's stint is fitted separately over its observed ages; pit, wet and neutralised laps are excluded. Runs are split at SC/VSC/red flags and unusual laps are screened around the fitted trend. ${tyreLapMode==='clear'?'Clean air requires more than 2 seconds to the car ahead at timing checkpoints.':'All usable laps includes traffic and race management.'} ${tyreCorrection==='fuel'?`The rate adds an assumed ${tyreFuelRate.toFixed(3)} s per race lap for fuel burn. This fixed sensitivity assumption is not a measured fuel load or a calibrated value for any season.`:'Observed rates include the benefit of burning fuel.'} ${tyreWeighting==='balanced'?'Median stints describe each driver, then both drivers receive equal weight within each GP and C grade.':'Stints receive weight proportional to their usable laps within each GP and C grade.'} Each GP receives equal weight in the season summary. Overall averages only the C grades observed in each GP, so differing compound and circuit coverage can affect comparisons. Track evolution, temperature, driving targets and energy management can still influence these estimates.`,
     quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} ${jointRanking?'Ranked from clean-air laps only, all cars fitted together per race: a shared race-lap effect absorbs fuel burn and track evolution, and each car is compared with the field on the same compound (s/lap of tyre age; negative is less degradation). Slower cars put less energy into their tyres, so low degradation is not the same as a fast car. ':''}This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'The headline uses the steady segment; warm-up and supported late falloff remain in the plotted curve. Short runs use a labelled linear diagnostic.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
     commonCoverage:commonTyreCoverage?`Same observed GP + grade pairs: ${commonTyreCoverage.events.join(', ')||'none'} · ${commonTyreCoverage.teams.length} comparable entrants. These are still own-run absolute slopes, not rival-subtracted or rebased scores.`:null,
-    coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,
+    coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,joint:jointRanking,
     chart:scored.length?{title:`Tyre-age lap-time change · ${tyreView==='OVERALL'?'verified C grades':tyreView}`,rows:scored.map(r=>({...r,evidenceLabel:`${r.events} GPs`})),extent}:null,
     emptyMessage:tyreSeasonStat==='p75'?'P75 needs at least four supported Grands Prix for every included C grade. The table shows each missing grade and its GP count.':tyreLapMode==='clear'?'No supported clean-air fits. Try All usable laps to inspect traffic-affected trends.':'No runs with at least six usable laps spanning five tyre-age steps. Short runs remain in the evidence table.',
     sort:{name:sortHeaderModel('tyreAgeName',tyreSubject==='team'?'Team':'Driver · team'),value:sortHeaderModel('tyreAgeValue','Change per tyre-age lap'),
@@ -1285,9 +1288,9 @@ function tyreAgeView(teams) {
       ages:finite(s.min_age)&&finite(s.max_age)?`${s.min_age}–${s.max_age}`:'—',laps:s.trendSamples||0,
       trend:finite(s.trendValue)?signed(s.trendValue,3,' s/lap'):'—',
       earlyLate:finite(s.early_slope)&&finite(s.late_slope)?`${signed(s.early_slope-(s.fuel_assumption_s_per_lap??.060)+fuelFor(s),3,'')} → ${signed(s.late_slope-(s.fuel_assumption_s_per_lap??.060)+fuelFor(s),3,'')} s/lap`:'—',
-      error:finite(s.residual_spread_s)?fmt(s.residual_spread_s,3,' s'):'—',
+      error:finite(s.residual_spread_s)?`${fmt(s.residual_spread_s,3,' s')}${finite(s.slope_se)?` · ±${fmt(s.slope_se,3,' s/lap SE')}`:''}`:'—',
       sensitivity:s.trendSensitivity?`${signed(s.trendSensitivity[0],3,'')} to ${signed(s.trendSensitivity[1],3,'')} s/lap`:'—',
-      status:`${s.trendSupported&&s.compound_grade?'Included':'Diagnostic only'}${!s.supported?' · insufficient span or laps':''}${s.condition_flags?.length?` · ${s.condition_flags.join(', ')}`:''}${s.stable_condition_screen==null?' · condition screening unavailable':''}${finite(s.field_trend_s_per_lap)?` · field trend ${signed(s.field_trend_s_per_lap,3,'')} s/lap (${s.field_trend_drivers} drivers)`:''}${!s.compound_grade?' · unverified compound':''}${s.used_start?' · used tyres':''}`,
+      status:`${s.trendSupported&&s.compound_grade?'Included':'Diagnostic only'}${s.high_variance?' · high fit variance (SE > 0.08 s/lap)':!s.supported?' · insufficient span or laps':''}${s.condition_flags?.length?` · ${s.condition_flags.join(', ')}`:''}${s.stable_condition_screen==null?' · condition screening unavailable':''}${finite(s.field_trend_s_per_lap)?` · field trend ${signed(s.field_trend_s_per_lap,3,'')} s/lap (${s.field_trend_drivers} drivers)`:''}${!s.compound_grade?' · unverified compound':''}${s.used_start?' · used tyres':''}`,
       inspect:s.points?.length>=3?tyreStintKey(entity,s):null}))),
     auditOpen:!!tyreRunKey};
 }
@@ -1491,14 +1494,21 @@ function sprintPointsForTeam(selectedEvents,team) {
 }
 
 function renderResults(teams) {
+  const fieldSize=Math.max(20,...teams.flatMap(t=>t.positions));
   const resultRows=teams.map(t=>{
     const sprint=sprintPointsForTeam(events,t.team);
     const known=t.pointsKnown&&sprint.known;
+    const dnfs=Math.max(0,(t.starts||0)-(t.positions?.length||0));
+    const dnfInclusive=t.starts?median([...(t.positions||[]),...Array(dnfs).fill(fieldSize+1)]):null;
+    const mechanicalUpperRatePct=t.starts?100*(t.puRetirements+t.chassisRetirements+(t.unknownRetirements||0))/t.starts:null;
     return {...t,racePoints:t.pointsKnown?t.points:null,sprintPoints:sprint.known?sprint.points:null,
     points:known?t.points+sprint.points:null,
     // This ratio intentionally remains race-only; sprint starts are not races.
     pointsPerStart:t.starts&&t.pointsKnown?t.points/t.starts:null,
     finishRatePct:t.starts?100*t.finishes/t.starts:null,
+    finishRateCi:wilsonInterval(t.finishes,t.starts),
+    dnfInclusiveMedian:dnfs>0?dnfInclusive:null,fieldSize,
+    mechanicalUpperRatePct,
     mechanicalPer1000Laps:t.completedLaps>0&&t.lapExposureEntries===t.starts?1000*(t.puRetirements+t.chassisRetirements)/t.completedLaps:null,
     mechanicalRatePct:t.starts?100*(t.puRetirements+t.chassisRetirements)/t.starts:null};});
   const ordered=sorted(resultRows,{
@@ -1582,6 +1592,7 @@ function pitSummary(events, teams) {
     return {mean:avg(timed),median:median(timed),fastest:timed.length?Math.min(...timed):null,
       trimmed:timed.length>=10?avg(trimmed):null,winsorized:timed.length>=10?avg(winsorized):null,
       mad:timed.length>=4?median(timed.map(v=>Math.abs(v-median(timed)))):null,
+      ci90:medianInterval(timed),outliers5s:timed.filter(v=>v>5).length,
       p10:timed.length>=10?percentile(timed,.1):null,p25:percentile(timed,.25),p75:percentile(timed,.75),p90:timed.length>=10?percentile(timed,.9):null,count:timed.length};
   };
   const laneByEvent=new Map();
@@ -1640,7 +1651,7 @@ function renderPits(teams) {
   const pending=data.total-data.loaded-failures.length;
   const note=`${data.loaded}/${data.total} race${data.total===1?'':'s'} loaded${pending>0?' · loading pit timing…':''}${failures.length?` · ${failures.length} race${failures.length===1?'':'s'} unavailable`:''}. Stationary is the broadcast-style time stopped at the box; pit-lane time includes the stop. Raw summaries weight every timed visit; GP-relative lane summaries compare each team or driver's GP median with the median of team GP medians, then give each GP equal weight. Mean includes long stops; median shows a typical visit; the middle-50% spread shows consistency (≥4 samples); P10 and P90 show the quick and slow tails (≥10 samples). Missing stationary times are never inferred.`;
   const chartRowsFor=driver=>sorted(driver?data.drivers:data.teams,{pitName:r=>driver?r.driver:r.team,pitTeam:r=>r.team,pitMean:r=>r[measure].mean,pitMedian:r=>r[measure].median,pitTrimmed:r=>r[measure].trimmed,pitWinsorized:r=>r[measure].winsorized,pitFastest:r=>r[measure].fastest,pitP10:r=>r[measure].p10,pitP90:r=>r[measure].p90,pitSpread:r=>pitMiddleSpread(r[measure]),pitCount:r=>r[measure].count,pitEvents:r=>r.eventCount},'pitMedian')
-    .map(r=>({...r,displayName:driver?r.driver:r.team,logoTeam:r.team,evidenceLabel:`${r[measure].count} ${relativeLane?'GPs':'visits'}`,chartValue:pitChartMetric==='spread'?pitMiddleSpread(r[measure]):r[measure][pitChartMetric]}));
+    .map(r=>({...r,displayName:driver?r.driver:r.team,logoTeam:r.team,ci90:r[measure].ci90,evidenceLabel:`${r[measure].count} ${relativeLane?'GPs':'visits'}`,chartValue:pitChartMetric==='spread'?pitMiddleSpread(r[measure]):r[measure][pitChartMetric]}));
   const chartTitle=pitChartMetric==='trimmed'?'10% trimmed mean':pitChartMetric==='winsorized'?'10% winsorized mean':pitChartMetric==='spread'?'Middle-50% spread':pitChartMetric==='p10'?'P10 quick-end time':pitChartMetric==='p90'?'P90 slow-tail time':pitChartMetric==='mean'?'Mean time':pitChartMetric==='fastest'?(relativeLane?'Best GP gap':'Quickest visit'):'Median time';
   // Rendered by src/views/PitsView.tsx; its data-pit-* buttons are handled below.
   const sample=r=>({...r[measure],spread:pitMiddleSpread(r[measure])});
@@ -1659,7 +1670,7 @@ function renderPits(teams) {
         ? `75th minus 25th percentile · at least four ${relativeLane?'GPs':'visits'} · lower is more consistent`
         : pitChartMetric==='p10'||pitChartMetric==='p90'?`${pitChartMetric==='p10'?'10th':'90th'} percentile · at least ten ${relativeLane?'GPs':'visits'} · lower is better`
         : relativeLane?'Equal-weighted GP median gaps; zero is the GP field median':'Visit-weighted seconds · lower is faster',
-      benchmark:relativeLane&&pitChartMetric!=='spread'?'0 = GP field median':undefined,valueKey:'chartValue',labelKey:'team',unit:' s',digits:3,signedValue:relativeLane&&pitChartMetric!=='spread',preserveSignedValues:relativeLane&&pitChartMetric!=='spread',zeroBaseline:true},
+      benchmark:relativeLane&&pitChartMetric!=='spread'?'0 = GP field median':undefined,valueKey:'chartValue',labelKey:'team',unit:' s',digits:3,signedValue:relativeLane&&pitChartMetric!=='spread',preserveSignedValues:relativeLane&&pitChartMetric!=='spread',zeroBaseline:true,intervalKey:pitChartMetric==='median'?'ci90':undefined},
     emptyMessage:pending>0?'Loading published pit timings… measured visits will appear as each selected race is received.':['trimmed','winsorized','p10','p90'].includes(pitChartMetric)?'This statistic needs at least ten measured visits (or ten GPs in GP-relative mode).':pitChartMetric==='spread'?'At least four samples per team or driver are needed for the middle-50% chart.':pitMeasure==='stop'?'No published stationary-stop times for the selected races. Pit-lane timing is a separate measurement; select Pit lane to view it.':'No timed pit-lane visits for the selected races yet.',
     rows:ordered.map(r=>({...r,sample:sample(r)})),
     sort:Object.fromEntries([['pitName',isDriver?'Driver':'Team',1],['pitTeam','Team',1],['pitMean','Mean',1],['pitMedian','Median',1],
@@ -1703,9 +1714,11 @@ function huberRegression(rounds, paces) {
   let medRes = median(res);
   let mad = median(res.map(r => Math.abs(r - medRes)));
   let s = 1.4826 * mad;
-  if (!finite(s) || s < 1e-6) return { slope: b, intercept: a };
+  if (!finite(s) || s < 1e-6) return { slope: b, intercept: a, slopeSe: 0, tStat: Math.abs(b) > 1e-6 ? 999 : null };
 
+  let slope=b,slopeSe=null,tStat=null;
   const c = 1.345;
+  let finalWeights=Array(n).fill(1),finalWDen=den;
   for (let iter = 0; iter < 50; iter++) {
     let wSum = 0, wXSum = 0, wYSum = 0;
     const weights = [];
@@ -1725,6 +1738,7 @@ function huberRegression(rounds, paces) {
       wNum += weights[i] * (rounds[i] - wXMean) * (paces[i] - wYMean);
       wDen += weights[i] * (rounds[i] - wXMean) * (rounds[i] - wXMean);
     }
+    finalWeights = weights; finalWDen = wDen;
     const bNew = wDen > 0 ? wNum / wDen : b;
     const aNew = wYMean - bNew * wXMean;
     if (Math.abs(bNew - b) < 1e-6) {
@@ -1733,22 +1747,34 @@ function huberRegression(rounds, paces) {
     }
     b = bNew; a = aNew;
     res = paces.map((p, i) => p - (a + b * rounds[i]));
-    const newMad = median(res.map(r => Math.abs(r)));
+    const newMed = median(res);
+    const newMad = median(res.map(r => Math.abs(r - newMed)));
     s = Math.max(1e-6, 1.4826 * newMad);
   }
-  return { slope: b, intercept: a };
+  if (n >= 3 && finalWDen > 0) {
+    res = paces.map((p, i) => p - (a + b * rounds[i]));
+    const wRss = res.reduce((acc, r, i) => acc + finalWeights[i] * r * r, 0);
+    const sigma2 = wRss / Math.max(1, n - 2);
+    slopeSe = Math.sqrt(sigma2 / finalWDen);
+    tStat = slopeSe > 1e-9 ? Math.abs(b) / slopeSe : (Math.abs(b) > 1e-6 ? 999 : null);
+  }
+  return { slope: b, intercept: a, slopeSe, tStat };
 }
 
 
 function renderTrend(teams) {
   // Rendered by src/views/TrendView.tsx; its data-trend-view buttons are handled below.
   if (!context?.season) return reactView('trend',{single:true,event:events[0]?.name||'Grand Prix'});
+  const wetRounds=new Set(events.filter(e=>e.Q?.teams?.some(t=>t.lap?.rain===true||['INTERMEDIATE','WET'].includes(String(t.lap?.compound||'').toUpperCase()))).map(e=>e.name));
+  const dryTotal=events.filter(e=>e.Q&&!wetRounds.has(e.name)).length;
+  const wetExcluded=dryTotal>=4?[...wetRounds]:[];
   const trendRows = teams.map(t => {
     // Track-evolution-adjusted gaps: a team moving from Q1 exits to Q3 runs
-    // must not show the ~1% Q1->Q3 track gain as car development.
-    const valid = t.q.filter(q => finite(q.adjusted)).map(q => ({...q, pace: q.adjusted})).sort((a,b)=>a.round-b.round);
+    // must not show the ~1% Q1->Q3 track gain as car development. Wet qualifying
+    // events are screened out when >=4 dry events remain so wet lotteries do not masquerade as updates.
+    const valid = t.q.filter(q => finite(q.adjusted)&&!wetExcluded.includes(q.event)).map(q => ({...q, pace: q.adjusted})).sort((a,b)=>a.round-b.round);
     let first = null, last = null, label = '';
-    let slopePerRound = null;
+    let slopePerRound = null, shiftSe = null, ci90 = null, tStat = null, significant = false;
     let modelledShift = null;
     let leaveEventRange = null, fit = null;
     const n = valid.length;
@@ -1764,6 +1790,12 @@ function renderTrend(teams) {
       if(finite(h.slope)&&finite(h.intercept))fit=[valid[0].round,valid.at(-1).round].map(round=>({round,pace:h.intercept+h.slope*round}));
       const roundSpan = valid.at(-1).round - valid[0].round;
       modelledShift = finite(slopePerRound) ? slopePerRound * roundSpan : null;
+      if (finite(h.slopeSe) && finite(modelledShift)) {
+        shiftSe = h.slopeSe * roundSpan;
+        ci90 = [modelledShift - 1.645 * shiftSe, modelledShift + 1.645 * shiftSe];
+        tStat = h.tStat;
+        significant = n >= 6 && finite(tStat) && tStat >= 1.96;
+      }
       if(n>=5){
         const rates=valid.map((_,i)=>{const subset=valid.filter((_,j)=>j!==i);return huberRegression(subset.map(q=>q.round),subset.map(q=>q.pace)).slope;}).filter(finite);
         if(rates.length)leaveEventRange=[Math.min(...rates),Math.max(...rates)];
@@ -1781,7 +1813,7 @@ function renderTrend(teams) {
     }
     const sampleTier = n >= 15 ? 'Broad (≥15 events)' : n >= 10 ? 'Moderate (10–14 events)' : 'Limited (<10 events)';
     const sampleTierClass = n >= 15 ? 'is-fast' : n >= 10 ? 'is-mid' : 'is-slow';
-    return { team: t, valid, first, last, change, midSeason, modelledShift, slopePerRound, fit, leaveEventRange, sampleTier, sampleTierClass, label, count: n };
+    return { team: t, valid, first, last, change, midSeason, modelledShift, slopePerRound, shiftSe, ci90, tStat, significant, fit, leaveEventRange, sampleTier, sampleTierClass, label, count: n };
   });
 
   const ordered = sorted(trendRows, {
@@ -1798,7 +1830,7 @@ function renderTrend(teams) {
   const changeKey=trendView==='fitted'?'trendModelled':'trendChange';
   const round = events.find(event => String(event.round) === trendRound);
   const year = $('performanceYear').value;
-  return reactView('trend',{view:trendView,showSensitivity,
+  return reactView('trend',{view:trendView,showSensitivity,wetExcluded,
     rounds: events.map(event => ({round:String(event.round), name:event.name})),
     round: round ? trendRound : '',
     qualifyingHref: round ? window.ApexUrl?.href('session', {year, round:round.round, session:'Qualifying'}) : null,
@@ -1808,7 +1840,7 @@ function renderTrend(teams) {
     sort:{team:sortHeaderModel('trendTeam','Team'),last:sortHeaderModel('trendLast','Start → latest'),
       change:sortHeaderModel(changeKey,'Change')},
     rows:ordered.map(row=>({team:row.team,first:row.first,last:row.last,label:row.label,count:row.count,sampleTier:row.sampleTier,
-      change:row.change,midSeason:row.midSeason,fittedChange:row.modelledShift,slopePerRound:row.slopePerRound,range:row.leaveEventRange,fit:row.fit,
+      change:row.change,midSeason:row.midSeason,fittedChange:row.modelledShift,slopePerRound:row.slopePerRound,ci90:row.ci90,tStat:row.tStat,significant:row.significant,range:row.leaveEventRange,fit:row.fit,
       points:row.valid.map(q=>({round:q.round,event:q.event,pace:q.pace}))}))});
 }
 
@@ -1995,12 +2027,12 @@ function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
     : `${season.sharedEvents.length} shared of ${season.gps} supported GP${season.gps===1?'':'s'} of ${events.filter(e=>e.Q).length} selected`;
   const sampleNote=season.samplePolicy==='repeat'?'Expanded lap sample':season.otherPolicyGPs?'Single-lap sample':'';
   const other=season.otherPolicyGPs?`${season.otherPolicyGPs} GPs with a different lap sample`:'';
-  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other].filter(Boolean).join(' · ');
-  const rows=season.rows.map(r=>({...(style.get(r.name)||{team:r.name}),value:r.value,missingReason:r.missingReason,traceProvisional:r.provisional,
+  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other,season.rows.some(r=>r.gapRange)?'90% GP-resample range':'',speedDomainLowConfidence(key)?'Low confidence (weak 4 Hz car signal)':''].filter(Boolean).join(' · ');
+  const rows=season.rows.map(r=>({...(style.get(r.name)||{team:r.name}),value:r.value,range:r.gapRange&&finite(bestByMean)?[bestByMean+r.gapRange[0],bestByMean+r.gapRange[1]]:undefined,missingReason:r.missingReason,traceProvisional:r.provisional,
     evidenceLabel:season.rivalOverlap?`${r.gps} measured GPs · ${evidence}`:`${season.sharedEvents.length} shared GPs`,evidenceBadge:season.rivalOverlap?'':undefined}));
   // While GPs are still loading an empty chart is pending, not a missing measurement.
   if(!rows.length)return {title:title||meta.label,empty:pending?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band. Missing values are not zero.':'No supported measurement in the loaded GPs. Missing values are not zero.'};
-  return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,
+  return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,intervalKey:rows.some(r=>r.range)?'range':undefined,
     subtitle:`${subtitle?subtitle+' · ':''}${season.rivalOverlap?'':evidence+' · '}0 = best${sensitive?' · Leader changes when GPs are summarized by median':''}${rows.some(r=>r.traceProvisional)?' · ≈ provisional: source gaps >0.6 s':''}`,unit:meta.unit,digits:meta.digits}};
 }
 function speedDomainLowConfidence(key) {

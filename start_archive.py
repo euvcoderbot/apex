@@ -5,6 +5,7 @@ import json
 
 from capture_storage import atomic_bytes, storage_lock
 from start_execution import WINDOW_AFTER_START, WINDOW_BEFORE_START, standing_start
+from telemetry_sources import observed_brake
 
 
 METHOD = 'start-execution-v1'
@@ -47,7 +48,9 @@ def openf1_report(year, event, name, key, grid_source, start, grid, identities, 
         stamp = datetime.fromisoformat(row['date'])
         seconds = (stamp - start).total_seconds()
         if -WINDOW_BEFORE_START <= seconds <= WINDOW_AFTER_START and row.get('brake') is not None and row.get('speed') is not None:
-            packets.setdefault(row['driver_number'], []).append((stamp.timestamp(), row['speed'], bool(row['brake'])))
+            brk = observed_brake(row.get('brake'), row.get('throttle'))
+            if brk is not None:
+                packets.setdefault(row['driver_number'], []).append((stamp.timestamp(), row['speed'], brk > 0))
     drivers = {row['driver_number']: row for row in identities if row.get('name_acronym') and row.get('team_name')}
     standing = []
     for slot, number in sorted(grid.items()):

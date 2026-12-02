@@ -13,6 +13,9 @@ export const niceTicks = kit.niceTicks;
 export const lapClock = kit.lapClock;
 export const stepDecimals = kit.stepDecimals;
 export const summarize = (values, mode) => mode==='median' ? median(values) : mode==='p75' ? percentile(values,.75) : avg(values);
+export const wilsonInterval = kit.wilsonInterval;
+export const medianInterval = kit.medianInterval;
+export const seededRandom = kit.seededRandom;
 export const fmt = (n, digits=3, suffix='') => finite(n) ? `${n.toFixed(digits)}${suffix}` : '—';
 export const exactSeconds = n => finite(n) ? `${n} s` : '—';
 // Team colours are drawn as formula1.com shows them (team-colours.js); without that script (tests, prerender) the data's colour is used.
@@ -57,12 +60,38 @@ export function sharedPace(entries, mode, draws = 600) {
   if (seen>=4 && shared.length<minimum) {
     // Logs make relative lap-time ratios symmetric when a pair is reversed.
     const ratios = eligible.map(({series}) => new Map([...series].map(([gp,row])=>[gp,Math.log1p(row.value/100)])));
-    const matched = matchedRivalScores(ratios,minimum,mode==='mean'?avg:median);
+    const estimateFn = mode==='mean'?avg:median;
+    const matched = matchedRivalScores(ratios,minimum,estimateFn);
     if (!matched) return result;
     const best = Math.min(...matched.values);
+    const seenEvents = [...new Set(eligible.flatMap(({series}) => [...series.keys()]))];
+    const bootMin = Math.max(2, Math.floor(minimum / 2));
+    const samples = eligible.map(() => []);
+    const random = seededRandom(0x9e3779b9 ^ seenEvents.length);
+    if (seenEvents.length >= 4) {
+      const drawsCount = Math.min(draws, 300);
+      for (let d = 0; d < drawsCount; d++) {
+        const picked = seenEvents.map(() => seenEvents[Math.floor(random() * seenEvents.length)]);
+        const contrasts = ratios.map(() => []);
+        let ok = true;
+        for (let i = 0; i < ratios.length && ok; i++) {
+          for (let j = i + 1; j < ratios.length && ok; j++) {
+            const gaps = [];
+            for (const gp of picked) if (ratios[i].has(gp) && ratios[j].has(gp)) gaps.push(ratios[i].get(gp) - ratios[j].get(gp));
+            if (gaps.length < bootMin) ok = false;
+            else { const g = estimateFn(gaps); contrasts[i].push(g); contrasts[j].push(-g); }
+          }
+        }
+        if (!ok) continue;
+        const raw = contrasts.map(gs => gs.reduce((s, x) => s + x, 0) / ratios.length);
+        const b = Math.min(...raw);
+        raw.forEach((v, i) => samples[i].push(Math.expm1(v - b) * 100));
+      }
+    }
     eligible.forEach(({index,series},i)=>{
       const used=[...series].filter(([gp])=>eligible.some(rival=>rival.index!==index&&rival.series.has(gp)));
       result[index]={...result[index],value:Math.expm1(matched.values[i]-best)*100,
+        rivalRange:samples[i].length>=30?[percentile(samples[i],.05),percentile(samples[i],.95)]:null,
         count:used.length,provisional:used.filter(([,row])=>row.provisional).length,rivalOverlap:matched.overlap};
     });
     return result;
@@ -76,8 +105,7 @@ export function sharedPace(entries, mode, draws = 600) {
   };
   const values = score(shared.map((_, i) => i));
   const samples = rows.map(() => []);
-  let seed = 0x2545f491 ^ shared.length;
-  const random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+  const random = seededRandom(0x2545f491 ^ shared.length);
   if (shared.length >= 4) {
     for (let draw = 0; draw < draws; draw++) {
       const indices = shared.map(() => Math.floor(random() * shared.length));
