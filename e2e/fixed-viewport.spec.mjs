@@ -32,6 +32,7 @@ for (const width of [1440, 1024, 390]) for (const theme of ['dark', 'light']) {
       for (const metric of ['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results']) {
         await page.goto(`/apex/cars/${metric}?year=2026&scope=tracks&races=16,17,18&run=1`);
         await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true', {timeout: 30000});
+        await expect(page.locator('#performanceMetricPanel .is-loading')).toHaveCount(0, {timeout: 30000});
         await page.waitForLoadState('networkidle');
         await checkWidth(`Performance ${metric} ${width}`);
         const mark = page.locator('#performanceMetricPanel [data-chart-value]').first();

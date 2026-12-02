@@ -498,10 +498,11 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
   const id=generation,year=context.year;
   const jobs=events.filter(e=>e.Q&&!e.speedDomain?.[subject]&&firstTelemetryAttempt(e,'speed-domain:'+subject,automatic));
   if(!jobs.length)return;
+  const speedDomainVisible=()=>speedDomainActive()||(activeMetric==='pace'&&subject==='team');
   speedDomainController[subject]=new AbortController();const signal=speedDomainController[subject].signal;
-  speedDomainRunning[subject]=true;render();
+  speedDomainRunning[subject]=true;if(speedDomainVisible())render();
   async function worker(){while(jobs.length&&!signal.aborted){const event=jobs.shift();
-    updateStatus(`Speed-domain metrics · ${event.name} · ${subject}…`,true);
+    if(speedDomainVisible())updateStatus(`Speed-domain metrics · ${event.name} · ${subject}…`,true);
     try{
       const compute=globalThis.APEX_LOCAL_MODE || globalThis.APEX_COMPUTE_ORIGIN;
       if(compute || globalThis.apexPreparedSpeedBatch){
@@ -520,7 +521,7 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
             }
             (event.speedDomain ||= {})[subject]={...expanded.speed_domain,samplePolicy:'repeat'};
             delete event[speedDomainErrorKey(subject)];
-            scheduleRender();
+            if(speedDomainVisible())scheduleRender();
             continue;
           }
         }
@@ -549,12 +550,12 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
       (event.speedDomain ||= {})[subject]=result.speed_domain;
       delete event[speedDomainErrorKey(subject)];
     }catch(error){if(signal.aborted)return;event[speedDomainErrorKey(subject)]=error.message;}
-    scheduleRender();
+    if(speedDomainVisible())scheduleRender();
   }}
   try{await Promise.all([worker(),worker()]);}
   // A subject or tab switch during this run was refused above; start whatever
   // the page needs now, or the new view would wait forever.
-  finally{if(id===generation){speedDomainRunning[subject]=false;updateStatus(signal.aborted?'Speed-domain loading stopped; measured GPs retained.':'Speed-domain metrics updated. Results are cached.');render();if(!signal.aborted)loadActiveTelemetry();}}
+  finally{if(id===generation){speedDomainRunning[subject]=false;if(speedDomainVisible()){updateStatus(signal.aborted?'Speed-domain loading stopped; measured GPs retained.':'Speed-domain metrics updated. Results are cached.');render();}if(!signal.aborted)loadActiveTelemetry();}}
 }
 function speedDomainErrorKey(subject){return subject==='driver'?'speedDomainDriverError':'speedDomainError';}
 // The team and driver charts sit side by side: the subject in view loads first, the other follows.
@@ -584,7 +585,7 @@ async function loadPitData(retry=false) {
   if(!jobs.length) return;
   pitController?.abort(); pitController=new AbortController();
   const signal=pitController.signal, id=generation;
-  pitRunning=true; render();
+  pitRunning=true; if(activeMetric==='pits')render();
   async function worker() {
     while(jobs.length && !signal.aborted && id===generation) {
       const event=jobs.shift();
@@ -596,11 +597,11 @@ async function loadPitData(retry=false) {
         if(signal.aborted) return;
         event.pitError=error.message;
       }
-      if(id===generation) render();
+      if(id===generation && activeMetric==='pits') scheduleRender();
     }
   }
   await Promise.all([worker(),worker(),worker()]);
-  if(id===generation) {pitRunning=false;render();}
+  if(id===generation) {pitRunning=false;if(activeMetric==='pits')render();}
 }
 
 function qualifyingEvolutionSample(teams) {
@@ -2197,18 +2198,19 @@ function restorePerformanceUI(container,state) {
 }
 // Background loaders deliver dozens of results in bursts; re-rendering the
 // whole view for each one blocked the page. Coalesce them to one per frame.
-let renderQueued=false;
+let renderQueued=false,renderTimer=0;
 function scheduleRender() {
   if(renderQueued)return;
   renderQueued=true;
   // A timer, not requestAnimationFrame: frames pause in background tabs, which
   // froze progress until the whole load finished.
-  setTimeout(()=>{renderQueued=false;render();},60);
+  renderTimer=setTimeout(()=>{renderQueued=false;renderTimer=0;render();},60);
 }
 // Haas is drawn darker on light backgrounds (team-colours.js), so the bars are redrawn when the appearance changes.
 if(typeof window!=='undefined')window.addEventListener?.('apex-theme',()=>{try{render();}catch(_){/* not mounted yet */}});
 let renderedStartContext;
 function render() {
+  clearTimeout(renderTimer);renderTimer=0;renderQueued=false;
   // Start execution has its own data. Background pace jobs must not remount
   // the driver inspector or reset the start-type and units controls.
   if(activeMetric==='starts' && context && renderedStartContext===context && root.querySelector('[data-react-view="starts"]'))return;

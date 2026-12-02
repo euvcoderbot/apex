@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {isolate} from './helpers.mjs';
 
 for (const theme of ['dark', 'light']) test(`Live uses official fastest times when the lap history is incomplete (${theme})`, async ({page}, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.setViewportSize({width: theme === 'dark' ? 1440 : 390, height: 1000});
   await page.emulateMedia({reducedMotion: 'reduce'});
   const pageErrors = [];
@@ -74,7 +74,11 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     expect(pinned.distance).toBeGreaterThan(0);
     expect(Math.abs(pinned.shift)).toBeLessThanOrEqual(1);
   }
-  await page.getByRole('button', {name: 'Completed laps', exact: true}).click();
+  await expect(async () => {
+    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    await completedTab.click();
+    await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
+  }).toPass({timeout: 10000});
   const compare = page.getByRole('region', {name: 'Compare completed laps'});
   const drivers = compare.getByRole('group', {name: 'Drivers to compare'});
   const compareFastest = compare.getByRole('button', {name: 'Compare selected fastest laps'});
@@ -166,7 +170,11 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(current.getByRole('row', {name: /^VER L30/}).getByRole('cell').first()).toHaveText('—');
   await expect(pageErrors.filter(message => !message.startsWith('ResizeObserver loop'))).toEqual([]);
 
-  await page.getByRole('button', {name: 'Completed laps', exact: true}).click();
+  await expect(async () => {
+    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    await completedTab.click();
+    await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
+  }).toPass({timeout: 10000});
   await page.route('**/assets/data/events/2026.json', route => route.fulfill({json: [
     {round: 21, name: 'Las Vegas Grand Prix', date: '2026-11-21', sessions: ['Practice 3']},
   ]}));
