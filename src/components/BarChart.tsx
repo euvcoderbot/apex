@@ -3,7 +3,7 @@ import {TeamLabel, type TeamLike} from './TeamLabel';
 import {useExplanations} from './useExplanations';
 import {visibleBarValue} from '../../lib/chart-bar.mjs';
 
-type Row = TeamLike & Record<string, unknown> & {missingReason?: string; traceProvisional?: boolean; coverageLabel?: string; evidenceLabel?: string; evidenceBadge?: string};
+type Row = TeamLike & Record<string, unknown> & {missingReason?: string; traceProvisional?: boolean; coverageLabel?: string; evidenceLabel?: string; evidenceBadge?: string; evidenceWarning?: boolean};
 export type BarChartOptions = {
   title?: string; subtitle?: string; valueKey?: string; labelKey?: string; colorKey?: string;
   unit?: string; digits?: number; signedValue?: boolean; zeroBaseline?: boolean;
@@ -109,11 +109,11 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
           const whisker = ranges.get(r);
           const badge = r.evidenceBadge ?? (r.evidenceLabel !== evidence.common ? r.evidenceLabel : '');
           const seconds = perLapSeconds && unit === '%' && signedValue && !preserveSignedValues && value > 0.00001 ? value / 100 * perLapSeconds : null;
-          const summary = `${label}: ${display}${seconds != null ? ` (about ${seconds.toFixed(2)} s per lap)` : ''}${whisker ? ` · 90% ${signedValue ? 'GP-resample range' : 'interval'} ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : ''}${plotted === 0 && value !== 0 ? ` · Exact change ${value}${unit}; below displayed precision` : ''}${explanations && r.traceProvisional ? ' · Provisional: source gaps over 0.6 s; inspect corner evidence' : ''}${explanations && r.evidenceLabel ? ' · ' + r.evidenceLabel : ''}`;
+          const summary = `${label}: ${display}${seconds != null ? ` (about ${seconds.toFixed(2)} s per lap)` : ''}${whisker ? ` · 90% ${signedValue ? 'GP-resample range' : 'interval'} ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : ''}${plotted === 0 && value !== 0 ? ` · Exact change ${value}${unit}; below displayed precision` : ''}${r.evidenceBadge ? ' · ' + r.evidenceBadge : ''}${explanations && r.traceProvisional ? ' · Provisional: source gaps over 0.6 s; inspect corner evidence' : ''}${explanations && r.evidenceLabel ? ' · ' + r.evidenceLabel : ''}`;
           return (
             <div key={label + i} className="performance-bar-row"
               title={summary} aria-label={summary} role="img" data-chart-value={`${title}:${label}`} data-entrant={label} tabIndex={i === 0 ? 0 : -1}>
-              <div className="performance-bar-label rank-label"><TeamLabel team={r} />{badge ? <small className="rank-evidence">{badge}</small> : null}</div>
+              <div className="performance-bar-label rank-label"><TeamLabel team={r} />{badge ? <small className={r.evidenceWarning ? 'rank-evidence is-warning' : 'rank-evidence'}>{badge}</small> : null}</div>
               <div className="performance-bar-track">
                 {preserveSignedValues ? <i className="performance-zero" style={{left: `${zero.toFixed(2)}%`}} /> : null}
                 <i className="performance-bar" style={{'--bar-color': color(r[colorKey] as string), left: `${left.toFixed(2)}%`, width: `${width.toFixed(2)}%`} as React.CSSProperties} />

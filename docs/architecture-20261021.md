@@ -26,11 +26,14 @@ Both servers serve `index.html` for any extension-less `/apex/` path
 
 | File | Owns |
 | --- | --- |
+| `lap-rules.js`, `lap_rules.py` | Single shared lap-eligibility rules and pace windows (`DRY_COMPOUNDS`, `completed`, `timed`, `comparable`, `bestTimed`, `partBests`, `telemetryRecord` via `globalThis.ApexLapRules`; Python `clean()` and `REPEAT_LAP_RATIO` / `CAR_LAP_RATIO` / `SESSION_LAP_RATIO` / `TELEMETRY_CANDIDATE_RATIO` / `OPENF1_IN_LAP_RATIO`) |
+| `chart-kit.js` | Shared state-free chart and formatting helpers (`mean`, `median`, `percentile`, `wilsonInterval`, `medianInterval`, `seededRandom`, `niceTicks`, `lapClock`, `escapeHtml`, `signed` with true minus U+2212, `parseUtc`, Pirelli `tyreColour`, and roving-tabstop keyboard navigation via `globalThis.ApexChartKit`) |
 | `url-state.js`, `motion.js` | Shareable URLs; navigation motion |
-| `session-*.js` (9 files) | Session analysis, in load order: state and data, loader, laps, charts, hover, corners, map, start-up, tyres. Classic scripts sharing one global scope (formerly `app.js`). Tests read them joined via `scripts/app-source.mjs`. |
+| `session-*.js` (10 files) | Session analysis, in load order (`session-state`, `session-loader`, `session-laps`, `session-charts`, `session-capture`, `session-hover`, `session-corners`, `session-map`, `session-init`, `session-tyres`, plus `session-overview`): classic scripts sharing one global scope. Tests read them joined via `scripts/app-source.mjs`. |
 | `car-performance.js` | Car-performance state, data loading, view data for the React views, and the page chrome (metric tabs, telemetry controls, evidence panels) (ES module) |
-| `performance-format.js`, `performance-identity.js` | State-free helpers: formatting and statistics; team marks, flags, Pirelli allocations |
+| `performance-format.js`, `performance-identity.js` | State-free helpers (re-exporting `ApexChartKit` formatting/statistics and matched-rival/bootstrap aggregators; team marks, flags, Pirelli allocations) |
 | `src/` | React components and views, bundled by `scripts/sync-static.mjs` (esbuild) into `react-islands.js` |
+| `lib/calculation-revision.mjs` | Normalizes calculation inputs before hashing revisions in `scripts/sync-static.mjs`: strips Python comments and blank lines (`pythonLogic`) and omits HTTP-only `server.py` handlers (`HTTP_ONLY_HANDLERS`) so docs or header edits never invalidate data snapshots |
 
 ## React views
 
@@ -54,8 +57,10 @@ in `src/islands.tsx`, and render-test it in `scripts/test-react-views.mjs`.
 Still string-rendered: the car-performance chrome around the views and the
 whole session-analysis view. The retired window-timing views (`renderTrace()`,
 race speed traps, matched qualifying corners, season lap-gap and circuit audit
-cards, team braking loader) were removed; qualifying Cornering, Straight line
-and Braking always use the speed-domain method.
+cards, team braking loader) and the unreachable smoothed "enhanced
+interpolation" mode (`telemetry-model.js`, `#interpolationToggle`) were removed:
+qualifying Cornering, Straight line and Braking always use the speed-domain
+method, and session telemetry draws native samples only.
 
 ## Pre-rendered data
 
@@ -86,7 +91,10 @@ A season is built on this PC in three steps, each resumable:
 The page reads a pre-rendered file before calling the API (`preparedData` in
 `session-state.js`), but only when the entry's revision matches the page's:
 the backend revision for car performance, the source revision for session
-summaries. A methodology change never serves stale numbers; rerun steps 2-3
+summaries. `scripts/sync-static.mjs` hashes these inputs through
+`lib/calculation-revision.mjs` (`calculationRevisionBytes`), so comment/whitespace
+edits and HTTP-only `server.py` handlers leave data revisions intact, while a
+numerical methodology change never serves stale numbers; rerun steps 2-3
 (minutes, from the mirror). Per-lap telemetry stays on demand.
 
 ## Motion

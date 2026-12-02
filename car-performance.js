@@ -1985,6 +1985,8 @@ function speedDomainEntities(subject=telemetrySubject) {
   }
   return style;
 }
+// Cross-corner braking MAD spread >= 50% indicates high corner-to-corner variance (e.g. partial zone coverage).
+const BRAKING_HIGH_SPREAD_PCT=50;
 // View data for src/views/SpeedView.tsx (Cornering, Straight line, Braking).
 function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
   const meta=SPEED_DOMAIN_METRICS[key],season=speedDomainSeason(events,subject,key),style=speedDomainEntities(subject);
@@ -2003,9 +2005,21 @@ function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
     : `${season.sharedEvents.length} shared of ${season.gps} supported GP${season.gps===1?'':'s'} of ${events.filter(e=>e.Q).length} selected`;
   const sampleNote=season.samplePolicy==='repeat'?'Expanded lap sample':season.otherPolicyGPs?'Single-lap sample':'';
   const other=season.otherPolicyGPs?`${season.otherPolicyGPs} GPs with a different lap sample`:'';
-  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other,season.rows.some(r=>r.gapRange)?'90% GP-resample range':'',speedDomainLowConfidence(key)?'Low confidence (weak 4 Hz car signal)':''].filter(Boolean).join(' · ');
-  const rows=season.rows.map(r=>({...(style.get(r.name)||{team:r.name}),value:r.value,range:r.gapRange&&finite(bestByMean)?[bestByMean+r.gapRange[0],bestByMean+r.gapRange[1]]:undefined,missingReason:r.missingReason,traceProvisional:r.provisional,
-    evidenceLabel:season.rivalOverlap?`${r.gps} measured GPs · ${evidence}`:`${season.sharedEvents.length} shared GPs`,evidenceBadge:season.rivalOverlap?'':undefined}));
+  const highSpreadFor=row=>{
+    if(key!=='braking')return [];
+    const seen=season.rivalOverlap?new Set(row.perEvent.map(e=>e.event)):new Set(season.sharedEvents);
+    return events.filter(e=>seen.has(e.name)).map(e=>e.speedDomain?.[subject]?.cars?.[row.name]?.braking)
+      .filter(b=>finite(b?.spread_pct)&&b.spread_pct>=BRAKING_HIGH_SPREAD_PCT);
+  };
+  let anyHighSpread=false;
+  const rows=season.rows.map(r=>{
+    const spreads=highSpreadFor(r);
+    if(spreads.length)anyHighSpread=true;
+    const spreadBadge=spreads.length?(spreads.length===1&&r.perEvent.length===1?`High spread (${Math.round(spreads[0].spread_pct)}%)`:`${spreads.length} high-spread GP${spreads.length===1?'':'s'}`):undefined;
+    return {...(style.get(r.name)||{team:r.name}),value:r.value,range:r.gapRange&&finite(bestByMean)?[bestByMean+r.gapRange[0],bestByMean+r.gapRange[1]]:undefined,missingReason:r.missingReason,traceProvisional:r.provisional,
+      evidenceLabel:season.rivalOverlap?`${r.gps} measured GPs · ${evidence}`:`${season.sharedEvents.length} shared GPs`,evidenceBadge:spreadBadge??(season.rivalOverlap?'':undefined),evidenceWarning:Boolean(spreadBadge)};
+  });
+  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other,season.rows.some(r=>r.gapRange)?'90% GP-resample range':'',anyHighSpread?`High corner spread (≥${BRAKING_HIGH_SPREAD_PCT}% MAD) flagged`:'',speedDomainLowConfidence(key)?'Low confidence (weak 4 Hz car signal)':''].filter(Boolean).join(' · ');
   // While GPs are still loading an empty chart is pending, not a missing measurement.
   if(!rows.length)return {title:title||meta.label,empty:pending?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band. Missing values are not zero.':'No supported measurement in the loaded GPs. Missing values are not zero.'};
   return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,intervalKey:rows.some(r=>r.range)?'range':undefined,
@@ -2023,7 +2037,14 @@ function speedDomainEventTable(keys) {
     const values=Object.fromEntries(keys.map(k=>[k,speedDomainEventValues(result,k)]));
     for(const [name,car] of Object.entries(result.cars)){
       rows.push({event:event.name,team:style.get(name)||{team:name},
-        values:keys.map(k=>signed(values[k][name],SPEED_DOMAIN_METRICS[k].digits,SPEED_DOMAIN_METRICS[k].unit)),
+        values:keys.map(k=>{
+          const formatted=signed(values[k][name],SPEED_DOMAIN_METRICS[k].digits,SPEED_DOMAIN_METRICS[k].unit);
+          if(k==='braking'&&finite(values[k][name])&&finite(car.braking?.spread_pct)&&car.braking.spread_pct>=BRAKING_HIGH_SPREAD_PCT){
+            const coverage=finite(car.braking?.corners)&&finite(car.braking?.expected)?` across ${car.braking.corners}/${car.braking.expected} corners`:'';
+            return `${formatted} · High spread (${Math.round(car.braking.spread_pct)}% MAD${coverage})`;
+          }
+          return formatted;
+        }),
         lapEvidence:car.lap_evidence});
     }
   }
@@ -2099,7 +2120,7 @@ function renderSpeedDomain() {
       ...subjectCharts(key,pill.title,subtitle),events:speedDomainEventTable([key])});
   }
   return reactView('speed',{...head,metric:'braking',lowConfidence:speedDomainLowConfidence('braking'),
-    note:`Average deceleration from brake onset until the car reaches its own apex speed, at every braked corner. Distances come from GPS, and each car is compared with the field at the same speeds, because downforce makes every car brake harder when faster. % longer braking distance than the best ${telemetrySubject==='driver'?'driver':'team'}. The brake flag brackets onset between packets. Timing resolution and GPS registration limit comparisons of small gaps.`,
+    note:`Average deceleration from brake onset until the car reaches its own apex speed, at every braked corner. Distances come from GPS, and each car is compared with the field at the same speeds, because downforce makes every car brake harder when faster. % longer braking distance than the best ${telemetrySubject==='driver'?'driver':'team'}. The brake flag brackets onset between packets. Timing resolution and GPS registration limit comparisons of small gaps. Cross-corner MAD spread ≥${BRAKING_HIGH_SPREAD_PCT}% is flagged as high spread.`,
     ...subjectCharts('braking','Longer braking distance','same speed drop · % longer than the best'),events:speedDomainEventTable(['braking'])});
 }
 function renderMetricBoundaryEvidence(kind){

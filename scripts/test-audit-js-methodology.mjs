@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {avg, median, finite, wilsonInterval, medianInterval} from '../performance-format.js';
-import {speedDomainSeason, speedDomainIsLowConfidence} from '../speed-domain.js';
+import {avg, median, finite, wilsonInterval, medianInterval, signed} from '../performance-format.js';
+import {SPEED_DOMAIN_METRICS, speedDomainSeason, speedDomainEventValues, speedDomainIsLowConfidence} from '../speed-domain.js';
 
 test('wilsonInterval and medianInterval compute bounded honest intervals', () => {
   const w = wilsonInterval(18, 36);
@@ -109,4 +109,41 @@ test('renderResults adds Wilson CIs, mechanical upper bound and DNF-inclusive fi
   assert.equal(row.mechanicalUpperRatePct, 50);
   assert.ok(row.dnfInclusiveMedian >= 14);
   assert.ok(row.finishRateCi[0] < 0.5 && row.finishRateCi[1] > 0.5);
+});
+
+test('high-spread braking (spread_pct >= 50%) is flagged on chart badges and per-GP rows', () => {
+  const source = readFileSync('car-performance.js', 'utf8');
+  const events = [{
+    name: 'Japanese Grand Prix',
+    Q: {teams: [{team: 'Audi', color: '#ff0000'}, {team: 'Ferrari', color: '#dc0000'}, {team: 'McLaren', color: '#ff8000'}]},
+    speedDomain: {
+      team: {
+        reliability: {braking: 'medium'},
+        cars: {
+          Audi: {braking: {index: 1.885, gap_pct: 88.5, spread_pct: 152, corners: 4, expected: 6}},
+          Ferrari: {braking: {index: 1.0, gap_pct: 0.0, spread_pct: 14, corners: 6, expected: 6}},
+          McLaren: {braking: {index: 1.1, gap_pct: 10.0, spread_pct: 18, corners: 6, expected: 6}},
+        }
+      }
+    }
+  }];
+  const box = {
+    finite, median, signed, events, telemetrySubject: 'team', context: {year: 2026}, running: false,
+    speedDomainRunning: {team: false, driver: false},
+    SPEED_DOMAIN_METRICS, speedDomainSeason, speedDomainEventValues, speedDomainIsLowConfidence,
+    topSpeedChart: () => ({}), topSpeedEventTable: () => ({})
+  };
+  vm.createContext(box);
+  vm.runInContext(source.slice(source.indexOf('function speedDomainEntities('), source.indexOf('function speedDomainPhaseTable(')), box);
+  const chart = box.speedDomainChart('braking', 'Longer braking distance', 'same speed drop', 'team');
+  const audi = chart.rows.find(r => r.team === 'Audi');
+  const ferrari = chart.rows.find(r => r.team === 'Ferrari');
+  assert.match(audi.evidenceBadge, /High spread \(152%\)/);
+  assert.equal(audi.evidenceWarning, true);
+  assert.equal(ferrari.evidenceBadge, undefined);
+  assert.equal(ferrari.evidenceWarning, false);
+  assert.match(chart.options.evidenceSummary, /High corner spread \(≥50% MAD\) flagged/);
+  const table = box.speedDomainEventTable(['braking']);
+  const audiCell = table.rows.find(r => r.team.team === 'Audi').values[0];
+  assert.match(audiCell, /High spread \(152% MAD across 4\/6 corners\)/);
 });

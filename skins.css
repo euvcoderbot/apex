@@ -2722,7 +2722,7 @@
 /* Show explanations owns every explanation and coverage detail, on every view: hidden, the main view shows only the data.
    Coverage chips ("19/20 GPs"), the GP count, per-GP load errors, chart footnotes on the season pages and the notes under
    the session charts all wait for the toggle. */
-:root[data-skin="linear"] :is(body.is-descriptions-hidden, #carPerformance.is-descriptions-hidden) :is(.metric-coverage, .metric-load-count, .rank-evidence, [data-inline-evidence], .perf-tercile-badge),
+:root[data-skin="linear"] :is(body.is-descriptions-hidden, #carPerformance.is-descriptions-hidden) :is(.metric-coverage, .metric-load-count, .rank-evidence:not(.is-warning), [data-inline-evidence], .perf-tercile-badge),
 :root[data-skin="linear"] body.is-descriptions-hidden :is(#seasonHub .season-footnote, #sessionOverview .overview-note, #timeSummary .overview-note) { display: none; }
 
 /* Session analysis: minimum speed in every corner (session-corners.js). Linear table type; the lap that carried the most
