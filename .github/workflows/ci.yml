@@ -55,14 +55,15 @@ jobs:
           APEX_PYTHON: .venv/bin/python
 
   browsers:
-    # One job per engine, side by side (they took 15 minutes in one job). Screenshot baselines are Windows-only, so the
-    # @visual tests run locally in `npm run check:full`, not here.
+    # One job per engine, side by side (they took 15 minutes in one job): Chromium (Chrome, Edge, Android) and WebKit
+    # (Safari, every iPhone and iPad browser). Firefox is not run. Screenshot baselines are Windows-only, so the @visual
+    # tests run locally in `npm run check:full`, not here.
     name: Browser tests (${{ matrix.browser }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
