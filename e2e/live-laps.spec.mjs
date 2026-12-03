@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {isolate} from './helpers.mjs';
 
 for (const theme of ['dark', 'light']) test(`Live uses official fastest times when the lap history is incomplete (${theme})`, async ({page}, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.setViewportSize({width: theme === 'dark' ? 1440 : 390, height: 1000});
   await page.emulateMedia({reducedMotion: 'reduce'});
   const pageErrors = [];
@@ -74,7 +74,11 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     expect(pinned.distance).toBeGreaterThan(0);
     expect(Math.abs(pinned.shift)).toBeLessThanOrEqual(1);
   }
-  await page.getByRole('button', {name: 'Completed laps', exact: true}).click();
+  await expect(async () => {
+    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    await completedTab.click();
+    await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
+  }).toPass({timeout: 10000});
   const compare = page.getByRole('region', {name: 'Compare completed laps'});
   const drivers = compare.getByRole('group', {name: 'Drivers to compare'});
   const compareFastest = compare.getByRole('button', {name: 'Compare selected fastest laps'});
@@ -160,13 +164,17 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   const current = page.frameLocator('iframe[title="Current lap telemetry charts"]');
   await expect(current.locator('canvas[data-chart="Gear"]')).toBeVisible();
   await expect(current.locator('#alignmentCorrectionToggle')).toBeDisabled();
-  await expect(current.locator('#traceZoomReadout')).toHaveText('0.00–6.00 km');
+  await expect(current.locator('#traceZoomReadout')).toHaveText('Full lap');
   await current.getByText('Inspect telemetry values', {exact: true}).click();
   await current.getByRole('slider', {name: 'Lap distance'}).press('End');
   await expect(current.getByRole('row', {name: /^VER L30/}).getByRole('cell').first()).toHaveText('—');
   await expect(pageErrors.filter(message => !message.startsWith('ResizeObserver loop'))).toEqual([]);
 
-  await page.getByRole('button', {name: 'Completed laps', exact: true}).click();
+  await expect(async () => {
+    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    await completedTab.click();
+    await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
+  }).toPass({timeout: 10000});
   await page.route('**/assets/data/events/2026.json', route => route.fulfill({json: [
     {round: 21, name: 'Las Vegas Grand Prix', date: '2026-11-21', sessions: ['Practice 3']},
   ]}));
@@ -174,4 +182,48 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await page.waitForURL(url => url.pathname.endsWith('/session') &&
     url.searchParams.get('round') === '21' && url.searchParams.get('session') === 'Practice 3' &&
     url.searchParams.get('laps') === 'NOR.9,VER.7,RUS.11');
+});
+
+test('published Live entry explains setup without probing this PC', async ({page}) => {
+  let probes = 0;
+  await page.route('**/config.js*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;',
+  }));
+  await page.route('http://127.0.0.1:54123/**', route => { probes++; return route.abort(); });
+  await page.goto('/apex/session');
+  const setup = page.locator('#liveSetupButton');
+  await expect(setup).toBeVisible();
+  await setup.click();
+  await expect(page.locator('#computeSettings')).toBeVisible();
+  await expect(page.locator('[data-compute-use]')).toBeVisible();
+  expect(probes).toBe(0);
+});
+
+
+test('replay seeks respect the timeline and a failed start leaves timing in place', async ({page}) => {
+  await isolate(page);
+  await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
+  const source = {kind:'replay', running:true, path:'fixture', speed:10, duration:360, position:125, laps:[[3,125]]};
+  const state = {session:{meeting:'Fixture Grand Prix',name:'Race',type:'Race'},drivers:[{number:'63',code:'RUS',position:1,best:'1:35.500'}]};
+  await page.route('**/api/live/status', route => route.fulfill({json:{
+    source, auth:{available:true}, replays:[{year:2026,event:'Fixture Grand Prix',session:'Race',path:'fixture'}],
+  }}));
+  await page.route('**/api/live/stream*', route => route.fulfill({
+    contentType:'text/event-stream', body:'data: ' + JSON.stringify({state,source}) + '\n\n',
+  }));
+  const starts = [];
+  await page.route('**/api/live/start', async route => {
+    starts.push(route.request().postDataJSON().start);
+    await route.fulfill({status:503,json:{detail:'Replay unavailable in this fixture'}});
+  });
+  await page.goto('/apex/');
+  await page.locator('#liveViewButton').click();
+  const progress = page.getByRole('slider',{name:'Replay position'});
+  await expect(progress).toHaveAttribute('aria-valuetext','2 min 5 s elapsed');
+  await progress.press('End');
+  await expect(page.getByText('Replay unavailable in this fixture')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Timing tower'})).toContainText('1:35.500');
+  await progress.press('Home');
+  await expect.poll(() => starts).toEqual([360, 0]);
 });

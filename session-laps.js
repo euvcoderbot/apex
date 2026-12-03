@@ -107,7 +107,7 @@ function renderDrivers() {
       const code = btn.dataset.code;
       if (selected.includes(code)) {
         selected = selected.filter(x => x !== code);
-        loaded = loaded.filter(x => x.code !== code);
+        loaded = loaded.filter(x => x.origin || x.code !== code);
       } else {
         selected.push(code);
       }
@@ -120,7 +120,7 @@ function renderDrivers() {
 
 
 function fastestTimedLap(driver) {
-  const timed = driver?.laps?.filter(lap => Number.isFinite(lap.time) && lap.time > 0 && !lap.in_lap && !lap.out_lap && !lap.deleted) || [];
+  const timed = driver?.laps?.filter(ApexLapRules.timed) || [];
   return timed.length ? timed.reduce((fastest, lap) => lap.time < fastest.time ? lap : fastest) : null;
 }
 
@@ -146,7 +146,7 @@ function lapRoles(laps, sessionName) {
   const ordered = [...(laps || [])].sort((a, b) => a.lap - b.lap);
   const qualifying = /qualifying|shootout/i.test(sessionName || ''), race = /^(race|sprint)$/i.test(sessionName || '');
   const set = (lap, kind) => roles.set(lap.lap, {kind, label: LAP_ROLES[kind][0], reason: LAP_ROLES[kind][1]});
-  const flagged = lap => /[2-7]/.test(String(lap.track_status || ''));
+  const flagged = ApexLapRules.flagged; // any flag, yellow included: not a push lap
   const finite = value => Number.isFinite(value) && value > 0;
   // Best time and first sector per phase, from laps that were not out-laps, under a flag or deleted.
   const bests = new Map();
@@ -194,7 +194,7 @@ function lapRoles(laps, sessionName) {
 function toggleLoadedLap(code, lapNum) {
   const lapObj = realDrivers.get(code)?.laps?.find(item => item.lap === lapNum);
   if (!lapObj || (!Number.isFinite(lapObj.time) && !lapObj.in_lap && !lapObj.out_lap)) return;
-  const index = loaded.findIndex(item => item.code === code && item.lap === lapNum);
+  const index = loaded.findIndex(item => !item.origin && item.code === code && item.lap === lapNum);
   if (index === -1) {
     loaded.push({ code, lap: lapNum, time: lapObj.out_lap ? null : lapObj.time, real: lapObj });
     mapView = 'comparison';
@@ -217,7 +217,7 @@ function renderStints() {
 
   const isAllFastestLoaded = selected.every(code => {
     const fastest = fastestTimedLap(realDrivers.get(code));
-    return fastest && loaded.some(item => item.code === code && item.lap === fastest.lap);
+    return fastest && loaded.some(item => !item.origin && item.code === code && item.lap === fastest.lap);
   });
 
   const toolbar = `
@@ -236,9 +236,9 @@ function renderStints() {
       return `<article class="driver-run-card" data-motion-key="run-card-${code}" style="--team:${teamColor}"><header class="run-card-header"><div class="run-driver">${teamLogoMarkup(display[4], display[1])}<div class="run-driver-copy"><h3>${escapeUI(naturalDriverName(driver.name))}</h3><small>${code}</small></div></div></header><p class="section-empty">No laps in this session.</p></article>`;
     }
 
-    const timedLaps = driver.laps.filter(lap => Number.isFinite(lap.time) && lap.time > 0 && !lap.in_lap && !lap.out_lap);
+    const timedLaps = driver.laps.filter(ApexLapRules.completed); // driven line to line, deleted times included
     const fastest = fastestTimedLap(driver);
-    const fastestLoaded = fastest && loaded.some(item => item.code === code && item.lap === fastest.lap);
+    const fastestLoaded = fastest && loaded.some(item => !item.origin && item.code === code && item.lap === fastest.lap);
     const hasQualifyingPhases = /^(Qualifying|Q|Sprint Qualifying|Sprint Shootout|SQ)$/i.test(loadedSessionName)
       || driver.laps.some(lap => /^Q[1-3]$/.test(lap.phase || ''));
     const phaseFor = lap => /^Q[1-3]$/.test(lap.phase || '') ? lap.phase : 'Unassigned';
@@ -272,7 +272,7 @@ function renderStints() {
     const qualifyingRuns = [...new Set(activeLaps.map(lap => lap.stint))];
     const roles = lapRoles(driver.laps, loadedSessionName);
     const lapButtons = activeLaps.map(lap => {
-      const isLoaded = loaded.some(item => item.code === code && item.lap === lap.lap);
+      const isLoaded = loaded.some(item => !item.origin && item.code === code && item.lap === lap.lap);
       const flag = `L${lap.lap}`;
       const role = roles.get(lap.lap);
       const classes = ['lap', 'lap-chip', ['in', 'out', 'inOut'].includes(role?.kind) ? 'in-out' : '', ['warm', 'prep', 'cool', 'flag', 'red'].includes(role?.kind) ? 'is-preparation' : '', role?.kind === 'push' ? 'is-push' : '', ['abort', 'deleted'].includes(role?.kind) ? 'is-abort' : '', isLoaded ? 'selected' : ''].filter(Boolean).join(' ');
@@ -351,20 +351,19 @@ function renderLoaded() {
   const pitNotice = $('#pitLapNotice');
   if (pitNotice) pitNotice.hidden = !loaded.some(item => item.real?.in_lap || item.real?.out_lap);
   if (!loaded.length) {
-    root.innerHTML = '<span class="section-empty">No laps loaded. Click laps in the panel to compare.</span>';
+    root.innerHTML = '<span class="section-empty">No laps loaded yet. Choose laps, or select a best time in Driver summary, to compare them here.</span>';
     return;
   }
   
-  const fullTime = item => Number.isFinite(item.time) && item.time > 0 &&
-    !item.real?.in_lap && !item.real?.out_lap && !item.real?.deleted ? item.time : null;
+  const fullTime = item => ApexLapRules.timed({...item.real, time: item.time}) ? item.time : null;
   const referenceTime = fullTime(loaded[0]);
   replaceUI(root, loaded.map((item, index) => {
     const measured = fullTime(item);
     const gap = index && referenceTime != null && measured != null ? measured - referenceTime : null;
     const difference = gap == null ? '' : (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(3) + ' s';
     return `
-    <div class="loaded-lap-pill ${index === 0 ? 'reference' : ''}" style="--team:${getLapColor(item)}" data-motion-key="comparison-${item.code}-${item.lap}" data-index="${index}">
-      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${item.code}-${item.lap}" aria-pressed="${index === 0}" title="Use ${item.code} lap ${item.lap} as reference"><b>${item.code}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><strong>${item.real?.display_time_estimated ? '~' : ''}${time(Number.isFinite(item.real?.display_time) ? item.real.display_time : item.time)}</strong>${difference ? '<small class="comparison-lap-gap">' + difference + '</small>' : ''}<span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${item.code}-${item.lap}" data-remove="${index}" aria-label="Remove ${item.code} lap ${item.lap}">×</button>
+    <div class="loaded-lap-pill ${index === 0 ? 'reference' : ''}" style="--team:${getLapColor(item)}" data-motion-key="comparison-${telemetryKey(item)}" data-index="${index}">
+      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${telemetryKey(item)}" aria-pressed="${index === 0}" title="Use ${lapName(item)} lap ${item.lap} as reference"><b>${lapName(item)}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><strong>${item.real?.display_time_estimated ? '~' : ''}${time(Number.isFinite(item.real?.display_time) ? item.real.display_time : item.time)}</strong>${difference ? '<small class="comparison-lap-gap">' + difference + '</small>' : ''}<span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${telemetryKey(item)}" data-remove="${index}" aria-label="Remove ${lapName(item)} lap ${item.lap}">×</button>
     </div>`;
   }).join(''));
   
@@ -384,38 +383,19 @@ function renderLoaded() {
   });
 }
 
-// Mini-sectors under each sector time, as the live timing tower draws them: each sector cut into eight equal stretches (the
-// sector lines found on the reference lap's telemetry), each lap timed through every stretch from its own telemetry
-// (performanceSectionDuration, as the mini-sector dominance map), and coloured as F1 colours them: purple the quickest of
-// the compared laps there, green within a hundredth of it, yellow slower. One lap alone has nothing to be compared with,
-// so it shows none. Returns [lap index][sector][stretch] = 'best' | 'near' | 'slow', or null while telemetry loads.
-const MINI_PER_SECTOR = 8;
+// Mini-sectors under each sector time: F1's own statuses from the timing feed (OpenF1 segments_sector_1..3), coloured as the
+// timing tower colours them: purple a session best, green the driver's personal best, yellow slower, grey through the pit
+// lane. Laps without them (FastF1-only sources, older prepared sessions) show none.
+// Returns [lap index][sector] = ['best' | 'pb' | 'slow' | 'pit' | 'none', ...] or null.
+const MINI_SECTOR_STATUS = {2051: 'best', 2049: 'pb', 2048: 'slow', 2064: 'pit'};
 function lapMiniSectors() {
-  if (loaded.length < 2 || typeof performanceSectionDuration !== 'function' || typeof calibratedElapsed !== 'function') return null;
-  const series = loaded.map(item => (typeof telemetryCache !== 'undefined' ? telemetryCache.get(telemetryKey(item)) : null));
-  if (!series.every(samples => samples?.length)) return null;
-  const ref = loaded[0].real || {}, refSeries = series[0];
-  // The fraction of the lap where the reference lap's elapsed time reaches t (elapsed rises with distance).
-  const fractionAt = t => {
-    let lo = 0, hi = 1;
-    for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2, e = calibratedElapsed(refSeries, mid); if (e == null) return null; if (e < t) lo = mid; else hi = mid; }
-    return (lo + hi) / 2;
-  };
-  if (!Number.isFinite(ref.s1) || !Number.isFinite(ref.s2)) return null;
-  const f1 = fractionAt(ref.s1), f2 = fractionAt(ref.s1 + ref.s2);
-  if (f1 == null || f2 == null || !(f1 > 0 && f1 < f2 && f2 < 1)) return null;
-  const bounds = [[0, f1], [f1, f2], [f2, 1]];
-  const out = loaded.map(() => bounds.map(() => []));
-  bounds.forEach(([a, b], sector) => {
-    for (let m = 0; m < MINI_PER_SECTOR; m++) {
-      const start = a + (b - a) * m / MINI_PER_SECTOR, end = a + (b - a) * (m + 1) / MINI_PER_SECTOR;
-      const times = series.map(samples => performanceSectionDuration(samples, start, end));
-      const finite = times.filter(t => Number.isFinite(t) && t > 0);
-      const best = finite.length === times.length ? Math.min(...finite) : null;
-      times.forEach((t, lap) => out[lap][sector].push(best == null ? 'none' : t - best <= .0005 ? 'best' : t - best <= .01 ? 'near' : 'slow'));
-    }
+  const out = loaded.map(item => {
+    const minis = item.real?.minis;
+    return Array.isArray(minis) && minis.some(sector => sector?.length)
+      ? [0, 1, 2].map(k => (minis[k] || []).map(code => MINI_SECTOR_STATUS[code] || 'none'))
+      : null;
   });
-  return out;
+  return out.some(Boolean) ? out : null;
 }
 
 function renderSectors() {
@@ -430,8 +410,7 @@ function renderSectors() {
     const finite = values.filter(value => Number.isFinite(value) && value > 0);
     return finite.length ? Math.min(...finite) : null;
   };
-  const fullLapTime = item => !item.real?.in_lap && !item.real?.out_lap && !item.real?.deleted &&
-    !item.real?.display_time_estimated && Number.isFinite(item.time) && item.time > 0 ? item.time : null;
+  const fullLapTime = item => ApexLapRules.timed({...item.real, time: item.time}) && !item.real?.display_time_estimated ? item.time : null;
   const fastestLap = finiteMinimum(loaded.map(fullLapTime));
   const personalBests = new Map([...realDrivers.entries()].map(([code, driver]) => [
     code,
@@ -440,13 +419,15 @@ function renderSectors() {
   const sessionBests = sectorFields.map((field, sectorIndex) => finiteMinimum(
     [...personalBests.values()].map(best => best[sectorIndex])
   ));
-  const sectorState = (code, sectorIndex, value) => {
+  // A lap kept from another year is coloured against its own session's bests, frozen when it was kept.
+  const bestsFor = item => item.origin ? item.origin.sectorBests : {personal: personalBests.get(item.code), session: sessionBests};
+  const sectorState = (item, sectorIndex, value) => {
     if (!Number.isFinite(value)) return { className: 'is-unset', label: 'No sector time' };
-    const tolerance = .0005;
-    if (Number.isFinite(sessionBests[sectorIndex]) && Math.abs(value - sessionBests[sectorIndex]) <= tolerance) {
+    const tolerance = .0005, bests = bestsFor(item);
+    if (Number.isFinite(bests.session?.[sectorIndex]) && Math.abs(value - bests.session[sectorIndex]) <= tolerance) {
       return { className: 'is-session-best', label: 'Session best' };
     }
-    const personal = personalBests.get(code)?.[sectorIndex];
+    const personal = bests.personal?.[sectorIndex];
     if (Number.isFinite(personal) && Math.abs(value - personal) <= tolerance) {
       return { className: 'is-personal-best', label: 'Personal best' };
     }
@@ -457,6 +438,8 @@ function renderSectors() {
     if (!Number.isFinite(value) || !Number.isFinite(reference)) return '';
     const delta = value - reference;
     const className = basis && Math.abs(delta).toFixed(3) === '0.000' ? 'is-even' : delta >= 0 ? 'is-slower' : 'is-faster';
+    // The fastest compared lap is named rather than given a +0.000 s gap to itself.
+    if (className === 'is-even') return `<em class="summary-delta is-even" title="${basis}">Fastest</em>`;
     return `<em class="summary-delta ${className}"${basis ? ' title="' + basis + '"' : ''}>${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(3)}s${basis ? '<span class="visually-hidden"> to fastest compared lap</span>' : ''}</em>`;
   };
 
@@ -481,7 +464,7 @@ function renderSectors() {
       label: `S${sectorIndex + 1}`,
       value: lap[field],
       reference: refLap[field],
-      state: sectorState(item.code, sectorIndex, lap[field]),
+      state: sectorState(item, sectorIndex, lap[field]),
       quickest: Number.isFinite(lap[field]) && Number.isFinite(comparedBests[sectorIndex]) && Math.abs(lap[field] - comparedBests[sectorIndex]) <= .0005,
     }));
     const conditions = lap.conditions || {};
@@ -498,20 +481,20 @@ function renderSectors() {
     const tyreAge = Number.isFinite(lap.tyre_life) ? Math.max(1, Math.round(lap.tyre_life)) : null;
     const tyreLife = tyreAge === null ? '' : `Tyre lap ${tyreAge}`;
     // The driver's ideal lap in this session: the sum of their best three sectors.
-    const own = personalBests.get(item.code);
+    const own = bestsFor(item).personal;
     const ideal = own && own.every(Number.isFinite) ? own.reduce((a, b) => a + b, 0) : null;
     return `
-      <article class="lap-summary-card has-conditions" data-motion-key="summary-${item.code}-${item.lap}" style="--team:${color}">
+      <article class="lap-summary-card has-conditions" data-motion-key="summary-${telemetryKey(item)}" style="--team:${color}">
         <header>
-          <span class="summary-driver" title="${item.code} · lap ${item.lap}">${teamLogoMarkup(realDrivers.get(item.code)?.team || drivers.find(driver=>driver[0]===item.code)?.[4], drivers.find(driver=>driver[0]===item.code)?.[1])}<b>${item.code}</b><span class="summary-lap-label">Lap ${item.lap}</span>${i === 0 ? '<em>REF</em>' : ''}</span>
+          <span class="summary-driver" title="${lapName(item)} · lap ${item.lap}">${teamLogoMarkup(lapDriver(item)?.team || drivers.find(driver=>driver[0]===item.code)?.[4], lapDriver(item)?.number ?? drivers.find(driver=>driver[0]===item.code)?.[1])}<b>${lapName(item)}</b><span class="summary-lap-label">Lap ${item.lap}</span>${i === 0 ? '<em>REF</em>' : ''}</span>
           <span class="summary-tyre ${compoundClass}">${compoundBadgeMarkup(lap.compound)}<span class="summary-tyre-copy"><b>${compound}</b>${tyreLife ? `<small>${tyreLife}</small>` : ''}</span></span>
         </header>
         ${conditionsHtml}
         <div class="summary-sectors">${sectors.map(({ label, value, reference, state, quickest }, sectorIndex) => {
           const strip = minis?.[i]?.[sectorIndex];
-          const stripHtml = strip ? `<span class="sector-minis" aria-hidden="true">${strip.map(kind => `<i class="is-${kind}"></i>`).join('')}</span>` : '';
+          const stripHtml = strip?.length ? `<span class="sector-minis" aria-hidden="true">${strip.map(kind => `<i class="is-${kind}"></i>`).join('')}</span>` : '';
           return `
-          <span class="sector-cell ${state.className}${quickest ? ' is-compared-best' : ''}" title="${label} · ${state.label}${quickest ? ' · quickest of the compared laps' : ''}${strip ? ' · mini-sectors: purple quickest of the compared laps, green within 0.01 s, yellow slower' : ''}">
+          <span class="sector-cell ${state.className}${quickest ? ' is-compared-best' : ''}" title="${label} · ${state.label}${quickest ? ' · quickest of the compared laps' : ''}${strip?.length ? ' · mini-sectors: purple session best, green personal best, yellow slower' : ''}">
             <span class="sector-cell-value"><small>${label}</small><span class="sector-time-pair"><span class="sector-delta-slot">${i === 0 ? '' : deltaBadge(value, reference)}</span><strong>${Number.isFinite(value) ? `${value.toFixed(3)}s` : '—'}</strong></span></span>
             <span class="sector-status-line" aria-hidden="true"></span>${stripHtml}
           </span>`;

@@ -13,7 +13,7 @@ const car=readFileSync('car-performance.js','utf8');
 
 test('every performance category has a distinct accessible heading and honest context',()=>{
   const box={window:{addEventListener(){},matchMedia:()=>({matches:false,addEventListener(){}})},document:{documentElement:{dataset:{}},getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[]}};
-  vm.createContext(box);vm.runInContext(ui,box);
+  vm.createContext(box);vm.runInContext(readFileSync('chart-kit.js','utf8'),box);vm.runInContext(ui,box);
   for(const metric of ['pace','corners','straight','braking','pits','tyres','trend','results']){
     const heading=box.window.ApexPresentation.metricHeading(metric,{year:2026,events:2,subject:'driver',session:'race'});
     assert.match(heading,/<h2>[^<]+<\/h2>/);

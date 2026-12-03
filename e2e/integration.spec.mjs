@@ -49,8 +49,9 @@ test('a saved expanded batch uses the same lap selection and exposes lap evidenc
   const {round}=fixture['/api/events?year=2026'].find(event=>event.name===gp);
   await page.goto(`/apex/cars/braking?year=2026&scope=tracks&races=${round}&run=1`);
   const panel=page.locator('#performanceMetricPanel');
-  await expect(panel.getByText(/Expanded lap sample/)).toBeVisible();
+  // The lap-sample note is evidence: it shows with the explanations (skins.css hides inline evidence without them).
   await page.getByRole('button',{name:'Show explanations'}).click();
+  await expect(panel.getByText(/Expanded lap sample/)).toBeVisible();
   await panel.getByText(/Values by GP/).click();
   await expect(panel.getByRole('columnheader',{name:/Lap evidence/})).toBeVisible();
   await expect(panel.getByText('2 laps',{exact:true}).first()).toBeVisible();

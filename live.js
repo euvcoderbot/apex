@@ -24,9 +24,11 @@
   }
   const $ = (scope, name) => scope.querySelector(`[data-live="${name}"]`);
   const SPEEDS = [1, 2, 5, 10, 30, 60];
-  const TYRES = {SOFT: ['S', '#ff3b30'], MEDIUM: ['M', '#ffd60a'], HARD: ['H', '#f2f2f7'], INTERMEDIATE: ['I', '#34c759'], WET: ['W', '#0a84ff']};
+  // Compound letters with the site's one set of tyre colours (chart-kit.js), as Session analysis and Season draw them.
+  const TYRES = Object.fromEntries(['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET'].map(c => [c, [c[0], globalThis.ApexChartKit.tyreColour(c)]]));
   const FLAGS = {'2': 'yellow', '4': 'sc', '5': 'red', '6': 'vsc', '7': 'vsc'};
   let page, button, stream, statusTimer, active = false;
+  let streamOffline = false, startBusy = false;
   let state = null, source = null, outline = null, telemetry = {}, bounds = null;
   const chosen = [];
   let lapLists = {}, compareTraces = [], lapsFetchedAt = 0, compareKey = '', currentLaps = null;
@@ -55,7 +57,7 @@
       <header class="live-head">
         <div class="live-title"><span class="workspace-eyebrow">LIVE TIMING</span><h1 data-live="title">No session running</h1><p data-live="subtitle">Connect during a session, or replay one from this PC's cache.</p></div>
         <div class="live-meta">
-          <span class="live-badge" data-live="badge">Idle</span>
+          <span class="live-badge" data-live="badge" role="status">Idle</span>
           <span class="live-chip" data-live="lap" hidden></span>
           <span class="live-chip" data-live="clock" hidden></span>
         </div>
@@ -78,7 +80,7 @@
           <select id="liveReplay" data-live="replay" aria-label="Session to replay"></select>
           <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
           <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
-          <button type="button" class="live-button" data-live="play">Play replay</button>
+          <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
         </div>
         <form id="liveSignin" class="live-signin" data-live="signinForm" hidden>
           <label>F1 TV email <input name="email" type="email" autocomplete="username" required></label>
@@ -93,7 +95,7 @@
         </form>
         <p class="live-help" data-live="help" hidden></p>
         <div class="live-seek" data-live="seek" hidden>
-          <div class="live-progress" data-live="progress" role="slider" tabindex="0" aria-label="Replay position: select to jump there" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+          <div class="live-progress" data-live="progress" role="slider" tabindex="0" aria-label="Replay position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><span></span></div>
           <select data-live="jumpLap" aria-label="Jump to a lap"></select>
         </div>
       </section>
@@ -189,17 +191,23 @@
       settings.hidden = !settings.hidden;
       event.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
     });
+    $(page, 'replay').addEventListener('change', syncSource);
     $(page, 'play').addEventListener('click', () => {
       const path = $(page, 'replay').value; if (!path) return;
       start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
     $(page, 'stop').addEventListener('click', () => post('stop').then(applyStatus).catch(showError));
     // Seek: restart the same replay at the chosen point and speed (everything before it is applied at once).
-    const seekTo = seconds => { const path = source?.path || $(page, 'replay').value; if (!path || !Number.isFinite(seconds)) return; start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, seconds)}); };
+    const seekTo = seconds => { const path = source?.path || $(page, 'replay').value; if (!path || !Number.isFinite(seconds)) return;
+      start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Math.min(seconds, source?.duration ?? seconds))});
+     };
     $(page, 'progress').addEventListener('click', event => { const r = event.currentTarget.getBoundingClientRect(); seekTo((event.clientX - r.left) / r.width * (source?.duration || 0)); });
     $(page, 'progress').addEventListener('keydown', event => {
       const step = {ArrowRight: 60, ArrowLeft: -60, PageUp: 300, PageDown: -300}[event.key];
-      if (step) { event.preventDefault(); seekTo((source?.position || 0) + step); }
+      if (step || event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        seekTo(event.key === 'Home' ? 0 : event.key === 'End' ? source?.duration : (source?.position || 0) + step);
+      }
     });
     $(page, 'jumpLap').addEventListener('change', event => { const at = Number(event.target.value); if (Number.isFinite(at)) seekTo(at - 5); event.target.value = 'none'; window.syncSelectUI?.(event.target); });
     $(page, 'tower').addEventListener('click', event => {
@@ -255,6 +263,7 @@
     button.setAttribute('aria-pressed', 'false'); button.title = 'Live timing';
     button.innerHTML = '<span class="live-dot" aria-hidden="true"></span><span class="live-view-label">Live</span>';
     button.addEventListener('click', () => (active ? null : enter()));
+    document.getElementById('liveSetupButton')?.remove();
   }
 
   // In the header's tab list the button is one more tab (aria-selected); in the Linear rail it is a toggle (aria-pressed).
@@ -302,13 +311,17 @@
   // ---------- data ----------
   function connect() {
     disconnect();
+    streamOffline = false;
     stream = new EventSource(base + '/api/live/stream' + (chosen.length ? '?drivers=' + chosen.join(',') : ''));
+    stream.onopen = () => { streamOffline = false; syncSource(); };
+    stream.onerror = () => { streamOffline = true; syncSource(); };
     stream.onmessage = event => {
       let payload; try { payload = JSON.parse(event.data); } catch { return; }
       if (state?.session?.path && payload.state?.session?.path && state.session.path !== payload.state.session.path) {
         resetLapComparison();
         outline = null; bounds = null; currentLaps = null; telemetry = {};
       }
+      streamOffline = false;
       state = payload.state; source = payload.source;
       if (payload.telemetry) telemetry = payload.telemetry;
       if (payload.current) currentLaps = payload.current;
@@ -413,17 +426,24 @@
       if (current && status.replays.some(s => s.path === current)) select.value = current;
     }
     if (source?.kind === 'replay' && source.path) $(page, 'replay').value = source.path;
-    window.syncSelectUI?.($(page, 'replay'));
+    const replay = $(page, 'replay');
+    replay.disabled = ![...replay.options].some(option => option.value);
+    window.syncSelectUI?.(replay);
     syncSource(); syncDot();
   }
   async function start(body) {
-    const help = $(page, 'help');
+    if (startBusy) return;
+    startBusy = true;
+    syncSource();
     try {
-      state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
+      const status = await post('start', body);
       resetLapComparison();
-      applyStatus({...(await post('start', body)), replays: null});
-      connect(); render();
-    } catch (error) { showError(error); help.hidden = false; }
+      state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
+      applyStatus({...status, replays: null});
+      if (active) connect();
+      render();
+    } catch (error) { showError(error); }
+    finally { startBusy = false; syncSource(); }
   }
   function showError(error) {
     const help = $(page, 'help'); help.hidden = false; help.textContent = error.message || String(error);
@@ -448,12 +468,16 @@
     $(page, 'backfill').hidden = source?.kind !== 'live';
     const running = !!source?.running, badge = $(page, 'badge');
     badge.dataset.kind = running ? source.kind : 'idle';
-    badge.textContent = running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Idle';
+    const badgeText = startBusy ? 'Starting…' : streamOffline ? 'Reconnecting…' :
+      running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Idle';
+    if (badge.textContent !== badgeText) badge.textContent = badgeText;
     $(page, 'stop').hidden = !running;
     if (active) { const crumb = document.getElementById('windowTitle'); if (crumb) crumb.textContent = source?.kind === 'replay' && running ? 'Replay' : 'Timing'; }
     $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Stop replay';
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
-    $(page, 'connect').disabled = running && source.kind === 'live';
+    $(page, 'connect').disabled = startBusy || (running && source.kind === 'live');
+    $(page, 'play').disabled = startBusy || !$(page, 'replay').value;
+    $(page, 'stop').disabled = startBusy;
     if (running && source.kind === 'replay') {
       const speed = $(page, 'speed');
       if ([...speed.options].some(o => Number(o.value) === Number(source.speed)) && Number(speed.value) !== Number(source.speed)) { speed.value = String(source.speed); window.syncSelectUI?.(speed); }
@@ -463,10 +487,16 @@
     const progress = $(page, 'progress'), seek = $(page, 'seek');
     seek.hidden = !(source?.kind === 'replay' && source.duration);
     if (!seek.hidden) {
-      const share = Math.min(100, 100 * (source.position || 0) / source.duration);
-      progress.firstElementChild.style.width = share + '%'; progress.setAttribute('aria-valuenow', String(Math.round(share)));
+      const position = Math.max(0, Math.min(source.duration, source.position || 0));
+      const elapsed = Math.round(position);
+      progress.firstElementChild.style.width = (100 * position / source.duration) + '%';
+      progress.setAttribute('aria-valuemax', String(Math.ceil(source.duration)));
+      progress.setAttribute('aria-valuenow', String(elapsed));
+      progress.setAttribute('aria-valuetext', `${Math.floor(elapsed / 60)} min ${elapsed % 60} s elapsed`);
       const laps = source.laps || [], jump = $(page, 'jumpLap');
-      if (jump.options.length !== laps.length + 1) {
+      const changed = jump.options.length !== laps.length + 1 || laps.some(([lap, at], i) =>
+        jump.options[i + 1].value !== String(at) || jump.options[i + 1].text !== `Lap ${lap}`);
+      if (changed) {
         jump.replaceChildren(new Option('Jump to lap', 'none'), ...laps.map(([lap, at]) => new Option(`Lap ${lap}`, String(at))));
         jump.value = 'none'; window.syncSelectUI?.(jump);
       }
@@ -645,7 +675,7 @@
   // leader's over the same laps, seconds per lap (negative = catching). Pit loss: measured from this race's stops so far,
   // the median of (in-lap + out-lap - two clean laps around them); until a stop is seen it is not shown. Rejoin: where a car
   // would come out if it pitted now, counting the cars whose gap to the leader is below its gap plus the pit loss.
-  const lapClock = t => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(3).padStart(6, '0')}`; };
+  const lapClock = t => globalThis.ApexChartKit.lapClock(t);
   const gapSeconds = text => { const n = parseFloat(String(text || '').replace('+', '')); return /L/i.test(String(text || '')) ? null : (Number.isFinite(n) ? n : null); };
   function cleanLaps(number) {
     const laps = (lapLists[number] || []).filter(l => l.seconds && !l.pit);
@@ -674,7 +704,12 @@
     if (!race) return;
     const drivers = (state.drivers || []).filter(d => d.position && !d.retired && !d.stopped).sort((a, b) => a.position - b.position);
     const leader = drivers[0];
-    if (!leader) return;
+    if (!leader) {
+      $(page, 'engineerTiles').replaceChildren();
+      $(page, 'engineerRows').replaceChildren();
+      card.hidden = true;
+      return;
+    }
     const recent = number => { const laps = cleanLaps(number).slice(-3); return laps.length === 3 ? {pace: mean(laps.map(l => l.seconds)), laps: laps.map(l => l.lap)} : null; };
     const leaderPace = recent(leader.number);
     const loss = pitLoss();
@@ -739,13 +774,6 @@
     else return;
     renderChips(); loadCompare(); renderLapChart();
   }
-  const tyreBadge = tyre => {
-    if (!tyre?.compound) return null;
-    const [letter, fill] = TYRES[String(tyre.compound).toUpperCase()] || ['?', '#8e8e93'];
-    const b = el('span', 'live-tyre-mini', letter); b.style.setProperty('--tyre', fill);
-    b.title = `${String(tyre.compound).toLowerCase()}${tyre.new ? ', new' : ''}${tyre.age != null ? `, ${tyre.age} laps old` : ''}`;
-    return b;
-  };
   function renderLapChart() {
     const box = $(page, 'lapChart');
     if (!box) return;
@@ -789,7 +817,7 @@
     const y = t => T + (yHi - t) / ((yHi - yLo) || 1) * (H - T - B);
     const dense = (W - L - R) / Math.max(1, lapHi - lapLo) < 16;
     const decimals = step >= 1 ? 0 : step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`; };
+    const tick = t => globalThis.ApexChartKit.lapClock(t, decimals);
     const NS = 'http://www.w3.org/2000/svg', node = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text != null) n.textContent = text; return n; };
     const svg = node('svg', {class: `overview-lap-chart live-lap-chart${dense ? ' is-dense' : ''}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Lap times by lap for ${chosen.map(d => d.code).join(', ')}`});
     for (let t = yLo; t <= yHi + 1e-9; t += step) { svg.append(node('line', {class: 'grid', x1: L, x2: W - R, y1: y(t).toFixed(1), y2: y(t).toFixed(1)}), node('text', {class: 'axis', x: L - 8, y: (y(t) + 3.5).toFixed(1), 'text-anchor': 'end'}, tick(t))); }
@@ -804,7 +832,7 @@
       for (const l of s.laps) {
         const picked = isPicked(s.d.number, l.lap);
         const c = node('circle', {class: `point${picked ? ' is-loaded' : ''}${hollow ? ' is-hollow' : ''}`, cx: x(l.lap).toFixed(1), cy: y(l.seconds).toFixed(1), r: picked ? 5 : 3.5,
-          style: `--c:${s.colour}`, tabindex: 0, role: 'button', 'data-driver': s.d.number, 'data-lap': l.lap,
+          style: `--c:${s.colour}`, tabindex: -1, role: 'button', 'data-driver': s.d.number, 'data-lap': l.lap,
           'aria-label': `${s.d.code} lap ${l.lap}, ${l.time}${l.tyre?.compound ? ', ' + String(l.tyre.compound).toLowerCase() : ''}. ${picked ? 'In the comparison; select to remove' : 'Select to compare'}`});
         svg.append(c);
       }
@@ -813,10 +841,8 @@
     const card = $(page, 'chartCard');
     const hide = () => { guide.setAttribute('visibility', 'hidden'); card.hidden = true; chartHoverLap = null; };
     svg.addEventListener('pointerleave', hide);
-    svg.addEventListener('pointermove', event => {
-      const box2 = svg.getBoundingClientRect(), vx = (event.clientX - box2.left) * W / box2.width;
-      const lap = Math.round(lapLo + Math.min(1, Math.max(0, (vx - L) / (W - L - R))) * (lapHi - lapLo));
-      if (lap === chartHoverLap) return;
+    const showLap = (lap, clientY) => {
+      const box2 = svg.getBoundingClientRect();
       chartHoverLap = lap;
       const rows = series.map(s => [s, s.laps.find(l => l.lap === lap)]).filter(([, l]) => l).sort((a, b) => a[1].seconds - b[1].seconds);
       if (!rows.length) { hide(); return; }
@@ -829,11 +855,29 @@
       card.hidden = false;
       const px = box2.left + x(lap) * box2.width / W, w = card.offsetWidth;
       card.style.left = `${px + 14 + w > innerWidth - 8 ? px - 14 - w : px + 14}px`;
-      card.style.top = `${Math.min(innerHeight - card.offsetHeight - 8, Math.max(8, event.clientY - card.offsetHeight / 2))}px`;
+      card.style.top = `${Math.min(innerHeight - card.offsetHeight - 8, Math.max(8, clientY - card.offsetHeight / 2))}px`;
+    };
+    svg.addEventListener('pointermove', event => {
+      const box2 = svg.getBoundingClientRect(), vx = (event.clientX - box2.left) * W / box2.width;
+      const lap = Math.round(lapLo + Math.min(1, Math.max(0, (vx - L) / (W - L - R))) * (lapHi - lapLo));
+      if (lap !== chartHoverLap) showLap(lap, event.clientY);
     });
+    // Keyboard: one tab stop for the plot; arrows, Home and End step through the laps and show the same card.
+    const marks = [...svg.querySelectorAll('.point')];
+    if (marks.length) globalThis.ApexChartKit.rovingTabStop(marks, marks.find(p => p.classList.contains('is-loaded')) || marks[0]);
+    svg.addEventListener('focusin', event => {
+      const p = event.target.closest?.('.point'); if (!p) return;
+      chartHoverLap = null; const b = p.getBoundingClientRect(); showLap(Number(p.dataset.lap), b.top + b.height / 2);
+    });
+    svg.addEventListener('focusout', hide);
     const activate = target => { const p = target.closest?.('.point'); if (p) toggleLapPick(p.dataset.driver, Number(p.dataset.lap)); };
     svg.addEventListener('click', event => activate(event.target));
-    svg.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(event.target); } });
+    svg.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { hide(); return; }
+      const p = event.target.closest?.('.point');
+      if (p && globalThis.ApexChartKit.stepMarks(event, marks, p)) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(event.target); }
+    });
     plot.replaceChildren(svg);
     renderLapList(chosen);
   }
@@ -1012,7 +1056,11 @@
       const b = el('button', 'live-picker-driver'); b.type = 'button';
       b.setAttribute('aria-pressed', String(d.number === pickerDriver)); b.style.setProperty('--team', colour(d));
       b.append(el('i'), el('strong', null, d.code), el('small', null, d.position ? `P${d.position}` : ''));
-      b.addEventListener('click', () => { pickerDriver = d.number; renderPicker(); });
+      b.addEventListener('click', () => {
+        pickerDriver = d.number;
+        renderPicker();
+        $(page, 'pickerDrivers').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+      });
       return b;
     }));
     const laps = lapLists[pickerDriver] || [], fastest = resolve({driver: pickerDriver, lap: 'fastest'});
@@ -1144,7 +1192,7 @@
       grid.append(row);
     });
     const legend = el('div', 'live-sectors-legend');
-    [['#bf5af2', 'Session best'], ['#30d158', 'Personal best'], ['#ffd60a', 'Neither'], [null, 'Gaps against the first lap: − faster, + slower']].forEach(([tone, label]) => {
+    [['var(--f1-purple)', 'Session best'], ['var(--f1-green)', 'Personal best'], ['var(--f1-yellow)', 'Neither'], [null, 'Gaps against the first lap: − faster, + slower']].forEach(([tone, label]) => {
       const item = el('span'); if (tone) { const bar = el('i'); bar.style.setProperty('--tone', tone); item.append(bar); } item.append(label); legend.append(item);
     });
     box.replaceChildren(grid, legend);
@@ -1179,7 +1227,7 @@
       container.append(frame);
     }
     const session = state?.session || {};
-    const theme = document.documentElement.dataset.theme;
+    const theme = document.documentElement.dataset.surface === 'black' ? 'black' : document.documentElement.dataset.theme;
     const key = session.path || [session.year, session.meeting, session.name].join(':');
     const previous = view.payload;
     view.frame.hidden = false;

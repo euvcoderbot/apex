@@ -1,5 +1,6 @@
 // Circuit positions, never inferred from throttle lift or speed minima alone.
 import './corner-position.js';
+import './lap-rules.js';
 export const refineCornerPositions=globalThis.APEXCornerPosition.refineCornerPositions;
 export const cornerWindow=globalThis.APEXCornerPosition.cornerWindow;
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
@@ -78,9 +79,8 @@ export function circuitCornerMarkers(payload,session={}) {
 
 export function qualifyingRepresentatives(session,subject='driver',officialTeams=[]) {
   const rows=(session.drivers||[]).flatMap(driver=>{
-    const eligible=(driver.laps||[]).filter(l=>finite(l.time)&&l.time>20&&!l.in_lap&&!l.out_lap&&!l.deleted
-      &&l.accurate!==false&&['Q1','Q2','Q3'].includes(l.phase)&&['SOFT','MEDIUM','HARD','SUPERSOFT','ULTRASOFT','HYPERSOFT'].includes(l.compound)
-      &&!l.conditions?.rainfall&&finite(l.lap_start_seconds)&&finite(l.lap_end_seconds));
+    // Comparable qualifying laps (lap-rules.js) from a Q1-Q3 phase.
+    const eligible=(driver.laps||[]).filter(l=>globalThis.ApexLapRules.comparable(l)&&l.time>20&&['Q1','Q2','Q3'].includes(l.phase));
     const official=officialTeams.find(t=>t.lap?.driver===driver.code)?.lap;
     // Preserve the authoritative team-best identity when it exists.
     const lap=official?eligible.find(l=>l.lap===official.lap&&Math.abs(l.time-official.time)<.0005):eligible.sort((a,b)=>a.time-b.time)[0];

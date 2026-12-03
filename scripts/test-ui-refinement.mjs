@@ -1,4 +1,4 @@
-import {appSource} from './app-source.mjs';
+import {appSource,withLapRules} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -11,11 +11,11 @@ test('sector differences precede their measured times, with labelled weather rea
   const laps=[{code:'HAM',lap:21,time:91.496,real:{s1:27.273,s2:38.258,s3:25.965,compound:'SOFT'}},{code:'VER',lap:11,time:91.373,real:{s1:27.002,s2:38.531,s3:25.840,compound:'SOFT'}}];
   let html='';const root={querySelectorAll:()=>[]};
   const box={loaded:laps,drivers:[],realDrivers:new Map(laps.map(l=>[l.code,{laps:[l.real]}])),nominatedCompounds:[],teamLogoMarkup:()=>'<i class="team-logo"></i>',
-    $:()=>root,replaceUI:(r,value)=>{html=value;},getLapColor:()=> '#4781d7',getCompoundCode:()=> 'SOFT (C5)',getCompoundToneClass:()=> 'soft',tyreImageMarkup:()=> '',compoundBadgeMarkup:c=>`<svg class="compound-badge" data-c="${c}"></svg>`,time:t=>t.toFixed(3)};
-  vm.createContext(box);vm.runInContext(app.slice(app.indexOf('function renderSectors()'),app.indexOf('// Chart Constants and Configuration')),box);box.renderSectors();
+    $:()=>root,replaceUI:(r,value)=>{html=value;},getLapColor:()=> '#4781d7',telemetryKey:l=>`${l.code}:${l.lap}`,lapName:l=>l.code,lapDriver:l=>box?.realDrivers?.get?.(l.code),getCompoundCode:()=> 'SOFT (C5)',getCompoundToneClass:()=> 'soft',tyreImageMarkup:()=> '',compoundBadgeMarkup:c=>`<svg class="compound-badge" data-c="${c}"></svg>`,time:t=>t.toFixed(3)};
+  withLapRules(box);vm.runInContext(app.slice(app.indexOf('function renderSectors()'),app.indexOf('// Chart Constants and Configuration')),box);box.renderSectors();
   const second=html.slice(html.indexOf('data-motion-key="summary-VER'));
   assert.match(html,/title="Gap to fastest compared lap">\+0\.123s/);
-  assert.match(second,/title="Gap to fastest compared lap">\+0\.000s[\s\S]*?<strong>91\.373<\/strong>/);
+  assert.match(second,/title="Gap to fastest compared lap">Fastest<[\s\S]*?<strong>91\.373<\/strong>/);
   assert.match(second,/<small>S1<\/small><span class="sector-time-pair"><span class="sector-delta-slot"><em[^>]*>−0\.271s<\/em><\/span><strong>27\.002s<\/strong><\/span><\/span>\s*<span class="sector-status-line"/);
   for(const [icon,label] of [['🌤️','Air'],['🌡️','Track'],['💨','Wind'],['🌧️','Rain']])
     assert.ok(html.includes(`<i aria-hidden="true">${icon}</i><small>${label}</small></span><strong>—</strong>`));
@@ -33,7 +33,7 @@ test('lap chooser uses an unscrolled driver grid above its lap cards',()=>{
 test('trace selectors show exact lap times while retaining stable lap identities',()=>{
   const source=app.slice(app.indexOf('function renderTraceVisibilityControls()'),app.indexOf('function syncTraceVisibilityControls()'));
   assert.match(source,/Number\.isFinite\(lap\.real\?\.display_time\)/);
-  assert.match(source,/<b>\$\{lap.code\}<\/b><small>\$\{lapLabel\}<\/small>/);
+  assert.match(source,/<b>\$\{lapName\(lap\)\}<\/b><small>\$\{lapLabel\}<\/small>/);
   assert.match(source,/data-trace-key="\$\{key\}"/);
   assert.match(source,/disableLast/);
 });

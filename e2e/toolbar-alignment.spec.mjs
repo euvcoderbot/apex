@@ -29,7 +29,9 @@ for (const [name, path, action, fixture] of [
     await page.goto(path);
     const chip = page.locator('.app-sidebar:visible .control-field').first();
     const button = page.locator(action);
-    await expect(button).toBeVisible();
+    // Car performance builds its view after the calendar arrives: under a busy parallel run that took over 5 s.
+    await expect(button).toBeVisible({timeout: 20000});
+    await expect(chip).toBeVisible();
     const [a, b] = await Promise.all([chip.boundingBox(), button.boundingBox()]);
     expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(0.5);

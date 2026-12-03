@@ -27,7 +27,10 @@ test('window uses a unified toolbar, a sidebar for categories and setup, and a t
 });
 
 test('appearance follows the system until the person picks one',()=>{
-  assert.match(page,/localStorage\.getItem\('apex-theme'\) \|\| \(matchMedia\('\(prefers-color-scheme: light\)'\)\.matches \? 'light' : 'dark'\)/);
+  // A stored choice wins (light, dark or black); nothing stored follows the system. Black is dark on the black surface.
+  assert.match(page,/var appearance = localStorage\.getItem\('apex-theme'\);/);
+  assert.match(page,/appearance === 'light' \|\| \(!appearance && matchMedia\('\(prefers-color-scheme: light\)'\)\.matches\) \? 'light' : 'dark'/);
+  assert.match(page,/if \(appearance === 'black'\) document\.documentElement\.dataset\.surface = 'black';/);
   assert.match(page,/name="color-scheme" content="light dark"/);
   assert.match(ui,/prefers-color-scheme: light[\s\S]*if\(stored\)return/);
 });
@@ -53,7 +56,7 @@ test('sidebar toggle and source list behave in a minimal DOM',()=>{
   const prefs={};
   const box={Event:class{constructor(type){this.type=type;}},window:{addEventListener(){},matchMedia:()=>({matches:true,addEventListener(){}}),dispatchEvent(){},ApexAnalysis:{preference:(k,d)=>k in prefs?prefs[k]:d,savePreference:(k,v)=>prefs[k]=v}},
     document:{documentElement:{dataset:{}},body,querySelector:s=>s==='#windowSidebarToggle'?button:null,querySelectorAll:s=>s==='.app-sidebar'?asides:[]}};
-  vm.createContext(box);vm.runInContext(ui,box);
+  vm.createContext(box);vm.runInContext(readFileSync('chart-kit.js','utf8'),box);vm.runInContext(ui,box);
   assert.equal(attrs['aria-expanded'],'true');assert.equal(classes.has('is-sidebar-hidden'),false);
   listeners.click();
   assert.equal(classes.has('is-sidebar-hidden'),true);assert.equal(attrs['aria-expanded'],'false');assert.equal(attrs['aria-label'],'Show sidebar');

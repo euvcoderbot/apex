@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {isolate, replayFixture} from './helpers.mjs';
+import {isolate, replayFixture, waitForSettledPerformance} from './helpers.mjs';
 
 test('Season result facts keep consistent insets without clipping on narrow screens', async ({page}, info) => {
   await page.goto('/apex/season/results?year=2026');
@@ -107,7 +107,9 @@ for (const width of [1440, 390]) test(`a Calendar round opens its results and st
     const midY = rect => (rect.top + rect.bottom) / 2;
     const flag = bounds('.season-flag'), title = bounds('h3');
     const copy = bounds('.season-round-copy'), map = bounds('svg');
-    return flag.right < title.left && title.right < map.left && map.height === 40 &&
+    // Wide screens give the outline its own leading column so outlines line up down the season; a phone keeps it after the name.
+    const ordered = innerWidth > 760 ? map.right < flag.left : title.right < map.left;
+    return flag.right < title.left && ordered && map.height === 40 &&
       Math.abs(midY(flag) - midY(title)) < 1 && Math.abs(midY(map) - midY(copy)) < 1;
   })).toBe(true);
   expect(await round.evaluate(node => getComputedStyle(node).display === 'grid' && node.scrollWidth <= node.clientWidth + 1)).toBe(true);
@@ -137,6 +139,7 @@ test('entrant comparison copies measurements from the selected field and keeps d
   await page.emulateMedia({reducedMotion:'reduce'});
   await isolate(page); await replayFixture(page);
   await page.goto('/apex/cars?year=2026&scope=tracks&races=16,17,18&run=1');
+  await waitForSettledPerformance(page);
   const box = page.locator('.entrant-comparison');
   await expect(box).toBeVisible();
   const coverage = page.locator('.performance-round-coverage');
@@ -145,9 +148,17 @@ test('entrant comparison copies measurements from the selected field and keeps d
   await coverage.locator('summary').click();
   await expect(coverage.locator('li')).toHaveCount(3);
   await expect(coverage.locator('li').filter({hasText:'Included'}).first()).toBeVisible();
-  await expect(async () => {
-    await coverage.screenshot({path:info.outputPath('measure-coverage.png'),timeout:1500});
-  }).toPass({timeout:5000});
+  // Evidence image of the open list. WebKit never reports this element "stable" for an element screenshot even after the
+  // panel has settled, so record how it moves across 30 frames (in the report) and capture the page region instead.
+  await coverage.scrollIntoViewIfNeeded();
+  const motion = await coverage.evaluate(node => new Promise(done => { const seen = []; const step = () => {
+    const b = node.getBoundingClientRect(); seen.push(`${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)}x${Math.round(b.height)}`);
+    if (seen.length < 30) requestAnimationFrame(step); else done([...new Set(seen)]); }; requestAnimationFrame(step); }));
+  info.annotations.push({type: 'coverage-box-per-frame', description: motion.join(' | ')});
+  if (motion.length > 1) console.log(`[${info.project.name}] coverage box moved across frames: ${motion.join(' | ')}`);
+  const region = await coverage.boundingBox();
+  expect(region?.width).toBeGreaterThan(0);
+  await page.screenshot({path: info.outputPath('measure-coverage.png'), clip: region});
   await coverage.locator('summary').click();
   await box.locator('summary').click();
   const picks = box.locator('select');
@@ -174,12 +185,13 @@ test.describe('phone investigation', () => {
   test('inspect tyre laps and follow a development round on a phone', async ({page}, info) => {
     await isolate(page); await replayFixture(page);
     await page.goto('/apex/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
+    await waitForSettledPerformance(page);
     await page.getByRole('button', {name:'Inspect a stint'}).click();
     const plot = page.locator('.performance-tyre-stint-plot');
     await expect(plot).toBeVisible();
     const sensitivity = page.getByRole('region', {name:'Fuel sensitivity'});
     await expect(sensitivity.getByRole('columnheader')).toHaveText(['Fuel assumption', 'Slope (s/lap)']);
-    await expect(sensitivity.locator('tbody td:first-child')).toHaveText(['Observed', '+0.03 s/lap fuel gain', '+0.06 s/lap fuel gain', '+0.09 s/lap fuel gain']);
+    await expect(sensitivity.locator('tbody tr > :first-child')).toHaveText(['Observed', '+0.03 s/lap fuel gain', '+0.06 s/lap fuel gain', '+0.09 s/lap fuel gain']);
     await sensitivity.screenshot({path:info.outputPath('fuel-sensitivity-phone.png')});
     await plot.locator('summary').click();
     await expect(plot.locator('tbody tr').first()).toBeVisible();

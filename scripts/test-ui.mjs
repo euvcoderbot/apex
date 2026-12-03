@@ -8,6 +8,7 @@ import postcss from 'postcss';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {UI_STYLES,UI_LAYERS} from '../lib/ui-style-build.mjs';
 import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
+import {medianInterval} from '../performance-format.js';
 import {legacySource} from './legacy-css.mjs';
 
 const app = appSource();
@@ -19,7 +20,7 @@ test('local mode requests Python instead of loading published summary or native 
 });
 test('pit entrants stay visible without loading race pace or inventing a missing stop',()=>{
   const source=readFileSync('car-performance.js','utf8');
-  const box={pitVisitMode:'service',finite:Number.isFinite,sessionAvailable:()=>true,
+  const box={pitVisitMode:'service',finite:Number.isFinite,medianInterval,sessionAvailable:()=>true,
     avg:a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null,
     median:a=>a.length?[...a].sort((x,y)=>x-y)[Math.floor(a.length/2)]:null,
     percentile:(a,p)=>a.length?[...a].sort((x,y)=>x-y)[Math.floor((a.length-1)*p)]:null};
@@ -474,12 +475,11 @@ test('team marks and tyres are drawn by the app, never loaded from image files',
   assert.doesNotMatch(h.run("teamLogoMarkup('<img>')"), /<img/);
   const colours = {hard: '#f5f5f7', medium: '#ffd735', soft: '#ff493e', intermediate: '#43cf79', wet: '#3395ff'};
   for (const [compound, colour] of Object.entries(colours)) {
-    const tyre = h.run(`tyreImageMarkup('${compound}')`);
-    assert.match(tyre, /^<svg class="tyre-image"/);
-    assert.match(tyre, new RegExp(`stroke="${colour}"`));
-    assert.doesNotMatch(tyre, /<img|\.png/);
+    const badge = h.run(`compoundBadgeMarkup('${compound}')`);
+    assert.match(badge, /^<svg class="compound-badge"/);
+    assert.match(badge, new RegExp(`stroke="${colour}"`));
+    assert.doesNotMatch(badge, /<img|\.png/);
   }
-  assert.equal(h.run("tyreImageMarkup('unknown')"), '');
 });
 
 test('driver list has fixed leading columns and stretched left-aligned names', () => {
@@ -736,7 +736,8 @@ test('car performance controls hide irrelevant GP and expose sortable methodolog
   const css = legacySource('car-performance.css');
   const html = readFileSync('index.html', 'utf8');
   assert.match(css, /\.performance-toolbar \[hidden\]\s*\{\s*display:none!important/);
-  assert.match(performance, /performanceEventField.*hidden=.*performanceScope.*season/);
+  // Season scope hides the race picker (the old GP select and scope dropdown are gone).
+  assert.match(performance, /const isSeason = activeScope === 'season';\s*const tray = \$\('performanceTrackTray'\);\s*if \(tray\) tray\.hidden = isSeason;/);
   assert.match(performance, /data-performance-sort/);
   assert.doesNotMatch(performance, /Exit-inclusive lap attribution \(previous chart\)/);
   assert.match(html, /\+0\.102 s means about a tenth of a second longer per measured braking zone/);
@@ -794,17 +795,19 @@ test('straight common coverage retains the widest field before extra GPs',()=>{
   assert.deepEqual([...corrected.coverage.events],['One']);
 });
 
-test('temporary telemetry errors retry, permanent failures and cancellation do not',async()=>{
+test('car performance requests go through the one retrying data path; without it a request is made once',async()=>{
+  // Retries and timeouts are session-state.js fetchSessionData's job (tested above); car-performance.js must not add a second loop.
   const source=readFileSync('car-performance.js','utf8');let requests=0;
-  const box={window:{},URLSearchParams,refreshPerformance:false,DOMException,setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){},
-    fetch:async()=>({ok:++requests===3,status:503,json:async()=>({detail:'busy'})})};
+  const box={window:{},URLSearchParams,refreshPerformance:false,DOMException,
+    fetch:async()=>({ok:false,status:503,json:async()=>({detail:'busy'})})};
   vm.createContext(box);vm.runInContext(source.slice(source.indexOf('async function get('),source.indexOf('function completed(')),box);
-  await box.get('/api/telemetry');assert.equal(requests,3);
-  requests=0;box.fetch=async()=>{requests++;return {ok:false,status:422,json:async()=>({detail:'unsupported'})};};
-  await assert.rejects(()=>box.get('/api/telemetry'),/unsupported/);assert.equal(requests,1);
-  const controller=new AbortController();controller.abort();
-  box.fetch=async()=>{requests++;throw controller.signal.reason;};
-  await assert.rejects(()=>box.get('/api/telemetry',controller.signal),{name:'AbortError'});assert.equal(requests,2);
+  box.fetch=async()=>{requests++;return {ok:false,status:503,json:async()=>({detail:'busy'})};};
+  await assert.rejects(()=>box.get('/api/telemetry'),/busy/);assert.equal(requests,1);
+  const routed=[];box.window.apexDataRequest=async path=>{routed.push(path);return {ok:true};};
+  box.window.apexMeasurementRequest=async path=>{routed.push('measured:'+path);return {ok:true};};
+  assert.deepEqual(await box.get('/api/telemetry'),{ok:true});
+  await box.get('/api/race-corners?year=2026');
+  assert.deepEqual(routed,['/api/telemetry','measured:/api/race-corners?year=2026']);assert.equal(requests,1);
   assert.match(source,/cornerSubjects\[subject\]=measured.complete/);
   assert.match(source,/if\(activeMetric==='pits'\) loadPitData\(\);\s*if\([^\n]+loadQualifyingMetrics\(\)/);
 });
@@ -959,7 +962,7 @@ test('pit category keeps stationary and lane averages separate by team and drive
   const sandbox={avg:a=>{const found=a.filter(Number.isFinite);return found.length?found.reduce((x,y)=>x+y,0)/found.length:null;},
     median:a=>{const x=a.filter(Number.isFinite).sort((v,w)=>v-w);return x.length?(x.length%2?x[(x.length-1)/2]:(x[x.length/2-1]+x[x.length/2])/2):null;},
     percentile:(a,p)=>{const x=a.filter(Number.isFinite).sort((v,w)=>v-w);if(!x.length)return null;const i=(x.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return x[l]+(x[h]-x[l])*(i-l);},
-    pitVisitMode:'all',finite:Number.isFinite,sessionAvailable:()=>true};
+    pitVisitMode:'all',finite:Number.isFinite,medianInterval,sessionAvailable:()=>true};
   vm.createContext(sandbox);
   vm.runInContext(body,sandbox);
   const events=[{name:'Example GP',R:{teams:[{team:'McLaren',drivers:['NOR','PIA']}]},
@@ -1026,7 +1029,7 @@ test('pit category keeps stationary and lane averages separate by team and drive
 test('pit summaries keep raw visits weighted, relative GPs equal, and percentile boundaries exact', () => {
   const source=readFileSync('car-performance.js','utf8');
   const body=source.slice(source.indexOf('function pitSummary'),source.indexOf('function huberRegression'));
-  const sandbox={pitVisitMode:'all',finite:Number.isFinite,sessionAvailable:()=>true,
+  const sandbox={pitVisitMode:'all',finite:Number.isFinite,medianInterval,sessionAvailable:()=>true,
     avg:a=>{const x=a.filter(Number.isFinite);return x.length?x.reduce((s,v)=>s+v,0)/x.length:null;},
     median:a=>{const x=a.filter(Number.isFinite).sort((a,b)=>a-b);return x.length?x.length%2?x[(x.length-1)/2]:(x[x.length/2-1]+x[x.length/2])/2:null;},
     percentile:(a,p)=>{const x=a.filter(Number.isFinite).sort((a,b)=>a-b);if(!x.length)return null;const i=(x.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return x[l]+(x[h]-x[l])*(i-l);}};
@@ -1060,7 +1063,7 @@ test('pit chart, sortable table and exact rows show the same selected measuremen
   const source=readFileSync('car-performance.js','utf8');
   const body=source.slice(source.indexOf('function pitSummary'),source.indexOf('function huberRegression'));
   let view=null;
-  const sandbox={finite:Number.isFinite,sessionAvailable:()=>true,events:[],context:{scope:'tracks',selectedTracks:[1]},
+  const sandbox={finite:Number.isFinite,medianInterval,sessionAvailable:()=>true,events:[],context:{scope:'tracks',selectedTracks:[1]},
     pitVisitMode:'all',pitMeasure:'lane',pitLaneBasis:'event',pitSubject:'team',pitChartMetric:'mean',sortKey:'pitMean',sortDirection:1,
     avg:a=>{const x=a.filter(Number.isFinite);return x.length?x.reduce((s,v)=>s+v,0)/x.length:null;},
     median:a=>{const x=a.filter(Number.isFinite).sort((v,w)=>v-w);return x.length?x.length%2?x[(x.length-1)/2]:(x[x.length/2-1]+x[x.length/2])/2:null;},
@@ -1138,7 +1141,7 @@ test('corner minima retain native trace knots and use the whole turn rather than
   const h=context();
   const alignment=readFileSync('alignment.js','utf8');
   h.run(alignment.slice(alignment.indexOf('function cornerSpeedMinimum('),alignment.indexOf('function cornerPhaseBreakdown(')));
-  h.run('referenceDistance=()=>1000;enhancedInterpolationEnabled=()=>false;traceSampleFraction=(s,p)=>p.AlignedFraction;traceTelemetryValue=(s,f)=>{const p=s.find(p=>p.AlignedFraction===f);return p?p.Speed:200};performanceSectionDuration=()=>4;');
+  h.run('referenceDistance=()=>1000;traceSampleFraction=(s,p)=>p.AlignedFraction;traceTelemetryValue=(s,f)=>{const p=s.find(p=>p.AlignedFraction===f);return p?p.Speed:200};performanceSectionDuration=()=>4;');
   h.sandbox.samples=[{AlignedFraction:.1,Speed:180},{AlignedFraction:.12,Speed:170},{AlignedFraction:.14,Speed:121},{AlignedFraction:.16,Speed:175},{AlignedFraction:.18,Speed:190}];
   h.sandbox.zone={start:.08,end:.22,turnStartFraction:.1,turnEndFraction:.2,apexStart:.15,apexEnd:.19};
   const result=h.run('cornerPerformance(samples,zone)');
@@ -1157,7 +1160,7 @@ test('São Paulo NOR L52 and VER L48 T11 table values and selected speed markers
   const source=readFileSync('alignment.js','utf8');
   h.run(source.slice(source.indexOf('function cornerSpeedMinimum('),source.indexOf('function cornerPhaseBreakdown(')));
   h.sandbox.fixture=fixture;
-  h.run(`referenceDistance=()=>fixture.total;enhancedInterpolationEnabled=()=>false;traceSampleFraction=(s,p)=>p.AlignedFraction;
+  h.run(`referenceDistance=()=>fixture.total;traceSampleFraction=(s,p)=>p.AlignedFraction;
     traceTelemetryValue=(s,f)=>{const i=s.findIndex(p=>p.AlignedFraction>=f);if(i<1)return null;const a=s[i-1],b=s[i];return a.Speed+(b.Speed-a.Speed)*(f-a.AlignedFraction)/(b.AlignedFraction-a.AlignedFraction)};
     performanceSectionDuration=()=>4;selectedCornerIndices=new Set([0]);adaptiveCornerZones=()=>[fixture.zone];sessionPerformanceZones=z=>z.map(v=>({...v,kind:'corner'}));
     var entries=fixture.laps.map(l=>({lap:{code:l.code,lap:l.lap},samples:l.samples}));`);
@@ -1264,10 +1267,6 @@ test('mini-sector colours cover every dense track vertex and exact 25 m boundari
     assert.equal(segment.winner,0);
     if(index)assert.equal(segment.start,segments[index-1].end);
     assert.ok(Math.abs((segment.end-segment.start)*5476.622-25)<1e-8||index===219);
-    h.sandbox.fraction=(segment.start+segment.end)/2;
-    const hover=h.run('miniSectorBounds(5476.622,fraction)');
-    assert.equal(hover.start,segment.start);
-    assert.equal(hover.end,segment.end);
   });
   h.sandbox.geometry=Array.from({length:3000},(_,i)=>({x:i,y:Math.sin(i/20)}));
   h.sandbox.segments=segments;

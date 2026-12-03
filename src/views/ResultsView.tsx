@@ -8,7 +8,8 @@ import {EventLabel, TeamLabel, type TeamLike} from '../components/TeamLabel';
 
 export type ResultRow = TeamLike & {
   team: string; points: number | null; racePoints: number | null; sprintPoints: number | null; results?: unknown;
-  pointsPerStart: number | null; finishRatePct: number | null; mechanicalRatePct: number | null; mechanicalPer1000Laps: number | null;
+  pointsPerStart: number | null; finishRatePct: number | null; finishRateCi?: [number, number] | null; dnfInclusiveMedian?: number | null; fieldSize?: number;
+  mechanicalRatePct: number | null; mechanicalUpperRatePct?: number | null; mechanicalPer1000Laps: number | null;
   positions: number[]; finishes: number; starts: number; completedLaps?: number; lapExposureEntries?: number;
   puRetirements: number; chassisRetirements: number; incidentRetirements: number; otherRetirements: number; unknownRetirements: number;
   retirements: {event: string; driver: string; category: string; cause?: string; source?: string; source_url?: string | null}[];
@@ -59,8 +60,10 @@ export function ResultsView({rows, chartMetric, chart, sort}: ResultsViewProps) 
               sort.mechanicalRate, sort.pu, sort.chassis, sort.incidents, sort.other, sort.mechanicalExposure, 'Official lap exposure']}
             rows={rows.map(t => [
               <TeamLabel team={t} />, t.results && finite(t.points) ? t.points : '—', value(t.racePoints), value(t.sprintPoints),
-              fmt(t.pointsPerStart, 3), fmt(avg(t.positions), 3), `${t.finishes} / ${t.starts}`,
-              <>{fmt(t.mechanicalRatePct, 3, '%')}<small>{t.unknownRetirements} unknown-cause retirements · not counted as mechanical</small></>,
+              fmt(t.pointsPerStart, 3),
+              <>{fmt(avg(t.positions), 3)}{finite(t.dnfInclusiveMedian) ? <small className="explanation-only">DNF-inclusive median {t.dnfInclusiveMedian! > (t.fieldSize ?? 20) ? 'DNF' : `P${Math.round(t.dnfInclusiveMedian!)}`}</small> : null}</>,
+              <>{`${t.finishes} / ${t.starts}`}{t.finishRateCi ? <small className="explanation-only">95% Wilson CI {(t.finishRateCi[0]*100).toFixed(0)}–{(t.finishRateCi[1]*100).toFixed(0)}%</small> : null}</>,
+              <>{fmt(t.mechanicalRatePct, 3, '%')}<small>{t.unknownRetirements} unknown-cause retirements · not counted as mechanical{finite(t.mechanicalUpperRatePct) && t.unknownRetirements > 0 ? ` · up to ${fmt(t.mechanicalUpperRatePct, 1, '%')} if mechanical` : ''}</small></>,
               <CountBadge count={t.puRetirements} kind="pu" />, <CountBadge count={t.chassisRetirements} kind="chassis" />,
               <CountBadge count={t.incidentRetirements} kind="incident" />, <CountBadge count={t.otherRetirements + t.unknownRetirements} kind="other" />,
               fmt(t.mechanicalPer1000Laps, 3), `${t.completedLaps || 0} laps · ${t.lapExposureEntries || 0}/${t.starts} starts covered`,
@@ -72,7 +75,7 @@ export function ResultsView({rows, chartMetric, chart, sort}: ResultsViewProps) 
         <DataTable evidenceFrom={5} headers={['Team', 'Event', 'Driver', 'Category', 'Reported cause', 'Source']}
           rows={rows.flatMap(t => t.retirements.map(r => [
             <TeamLabel team={t} />, <EventLabel event={r.event} />, r.driver, <RetirementBadge category={r.category} />,
-            <span style={{fontWeight: 600}}>{r.cause || 'Unclassified retirement'}</span>,
+            <span className="retirement-cause">{r.cause || 'Unclassified retirement'}</span>,
             r.source_url
               ? <a className="perf-link" href={r.source_url} target="_blank" rel="noopener noreferrer" title="The Wikipedia revision this cause was read from">{r.source || 'Wikipedia'} ↗</a>
               : <small className="perf-tercile-badge is-mid">{r.source || 'Official Timing'}</small>,

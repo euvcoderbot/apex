@@ -27,7 +27,10 @@
     // Interface scale; keep in sync with UI_ZOOM in lib/ui-style-build.mjs.
     window.APEX_UI_ZOOM = 1;
     try {
-      document.documentElement.dataset.theme = localStorage.getItem('apex-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      // Appearance: light, dark, black (dark on true black) or, with nothing stored, the system's.
+      var appearance = localStorage.getItem('apex-theme');
+      document.documentElement.dataset.theme = appearance === 'light' || (!appearance && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      if (appearance === 'black') document.documentElement.dataset.surface = 'black';
     } catch (_) {
       document.documentElement.dataset.theme = 'dark';
     }
@@ -60,12 +63,13 @@
         <button type="button" data-analysis-view="session" aria-selected="true"><span class="view-label">Session analysis</span><span class="view-short">Sessions</span></button>
         <button type="button" data-analysis-view="performance" aria-selected="false"><span class="view-label">Car performance</span><span class="view-short">Cars</span></button>
       </nav>
+      <button id="liveSetupButton" class="live-view-button" type="button" title="Set up live timing" aria-controls="computeSettings"><span class="live-dot" aria-hidden="true"></span><span class="live-view-label">Live</span></button>
     </div>
     <div class="workspace-tools" role="group" aria-label="Display options">
       <button type="button" popovertarget="computeSettings" aria-label="Compute settings" title="Compute settings"><svg class="ui-symbol" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/><rect x="6.3" y="6.3" width="3.4" height="3.4" rx=".6"/><path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg></button>
       <div id="computeSettings" popover aria-label="Compute settings">
         <strong>Compute</strong>
-        <p data-compute-status>Showing published data.</p>
+        <p data-compute-status role="status">Showing published data.</p>
         <div class="compute-actions">
           <button type="button" data-compute-use>Use this PC</button>
           <a data-compute-start href="apex-local://start" hidden>Start compute on this PC</a>
@@ -73,7 +77,7 @@
         </div>
       </div>
       <button id="explanationsToggle" class="sidebar-toggle" type="button" aria-pressed="false" title="Show or hide explanations"><i aria-hidden="true"></i><span>Show explanations</span></button>
-      <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to light mode" title="Switch between light and dark"><i aria-hidden="true"></i><span>Light mode</span></button>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Appearance" title="Appearance"><i aria-hidden="true"></i><span>Appearance</span></button>
     </div>
   </header>
   <main id="top" tabindex="-1" role="tabpanel" aria-labelledby="analysis-tab-session">
@@ -137,7 +141,7 @@
                 <h2 id="cornerAnalysisTitle"><button id="cornerAnalysisToggle" class="corner-analysis-toggle" type="button" aria-expanded="true" aria-controls="cornerWorkspace"><i aria-hidden="true"></i><span>Corner performance</span></button></h2>
               </div>
               <div class="corner-collapse-region"><div class="corner-workspace" id="cornerWorkspace">
-                <div class="corner-picker-row" id="cornerPickerRow"></div>
+                <details class="corner-picker-row session-summary" id="cornerPickerRow"></details>
                 <div class="corner-metric-grid" id="cornerMetricGrid"></div>
                 <section class="dominance-map" aria-labelledby="dominanceTitle">
               <div class="dominance-map-header">
@@ -190,6 +194,7 @@
           <div class="telemetry-empty" id="telemetryEmpty">
             <strong>No telemetry to compare yet</strong>
             <p>Load a session, then choose laps to see their sector times and telemetry.</p>
+            <button type="button" class="telemetry-empty-load" id="telemetryEmptyLoad">Load the selected session</button>
           </div>
 
           <div class="telemetry-content" id="telemetryContent">
@@ -292,10 +297,11 @@
   <script src="skin.js"></script>
   <script src="linear-workspace.js"></script>
   <script src="analysis-core.js?v=20261008-feature-pass"></script>
+  <script src="chart-kit.js"></script>
   <script src="dashboard-ui.js"></script>
   <script src="ui-system.js"></script>
-  <script src="telemetry-model.js?v=euv2-reconstruction-20260905"></script>
   <script src="corner-position.js"></script>
+  <script src="lap-rules.js"></script>
   <script src="session-state.js"></script>
   <script src="session-loader.js"></script>
   <script src="session-laps.js"></script>
@@ -314,14 +320,54 @@
     // A published snapshot can be explored without downloading the live timing client.
     (() => {
       const source = document.currentScript.previousElementSibling.src;
+      const setup = document.getElementById('liveSetupButton');
+      const headerActions = setup.parentElement;
+      const placeSetup = () => {
+        if (setup.isConnected) (document.querySelector('#linearWorkspace .linear-navigation') || headerActions).append(setup);
+      };
+      addEventListener('DOMContentLoaded', placeSetup);
+      placeSetup();
       let loading = false;
+      // Opened from Live: say what the panel is for and open it beside the Live item, not at the far corner.
+      const showComputeForLive = () => {
+        const panel = document.getElementById('computeSettings'), heading = panel.querySelector('strong');
+        heading.textContent = 'Live timing needs compute on this PC';
+        panel.showPopover();
+        const anchor = setup.getBoundingClientRect(), width = panel.offsetWidth, gutter = 8;
+        const left = anchor.right + gutter + width <= innerWidth - gutter ? anchor.right + gutter : Math.max(gutter, Math.min(anchor.left, innerWidth - width - gutter));
+        const top = anchor.right + gutter + width <= innerWidth - gutter ? anchor.top : anchor.bottom + gutter;
+        Object.assign(panel.style, {inset: 'auto', left: left + 'px', top: Math.max(gutter, Math.min(top, innerHeight - panel.offsetHeight - gutter)) + 'px', margin: '0'});
+        panel.addEventListener('toggle', event => {
+          if (event.newState !== 'closed') return;
+          heading.textContent = 'Compute';
+          for (const key of ['inset', 'left', 'top', 'margin']) panel.style.removeProperty(key);
+        }, {once: true});
+      };
+      let openAfterLoad = false;
+      setup.addEventListener('click', () => {
+        if (window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN) {
+          openAfterLoad = true;
+          connectLive();
+        } else showComputeForLive();
+      });
       const connectLive = () => {
         if (loading || window.ApexLive || !(window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN)) return;
         loading = true;
         const client = document.createElement('script');
         client.src = source;
-        client.onload = () => { loading = false; };
-        client.onerror = () => { loading = false; };
+        client.onload = () => {
+          loading = false;
+          if (openAfterLoad && window.ApexLive) {
+            if (document.readyState === 'loading') addEventListener('DOMContentLoaded', window.ApexLive.enter, {once: true});
+            else window.ApexLive.enter();
+          }
+          openAfterLoad = false;
+        };
+        client.onerror = () => {
+          loading = false;
+          if (openAfterLoad) showComputeForLive();
+          openAfterLoad = false;
+        };
         document.head.append(client);
       };
       addEventListener('apex-compute', connectLive);

@@ -5,7 +5,7 @@ import {DataTable, type SortHeaderModel} from '../components/DataTable';
 import {SegmentedControl} from '../components/SegmentedControl';
 import {EventLabel, TeamLabel, type TeamLike} from '../components/TeamLabel';
 
-type Sample = {mean: number | null; median: number | null; fastest: number | null; p25: number | null; p75: number | null; count: number; spread: number | null};
+type Sample = {mean: number | null; median: number | null; trimmed?: number | null; fastest: number | null; p25: number | null; p75: number | null; ci90?: [number, number] | null; outliers5s?: number; count: number; spread: number | null};
 export type PitRow = TeamLike & {team: string; driver?: string; sample: Sample; eventCount: number};
 export type PitsViewProps = {
   note: string; serviceNote: string; failures: {name: string; error: string}[]; noStationary: boolean;
@@ -39,7 +39,6 @@ export function PitsView(p: PitsViewProps) {
           </> : null}
           {' '}Consistency (IQR) needs 4 samples. No recorded visit is not a zero-second stop.
           </span>
-          {p.quality.refresh ? <button type="button" data-pit-retry="">Refresh missing timing</button> : null}
         </p>
         <div className="performance-pit-controls">
           <div className="performance-scope-toggle" role="group" aria-label="Pit timing measurement">
@@ -49,7 +48,9 @@ export function PitsView(p: PitsViewProps) {
           <SegmentedControl name="pit-subject" label="Pit timing subject" value={p.isDriver ? 'driver' : 'team'} options={[['team', 'Teams'], ['driver', 'Drivers']]} />
           {p.isLane ? <SegmentedControl name="pit-lane-basis" label="Pit-lane comparison basis" value={p.relativeLane ? 'event' : 'raw'} options={[['raw', 'Raw seconds'], ['event', 'Vs GP median']]} /> : null}
           <SegmentedControl name="pit-chart" label="Pit timing chart statistic" value={p.chartMetric}
-            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'Consistency · IQR']]} />
+            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'Consistency · IQR'], ['trimmed', '10% trimmed']]} />
+          {/* The refresh sits at the end of the controls row rather than alone on a line of its own. */}
+          {p.quality.refresh ? <button type="button" className="performance-pit-retry" data-pit-retry="">Refresh missing timing</button> : null}
         </div>
         <p className="performance-note">Median describes a typical stop; mean includes slow stops; quickest shows the best visit; IQR describes consistency. Only confirmed service visits are ranked. Pit-lane time is not inferred pit loss.</p>
         {/* Unranked rows still draw (missing is not zero); only no rows at all is empty. */}
@@ -61,18 +62,24 @@ export function PitsView(p: PitsViewProps) {
               </div>
             : <BarChart rows={p.chartRows} options={p.chart} />
           : <p className="section-empty" role="status">{p.emptyMessage}</p>}
+        {/* Mean, median, quickest and spread for every entrant: the chart above shows one of them, so the table folds. */}
+        <details className="performance-table-fold" open={!p.chartRows.length || undefined}>
+        <summary>Values table</summary>
         <DataTable
           evidenceFrom={p.isDriver ? 6 : 5}
           headers={[p.sort.pitName, ...(p.isDriver ? [p.sort.pitTeam] : []), p.sort.pitMean, p.sort.pitMedian, p.sort.pitFastest, p.sort.pitSpread, p.sort.pitCount, p.sort.pitEvents]}
           heat={(['mean', 'median', 'fastest'] as const).map((k, i) => ({col: (p.isDriver ? 2 : 1) + i, values: p.rows.map(r => r.sample[k]), better: 'low' as const}))}
           rows={p.rows.map(r => [
             p.isDriver ? r.driver : <TeamLabel team={r} />, ...(p.isDriver ? [<TeamLabel team={r} />] : []),
-            seconds(r.sample.mean), seconds(r.sample.median), seconds(r.sample.fastest),
+            <>{seconds(r.sample.mean)}{!p.isLane && r.sample.outliers5s ? <small className="explanation-only">{r.sample.outliers5s} slow stops &gt;5 s</small> : null}</>,
+            <>{seconds(r.sample.median)}{r.sample.ci90 ? <small className="explanation-only">90% CI {seconds(r.sample.ci90[0])}–{seconds(r.sample.ci90[1])}</small> : null}</>,
+            seconds(r.sample.fastest),
             finite(r.sample.spread)
               ? <>{fmt(r.sample.spread, 3, ' s')}<small>{fmt(r.sample.p25, 3)}–{fmt(r.sample.p75, 3)} s</small></>
               : <>—<small className="explanation-only">{r.sample.count ? `Needs 4 ${unit} · ${r.sample.count} measured` : 'No timed samples'}</small></>,
             r.sample.count, r.eventCount,
           ])} />
+        </details>
       </Card>
       <details className="dashboard-card performance-methods">
         <summary>Exact times for individual pit visits and timing sources</summary>

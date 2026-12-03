@@ -27,7 +27,6 @@
 .trace-setting:has(input:focus-visible) { outline: 3px solid color-mix(in srgb,var(--ui-accent) 75%,transparent); outline-offset: 2px; }
 .sector-times { padding: 0; margin-bottom: 14px; }
 .lap-summary-card .summary-tyre { grid-area: 2 / 1; gap: 5px; }
-.summary-tyre .tyre-image { width: 20px; height: 20px; }
 .summary-tyre-copy { display: flex; align-items: center; gap: 6px; }
 .summary-sectors > .sector-cell { min-height: 38px; padding: 3px 8px 6px; gap: 1px; }
 .sector-delta-slot { display: flex; align-items: center; justify-content: center; height: 20px; min-height: 20px; }
@@ -92,13 +91,11 @@ main.sidebar-collapsed #driverSidebar { display: none; }
 #driverSidebar #driverPills.has-race-results .driver-pill { grid-template-columns: 18px 20px minmax(0,1fr) minmax(45px,auto); }
 #driverSidebar .team-logo { width: 20px; height: 20px; flex-basis: 20px; }
 #driverSidebar #tireCard { position: static; align-self: stretch; padding: 10px; }
-.sidebar .tire-option .tyre-image { width: 22px; height: 22px; }
 .lap-workspace .run-card-header { padding-bottom: 7px; margin-bottom: 7px; gap: 8px; }
 .lap-workspace .lap-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 4px; max-height: 216px; padding: 2px; }
 .loaded-lap-pill { min-height: 30px; min-width: 0; padding: 1px 2px; }
 .sector-cards .lap-summary-card { display: grid; grid-template-columns: minmax(190px,1.1fr) minmax(240px,1.4fr) minmax(170px,1fr); align-items: center; gap: 10px; padding: 7px 10px; }
 .sector-cards .lap-summary-card > header { padding: 0; min-height: 0; gap: 2px 7px; }
-.sector-cards .lap-summary-card .summary-tyre .tyre-image { width: 16px; height: 16px; }
 .sector-cards .lap-summary-card .summary-sectors { margin: 0; padding: 0; align-self: stretch; align-items: center; }
 .sector-cards .lap-summary-card .summary-condition > span { display: inline-flex; width: auto; gap: 4px; }
 :is(.performance-scope-toggle,.performance-band-options,.performance-tyre-options,.race-result-controls,.map-view-switch) button { min-height: 27px; padding: 4px 9px; }
@@ -124,7 +121,6 @@ main.sidebar-collapsed #driverSidebar { display: none; }
   .workspace-tools { flex-wrap: wrap; padding-inline: 12px; }
   #driverSidebar .tire-nomination-container { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
   .sidebar .tire-option { flex-direction: row; justify-content: center; min-height: 38px; }
-  .sidebar .tire-option .tyre-image { width: 20px; height: 20px; }
 }
 @media(pointer:coarse) {
   .site-header .performance-tabs button,#driverSidebar #driverPills .driver-pill,.lap-workspace .lap-chip,.lap-workspace .run-segment,#performanceResults .performance-mode button { min-height: 40px; }
@@ -135,7 +131,6 @@ main.sidebar-collapsed #driverSidebar { display: none; }
 .workspace-intro { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; padding-bottom: 10px; }
 .workspace-intro .workspace-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; min-width: 0; min-height: 0; max-width: none; margin: 0 0 0 auto; padding: 0; }
 #driverSidebar #driverPills > .section-empty { display: block; min-width: 0; padding: 5px 0; margin: 0; white-space: normal; overflow-wrap: anywhere; }
-.lap-workspace .workspace-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; padding: 0 0 9px; }
 .workspace-heading-actions { margin-left: auto; min-width: 0; }
 .lap-workspace .workspace-heading-actions .run-toolbar { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; }
 .lap-workspace .lap-group-header { margin: 8px 0 6px; padding-top: 7px; }
@@ -183,7 +178,4 @@ main.sidebar-collapsed #driverSidebar { display: none; }
   .performance-controls .performance-track-choices { grid-row: 3; }
   #performanceResults > .performance-toolbar { flex-direction: column; }
   #performanceResults > .performance-toolbar > .performance-mode { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
-}
-@media (max-width: 480px) {
-  .lap-workspace .workspace-heading { gap: 6px 10px; }
 }

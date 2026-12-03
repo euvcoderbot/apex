@@ -3,6 +3,7 @@
    (parsed FIA documents), fetched through the same cached data path as the other views. Loaded after the page
    (lazy module), so it never delays the session view. Text from data is always set as text or escaped. */
 (() => {
+  const kit = globalThis.ApexChartKit; // chart-kit.js: statistics, ticks, lap times, tyre colours, chart keys
   // The rail lists the sections (Home, Session analysis, Car performance, Season, Tracks); a section's pages are the small
   // pills at the top of its page. Season's pills: Calendar to Reliability. Form is part of Drivers (?tab=form opens it).
   const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
@@ -16,7 +17,7 @@
   const ELEMENT_NAMES = {ICE: 'Internal combustion engine', TC: 'Turbocharger', EXH: 'Exhaust set', 'MGU-K': 'Motor generator unit, kinetic',
     ES: 'Energy store', 'PU-CE': 'Control electronics', 'PU-ANC': 'Ancillary components',
     'MGU-H': 'Motor generator unit, heat', CE: 'Control electronics', EX: 'Exhaust system'};
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  const esc = kit.escapeHtml;
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   // Each earlier season's official team colours (FastF1's per-season table, fastf1/plotting/constants.json, 'official'),
   // so a season shows its own teams in their own colours: Toro Rosso, Racing Point, Force India and Renault included, and a
@@ -255,7 +256,9 @@
     const span = el('span', 'season-who'); span.dataset.driver = id;
     const t = data.drivers[id]?.team;
     span.append(avatar(data, id));
-    span.append(el('strong', null, code ? driverCode(data, id) : family ? (data.drivers[id]?.family || driverName(data, id)) : driverName(data, id)));
+    const name = el('strong', null, code ? driverCode(data, id) : family ? (data.drivers[id]?.family || driverName(data, id)) : driverName(data, id));
+    name.title = driverName(data, id);   // the full name wherever a narrow column cuts it short
+    span.append(name);
     if (team && t) span.append(el('small', null, teamName(data, t)));
     return span;
   }
@@ -462,14 +465,6 @@
     drivers: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/>',
     h2h: '<circle cx="5.5" cy="6" r="2"/><circle cx="10.5" cy="6" r="2"/><path d="M2 13c.4-2 1.8-3 3.5-3S8.6 11 9 13M7 13c.4-2 1.8-3 3.5-3s3.1 1 3.5 3"/>',
   };
-  // A rail row: the page's icon and name, as the rail's own rows.
-  function railRow(id, label) {
-    const b = el('button', 'season-view-button season-analysis-row'); b.type = 'button'; b.dataset.seasonTab = id;
-    b.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id] || ''}</svg>`;
-    b.append(el('span', null, label));
-    b.addEventListener('click', () => show(id));
-    return b;
-  }
   let railWatch = null;
   function place() {
     const rail = document.querySelector('#linearWorkspace .linear-navigation');
@@ -520,6 +515,10 @@
     state.tab = TABS.some(([id]) => id === tab) ? tab : 'schedule';
     if (!SECTION_TABS.includes(state.tab)) lastSeasonTab = state.tab;
     if (params.year && Number(params.year) !== state.year) { state.year = Number(params.year); state.calendarRound = null; }
+    if (fromHistory) {
+      if (state.tab === 'drivers') state.driver = params.driver || null;
+      if (state.tab === 'h2h') [state.a, state.b] = [params.a || null, params.b || null];
+    }
     for (const key of ['driver', 'a', 'b', 'team', 'track']) if (params[key]) state[key] = params[key];
     if (state.tab === 'tracks' && fromHistory && !params.track) delete state.track;
     if (state.tab === 'results' && (params.round || params.session || fromHistory)) {
@@ -642,6 +641,8 @@
   async function render() {
     hideChartTip();
     const token = ++renderToken, tab = state.tab, year = state.year;
+    const saved = page.querySelector('.season-saved');
+    if (saved) { saved.hidden = true; saved.textContent = ''; }
     body.setAttribute('aria-busy', 'true');
     const loading = el('p', 'season-loading', tab === 'upgrades' ? 'Loading FIA car presentation documents…' : `Loading ${TABS.find(([id]) => id === tab)[1].toLowerCase()}…`);
     loading.setAttribute('role', 'status');
@@ -684,7 +685,7 @@
       const view = {home: renderHome, schedule: renderSchedule, results: renderResults, standings: renderStandings, form: renderForm, drivers: renderDrivers,
         h2h: renderH2H, upgrades: renderUpgrades, units: renderUnits, tracks: renderTracks}[tab];
       setCodes(data); currentData = data;
-      const note = savedNote(extra?.saved_at ? extra : data), saved = page.querySelector('.season-saved');
+      const note = savedNote(extra?.saved_at ? extra : data);
       if (saved) { saved.textContent = note; saved.hidden = !note; }
       paint(() => view(data, tab === 'drivers' ? form : extra));
       prefetchSeason(year, data);
@@ -696,10 +697,14 @@
       const detail = error.message || String(error);
       const unpublished = /(?:not (?:been )?published|no published)/i.test(detail);
       const state = el('div', 'season-empty');
-      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : `Could not load this view. ${detail}`);
+      // The reason stays visible (text, not markup): "Could not load this view." alone gives nothing to act on.
+      const reason = detail && !/^(?:Failed to fetch|Load failed|NetworkError)/i.test(detail) ? ` ${detail.replace(/\.?$/, '.')}` : ' Check the connection and try again.';
+      const message = el('p', null, unpublished ? 'Not published yet. Choose another season or view.' : 'Could not load this view.' + reason);
       message.setAttribute('role', unpublished ? 'status' : 'alert'); state.append(message);
       if (!unpublished) {
-        const retry = el('button', null, 'Retry'); retry.type = 'button'; retry.addEventListener('click', render);
+        const retry = el('button', null, 'Retry'); retry.type = 'button';
+        retry.setAttribute('aria-label', 'Retry loading ' + TABS.find(([id]) => id === tab)[1]);
+        retry.addEventListener('click', render);
         state.append(retry);
       }
       body.setAttribute('aria-busy', 'false'); body.replaceChildren(state);
@@ -788,12 +793,35 @@
 
   // Home keeps a completed weekend in context while the visitor explores its evidence.
   const homeRoundByYear = new Map();
+  // An overflowing strip sizes its tiles so a whole number fills the view: scrolled anywhere, even to the end, no tile is
+  // cut at either edge.
+  function fitStripTiles(strip) {
+    strip.style.gridAutoColumns = '';
+    const tiles = strip.children.length, gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+    const pad = parseFloat(getComputedStyle(strip).paddingLeft || 0) * 2, view = strip.clientWidth - pad;
+    const min = strip.firstElementChild?.getBoundingClientRect().width || 0;
+    if (!tiles || !min || strip.scrollWidth <= strip.clientWidth + 1) return;
+    const fit = Math.max(1, Math.floor((view + gap) / (min + gap)));
+    strip.style.gridAutoColumns = `${((view - (fit - 1) * gap) / fit).toFixed(2)}px`;
+  }
   function revealSelectedRound(strip) {
+    if (!strip.dataset.fitted) {
+      strip.dataset.fitted = '1';
+      let last = 0;
+      new ResizeObserver(() => { if (Math.abs(strip.clientWidth - last) > 1) { last = strip.clientWidth; fitStripTiles(strip); } }).observe(strip);
+    }
     requestAnimationFrame(() => {
+      fitStripTiles(strip);
       const selected = strip.querySelector('[aria-pressed="true"]');
       if (!selected || !strip.isConnected || strip.scrollWidth <= strip.clientWidth) return;
       strip.scrollLeft += selected.getBoundingClientRect().left - strip.getBoundingClientRect().left -
         (strip.clientWidth - selected.offsetWidth) / 2;
+      // Then settle on a whole tile: the first tile in view starts at the strip's edge, never cut in half.
+      const edge = strip.getBoundingClientRect().left + parseFloat(getComputedStyle(strip).paddingLeft || 0);
+      const first = [...strip.children].find(tile => tile.getBoundingClientRect().right > edge + 1);
+      const cut = first ? first.getBoundingClientRect().left - edge : 0;
+      // At the end of the strip the last tile is whole already: stay there rather than cut it on the right.
+      if (cut < -0.5 && strip.scrollLeft < strip.scrollWidth - strip.clientWidth - 1) strip.scrollLeft += cut;
     });
   }
   function weekendReview(data, rounds) {
@@ -832,7 +860,8 @@
     const draw = r => {
       picker.value = String(r.round);
       previous.disabled = r === rounds[0]; next.disabled = r === rounds.at(-1);
-      title.replaceChildren(...[flag(r), el('span', null, r.name)].filter(Boolean));
+      // The picker beside it names the race; the title says which one this is rather than repeating the name.
+      title.replaceChildren(...[flag(r), el('span', null, String(r.round) === String(rounds.at(-1)?.round) ? 'Latest Grand Prix' : 'Weekend review')].filter(Boolean));
       const race = r.race.filter(x => x.position > 0).sort((a, b) => a.position - b.position).slice(0, 3);
       const quali = (r.qualifying || []).filter(q => q.position > 0).sort((a, b) => a.position - b.position).slice(0, 3);
       const best = q => { const k = ['q3', 'q2', 'q1'].find(k => Number.isFinite(q[k]) && q[k] > 0); return k ? lapTime(q[k]) : '—'; };
@@ -965,6 +994,9 @@
     if (next && scheduleView !== 'done') out.push(nextRaceHero(data, next));
     const grid = el('div', 'season-rounds');
     grid.id = 'seasonCalendarRounds';
+    const firstColumn = el('div', 'season-round-column');
+    const secondColumn = el('div', 'season-round-column');
+    grid.append(firstColumn, secondColumn);
     const searchable = [];
     for (const r of data.rounds) {
       if ((scheduleView === 'upcoming' && r.status === 'done') || (scheduleView === 'done' && r.status !== 'done')) continue;
@@ -1053,7 +1085,6 @@
         const race = new Date(r.start);
         item.append(el('p', 'season-round-when', `Race ${race.toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}`));
       }
-      grid.append(item);
       searchable.push([item, calendarSearchText([r.name, r.circuit, r.locality, r.country, 'R' + r.round].join(' '))]);
     }
     const status = el('p', 'season-muted season-calendar-status'); status.setAttribute('role', 'status');
@@ -1064,6 +1095,16 @@
         item.hidden = !terms.every(term => /^r\d+$/.test(term) ? term === 'r' + item.dataset.calendarRound : text.includes(term));
         if (!item.hidden) matches++;
       }
+      const split = matches >= 8 ? Math.ceil(matches / 2) : matches;
+      let visible = 0;
+      firstColumn.replaceChildren();
+      secondColumn.replaceChildren();
+      for (const [item] of searchable) {
+        const column = visible < split ? firstColumn : secondColumn;
+        column.append(item);
+        if (!item.hidden) visible++;
+      }
+      grid.toggleAttribute('data-two-columns', matches >= 8);
       status.hidden = !terms.length && matches > 0;
       status.textContent = matches ? `${matches} matching ${matches === 1 ? 'round' : 'rounds'}` :
         terms.length ? 'No Grand Prix matches that search.' : scheduleView === 'done' ? 'No rounds completed yet.' : 'Every round has been run.';
@@ -1404,7 +1445,9 @@
     const circuit = t.circuit || pick.replace(' Grand Prix', '');
     const identity = el('div', 'season-track-identity');
     identity.append(el('h2', null, circuit));
-    const context = [round && 'Round ' + round.round, round?.status === 'next' && 'Next race',
+    const raceStart = Date.parse(round?.sessions?.find(session => session.name === 'Race')?.start);
+    const upcomingRace = round?.status === 'next' && (!Number.isFinite(raceStart) || raceStart > now());
+    const context = [round && 'Round ' + round.round, upcomingRace && 'Next race',
       circuit.toLowerCase() !== pick.replace(' Grand Prix', '').toLowerCase() && pick].filter(Boolean);
     if (context.length) identity.append(el('small', 'season-muted', context.join(' · ')));
     title.append(identity);
@@ -1568,7 +1611,8 @@
     const head = el('tr'), th0 = el('th', null, 'Track'); th0.scope = 'col'; head.append(th0);
     for (const [key, label] of TRACK_COLUMNS) {
       const th = el('th', 'num season-sortable'); th.scope = 'col';
-      const b = el('button', 'season-sort-button', label); b.type = 'button'; b.setAttribute('aria-label', `Sort by ${label}`);
+      const b = el('button', 'season-sort-button', label); b.type = 'button';
+      b.setAttribute('aria-label', label + ', sort column');
       if (sort.key === key) th.setAttribute('aria-sort', sort.dir === -1 ? 'descending' : 'ascending');
       b.addEventListener('click', () => { state.trackSort = sort.key !== key ? {key, dir: -1} : sort.dir === -1 ? {key, dir: 1} : {key: null, dir: -1}; redraw(b.getAttribute('aria-label')); });
       th.append(b); head.append(th);
@@ -1712,7 +1756,13 @@
       }
       shown = true;
       const upcoming = next.sessions.find(x => new Date(x.start) > now());
-      if (!upcoming) { countLabel.textContent = 'Race'; countValue.textContent = 'under way'; return; }
+      if (!upcoming) {
+        // Three hours after the start the race is over; until the saved data has its result it is awaiting results.
+        const race = next.sessions.find(x => x.name === 'Race');
+        const over = race && now() - new Date(race.start) > 3 * 3600e3;
+        countLabel.textContent = over ? 'Race finished' : 'Race'; countValue.textContent = over ? 'results pending' : 'under way';
+        return;
+      }
       countLabel.textContent = upcoming.name === 'Race' ? 'Race in' : `${upcoming.name} in`;
       countValue.textContent = fmtLeft(new Date(upcoming.start) - now());
     };
@@ -1763,8 +1813,9 @@
           const reading = el('a', 'season-link is-wet', 'Observed wet track');
           reading.href = vegasWetTrack; reading.target = '_blank'; reading.rel = 'noopener';
           w.append(icon, reading);
-        } else w.textContent = 'Observed weather unavailable';
-        li.append(w);
+        }
+        // No reading is the usual case for a finished session: say nothing rather than repeat it under every session.
+        if (w.childNodes.length) li.append(w);
       } else if (at > currentTime && forecastOk) {
         const own = x.weather?.temp != null ? x.weather : null;
         const day = !own && data.next_weather?.find(d => d.date === (offset == null ? x.start : trackClock(at)).slice(0, 10));
@@ -1805,11 +1856,23 @@
     const facts = el('dl', 'season-facts-list');
     const fact = (k, v, note) => { if (v == null || v === '') return; const d = el('div'), dd = el('dd', null, String(v)); if (note) dd.append(el('small', null, note)); d.append(el('dt', null, k), dd); facts.append(d); };
     circuit.prepend(el('h3', null, next.circuit));
-    if (props) {
-      fact('Lap length', props.length ? `${(props.length / 1000).toFixed(3)} km` : null);
-      fact('Altitude', props.altitude != null ? `${props.altitude} m` : null);
-      fact('Opened', props.opened);
-      fact('First Grand Prix', props.firstgp);
+    const circuitFacts = p => {
+      fact('Lap length', p.length ? `${(p.length / 1000).toFixed(3)} km` : null);
+      fact('Altitude', p.altitude != null ? `${p.altitude} m` : null);
+      fact('Opened', p.opened);
+      fact('First Grand Prix', p.firstgp);
+    };
+    if (props) circuitFacts(props);
+    else if (imagery.circuits === null) {
+      // Opened straight on this page the circuit file may still be loading: its facts join the list, first, when it lands,
+      // so the hero shows the same six facts here as on Home.
+      loadCircuits().then(() => {
+        const late = circuitFeature(next)?.properties;
+        if (!late || !facts.isConnected) return;
+        const history = [...facts.children];
+        circuitFacts(late);
+        facts.append(...history);   // moved back to the end, after the circuit's own facts
+      });
     }
     if (hist?.held) {
       fact('Grands Prix here', hist.held);
@@ -2161,7 +2224,11 @@
         if (viewport) viewport.scrollLeft = offset;
         replacement?.focus({preventScroll: true});
       };
-      tr.addEventListener('click', toggle);
+      tr.addEventListener('click', event => {
+        const action = event.target.closest('button, a, input, select, summary');
+        if ((action && action !== gpName) || (!action && window.getSelection()?.isCollapsed === false)) return;
+        toggle();
+      });
       tbody.append(tr);
       if (state.expanded === r.round) {
         const detail = el('tr', 'season-detail'); detail.id = detailId;
@@ -2203,23 +2270,21 @@
     return card('Grand Prix results', pills, el('p', 'season-footnote', note),
       rows.length ? wrap(table) : empty('No ' + sessionName.toLowerCase() + ' results published for ' + data.year + ' yet.'));
   }
-  const lapTime = t => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(3).padStart(6, '0')}`; };
+  const lapTime = t => kit.lapClock(t);
   // Sprint qualifying: each sprint weekend's captured session, its classification and every driver's best timed lap.
   const sprintQualifying = new Map();
   function loadSprintQualifying(data) {
     const year = data.year, request = window.apexDataRequest;
     if (sprintQualifying.get(year) || typeof request !== 'function') return Promise.resolve();
-    return seasonEvents(year).then(events => Promise.all(data.rounds.filter(r => r.sprint?.length).map(async r => {
+    return Promise.all([seasonEvents(year), loadSeasonPace(year)]).then(([events, summary]) => Promise.all(data.rounds.filter(r => r.sprint?.length).map(async r => {
       const event = events.find(e => e.round === r.round);
       if (!event) return [r.round, []];
+      // The season summary carries finished rounds (scripts/build-season-pace.mjs); only newer ones load the whole session.
+      const saved = summary?.sprintQualifying?.[r.round];
+      if (saved?.length) return [r.round, saved];
       const session = await request('/api/session?' + new URLSearchParams({year, gp: event.name, session: 'Sprint Qualifying', round: r.round})).catch(() => null);
-      const rows = (session?.drivers || []).map(d => {
-        const laps = (d.laps || []).filter(l => Number.isFinite(l.time) && l.time > 0 && !l.deleted && !l.in_lap && !l.out_lap);
-        // Best lap in each part (SQ1, SQ2, SQ3 come through as Q1-Q3 phases) and overall.
-        const part = k => { const t = laps.filter(l => l.phase === k).map(l => l.time); return t.length ? Math.min(...t) : null; };
-        return {code: d.code, position: d.position, best: laps.length ? Math.min(...laps.map(l => l.time)) : null, q1: part('Q1'), q2: part('Q2'), q3: part('Q3')};
-      }).filter(x => x.position);
-      return [r.round, rows.sort((a, b) => a.position - b.position)];
+      // Best lap in each part (SQ1, SQ2, SQ3 come through as Q1-Q3 phases) and overall.
+      return [r.round, ApexLapRules.partBests(session)];
     }))).then(entries => { sprintQualifying.set(year, new Map(entries)); });
   }
   function sprintQualifyingClassification(data, rows) {
@@ -2272,7 +2337,7 @@
     return eventsCache[year];
   };
   const reportCache = {};
-  const TYRE = {SOFT: '#ff493e', MEDIUM: '#ffd735', HARD: '#f5f5f7', INTERMEDIATE: '#43cf79', WET: '#3395ff'};
+  const TYRE = kit.TYRE_COLOURS;
   function loadReport(year, round) {
     const key = `${year}:${round}`;
     if (reportCache[key]) return reportCache[key];
@@ -2328,7 +2393,7 @@
       const sc = periods('SC'), vsc = periods('VSC'), red = periods('RED');
       const visits = (report.pits?.visits || []).filter(v => v.visit_type === 'service');
       const best = (list, key) => list.reduce((a, b) => (a == null || b[key] < a[key] ? b : a), null);
-      const fastestLap = best(drivers.flatMap(d => d.laps.filter(l => Number.isFinite(l.time) && !l.deleted).map(l => ({code: d.code, time: l.time, lap: l.lap}))), 'time');
+      const fastestLap = best(drivers.flatMap(d => d.laps.filter(ApexLapRules.timed).map(l => ({code: d.code, time: l.time, lap: l.lap}))), 'time');
       const longest = best(drivers.flatMap(d => stintsOf(d).map(s => ({code: d.code, laps: -s.laps, compound: s.compound}))), 'laps');
       const fastestStop = best(visits.filter(v => Number.isFinite(v.stop_duration)), 'stop_duration');
       const mover = best(r.race.filter(x => x.position && x.grid).map(x => ({id: x.driver, gain: -(x.grid - x.position)})), 'gain');
@@ -2472,7 +2537,7 @@
         cell.append(bar); cell.title = parts.map(([d, v]) => `${driverCode(data, d)} ${v}`).join(' · ');
         tr.append(cell);
       }
-      tr.append(el('td', 'num season-strong season-points', String(e.points)), el('td', 'num season-muted', e.position === 1 ? '' : `−${(leaderPoints - e.points).toFixed(0)}`));
+      tr.append(el('td', 'num season-strong season-points', String(e.points)), el('td', 'num season-muted', e.position === 1 ? 'Leader' : `−${(leaderPoints - e.points).toFixed(0)}`));
       tb.append(tr);
     }
     table.append(tb);
@@ -2488,9 +2553,9 @@
     controls.append(entrantShell);
 
     const points = lineChart(history.map(s => s.round), ids.map(id => ({id, colour: colour(id), label: label(id), short: drivers ? driverCode(data, id) : teamName(data, id),
-      values: history.map(s => s.table.find(x => x.id === id)?.points ?? null)})), {title: 'Points after each round', format: value => `${value} pts`, endLabels: drivers ? 6 : 5, height: 300, width: 460});   // drawn near the column's width (about 410 px), so names read at full size
+      values: history.map(s => s.table.find(x => x.id === id)?.points ?? null)})), {title: 'Points after each round', format: value => `${value} pts`, endLabels: drivers ? 6 : 5, height: 310, width: 680});
     const ranks = bumpChart(history.map(s => s.round), ids.map(id => ({id, colour: colour(id), label: drivers ? driverCode(data, id) : teamName(data, id),
-      values: history.map(s => s.table.find(x => x.id === id)?.position ?? null)})), {width: 460, row: 16});   // 16 units: names at least 14 px apart at that width
+      values: history.map(s => s.table.find(x => x.id === id)?.position ?? null)})), {width: 680, row: 15});
     const layout = el('div', 'season-two season-standings-layout');
     const standingsColumn = el('div', 'season-stack'); standingsColumn.append(card('Championship standings', wrap(table)));
     if (index === evo.length - 1) { const fight = titleFight(data, drivers); if (fight) standingsColumn.append(fight); }
@@ -2693,17 +2758,32 @@
   }
 
   // Hover or focus previews an entrant. Leaving the layout restores the explicit selection.
+  // Clicking a table row pins that entrant, so several lines can be compared; clicking it again unpins it.
   function linkHover(scope, picker) {
     const entries = [...scope.querySelectorAll('[data-id]')];
+    const pinned = new Set();
     let current;
     const idOf = target => target?.closest?.('[data-id]')?.dataset.id;
     const highlight = (preview = '') => {
-      const id = preview || picker.value;
-      if (id === current) return;
-      current = id;
-      scope.classList.toggle('has-entrant', Boolean(id));
-      for (const node of entries) node.classList.toggle('is-entrant', node.dataset.id === id);
+      const ids = new Set(pinned);
+      if (preview) ids.add(preview);
+      if (!ids.size && picker.value) ids.add(picker.value);
+      const key = [...ids].sort().join('|');
+      if (key === current) return;
+      current = key;
+      scope.classList.toggle('has-entrant', ids.size > 0);
+      for (const node of entries) {
+        node.classList.toggle('is-entrant', ids.has(node.dataset.id));
+        if (node.tagName === 'TR') { node.classList.toggle('is-pinned', pinned.has(node.dataset.id)); node.setAttribute('aria-selected', String(pinned.has(node.dataset.id))); }
+      }
     };
+    scope.addEventListener('click', event => {
+      const row = event.target.closest?.('tr[data-id]');
+      if (!row || event.target.closest('a, button, select, input')) return;
+      const id = row.dataset.id;
+      if (pinned.has(id)) pinned.delete(id); else pinned.add(id);
+      current = null; highlight(id);
+    });
     scope.addEventListener('pointerover', event => highlight(idOf(event.target)));
     scope.addEventListener('pointerleave', () => highlight(scope.contains(document.activeElement) ? idOf(document.activeElement) : ''));
     scope.addEventListener('focusin', event => highlight(idOf(event.target)));
@@ -2726,8 +2806,8 @@
     }
     return null;
   }
-  const signed = (v, digits = 2, unit = '') => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}${unit}`;
-  const median = values => { const v = values.filter(Number.isFinite).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+  const signed = (v, digits = 2, unit = '') => kit.signed(v, digits, unit);
+  const median = kit.median;
 
   // ---------- race codes: three letters per Grand Prix, as F1's own graphics use ----------
   const RACE_CODES = [['australia', 'AUS'], ['chin', 'CHN'], ['japan', 'JPN'], ['bahrain', 'BHR'], ['saudi', 'KSA'], ['miami', 'MIA'],
@@ -2795,7 +2875,10 @@
       }));
       tipCard.hidden = false;
       const w = tipCard.offsetWidth, h = tipCard.offsetHeight;
-      tipCard.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x + 14))}px`;
+      // Right of the pointer, unless that would cover a chart's end labels (pointer in the right part of the chart).
+      const chartBox = mark.closest?.('svg')?.getBoundingClientRect();
+      const leftSide = chartBox && x > chartBox.left + chartBox.width * .6;
+      tipCard.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, leftSide ? x - w - 14 : x + 14))}px`;
       // Above the pointer when it fits, otherwise below it: the card stays next to what it describes.
       const above = y - h - 12, below = y + 18;
       tipCard.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, above >= 8 ? above : below))}px`;
@@ -2818,10 +2901,7 @@
     scope.addEventListener('focusout', hideChartTip);
     scope.addEventListener('keydown', event => {
       const mark = event.target.closest?.('[data-tip]');
-      if (!mark || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      const marks = [...(mark.closest(TIP_GROUP) || mark.parentElement).querySelectorAll('[data-tip]')], index = marks.indexOf(mark);
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? marks.length - 1 : Math.max(0, Math.min(marks.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)));
-      event.preventDefault(); marks.forEach((node, i) => node.setAttribute('tabindex', i === next ? '0' : '-1')); marks[next].focus();
+      if (mark) kit.stepMarks(event, [...(mark.closest(TIP_GROUP) || mark.parentElement).querySelectorAll('[data-tip]')], mark);
     });
     scope.addEventListener('pointerleave', event => { if (!tipCard?.contains(event.relatedTarget)) hideChartTip(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hideChartTip(); });
@@ -2936,7 +3016,8 @@
     // Every series is drawn in its team colour and named at its end (teammates dashed); with many series the chart grows so
     // the names, 13 px apart, never collide, and the points shrink so the lines stay readable.
     const named = endLabels && series.length > 1, dense = series.length > 8;
-    const W = width, H = named ? Math.max(height, series.length * 19 + 60) : height, R = series.length === 1 ? 44 : named ? 52 : 12, T = 12, B = 48;
+    // Named lines leave a short run beyond the last round for the leaders to their names (endKey).
+    const W = width, H = named ? Math.max(height, Math.min(series.length, 10) * 20 + 50) : height, R = series.length === 1 ? 44 : named ? 52 : 12, T = 12, B = 48;
     const dashed = teammateDashes(series);
     // A crowded chart (the whole grid) colours the six leaders at the last round; the rest stay as faint context lines that
     // light up on hover or when picked, so the chart reads as a story rather than a tangle.
@@ -2958,7 +3039,7 @@
     const slot = rounds.length > 1 ? (W - L - R) / (rounds.length - 1) : 40;
     rounds.forEach((r, i) => {
       const at = series.map(s => [s, s.values[i]]).filter(([, v]) => v != null).sort((p, q) => (invert ? p[1] - q[1] : q[1] - p[1]));
-      const lines = at.slice(0, 5).map(([s, v]) => `${s.label}  ${invert ? 'P' + v : format(v)}`).join('\n');
+      const lines = at.slice(0, 8).map(([s, v]) => `${s.label}  ${invert ? 'P' + v : format(v)}`).join('\n');
       svg += `<rect class="hit" x="${(x(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(`${roundTip(r)}\n${lines}`)}"/>`;
     });
     // Close each measured run against zero. Closing a compound path draws a diagonal across gaps.
@@ -2992,11 +3073,20 @@
       }
     }
     if (named) {
-      const ends = series.map(s => {
-        const i = s.values.findLastIndex(v => v != null);
-        return i < 0 ? null : {id: s.id, colour: faint(s) ? 'var(--ui-tertiary)' : s.colour, name: s.short || s.label, x: x(i), y: y(s.values[i]), minor: faint(s), quiet: faint(s)};
-      }).filter(Boolean);
-      svg += endKey(ends, W - R + 4, dense ? 19 : 14, H - B);   // 19 units: about 14 px apart at a half-width desktop card
+      const sorted = [...series]
+        .map(s => {
+          const i = s.values.findLastIndex(v => v != null);
+          return i < 0 ? null : {id: s.id, colour: faint(s) ? 'var(--ui-tertiary)' : s.colour, name: s.short || s.label, x: x(i), y: y(s.values[i]), minor: dense ? faint(s) : false, quiet: faint(s)};
+        })
+        .filter(Boolean);
+      // Only visible contenders (leaders in dense view) pack via endKey so labels stay cleanly inside [T, H - B];
+      // remaining drivers still carry .selected-end at their exact line end for hover/selection.
+      const shown = dense ? sorted.filter(e => !e.minor) : sorted;
+      const hidden = dense ? sorted.filter(e => e.minor) : [];
+      svg += endKey(shown, W - R + 12, dense ? 16 : 14, H - B, T + 8);
+      for (const e of hidden) {
+        svg += `<g class="end-key is-minor" data-id="${esc(e.id)}"><text class="label is-value selected-end" x="${(W - R + 16).toFixed(1)}" y="${(e.y + 3.5).toFixed(1)}">${esc(e.name)}</text></g>`;
+      }
     }
     const chart = htmlNode(svg + xLabels(rounds, x, H, slot) + '</svg>');
     if (!(named && dense)) return chart;
@@ -3011,14 +3101,19 @@
   // 14 px apart so names never overlap. entries: [{id, colour, name, x, y, value}].
   // bottom: the lowest a name may sit; names pushed past it move back up, so a cluster of lines ending together (many
   // drivers near zero points) stacks upward inside the chart. A name moved off its line's end gets a hairline leader.
-  function endKey(entries, labelX, gap = 14, bottom = Infinity) {
+  function endKey(entries, labelX, gap = 14, bottom = Infinity, top = -Infinity) {
     const list = [...entries].sort((a, b) => a.y - b.y);
     list.forEach((e, i) => { e.ly = i ? Math.max(e.y, list[i - 1].ly + gap) : e.y; });
     for (let i = list.length - 1; i >= 0; i--) list[i].ly = Math.min(list[i].ly, i === list.length - 1 ? bottom : list[i + 1].ly - gap);
+    for (let i = 0; i < list.length; i++) list[i].ly = Math.max(list[i].ly, i ? list[i - 1].ly + gap : top);
     // On a phone a dense chart labels its first ten lines only (season.css .end-key.is-minor); every line stays in the tips.
     return list.map((e, rank) => {
-      const leader = Math.abs(e.ly - e.y) > 3 && e.x != null && !e.quiet
-        ? `<path class="end-leader" d="M${(e.x + 4).toFixed(1)} ${e.y.toFixed(1)}L${(labelX - 2).toFixed(1)} ${e.y.toFixed(1)}L${(labelX + 2).toFixed(1)} ${e.ly.toFixed(1)}" style="stroke:${esc(e.colour)}"/>` : '';
+      // Every moved label is tied to its line's end, the quiet ones by a fainter leader, so no name floats unattached.
+      // The leader leaves the line's end level and turns towards the name only past the last round, dotted, so a moved name
+      // never reads as the line itself jumping in the final round.
+      const bend = Math.max((e.x ?? labelX) + 6, labelX - 10);
+      const leader = Math.abs(e.ly - e.y) > 3 && e.x != null
+        ? `<path class="end-leader${e.quiet ? ' is-quiet' : ''}" d="M${(e.x + 3).toFixed(1)} ${e.y.toFixed(1)}L${bend.toFixed(1)} ${e.y.toFixed(1)}L${(labelX - 1).toFixed(1)} ${e.ly.toFixed(1)}" style="stroke:${esc(e.colour)}"/>` : '';
       return `<g class="end-key${rank >= 10 || e.minor ? ' is-minor' : ''}" data-id="${esc(e.id)}">${leader}<text class="label is-value selected-end" x="${(labelX + 4).toFixed(1)}" y="${(e.y + 3.5).toFixed(1)}">${esc(e.name)}</text><text class="label packed-end" style="fill:${esc(e.colour)}" x="${(labelX + 4).toFixed(1)}" y="${(e.ly + 3.5).toFixed(1)}">${esc(e.name)}${e.value != null ? `<tspan class="key-value" dx="5">${esc(e.value)}</tspan>` : ''}</text></g>`;
     }).join('');
   }
@@ -3029,7 +3124,7 @@
     return out;
   }
   function bumpChart(rounds, series, {width = 640, row = 18} = {}) {
-    const n = series.length, W = width, H = Math.max(224, n * row + 54), L = 30, R = 52, T = 10, B = 46;
+    const n = series.length, W = width, H = Math.max(224, n * row + 54), L = 26, R = 52, T = 10, B = 46;
     const dashed = teammateDashes(series);
     const x = i => L + (rounds.length < 2 ? 0 : i / (rounds.length - 1) * (W - L - R));
     const y = p => T + (p - 1) / Math.max(1, n - 1) * (H - T - B);
@@ -3054,19 +3149,20 @@
       if (n <= 8) svg += `<g class="pts${dashed.has(s) ? ' is-hollow' : ''}" style="--c:var(--series-stroke, ${esc(s.colour)})">${pts.map(([px, py]) => `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}"/>`).join('')}</g>`;
       svg += '</g>';
     }
-    svg += endKey(ends, W - R + 4, row, H - B);
-    return htmlNode(svg + xLabels(rounds, x, H, slot) + '</svg>');
+    svg += endKey(ends, W - R + 12, row, H - B);
+    const chart = htmlNode(svg + xLabels(rounds, x, H, slot) + '</svg>');
+    if (n <= 8) return chart;
+    // As the points chart: a phone draws this at under half size, where names one position apart overlap, so a key of
+    // every line follows instead (season.css shows one or the other by width), teammates marked as on the lines.
+    const wrap = el('div', 'season-chart-keyed'), key = el('div', 'season-legend season-chart-key');
+    for (const s of series) { const k = el('span', dashed.has(s) ? 'is-dashed' : null, s.short || s.label); k.dataset.tone = 'custom'; k.style.setProperty('--tone', s.colour); k.dataset.id = s.id; key.append(k); }
+    wrap.append(chart, key);
+    return wrap;
   }
   // Round ticks for a value range. Outward (the default): the first tick is at or below the smallest value and the last at or
   // above the largest, so the labelled range always encloses the data and nothing runs past the outer gridlines. Inward
   // keeps every tick inside the range (positions: there is no P0).
-  function niceTicks(lo, hi, count, {outward = true} = {}) {
-    const span = hi - lo || 1, raw = span / Math.max(1, count), mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw - 1e-12) * mag;
-    const first = (outward ? Math.floor(lo / step + 1e-9) : Math.ceil(lo / step - 1e-9)) * step;
-    const last = (outward ? Math.ceil(hi / step - 1e-9) : Math.floor(hi / step + 1e-9)) * step;
-    const out = []; for (let v = first; v <= last + step * 1e-6; v += step) out.push(Math.round(v * 1e6) / 1e6);
-    return out;
-  }
+  const niceTicks = kit.niceTicks;
   // Room left of the plot for the longest axis label (about 6.2 px a character at the axis size, plus the gap).
   const axisRoom = labels => Math.max(36, Math.ceil(Math.max(...labels.map(t => String(t).length)) * 6.2 + 12));
   function htmlNode(markup) { const t = document.createElement('template'); t.innerHTML = markup; return t.content.firstElementChild; }
@@ -3409,6 +3505,8 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       cell.append(head, el('b', null, '—'), el('span', 'season-strip-status', 'Scheduled'));
       strip.append(cell);
     }
+    // Two even rows on a wide card (12 + 11 rather than 13 + 10); a phone keeps its own wrap.
+    strip.style.setProperty('--strip-cols', String(Math.ceil(strip.children.length / 2)));
     const counts = s.finish_counts, maxCount = Math.max(1, ...Object.values(counts));
     const dist = el('div', 'season-dist'); dist.style.setProperty('--team', teamColour(data.drivers[id]?.team));
     dist.setAttribute('aria-label', 'Race finishing positions');
@@ -3699,7 +3797,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
     // driver's race finish (the small number their sprint finish). The pinned column counts the sessions each was ahead.
     const label = id => { const th = el('th'); th.scope = 'row'; th.append(who(data, id, {code: true, team: false})); return th; };
     // A section's own header row: its name in the first column, the rest of the row left clear.
-    const sectionRow = name => { const tr = el('tr', 'season-section-row'); const th = el('th', null, name); th.scope = 'rowgroup'; tr.append(th); for (let i = 0; i < data.rounds.length + 1; i++) tr.append(el('td')); return tr; };
+    const sectionRow = name => { const tr = el('tr', 'season-section-row'); const th = el('th', null, name); th.scope = 'rowgroup'; tr.append(th); for (let i = 0; i < data.rounds.length; i++) tr.append(el('td')); tr.append(pin(el('td'))); return tr; };  // the pinned column runs unbroken through it
     gbody.append(sectionRow('Qualifying'));
     for (const id of [a, b]) {
       const tr = el('tr'); tr.append(label(id));
@@ -4020,7 +4118,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
           const session = await request('/api/session?' + new URLSearchParams({year, gp: event.name, session: name, round: r.round})).catch(() => null);
           const best = {};
           for (const d of session?.drivers || []) {
-            const t = (d.laps || []).filter(l => Number.isFinite(l.time) && l.time > 0 && !l.deleted && !l.in_lap && !l.out_lap).map(l => l.time);
+            const t = (d.laps || []).filter(ApexLapRules.timed).map(l => l.time);
             if (t.length) best[d.code] = Math.min(...t);
           }
           out.push({r, name, best});
@@ -4236,8 +4334,16 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
         const src = el('a', 'season-link', 'FIA document'); src.href = i.document; src.target = '_blank'; src.rel = 'noopener'; row.append(src);
         section.append(row);
       }
+      // A long season opens with its six latest Grands Prix; the rest wait behind one button.
+      if (k >= 6 && byRound.length > 8 && !byRound.slice(6).includes(state.expandedUpdate)) section.hidden = true;
       list.append(section);
     });
+    const hiddenRounds = [...list.children].filter(x => x.hidden);
+    if (hiddenRounds.length) {
+      const more = el('button', 'season-link season-updates-more', `Show ${hiddenRounds.length} earlier Grands Prix`); more.type = 'button';
+      more.addEventListener('click', () => { for (const x of hiddenRounds) x.hidden = false; more.remove(); });
+      list.append(more);
+    }
     const busiest = roundsWith.map(r => [r, items.filter(i => i.round === r).length]).sort((x, y) => y[1] - x[1])[0];
     const perf = items.filter(i => i.reason_type === 'Performance').length;
     const total = el('div', 'season-numbers');

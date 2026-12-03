@@ -50,3 +50,22 @@ export function replayFixture(page, file = 'car-performance.json.gz') {
       : route.fulfill({contentType: 'application/json', body: JSON.stringify(found)});
   });
 }
+
+/**
+ * Wait until Car performance has finished loading and stopped redrawing. Background loaders re-render the whole panel as
+ * results arrive (slower in WebKit), replacing every element in it; an element screenshot or click taken meanwhile waits
+ * on an element that keeps being replaced and never "settles". Quiet = no loader running and no redraw for `quietMs`.
+ */
+export async function waitForSettledPerformance(page, {quietMs = 800, timeout = 30_000} = {}) {
+  await page.evaluate(() => {
+    if (window.__apexPanelWrites != null) return;
+    window.__apexPanelWrites = 0; window.__apexPanelWriteAt = performance.now();
+    new MutationObserver(records => {
+      if (records.some(r => [...r.addedNodes].some(n => n.id === 'performanceMetricPanel' || n.querySelector?.('#performanceMetricPanel')))) {
+        window.__apexPanelWrites++; window.__apexPanelWriteAt = performance.now();
+      }
+    }).observe(document.getElementById('carPerformance') || document.body, {childList: true, subtree: true});
+  });
+  await page.waitForFunction(quiet => !document.getElementById('performanceStatusCard')?.classList.contains('is-running')
+    && performance.now() - window.__apexPanelWriteAt > quiet, quietMs, {timeout, polling: 100});
+}

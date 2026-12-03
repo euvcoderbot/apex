@@ -36,7 +36,7 @@ for(const width of [390,1440])test('Las Vegas start coverage '+width,async({page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await panel.screenshot({path:info.outputPath('standing.png')});
   await panel.getByRole('button',{name:'Safety-car releases'}).click();
-  await expect(panel.getByText('No verified safety-car release measurements for this race.')).toBeVisible();
+  await expect(panel.getByText('No verified safety-car release measurements for this session.')).toBeVisible();
 });
 
 test('Mexico City shows long checkpoints and keeps partial coverage visible on phones',async({page})=>{
@@ -65,6 +65,8 @@ for(const width of [390,1440])for(const theme of ['dark','light']){
     await expect(panel.getByText('Monaco Grand Prix · 2026')).toBeVisible();
     await expect(panel.getByRole('columnheader',{name:/^20 m/})).toBeVisible();
     await expect(panel.getByRole('columnheader',{name:/^50 m/})).toHaveCount(0);
+    const russell = panel.getByRole('row').filter({hasText:'RUS'}).locator('img.driver-face').first();
+    await expect(russell).toHaveCSS('--team', '#27f4d2');
     await panel.getByRole('button',{name:'Teams',exact:true}).click();
     await panel.getByRole('button',{name:'Speed at distance',exact:true}).click();
     await expect(panel.getByText('Mercedes',{exact:true})).toBeVisible();
@@ -85,3 +87,14 @@ for(const width of [390,1440])for(const theme of ['dark','light']){
     await panel.screenshot({path:info.outputPath('rolling.png')});
   });
 }
+
+test('Starts opens the latest measured weekend in a multi-round selection', async ({page}) => {
+  await isolate(page);
+  await replayFixture(page);
+  await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=6,21&run=1');
+  const panel = page.locator('#performanceMetricPanel');
+  await expect(panel.getByText('Las Vegas Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
+  await panel.getByRole('combobox', {name: 'Session', exact: true}).click();
+  await panel.getByRole('option', {name: 'Monaco Grand Prix', exact: true}).click();
+  await expect(panel.getByText('Monaco Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
+});

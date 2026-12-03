@@ -12,9 +12,10 @@
    Classic script: uses the session globals (realDrivers, loaded, selected, telemetryCache...) at call time only. */
 (() => {
   const SVG = 'http://www.w3.org/2000/svg';
-  const esc = value => (typeof escapeUI === 'function' ? escapeUI(value) : String(value ?? ''));
-  const fmtLap = t => (typeof time === 'function' ? time(t) : `${t.toFixed(3)}`);
-  const signedS = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)} s`;
+  const esc = globalThis.ApexChartKit.escapeHtml;
+  const kit = globalThis.ApexChartKit;
+  const fmtLap = t => kit.lapClock(t);
+  const signedS = v => globalThis.ApexChartKit.signed(v, 3, ' s');
   let showSlowLaps = false, renderedOverview = '', drawnWidth = 0;
   // Draw at the card's live width, so axis labels stay readable as the page narrows.
   const chartWidth = () => {
@@ -26,7 +27,7 @@
     Math.max(1, Math.ceil(range / Math.max(1, Math.min(limit, Math.floor(width / 28)))));
 
   // A lap that counts as a representative timed lap: timed, not deleted, not a pit in- or out-lap.
-  const timed = lap => Number.isFinite(lap?.time) && lap.time > 0 && !lap.deleted && !lap.in_lap && !lap.out_lap;
+  const timed = ApexLapRules.timed;
   const bestOf = (laps, field) => { const v = laps.map(l => l[field]).filter(x => Number.isFinite(x) && x > 0); return v.length ? Math.min(...v) : null; };
 
   /** Per driver: best lap, ideal lap (sum of their best sectors), best speed trap. Exported for tests. */
@@ -39,7 +40,9 @@
     // The ideal can only be at or below the best lap; a gap above a second means the sector bests came from different
     // conditions (or a mis-timed sector) and is not a fair "time left" figure.
     const left = Number.isFinite(best) && Number.isFinite(ideal) && best - ideal >= -0.0005 && best - ideal < 1 ? Math.max(0, best - ideal) : null;
-    return {code: driver.code, team: driver.team, number: driver.number, best, ideal, trap: Number.isFinite(trap) ? trap : null, left};
+    // Timed laps with all three sectors: with one, the ideal is that lap and "time left" is a trivial 0.000.
+    const sectoredLaps = laps.filter(lap => timed(lap) && ['s1', 's2', 's3'].every(f => Number.isFinite(lap[f]) && lap[f] > 0)).length;
+    return {code: driver.code, team: driver.team, number: driver.number, best, ideal, trap: Number.isFinite(trap) ? trap : null, left, sectoredLaps};
   }
 
   // Session summary: every driver in one table. Representative laps are timed, not in/out laps and within 107% of that
@@ -59,6 +62,8 @@
       return {...base, bestLap: bestLap?.lap, median: q(.5), spread: rep.length >= 4 ? q(.75) - q(.25) : null, clean: laps.length ? rep.length / laps.length : null, laps: laps.length, stints};
     }).filter(r => Number.isFinite(r.best)).sort((a, b) => a.best - b.best);
     if (rows.length < 2) return '';
+    // A session without speed-trap readings drops the column rather than showing a column of dashes.
+    const hasTrap = rows.some(r => Number.isFinite(r.trap));
     const lead = rows[0].best, best = key => Math.min(...rows.map(r => r[key]).filter(Number.isFinite));
     const top = {ideal: best('ideal'), median: best('median'), spread: best('spread')}, trapTop = Math.max(...rows.map(r => r.trap).filter(Number.isFinite));
     const ranked = rows.map((row, i) => ({...row, rank: i + 1})).sort((a, b) => {
@@ -83,13 +88,13 @@
       + `<td class="num${r.rank === 1 ? ' is-best' : ''}">${compareBest(r)}</td><td class="num">${r.rank === 1 ? '—' : signedS(r.best - lead).replace(' s', '')}</td>`
       + mark(r.ideal, top.ideal, fmtLap) + mark(r.median, top.median, fmtLap) + mark(r.spread, top.spread)
       + `<td class="num">${Number.isFinite(r.clean) ? Math.round(r.clean * 100) + '%' : '—'}</td>`
-      + mark(r.trap, trapTop, v => String(Math.round(v))) + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
+      + (hasTrap ? mark(r.trap, trapTop, v => String(Math.round(v))) : '') + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
     return `<details class="session-summary" ${summaryOpen ? 'open' : ''}><summary>Best lap, ultimate lap and consistency</summary>
       <div class="session-summary-wrap" tabindex="0" role="region" aria-label="Session summary"><table class="session-summary-table">
       <thead><tr><th scope="col" class="num" aria-label="Fastest lap rank">#</th><th scope="col">Driver</th>${sortable('best')}<th scope="col" class="num">Gap</th>
       ${sortable('ideal', 'Sum of the driver’s best sectors')}<th scope="col" class="num" title="Median representative lap">Median</th>
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
-      <th scope="col" class="num" title="Share of laps that were representative">Clean</th>${sortable('trap')}<th scope="col" class="num">Laps</th><th scope="col" class="num">Stints</th></tr></thead>
+      <th scope="col" class="num" title="Share of laps that were representative">Clean</th>${hasTrap ? sortable('trap') : ''}<th scope="col" class="num">Laps</th><th scope="col" class="num">Stints</th></tr></thead>
       <tbody>${body}</tbody></table></div>
       <p class="session-summary-note">Select a best time to add or remove that lap from your comparison. Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).</p></details>`;
   }
@@ -99,7 +104,8 @@
     const fastest = pick('best', (a, b) => a - b);
     const ideal = pick('ideal', (a, b) => a - b);
     // Execution only among drivers within 2% of the fastest lap: a slow car's tidy lap is not the session's best execution.
-    const quick = rows.filter(r => Number.isFinite(r.left) && fastest && r.best <= fastest.best * 1.02);
+    // ...and only among drivers with at least two complete timed laps (one lap is always its own ideal).
+    const quick = rows.filter(r => Number.isFinite(r.left) && r.sectoredLaps >= 2 && fastest && r.best <= fastest.best * 1.02);
     const execution = quick.sort((a, b) => a.left - b.left)[0];
     const leftOver = rows.filter(r => Number.isFinite(r.left)).sort((a, b) => b.left - a.left)[0];
     const trap = pick('trap', (a, b) => b - a);
@@ -139,8 +145,8 @@
   // fastest lap anyone set on that lap, so laps everyone ran slowly (rain arriving on slicks, a drying track) stay; a
   // safety car, red flag or virtual safety car always counts as slow.
   const tyreKind = lap => (/INTER|WET/i.test(String(lap.compound || '')) ? 'wet' : 'slick');
-  const isPit = lap => Boolean(lap.in_lap || lap.out_lap);
-  const neutralised = lap => /[4567]/.test(String(lap.track_status || '')) || /^(SC|VSC|RED)$/.test(lap.neutralised || '');
+  const isPit = ApexLapRules.pit;
+  const neutralised = ApexLapRules.neutralised; // SC, VSC or red: yellows are judged by pace, not excluded
   let fieldBest = null;   // lap number -> fastest timed lap of the race on that lap; rebuilt each render
   function representative(laps) {
     const best = {wet: bestOf(laps.filter(l => tyreKind(l) === 'wet'), 'time'), slick: bestOf(laps.filter(l => tyreKind(l) === 'slick'), 'time')};
@@ -176,7 +182,7 @@
       // Every lap with a time is a candidate. The driver's bests come from representative laps only. In a race the pit
       // in- and out-laps are always drawn, so a stop never breaks the line; the scale is set by the other laps and a pit
       // lap beyond it sits on the top edge (marked, with its real time in the hover card).
-      const d = realDrivers.get(code), laps = (d?.laps || []).filter(l => Number.isFinite(l?.time) && l.time > 0 && !l.deleted);
+      const d = realDrivers.get(code), laps = (d?.laps || []).filter(l => ApexLapRules.hasTime(l) && !l.deleted);
       const keep = representative(laps.filter(timed));
       return {code, colour: styles.get(code).colour, dashed: styles.get(code)?.dashed, laps: laps.filter(l => showSlowLaps || keep(l) || (fieldBest && isPit(l)))};
     }).filter(s => s.laps.length);
@@ -200,7 +206,7 @@
     let svg = `<svg class="overview-lap-chart${dense ? ' is-dense' : ''}" ${hover} viewBox="0 0 ${W} ${H}" role="group" aria-label="Lap times by lap for ${esc(codes.join(', '))}">`;  // a group: its lap points are buttons
     // Tick labels carry only the decimals the step needs: 1:16 for whole seconds, 1:16.5 for halves, 1:16.25 for quarters.
     const decimals = step >= 1 ? 0 : step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), sec = t - m * 60; return `${m}:${sec.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`; };
+    const tick = t => kit.lapClock(t, decimals);
     for (let t = yLo; t <= yHi + 1e-9; t += step) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="axis" x="${L - 8}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${esc(tick(t))}</text>`;
     const lapStep = lapAxisStep(lapHi - lapLo, W - L - R, 10);
     for (let lap = lapLo; lap <= lapHi; lap += lapStep) svg += `<text class="axis" x="${x(lap).toFixed(1)}" y="${H - 8}" text-anchor="middle">${lap}</text>`;
@@ -218,6 +224,33 @@
         svg += `<circle class="point${isLoaded ? ' is-loaded' : ''}${s.dashed ? ' is-hollow' : ''}" style="--c:${esc(s.colour)}" cx="${x(l.lap).toFixed(1)}" cy="${y(l.time).toFixed(1)}" r="${isLoaded ? 5 : 3.5}" data-code="${esc(s.code)}" data-lap="${l.lap}" tabindex="0" role="button" aria-label="${esc(`${s.code} lap ${l.lap}, ${fmtLap(l.time)}${l.compound ? `, ${l.compound}` : ''}. ${isLoaded ? 'In the comparison; select to remove' : 'Select to compare'}`)}"/>`;
       }
     }
+    // Each driver's personal best is ringed and labelled with its time (three drivers or fewer, so labels stay legible).
+    // Labels never overlap each other: each takes the first free spot of above, below, left and right of its ring.
+    if (series.length <= 3) {
+      const placed = [], overlaps = box => placed.some(o => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0);
+      for (const s of series) {
+        const onScale = s.laps.filter(l => l.time <= yHi + 1e-9);
+        if (!onScale.length) continue;
+        const pb = onScale.reduce((a, b) => (b.time < a.time ? b : a));
+        const px = x(pb.lap), py = y(pb.time), text = fmtLap(pb.time), w = text.length * 6.4, h = 12;
+        placed.push({x0: px - 9, x1: px + 9, y0: py - 9, y1: py + 9});   // the ring itself
+        const spots = [
+          {x: px, y: py - 13, anchor: 'middle'}, {x: px, y: py + 21, anchor: 'middle'},
+          {x: px - 12, y: py + 4, anchor: 'end'}, {x: px + 12, y: py + 4, anchor: 'start'},
+          {x: px - 12, y: py - 12, anchor: 'end'}, {x: px - 12, y: py + 20, anchor: 'end'},
+        ].map(spot => {
+          let ax = spot.x;
+          if (spot.anchor === 'middle') ax = Math.min(W - R - w / 2, Math.max(L + w / 2, ax));
+          const x0 = spot.anchor === 'end' ? ax - w : spot.anchor === 'start' ? ax : ax - w / 2;
+          return {...spot, x: ax, box: {x0, x1: x0 + w, y0: spot.y - h + 2, y1: spot.y + 2}};
+        }).filter(spot => spot.box.x0 >= L - 2 && spot.box.x1 <= W && spot.box.y0 >= 0 && spot.box.y1 <= H - B);
+        const spot = spots.find(c => !overlaps(c.box)) || spots[0];
+        if (!spot) continue;
+        placed.push(spot.box);
+        svg += `<circle class="pb-ring" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="8" style="stroke:${esc(s.colour)}" aria-hidden="true"/>`
+          + `<text class="pb-label" x="${spot.x.toFixed(1)}" y="${spot.y.toFixed(1)}" text-anchor="${spot.anchor}" style="fill:${esc(s.colour)}" aria-hidden="true">${esc(text)}</text>`;
+      }
+    }
     svg += '</svg>';
     const legend = series.map(s => legendItem(s.code, styles.get(s.code))).join('');
     return `<div class="overview-legend">${legend}<button type="button" class="overview-slow-toggle" aria-pressed="${showSlowLaps}">${showSlowLaps ? 'Hide slow laps' : 'Show slow laps'}</button></div>${svg}
@@ -230,10 +263,9 @@
   // near the centre line, the median a cyan diamond (joined driver to driver by a dotted line), and a dashed line at the
   // session's fastest representative lap. Lap time runs up the chart as in the lap chart (quicker lower). Same slow-lap rule
   // as the lap chart; safety car and pit laps always left out. Hover a column for the stints.
-  const TYRE = {SOFT: '#ff493e', MEDIUM: '#ffd735', HARD: '#f5f5f7', INTERMEDIATE: '#43cf79', WET: '#3395ff'};
-  const tyreColour = c => TYRE[String(c || '').toUpperCase()] || 'var(--ui-tertiary)';
-  const quantile = (sorted, q) => { const at = (sorted.length - 1) * q, lo = Math.floor(at); return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (at - lo); };
-  const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
+  const tyreColour = c => kit.tyreColour(c, 'var(--ui-tertiary)');
+  const quantile = kit.quantileSorted;
+  const mean = kit.mean;
   let distRows = [], distGeometry = null;
   function lapDistribution() {
     const chosen = new Set(selected);
@@ -262,7 +294,7 @@
     const cx = i => L + col * (i + .5);
     distGeometry = {W, L, col};
     const decimals = step >= .5 ? 1 : 2;
-    const tick = t => { const m = Math.floor(t / 60), sec = t - m * 60; return `${m}:${sec.toFixed(decimals).padStart(3 + decimals, '0')}`; };
+    const tick = t => kit.lapClock(t, decimals);
     const f = v => v.toFixed(1);
     let svg = `<svg class="overview-lap-chart overview-dist" data-dist="1" viewBox="0 0 ${W} ${H}" role="img" aria-label="Lap time distribution of every driver">`;
     for (let t = yLo; t <= yHi + 1e-9; t += step) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${f(y(t))}" y2="${f(y(t))}"/><text class="axis" x="${L - 8}" y="${f(y(t) + 3.5)}" text-anchor="end">${esc(tick(t))}</text>`;
@@ -412,7 +444,16 @@
       ${content}`;
     if (renderedOverview !== html || !root.firstChild) {
       root.innerHTML = html; renderedOverview = html;
-      root.querySelector('.session-summary')?.addEventListener('toggle', event => { summaryOpen = event.target.open; renderedOverview = ''; });
+      // One tab stop per plot (a loaded lap if there is one); arrow keys, Home and End step through the points.
+      for (const svg of root.querySelectorAll('svg.overview-lap-chart')) {
+        const points = [...svg.querySelectorAll('.point[data-lap]')];
+        if (points.length) kit.rovingTabStop(points, points.find(p => p.classList.contains('is-loaded')) || points[0]);
+      }
+      root.querySelector('.session-summary')?.addEventListener('toggle', event => {
+        if (!event.target.isConnected) return;
+        summaryOpen = event.target.open;
+        renderedOverview = '';
+      });
     }
     drawnWidth = chartWidth();
   }
@@ -427,14 +468,20 @@
   }
 
   function renderTimeSummary() {
+    const minimums = document.querySelector('#cornerMetricGrid > .corner-every');
+    if (!minimums) return;
     let root = document.getElementById('timeSummary');
-    const sectors = document.querySelector('.sector-times');
-    if (!root && sectors) { root = document.createElement('div'); root.id = 'timeSummary'; root.className = 'time-summary'; sectors.after(root); }
-    if (!root) return;
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'timeSummary';
+      root.className = 'time-summary';
+      minimums.after(root);
+    }
     const reference = loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
     if (loaded.length < 2 || !reference?.length || typeof adaptiveCornerZones !== 'function') { root.hidden = true; root.innerHTML = ''; return; }
-    const totalDistance = reference[reference.length - 1].Distance || 1;
-    const zones = sessionPerformanceZones(adaptiveCornerZones(resolveCornerMarkers(reference, totalDistance, loaded[0].cornerMarkers)), totalDistance);
+    const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
+    const totalDistance = circuit ? referenceDistance() : reference[reference.length - 1].Distance || 1;
+    const zones = sessionPerformanceZones(adaptiveCornerZones(resolveCornerMarkers(circuit?.samples || reference, totalDistance, circuitCornerMarkers?.() || loaded[0].cornerMarkers)), totalDistance);
     const readouts = loaded.slice(1).flatMap(lap => {
       const samples = telemetryCache.get(telemetryKey(lap));
       if (!samples?.length || lap.real?.out_lap || loaded[0].real?.out_lap) return [];
@@ -474,13 +521,20 @@
       renderCornerAnalysis();
       renderMiniSectorMap();
       drawAll();
+      document.getElementById('cornerPickerRow').open = true;
       document.querySelector(selector)?.focus();
     };
     root.hidden = !cards.length;
-    // A disclosure like "Best lap, ultimate lap and consistency": the summary names the section and gives the headline total.
-    const headline = readouts.length === 1 ? ` <span class="time-summary-headline">${esc(readouts[0].lap.code)} L${readouts[0].lap.lap}: corners ${signedS(readouts[0].corners)} · straights ${signedS(readouts[0].straights)}</span>` : '';
-    root.innerHTML = cards.length ? `<details class="session-summary time-summary-disclosure"${timeSummaryOpen ? ' open' : ''}><summary>Time gained and lost${headline}</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
-    root.querySelector('.time-summary-disclosure')?.addEventListener('toggle', event => { timeSummaryOpen = event.target.open; });
+    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Time gained and lost</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    if (root.dataset.summaryHtml !== html) {
+      root.dataset.summaryHtml = html;
+      root.innerHTML = html;
+      const disclosure = root.querySelector('.time-summary-disclosure');
+      if (disclosure) {
+        disclosure.open = timeSummaryOpen;
+        disclosure.addEventListener('toggle', event => { if (event.target.isConnected) timeSummaryOpen = event.target.open; });
+      }
+    }
   }
 
   // Bound on the section itself: page-level handlers elsewhere stop some clicks before they reach the document.
@@ -576,6 +630,7 @@
   host.addEventListener('keydown', event => {
     if (event.key === 'Escape') hideHover();
     const point = event.target.closest?.('#sessionOverview .point');
+    if (point && kit.stepMarks(event, [...point.closest('svg').querySelectorAll('.point[data-lap]')], point)) return;
     if (point && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggleLoadedLap(point.dataset.code, Number(point.dataset.lap)); }
   });
 

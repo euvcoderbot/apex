@@ -3,7 +3,7 @@
 // car's measured speed over the same path, without hypothetical entry/exit
 // credits. See docs/corner-trace-audit-20261021.md for assumptions and validation.
 
-import {avg, finite, matchedRivalScores, median} from './performance-format.js';
+import {avg, finite, matchedRivalScores, median, percentile, seededRandom} from './performance-format.js';
 
 export const SPEED_DOMAIN_METRICS = Object.freeze({
   corner_low: {label: 'Low-speed corners', unit: ' s', digits: 3, reliability: 'cornering'},
@@ -88,26 +88,39 @@ function chooseSampleCohort(rows) {
 
 // Equal weight per shared GP. The half-calendar requirement applies both to
 // each entrant and to the common set or each directly measured rival pair.
-export function speedDomainSeason(events, subject, key) {
+export function speedDomainSeason(events, subject, key, stat = 'mean') {
   const supported = events
     .map(event => ({event: event.name, samplePolicy: event.speedDomain?.[subject]?.samplePolicy,
       values: speedDomainEventValues(event.speedDomain?.[subject], key)}))
     .filter(row => Object.keys(row.values).length);
   const {used: perEvent, policy: samplePolicy, other: otherPolicyGPs} = chooseSampleCohort(supported);
   const {observed, eligible, minimum, shared} = sharedWeekendCohort(perEvent);
+  const estimate = stat === 'median' ? median : avg;
   const matched = shared.length < minimum && perEvent.length >= 4
-    ? matchedRivalScores(eligible.map(name=>new Map(observed.get(name).map(row=>[row.event,row.values[name]]))),minimum) : null;
+    ? matchedRivalScores(eligible.map(name=>new Map(observed.get(name).map(row=>[row.event,row.values[name]]))),minimum,estimate) : null;
   const rivalValues = new Map(matched ? eligible.map((name,i)=>[name,matched.values[i]]) : []);
   const sharedEvents = new Set(shared.map(row => row.event));
+  const gapRanges = new Map();
+  if (!matched && shared.length >= Math.max(4, minimum) && eligible.length >= 2) {
+    const samples = new Map(eligible.map(name => [name, []]));
+    const random = seededRandom(0x517cc1b7 ^ shared.length);
+    for (let draw = 0; draw < 400; draw++) {
+      const picks = shared.map(() => shared[Math.floor(random() * shared.length)]);
+      const centres = eligible.map(name => estimate(picks.map(row => row.values[name])));
+      const best = Math.min(...centres);
+      eligible.forEach((name, i) => samples.get(name).push(centres[i] - best));
+    }
+    for (const [name, vals] of samples) gapRanges.set(name, [percentile(vals, .05), percentile(vals, .95)]);
+  }
   const rows = [...observed].map(([name, observations]) => {
     const value = matched ? rivalValues.get(name) ?? null : observations.length >= minimum && shared.length >= minimum
-      ? avg(shared.map(row => row.values[name])) : null;
+      ? estimate(shared.map(row => row.values[name])) : null;
     const band = key.startsWith('corner_') ? key.slice(7).replace(/_(pct|lap)$/, '') : null;
     const section = car => band ? car?.cornering?.[band] : key.startsWith('track_straights') ? car?.track_straights : null;
     const evidence = matched ? new Set(observations.map(row => row.event)) : sharedEvents;
     const provisional = events.some(event => evidence.has(event.name)
       && section(event.speedDomain?.[subject]?.cars?.[name])?.provisional);
-    return {name, value, gps: observations.length, provisional: Boolean(provisional),
+    return {name, value, gapRange: gapRanges.get(name) || null, gps: observations.length, provisional: Boolean(provisional),
       missingReason: finite(value) ? null : observations.length < minimum ? `Measured in ${observations.length} of ${perEvent.length} GPs`
         : `Insufficient overlap: ${shared.length} shared GPs of ${perEvent.length} supported`,
       perEvent: observations.map(row => ({event: row.event, value: row.values[name]}))};

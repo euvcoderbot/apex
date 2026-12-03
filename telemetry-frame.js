@@ -7,13 +7,21 @@
   const frame = window.frameElement;
   if (!frame) return;
 
+  // The frame takes its card's height. Growing the frame can add the host page's scrollbar, which narrows the card and
+  // changes its height again; in WebKit that flipped between two heights every frame, so nothing below the frame ever
+  // settled (Live's "Open in Session analysis" could not be clicked). When the height swings straight back to the
+  // previous value within a moment, keep the taller of the two instead of following it.
+  let heights = [], swungAt = 0;
   function resize() {
     const expanded = document.body.classList.contains('trace-focus');
     frame.toggleAttribute('data-expanded', expanded);
-    if (!expanded) {
-      const height = Math.ceil(card.getBoundingClientRect().height) + 'px';
-      if (frame.style.height !== height) frame.style.height = height;
-    }
+    if (expanded) return;
+    let next = Math.ceil(card.getBoundingClientRect().height);
+    const now = performance.now(), [previous, before] = heights;
+    if (before != null && Math.abs(next - before) <= 1 && Math.abs(next - previous) > 1 && now - swungAt < 400) next = Math.max(next, previous);
+    if (next === previous) return;
+    swungAt = now; heights = [next, previous];
+    frame.style.height = next + 'px';
   }
   const observer = new ResizeObserver(() => requestAnimationFrame(resize));
   observer.observe(card);
@@ -33,6 +41,7 @@
       traceZoom = {start: 0, end: 1}; timingDeltaZoom = 1; hoverFraction = null; estimateAlignmentCorrection = false;
     }
     document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+    if (theme === 'black') document.documentElement.dataset.surface = 'black'; else delete document.documentElement.dataset.surface;
     sessionYear = Number(year) || 2026;
     sessionEventName = event || '';
     $('#year').value = String(sessionYear);
@@ -52,7 +61,7 @@
           return cached.item;
         }
         const points = trace.x.flatMap((metres, i) => Number.isFinite(metres) && (!partial || metres >= 0) ? [{
-          Distance: metres, ElapsedSeconds: number(trace.t?.[i]), Speed: number(trace.speed?.[i]), Throttle: number(trace.throttle?.[i]),
+          Distance: metres, ElapsedSeconds: number(trace.t?.[i]), Speed: number(trace.speed?.[i]), Throttle: window.ApexAnalysis.observedThrottle(trace.throttle?.[i]),
           Brake: window.ApexAnalysis.observedBrake(trace.brake?.[i]), RPM: number(trace.rpm?.[i]), nGear: number(trace.gear?.[i]),
           DRS: sessionYear < 2026 ? window.ApexAnalysis.observedDRS(trace.drs?.[i]) : null,
           X: number(trace.posX?.[i]), Y: number(trace.posY?.[i]),

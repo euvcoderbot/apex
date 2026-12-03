@@ -5,7 +5,7 @@ function sessionUrlState() {
   if (!sessionEventName || !loadedSessionQuery) return {};
   const query = new URLSearchParams(loadedSessionQuery);
   return {year: query.get('year'), round: query.get('round'), session: query.get('session'),
-    laps: loaded.map(lap => `${lap.code}.${lap.lap}`).join(',')};
+    laps: loaded.filter(lap => !lap.origin).map(lap => `${lap.code}.${lap.lap}`).join(',')};  // a kept lap's session is not this link's
 }
 window.sessionUrlState = sessionUrlState;
 function syncSessionUrl() {
@@ -157,6 +157,19 @@ function combinedCornerPerformance(samples,zones,totalDistance,indices=zones.map
 }
 
 let cornerEveryOpen=true;   // the every-corner table's fold, kept across re-renders
+// Replace #cornerMetricGrid content without detaching #timeSummary when a sibling resize/redraw runs.
+function setCornerGridMarkup(root, html) {
+  const summary = document.getElementById('timeSummary');
+  if (!summary || summary.parentNode !== root) {
+    root.innerHTML = html;
+    return;
+  }
+  for (const child of [...root.childNodes]) if (child !== summary) child.remove();
+  if (!html) return;
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  while (box.firstChild) root.insertBefore(box.firstChild, summary);
+}
 function renderCornerAnalysis() {
   const section = $('#cornerAnalysis');
   const root = $('#cornerMetricGrid');
@@ -167,28 +180,30 @@ function renderCornerAnalysis() {
   section.hidden = !enabled;
   if (!enabled) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '';
+    setCornerGridMarkup(root, '');
     return;
   }
 
   if (!loaded.length) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '';
+    setCornerGridMarkup(root, '');
     return;
   }
   const referenceLap = loaded[0];
   const reference = telemetryCache.get(telemetryKey(referenceLap));
   if (!reference?.length || typeof adaptiveCornerZones !== 'function' || typeof cornerPerformance !== 'function') {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '<span class="section-empty">Corner analysis is waiting for aligned position data.</span>';
+    setCornerGridMarkup(root, '<span class="section-empty">Corner analysis is waiting for aligned position data.</span>');
     return;
   }
-  const totalDistance = reference[reference.length - 1].Distance || 1;
-  const markers = resolveCornerMarkers(reference, totalDistance, referenceLap?.cornerMarkers);
+  // Corner windows are circuit locations: measured on the circuit path and its distance scale, whichever lap is the reference.
+  const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
+  const totalDistance = circuit ? referenceDistance() : reference[reference.length - 1].Distance || 1;
+  const markers = resolveCornerMarkers(circuit?.samples || reference, totalDistance, circuit?.lap?.cornerMarkers?.length ? circuit.lap.cornerMarkers : referenceLap?.cornerMarkers);
   const zones = sessionPerformanceZones(adaptiveCornerZones(markers), totalDistance);
   if (!zones.length) {
     pickerRoot.innerHTML = ''; cornerPickerMarkup.delete(pickerRoot);
-    root.innerHTML = '<span class="section-empty">Official corner positions are unavailable for this lap.</span>';
+    setCornerGridMarkup(root, '<span class="section-empty">Official corner positions are unavailable for this lap.</span>');
     return;
   }
 
@@ -248,18 +263,18 @@ function renderCornerAnalysis() {
       && Math.abs(item.metric.minimumSpeed - highestMinimumSpeed) < .05;
     return `
       <tr class="corner-measurement-row ${fastest && loaded.length > 1 ? 'is-fastest' : ''} ${highestMinimum && loaded.length > 1 ? 'is-highest-min' : ''}">
-        <th scope="row" class="corner-driver-cell"><span class="corner-driver">${teamLogoMarkup(realDrivers.get(item.lap.code)?.team || drivers.find(driver=>driver[0]===item.lap.code)?.[4], drivers.find(driver=>driver[0]===item.lap.code)?.[1])}<span class="corner-driver-copy"><b>${item.lap.code}</b><small>L${item.lap.lap}</small></span></span></th>
+        <th scope="row" class="corner-driver-cell"><span class="corner-driver">${teamLogoMarkup(lapDriver(item.lap)?.team || drivers.find(driver=>driver[0]===item.lap.code)?.[4], lapDriver(item.lap)?.number ?? drivers.find(driver=>driver[0]===item.lap.code)?.[1])}<span class="corner-driver-copy"><b>${lapName(item.lap)}</b><small>L${item.lap.lap}</small></span></span></th>
         <td class="corner-time"><strong>${Number.isFinite(sectionTime) ? sectionTime.toFixed(3)+'s' : '—'}</strong></td>
         <td class="corner-delta ${deltaClass}"><strong>${Number.isFinite(toReference) ? signedDelta(toReference) : '—'}</strong></td>
         <td class="corner-speed"><strong>${Number.isFinite(item.metric.minimumSpeed) ? item.metric.minimumSpeed.toFixed(1) : '—'}</strong></td>
       </tr>`;
   }).join('');
 
-  updateCornerPicker(pickerRoot, `<section class="circuit-section-group"><header><h3>Corners</h3><span>Choose one or more</span></header><nav class="corner-picker" aria-label="Select one or more corners">${picker('corner')}</nav></section><section class="circuit-section-group"><header><h3>Straights</h3></header><nav class="corner-picker straight-zone-picker" aria-label="Select straight zones">${picker('straight')||'<small>No supported straight zones.</small>'}</nav></section>`, selectedCornerIndices, automaticStraightIndices);
+  updateCornerPicker(pickerRoot, `<summary>Corners and straights</summary><section class="circuit-section-group"><header><h3>Corners</h3><span>Choose one or more to compare</span></header><nav class="corner-picker" aria-label="Select one or more corners">${picker('corner')}</nav></section><section class="circuit-section-group"><h3 class="circuit-section-title">Straights</h3><nav class="corner-picker straight-zone-picker" aria-label="Select straight zones">${picker('straight')||'<small>No supported straight zones.</small>'}</nav></section>`, selectedCornerIndices, automaticStraightIndices);
   const pickedCorners=pickedZones.filter(z=>z.kind==='corner').map(cornerLabel);
   const pickedStraights=pickedZones.filter(z=>z.kind!=='corner');
   const selectionLabel=combined?[...pickedCorners,...(pickedStraights.length?[`${pickedStraights.length} link${pickedStraights.length===1?'':'s'}`]:[])].join(' + '):zone.label||cornerLabel(zone);
-  root.innerHTML = !pickedZones.length?'<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>':`
+  const detailMarkup = !pickedZones.length?'<div class="corner-selection-empty"><strong>Compare a section</strong><span>Select corners or straights above to inspect their times.</span></div>':`
     <article class="corner-detail-card">
       <div class="corner-measurement-wrap" tabindex="0" role="region" aria-label="Selected section measurements"><table class="corner-measurement-table">
         <caption class="visually-hidden">${escapeUI(selectionLabel)} lap comparison</caption><thead><tr><th scope="col">Driver</th>${[['time','Time','s','time'],['delta','Delta','s','delta'],['minimum',averageSpeed?'Avg':'Min','km/h',averageSpeed?'average speed':'minimum speed']].map(([key,label,unit,name]) => {
@@ -273,6 +288,7 @@ function renderCornerAnalysis() {
   // Every corner at once: each loaded lap's minimum speed in every corner, the quickest lap's cell filled (the heat-grid
   // look), and with two laps the difference. A corner's name selects it above.
   const everyCorner=cornerOrder.filter(([,i])=>allMetrics[i]?.length);
+  let everyMarkup='';
   if(everyCorner.length&&loaded.length){
     const lapHead=loaded.map(lap=>`<th scope="col" class="num"><span class="corner-every-lap" style="--team:${escapeUI(getLapColor(lap))}">${escapeUI(lap.code)} <small>L${lap.lap}</small></span></th>`).join('');
     const body=everyCorner.map(([z,i])=>{
@@ -280,14 +296,19 @@ function renderCornerAnalysis() {
       const finite=speeds.filter(Number.isFinite), top=finite.length>1?Math.max(...finite):null;
       const cells=speeds.map((v,k)=>{const metric=allMetrics[i].find(m=>m.lap===loaded[k])?.metric;const tip=metric?`${loaded[k].code}: ${v.toFixed(1)} km/h at ${Math.round(metric.apexFraction*totalDistance)} m${metric.minimumAtBoundary?' · turn boundary; not a local speed dip':''}. Select this corner to mark it on the speed trace.`:'Insufficient speed samples inside the turn';return `<td class="num${Number.isFinite(v)&&top!=null&&Math.abs(v-top)<.05?' is-best':''}" title="${escapeUI(tip)}" style="--team:${escapeUI(getLapColor(loaded[k]))}">${Number.isFinite(v)?Math.round(v):'—'}</td>`;}).join('');
       const diff=loaded.length===2&&speeds.every(Number.isFinite)?speeds[1]-speeds[0]:null;
+      // A diverging bar beside the number: it grows toward the lap that carried more speed, in that lap's colour, scaled to
+      // the largest difference on the lap, so the corners where one car is stronger stand out down the column.
       const diffCell=loaded.length===2?`<td class="num corner-every-diff ${diff==null?'':diff>0.5?'is-faster':diff<-0.5?'is-slower':''}">${diff==null?'—':Math.abs(diff)<0.5?'0':`${diff>0?'+':'−'}${Math.abs(diff).toFixed(0)}`}</td>`:'';
       return `<tr><th scope="row"><button type="button" class="corner-every-pick" data-corner-every="${i}" aria-pressed="${selectedCornerIndices.has(i)}">${escapeUI(z.label||cornerLabel(z))}</button></th>${cells}${diffCell}</tr>`;
     }).join('');
-    root.insertAdjacentHTML('beforeend',`<details class="corner-every" ${cornerEveryOpen?'open':''}><summary>Minimum corner speeds</summary>
-      <div class="corner-every-wrap" tabindex="0" role="region" aria-label="Minimum corner speeds"><table class="corner-every-table">
+    everyMarkup=`<details class="corner-every" ${cornerEveryOpen?'open':''}><summary>Minimum corner speeds <small>km/h</small></summary>
+      <div class="corner-every-wrap" tabindex="0" role="region" aria-label="Minimum corner speeds in kilometres per hour"><table class="corner-every-table">
         <thead><tr><th scope="col">Corner</th>${lapHead}${loaded.length===2?`<th scope="col" class="num" title="Speed difference in km/h; positive means the second lap carried a higher minimum">${escapeUI(loaded[1].code)} − ${escapeUI(loaded[0].code)}</th>`:''}</tr></thead>
         <tbody>${body}</tbody></table></div>
-      <p class="corner-every-note">km/h, the lowest plotted speed inside each geometry-defined turn. The filled cell has the higher minimum, not necessarily the quicker corner time. The map compares elapsed time. Select a corner to mark each lap’s minimum on the speed trace; hover a value for its distance.</p></details>`);
+      <p class="corner-every-note explanation-only">The values are the lowest plotted speeds inside each geometry-defined turn. The filled cell has the higher minimum, not necessarily the quicker corner time. The map compares elapsed time. Select a corner to mark each lap’s minimum on the speed trace; hover a value for its distance.</p></details>`;
+  }
+  setCornerGridMarkup(root, detailMarkup + everyMarkup);
+  if(everyMarkup){
     const every=root.querySelector('.corner-every');
     every.addEventListener('toggle',()=>{if(every.isConnected)cornerEveryOpen=every.open;});
     every.addEventListener('click',event=>{
@@ -296,7 +317,15 @@ function renderCornerAnalysis() {
       if(selectedCornerIndices.has(index))selectedCornerIndices.delete(index);else selectedCornerIndices.add(index);
       const linked=selectLinkingStraights(zones,selectedCornerIndices,automaticStraightIndices);
       selectedCornerIndices=linked.selection;automaticStraightIndices=linked.automatic;
-      renderCornerAnalysis();renderMiniSectorMap();drawAll();
+      const offset = every.querySelector('.corner-every-wrap').scrollLeft;
+      renderCornerAnalysis();
+      renderMiniSectorMap();
+      drawAll();
+      const next = root.querySelector('.corner-every-wrap');
+      if (next) {
+        next.scrollLeft = offset;
+        next.querySelector('[data-corner-every="' + index + '"]')?.focus({preventScroll: true});
+      }
     });
   }
   root.querySelectorAll('[data-corner-sort]').forEach(button => {
@@ -720,11 +749,6 @@ function renderGenericCircuit(canvas, empty) {
   }
 }
 
-function miniSectorBounds(totalDistance, fraction, segmentLength = 25) {
-  const index = Math.max(0, Math.min(Math.ceil(totalDistance / segmentLength) - 1, Math.floor(fraction * totalDistance / segmentLength)));
-  return {start: index * segmentLength / totalDistance, end: Math.min(1, (index + 1) * segmentLength / totalDistance)};
-}
-
 function miniSectorGeometryPoints(geometry, start, end, pointAt) {
   const points = [pointAt(start)];
   // Use the very same dense vertices as the outline, not coarser chords
@@ -747,6 +771,18 @@ function miniSectorDominanceSegments(series, totalDistance, segmentLength = 25) 
       return before == null || after == null ? null : after - before;
     });
     const comparable = durations.length >= 2 && durations.every(time => Number.isFinite(time) && time > 0);
-    return {start, end, durations, winner: comparable ? durations.indexOf(Math.min(...durations)) : -1};
+    const sorted = comparable ? [...durations].sort((a, b) => a - b) : [];
+    // level: the two quickest are closer than the timing can separate here (winner still names the quicker one).
+    const level = comparable && sorted[1] - sorted[0] < miniSectorTieSeconds((end - start) * totalDistance);
+    return {start, end, durations, winner: comparable ? durations.indexOf(sorted[0]) : -1, level, missing: !comparable};
   });
+}
+
+// The smallest segment-time difference treated as real. Measured by resampling (scripts/audit-mini-sector-ties.mjs, the
+// 2026 Singapore qualifying fixture): every other packet was dropped and the laps realigned, and the change in each
+// segment's time gap recorded. At half the sample rate its 90th percentile was about 10 ms over 25 m and 40 ms over 230 m
+// (the sector-time rescaling spreads error along the segment); at the native rate that is about half. Below this, a
+// segment is level rather than won.
+function miniSectorTieSeconds(metres) {
+  return Math.max(.005, (Number(metres) || 0) * 8.5e-5);
 }

@@ -22,9 +22,9 @@
     trigger?.setAttribute('data-compute', state);
     if (trigger) trigger.title = state === 'local' ? 'Compute: this PC' : 'Compute settings';
     $('status').textContent = text;
-    $('use').hidden = state === 'local' || state === 'checking';
+    $('use').hidden = state === 'local' || state === 'checking' || state === 'starting';
     $('start').hidden = state !== 'offline';
-    $('off').hidden = !(state === 'local' || state === 'offline');
+    $('off').hidden = !['local', 'offline', 'starting'].includes(state);
   }
   async function reachable(timeout = 1500) {
     try {
@@ -47,9 +47,10 @@
     window.dispatchEvent(new CustomEvent('apex-compute', {detail: COMPUTE}));
   }
   async function connect({quiet = false} = {}) {
+    if (watching) return false;
     if (!quiet) show('checking', 'Looking for compute on this PC…');
     if (await reachable()) { connected(); return true; }
-    show('offline', 'Compute is not running on this PC. Start it with the installed launcher (or start-local.cmd); this page connects as soon as it answers.');
+    show('offline', 'Could not reach compute on this PC. Start it with the launcher or start-local.cmd. If compute is already running, allow local network access in the browser and retry.');
     return false;
   }
 
@@ -66,12 +67,14 @@
   });
   $('start').addEventListener('click', () => {
     // The link opens the installed launcher (the browser asks first); then wait for the service to answer.
-    clearInterval(watching);
     const deadline = Date.now() + 120000;
-    show('offline', 'Starting compute on this PC… approve the browser prompt if one appears.');
-    watching = setInterval(async () => {
-      if (await reachable()) { clearInterval(watching); connected(); return; }
-      if (Date.now() > deadline) { clearInterval(watching); show('offline', 'Compute did not answer. Run start-local.cmd on this PC, then choose Use this PC again.'); }
-    }, 1500);
+    show('starting', 'Starting compute on this PC… approve the browser prompt if one appears.');
+    const check = async () => {
+      if (await reachable()) { watching = null; connected(); return; }
+      if (Date.now() < deadline) { watching = setTimeout(check, 1500); return; }
+      watching = null;
+      show('offline', 'Compute did not answer. If the launcher did not open, run start-local.cmd. If compute is running, check local network permission and choose Use this PC again.');
+    };
+    watching = setTimeout(check, 1500);
   });
 })();

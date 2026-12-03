@@ -34,6 +34,9 @@ deployment), not isolated drag, horsepower or brake hardware.
 import math
 import hashlib
 import numpy as np
+from pace_models import robust_fit as _robust_fit
+
+from lap_rules import CAR_LAP_RATIO, REPEAT_LAP_RATIO, SESSION_LAP_RATIO
 
 G = 9.80665
 METHOD = 'speed-domain-v5-official-reference'
@@ -48,9 +51,8 @@ APEX_MATCH_M = 70.
 # Dwell near the apex: time within this fraction above the apex speed.
 DWELL_MARGIN = .15
 # Laps slower than this multiple of the car's own best are not flying laps...
-MAX_LAP_RATIO = 1.03
-# ...nor laps outside the 107% rule.
-SESSION_LAP_RATIO = 1.07
+MAX_LAP_RATIO = CAR_LAP_RATIO
+# ...nor laps outside the 107% rule (SESSION_LAP_RATIO, lap_rules.py).
 # Longitudinal speed ranges (km/h). Traction is wheelspin-limited out of slow
 # corners; the straight-line range is power/drag (and energy deployment).
 TRACTION_RANGE = (70., 170.)
@@ -302,13 +304,15 @@ def acceleration_index(curves, nodes, v_start, v_end=None, distance_m=None):
         return {}, None
     reference = np.full(len(nodes), np.nan)
     reference[supported] = np.nanmedian(stack[:, supported], axis=0)
-    # Fill the reference curve's own gaps so it can be a fallback everywhere.
+    # Only fill interior gaps up to the highest supported speed node so
+    # acceleration_index never invents constant high-speed acceleration above support.
     ok = np.isfinite(reference)
+    supported_top = float(nodes[ok][-1] + NODE_KMH/2)
     reference = np.interp(nodes, nodes[ok], reference[ok])
     start = max(v_start, float(nodes[ok][0]-NODE_KMH/2))
     if distance_m is None:
         v, distance = start/3.6, 0.
-        while v*3.6 < v_end and distance < 3000:
+        while v*3.6 < v_end and v*3.6 <= supported_top and distance < 3000:
             a = float(np.interp(v, nodes/3.6, reference))
             if a <= .05:
                 break
@@ -677,13 +681,15 @@ def braking_comparison(corner_rows, names):
     if len(events) < 12:
         return empty
     X = np.column_stack([np.ones(len(events)), [e['mean_v2'] for e in events]])
-    c0, c2 = np.linalg.lstsq(X, np.array([e['decel'] for e in events]), rcond=None)[0]
-    if c2 < 0:
+    beta, _, _ = _robust_fit(X, np.array([e['decel'] for e in events], float), floor=.15)
+    c0, c2 = float(beta[0]), float(beta[1])
+    min_v2 = min(e['mean_v2'] for e in events)
+    if c2 < 0 or c0 + c2*min_v2 <= 0:
         c0, c2 = float(np.median([e['decel'] for e in events])), 0.
     per_car = {n: [] for n in names}
     braked = 0
     for r in corner_rows:
-        ratios = {n: float(np.median([e['decel']/(c0+c2*e['mean_v2']) for e in laps])) for n, laps in r['braking'].items()}
+        ratios = {n: float(np.median([e['decel']/max(.5, c0+c2*e['mean_v2']) for e in laps])) for n, laps in r['braking'].items()}
         if len(ratios) < 3:
             continue
         braked += 1
@@ -693,14 +699,17 @@ def braking_comparison(corner_rows, names):
     out = {}
     for n in names:
         values = per_car[n]
-        if len(values) < max(2, math.ceil(.6*braked)):
+        if len(values) < max(3, math.ceil(.6*braked)):
             out[n] = {'index': None, 'corners': len(values), 'expected': braked,
                       'exclusion': 'Too few braked corners with a clean onset'}
             continue
         # Distance needed scales with 1/deceleration.
-        index = 1/float(np.median(values))
-        out[n] = {'index': index, 'distance_vs_median_pct': 100*(index-1), 'corners': len(values),
-                  'expected': braked, 'exclusion': None}
+        rel_distances = [1/v for v in values]
+        index = float(np.median(rel_distances))
+        mad = float(np.median([abs(x - index) for x in rel_distances]))
+        out[n] = {'index': index, 'distance_vs_median_pct': 100*(index-1),
+                  'spread_pct': round(100 * 1.4826 * mad, 3),
+                  'corners': len(values), 'expected': braked, 'exclusion': None}
     return out
 
 
@@ -890,7 +899,10 @@ def corner_timing(projected, corners, track, field_speed):
         straight = min(EXIT_CREDIT_MAX_M, max(0., nxt-end))
         cars = {}
         for name, values in laps.items():
-            for p, a in values:  # fastest lap first: the first lap covering the segment
+            # Aggregate across valid fast laps (teammates in team mode, repeats in driver mode)
+            # instead of stopping at the first covering lap.
+            entries = []
+            for p, a in values:
                 # Lines fall between packets (~21 m apart at 300 km/h) and are
                 # interpolated; a dropout longer than MAX_PACKET_GAP_S is not.
                 # Only intervals intersecting this window matter. A gap 100 m
@@ -907,13 +919,26 @@ def corner_timing(projected, corners, track, field_speed):
                            for shift in (-REGISTRATION_SHIFT_M, REGISTRATION_SHIFT_M)
                            if p[0] <= start+shift and p[-1] >= end+shift]
                 inside = (p >= start) & (p <= end)
-                cars[name] = {'phases_raw': [t(release_line)-t(start), t(apex_line)-t(release_line), t(end)-t(apex_line)],
-                              'phases_adj': trace,
-                              'registration_sensitivity_s': max((abs(x-sum(trace)) for x in shifted), default=0.),
-                              'max_packet_gap_s': float(np.max(np.diff(a[ids, T]))),
-                              'v_in': v(start), 'v_out': v(end), 'v_min_kmh': float(a[inside, V].min()),
-                              'min_throttle': float(a[inside, THR].min()), 'braked': bool((a[inside, BRK] >= .5).any())}
-                break
+                entries.append({'phases_raw': [t(release_line)-t(start), t(apex_line)-t(release_line), t(end)-t(apex_line)],
+                                'phases_adj': trace,
+                                'registration_sensitivity_s': max((abs(x-sum(trace)) for x in shifted), default=0.),
+                                'max_packet_gap_s': float(np.max(np.diff(a[ids, T]))),
+                                'v_in': v(start), 'v_out': v(end), 'v_min_kmh': float(a[inside, V].min()),
+                                'min_throttle': float(a[inside, THR].min()), 'braked': bool((a[inside, BRK] >= .5).any()),
+                                'lap_s': float(a[-1, T] - a[0, T])})
+            if entries:
+                fastest_s = min(e['lap_s'] for e in entries)
+                valid_e = [e for e in entries if e['lap_s'] <= fastest_s * REPEAT_LAP_RATIO] or entries[:1]
+                cars[name] = {'phases_raw': [float(np.median([e['phases_raw'][k] for e in valid_e])) for k in range(3)],
+                              'phases_adj': [float(np.median([e['phases_adj'][k] for e in valid_e])) for k in range(3)],
+                              'registration_sensitivity_s': float(np.median([e['registration_sensitivity_s'] for e in valid_e])),
+                              'max_packet_gap_s': max(e['max_packet_gap_s'] for e in valid_e),
+                              'v_in': float(np.median([e['v_in'] for e in valid_e])),
+                              'v_out': float(np.median([e['v_out'] for e in valid_e])),
+                              'v_min_kmh': float(np.median([e['v_min_kmh'] for e in valid_e])),
+                              'min_throttle': float(np.median([e['min_throttle'] for e in valid_e])),
+                              'braked': any(e['braked'] for e in valid_e),
+                              'source_laps': len(valid_e)}
         if len(cars) < max(3, math.ceil(.5*len(laps))):
             continue
         v_in_f = float(np.median([c_['v_in'] for c_ in cars.values()]))
@@ -968,6 +993,7 @@ def corner_timing(projected, corners, track, field_speed):
                                      'raw_time_s': sum(c_['phases_raw']),
                                      'registration_sensitivity_s': c_['registration_sensitivity_s'],
                                      'max_packet_gap_s': c_['max_packet_gap_s'],
+                                     'source_laps': c_.get('source_laps', 1),
                                      'phases_s': {k: c_['phases_adj'][i]-field_phases[i] for i, k in enumerate(('braking', 'mid', 'exit'))},
                                      'entry_correction_s': c_['entry_correction_s'], 'exit_credit_s': c_['exit_credit_s'],
                                      'entry_kmh': c_['v_in']*3.6, 'exit_kmh': c_['v_out']*3.6, 'min_kmh': c_['v_min_kmh'],
@@ -1312,7 +1338,7 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
     track_straights, straight_totals = track_straight_timing(projected, timed, track, segments['field_throttle'])
     # Each car's fastest-lap time and the field's, so a band or straight gap can
     # also be read as a share of the lap (comparable with the qualifying gap).
-    lap_times = {name: float(values[0][0][-1, T]-values[0][0][0, T]) for name, values in projected.items()}
+    lap_times = {name: min(float(a[-1, T]-a[0, T]) for a, _ in values) for name, values in projected.items()}
     field_lap = float(np.median(list(lap_times.values())))
     for name in projected:
         results[name]['braking'] = braking_by_car[name]

@@ -1,9 +1,9 @@
-import {appSource} from './app-source.mjs';
+import {appSource,withLapRules} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 const source=appSource();
-const box={};vm.createContext(box);
+const box=withLapRules({});
 vm.runInContext(source.slice(source.indexOf('function fastestTimedLap('),source.indexOf('function toggleLoadedLap(')),box);
 const lap=(number,time,s1,flags={})=>({lap:number,time,s1,phase:'Q3',stint:1,in_lap:false,out_lap:false,...flags});
 const labels=(laps,session='Qualifying')=>{const roles=box.lapRoles(laps,session);return laps.map(l=>roles.get(l.lap)?.label||'');};

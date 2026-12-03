@@ -25,6 +25,14 @@ test('reduced motion or no support updates immediately, with no transition', () 
     motion.transition(() => { ran = true; });
     assert.equal(ran, true); assert.deepEqual(calls, []);
   }
+  const box = {
+    document: {hidden: false, startViewTransition: () => { throw new Error('must not run on WebKit'); }},
+    navigator: {userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'},
+    matchMedia: () => ({matches: false}), setTimeout: () => 1, clearTimeout() {}, window: {}
+  };
+  vm.createContext(box); vm.runInContext(source, box);
+  let ran = false; box.window.ApexMotion.transition(() => { ran = true; });
+  assert.equal(ran, true);
 });
 
 test('charts grow in once after navigation, and never under reduced motion', () => {

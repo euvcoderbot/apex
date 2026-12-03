@@ -7,7 +7,7 @@ const calendar=[{year:2026,round:18,name:'United States Grand Prix',country:'Uni
 
 async function loaded(page,{missing=false,partial=false,corners=null,wind=null}={}){
   const sessionData=wind?{...session,drivers:session.drivers.map(driver=>({...driver,laps:driver.laps.map(lap=>({
-    ...lap,conditions:{...lap.conditions,...wind},
+    ...lap,conditions:{...lap.conditions,...wind},minis:[[2049,2049,2051,2048,2049,2048],[2048,2049,2049,2048,2051],[2051,2048,2049,2049,2064]],
   }))}))}:session;
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route(/127\.0\.0\.1:54123/,route=>route.abort());
@@ -40,6 +40,37 @@ test('recorded qualifying comparison renders both laps and supports trace toggle
   await toggle.focus();await toggle.press('Space');await expect(toggle).not.toBeChecked();
   await toggle.press('Space');await expect(toggle).toBeChecked();
   expect(errors).toEqual([]);
+});
+
+test('lap-card export fits wider charts and draws both speed traces at the reference width', async ({page}) => {
+  await loaded(page);
+  await page.waitForFunction(() => loaded.length === 2
+    && loaded.every(lap => telemetryCache.get(telemetryKey(lap))?.length));
+  const result = await page.evaluate(async () => {
+    const cards = document.querySelector('.sector-cards');
+    cards.style.width = '60%';
+    const speed = document.querySelector('canvas[data-chart="Speed trace"]');
+    const ctx = speed.getContext('2d');
+    const colors = loaded.map(getLapColor);
+    const widths = {};
+    const stroke = ctx.stroke;
+    ctx.stroke = function (...args) {
+      if (colors.includes(this.strokeStyle)) widths[this.strokeStyle] = this.lineWidth;
+      return stroke.apply(this, args);
+    };
+    drawRealChart('Speed trace');
+    ctx.stroke = stroke;
+    const image = await buildChartCapture('cards');
+    const chart = speed.closest('.chart').getBoundingClientRect();
+    const delta = document.querySelector('canvas[data-chart="Timing delta"]').closest('.chart').getBoundingClientRect();
+    return { widths: colors.map(color => widths[color]), outputWidth: image.width,
+      chartWidth: chart.width, cardsWidth: cards.getBoundingClientRect().width, seam: delta.top - chart.bottom };
+  });
+  expect(result.cardsWidth).toBeLessThan(result.chartWidth);
+  expect(result.outputWidth).toBeGreaterThan(result.chartWidth * 2);
+  expect(result.widths[0]).toBeCloseTo(1.44 * 1.15, 6);
+  expect(result.widths[1]).toBe(result.widths[0]);
+  expect(Math.abs(result.seam)).toBeLessThan(2);
 });
 
 test('driver summary sorts the same field and toggles a fastest lap', async ({page}, info) => {
@@ -172,9 +203,10 @@ for (const width of [1440,390]) {
     expect(sectorLayout.sameRow).toBe(true);
     expect(sectorLayout.labelClear).toBe(true);
     expect(sectorLayout.fits).toBe(true);
-    expect(sectorLayout.matchingColour && sectorLayout.equalMarks).toBe(true);
+    // Dark: text and bar are the same F1 colour. Light: the bar keeps the F1 colour; the text is a deeper shade to read on white.
+    expect((width===390 || sectorLayout.matchingColour) && sectorLayout.equalMarks).toBe(true);
     await expect(page.getByRole('button',{name:'Saved comparisons'})).toHaveCount(0);
-    await expect(lapCards.locator('.summary-lap-time .summary-delta')).toHaveText([/^\+0\.000s/, /^\+0\.179s/]);
+    await expect(lapCards.locator('.summary-lap-time .summary-delta')).toHaveText([/^Fastest$/, /^\+0\.179s/]);
     await expect(lapCards.locator('.summary-lap-time > .is-even')).toHaveCount(1);
     await expect(lapCards.locator('.summary-lap-time > .is-slower')).toHaveCount(1);
     {
@@ -323,7 +355,19 @@ test('qualifying phases, empty comparison alignment and compute settings remain 
 test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
   const action = page.locator('#timeSummary [data-inspect-zone]').first();
-  // Time gained and lost is a folded section: open it from its summary.
+  const picker = page.locator('#cornerPickerRow');
+  await expect(picker).not.toHaveAttribute('open', '');
+  const gaps = await picker.evaluate(node => {
+    const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+    const control = node.querySelector('summary').getBoundingClientRect();
+    return [control.top - bounds('#cornerWorkspace .dominance-map').bottom,
+      bounds('#cornerMetricGrid .corner-every > summary').top - control.bottom];
+  });
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(13);
+  }
+  await expect(page.locator('#cornerMetricGrid > .corner-every + #timeSummary summary')).toHaveText('Time gained and lost');
   await expect(page.locator('#timeSummary details.time-summary-disclosure')).not.toHaveAttribute('open', '');
   await page.locator('#timeSummary summary').click();
   await expect(action).toBeVisible();

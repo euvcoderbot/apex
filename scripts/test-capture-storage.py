@@ -16,6 +16,30 @@ from capture_storage import storage_lock,repository_lock,atomic_bytes
 
 
 class StorageTests(unittest.TestCase):
+    def test_waiting_process_acquires_briefly_held_lock(self):
+        script = (
+            "import sys; from capture_storage import storage_lock; "
+            "print('WAITING', flush=True); "
+            "exec(\"with storage_lock(sys.argv[1]): print('ACQUIRED', flush=True)\")"
+        )
+        with TemporaryDirectory() as directory:
+            with storage_lock(directory):
+                waiter = subprocess.Popen(
+                    [sys.executable, '-c', script, directory],
+                    cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                )
+                try:
+                    self.assertEqual(waiter.stdout.readline().strip(), b'WAITING')
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        waiter.wait(timeout=0.3)
+                except BaseException:
+                    waiter.kill()
+                    waiter.communicate(timeout=5)
+                    raise
+            output, error = waiter.communicate(timeout=8)
+            self.assertEqual(waiter.returncode, 0, error.decode())
+            self.assertEqual(output.strip(), b'ACQUIRED')
+
     def test_helper_death_cannot_leave_node_committing_without_ownership(self):
         with TemporaryDirectory() as directory:
             folder=Path(directory)/'assets/data/local-captures';folder.mkdir(parents=True)

@@ -90,7 +90,7 @@ function loader(result) {
   const box={context:{year:2026},events:[event],telemetrySubject:'team',generation:1,
     speedDomainRunning:{team:false},speedDomainController:{},AbortController,URLSearchParams,
     firstTelemetryAttempt:()=>true,fastestTeamTelemetrySelections:()=>[1,2,3],
-    render(){},scheduleRender(){},updateStatus(){},loadActiveTelemetry(){},get:async()=>result};
+    speedDomainActive:()=>true,activeMetric:'straight',render(){},scheduleRender(){},updateStatus(){},loadActiveTelemetry(){},get:async()=>result};
   vm.createContext(box);
   vm.runInContext(source.slice(source.indexOf('async function loadSpeedDomain('),source.indexOf('function loadActiveTelemetry()')),box);
   return {box,event};

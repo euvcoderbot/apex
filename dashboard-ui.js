@@ -11,7 +11,7 @@
     starts: ['09', 'Starts & restarts', 'Observed standing launches and safety-car releases'],
     results: ['08', 'Finishes & retirements', 'Race outcomes, finishes & retirement causes']
   };
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const escape = globalThis.ApexChartKit.escapeHtml;
   function syncPerformanceRows(root=document){
     for(const split of root.querySelectorAll('.performance-split-view')){
       if(split.classList.contains('is-independent-rows'))continue;
@@ -65,7 +65,7 @@
     let stored=null;try{stored=localStorage.getItem('apex-theme');}catch(_){return;}
     if(stored)return;
     const isLight=document.documentElement.dataset.theme==='light';
-    if(event.matches!==isLight){document.querySelector('#themeToggle')?.click();try{localStorage.removeItem('apex-theme');}catch(_){}}
+    if(event.matches!==isLight)window.applyTheme?.('system',false);
   });
   // The category bar mirrors the in-panel tablist; activation is delegated to
   // the original control so car-performance.js keeps sole ownership of state.
@@ -141,8 +141,7 @@
   performanceRoot?.addEventListener('focusin',event=>{
     const mark=event.target.closest?.('[data-chart-value]');
     if(!mark){dismissedChartKey=null;hideChartValue();return;}
-    const plot=mark.closest('svg,.performance-bars,.performance-tyre-age-chart');
-    for(const node of plot.querySelectorAll('[data-chart-value]'))node.setAttribute('tabindex',node===mark?'0':'-1');
+    globalThis.ApexChartKit.rovingTabStop(mark.closest('svg,.performance-bars,.performance-tyre-age-chart').querySelectorAll('[data-chart-value]'),mark);
     focusedChartMark=mark;
     if(dismissedChartKey===mark.dataset.chartValue){if(chartTip)chartTip.hidden=true;return;}
     dismissedChartKey=null;
@@ -156,10 +155,8 @@
   performanceRoot?.addEventListener('focusout',event=>{const board=event.target.closest?.('.trend-board');if(board&&!board.contains(event.relatedTarget))highlightTrend(board);hideChartValue();});
   performanceRoot?.addEventListener('keydown',event=>{
     if(event.key==='Escape'){dismissedChartKey=event.target.closest?.('[data-chart-value]')?.dataset.chartValue||null;hideChartValue();return;}
-    const mark=event.target.closest?.('[data-chart-value]');if(!mark||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
-    const plot=mark.closest('svg,.performance-bars,.performance-tyre-age-chart'),marks=[...plot.querySelectorAll('[data-chart-value]')],index=marks.indexOf(mark);
-    const next=event.key==='Home'?0:event.key==='End'?marks.length-1:Math.max(0,Math.min(marks.length-1,index+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)));
-    event.preventDefault();marks.forEach((node,i)=>{node.setAttribute('tabindex',i===next?'0':'-1');});marks[next].focus();
+    const mark=event.target.closest?.('[data-chart-value]');if(!mark)return;
+    globalThis.ApexChartKit.stepMarks(event,[...mark.closest('svg,.performance-bars,.performance-tyre-age-chart').querySelectorAll('[data-chart-value]')],mark);
   });
   if(performanceRoot)new MutationObserver(()=>{if(focusedChartMark&&!focusedChartMark.isConnected)hideChartValue();}).observe(performanceRoot,{childList:true,subtree:true});
   categoryList?.addEventListener('click',event=>{

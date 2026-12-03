@@ -1,6 +1,10 @@
 // Matched race observations, not a synthetic downforce or fuel correction.
 import {circuitCornerMarkers,refineCornerPositions,cornerWindow} from './corner-geometry.js?v=20261007-coverage';
+import './lap-rules.js';
+const LAPS=globalThis.ApexLapRules;
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
+// Every value counts: a block with a missing time has no mean, rather than a mean of the times that happen to be there.
+// (chart-kit.js mean leaves missing values out; published race measurements were computed with this definition.)
 const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const median=a=>{const s=[...a].sort((a,b)=>a-b),i=s.length>>1;return s.length?s.length%2?s[i]:(s[i-1]+s[i])/2:null;};
 function fieldMinimumSpeed(measured,fraction,total,halfMetres=25) {
@@ -18,10 +22,9 @@ function fieldMinimumSpeed(measured,fraction,total,halfMetres=25) {
 export const RACE_SNAPSHOT_LIMIT=Infinity; // all eligible available laps; explicit caller limits remain supported
 export function raceCornerGroups(session,preferred={},limit=RACE_SNAPSHOT_LIMIT,subject='team',model='matched',nativeAvailable=null) {
   const drivers=session.drivers||[], all=drivers.flatMap(d=>(d.laps||[]).map(l=>({...l,driver:d})));
-  const completions=all.filter(l=>finite(l.lap_end_seconds)&&!l.in_lap&&!l.out_lap);
-  const eligible=all.filter(l=>finite(l.time)&&l.lap>1&&!l.in_lap&&!l.out_lap&&!l.deleted&&l.accurate!==false&&l.track_status==='1'
-    &&['SOFT','MEDIUM','HARD'].includes(l.compound)&&finite(l.tyre_life)&&!l.conditions?.rainfall
-    &&finite(l.lap_start_seconds)&&finite(l.lap_end_seconds));
+  const completions=all.filter(l=>finite(l.lap_end_seconds)&&!LAPS.pit(l));
+  // Comparable laps under green from lap 2 on, with a known tyre age (lap-rules.js).
+  const eligible=all.filter(l=>LAPS.comparable(l)&&LAPS.green(l)&&l.lap>1&&finite(l.tyre_life));
   const stintTimes=new Map(),medians=new Map();
   for(const l of eligible){const key=l.driver.code+':'+l.stint;if(!stintTimes.has(key))stintTimes.set(key,[]);stintTimes.get(key).push(l.time);}
   for(const [key,times] of stintTimes)medians.set(key,median(times));

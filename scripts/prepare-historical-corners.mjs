@@ -46,11 +46,10 @@ for(const event of events){
     }
     const cornerClassificationDrivers=qualifyingRepresentatives(session,'team',performance.teams).map(r=>r.driver.code);
     const measured=measureQualifyingCornerGroup(entries,{...session,cornerClassificationDrivers});
-    const legacy=measureQualifyingCornerGroup(entries,{...session,cornerClassificationDrivers,cornerWindowMode:'legacy'});
     const entrants=subject==='team'?(performance.teams||[]).map(t=>({team:t.team,driver:t.lap?.driver,displayName:t.team,logoTeam:t.team,color:t.color,lap:t.lap})):
       rows.map(r=>({team:r.driver.code,driver:r.driver.code,displayName:r.driver.name,logoTeam:r.driver.team,color:r.driver.team_color,lap:{driver:r.driver.code,number:r.driver.number,lap:r.lap,time:r.time,phase:r.phase,compound:r.compound}}));
     const complete=requestErrors.length===0&&rows.every(r=>measured.traces[r.driver.code]&&!measured.traces[r.driver.code].corner_missing?.length);
-    const data={...measured,legacyTraces:legacy.traces,entrants,requested:rows.length,received:entries.length,requestErrors,date:session.date,complete,
+    const data={...measured,entrants,requested:rows.length,received:entries.length,requestErrors,date:session.date,complete,
       source_input:{kind:'retained-native-packs',source_revision:packs.sourceRevision,manifest_generated:manifest.generated}};
     if(Object.keys(data.traces||{}).length){
       const route='/api/qualifying-corners?'+new URLSearchParams({year,gp:event.name,round:event.round,subject});

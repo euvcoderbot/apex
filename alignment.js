@@ -6,9 +6,8 @@
 // An opt-in, explicitly estimated mapping instead integrates this lap's own
 // speed/time inside shared sector lines. Never match drivers' speed features.
 //
-// Accurate traces and corner calculations retain the supplied samples.
-// Enhanced display/hover values use the bounded reconstruction; official
-// sector/finish timing anchors remain exact.
+// Traces, hover values and corner calculations read the supplied samples;
+// official sector/finish timing anchors remain exact.
 
 const ALIGNMENT_SEARCH_WINDOW = 0.12;
 
@@ -45,8 +44,10 @@ function lapMetadata(lap) {
   return lap?.real || lap || {};
 }
 
+// The distance scale is the circuit path's (the spatial reference lap), not the timing reference's: swapping which lap
+// is the timing reference keeps every packet at the same physical place and the same metres on the axis.
 function referenceDistance() {
-  const reference = loaded.map(lap => telemetryCache.get(telemetryKey(lap))).find(samples => samples?.length);
+  const reference = circuitReferenceTelemetry()?.samples;
   return reference?.length ? (+reference.traceDistance || +reference[reference.length - 1].Distance || 1) : 1;
 }
 
@@ -169,7 +170,8 @@ function normalizeTelemetry(samples, lap, source = 'Unknown') {
       Distance: distance,
       ElapsedSeconds: elapsed,
       Speed: telemetryNumber(point.Speed),
-      Throttle: telemetryNumber(point.Throttle),
+      Throttle: window.ApexAnalysis?.observedThrottle ? window.ApexAnalysis.observedThrottle(point.Throttle) : telemetryNumber(point.Throttle),
+      RawThrottle: point.Throttle,   // as published, for the brake decoder's placeholder check
       RPM: telemetryNumber(point.RPM),
       nGear: telemetryNumber(point.nGear),
       DRS: point.DRS,
@@ -187,8 +189,6 @@ function normalizeTelemetry(samples, lap, source = 'Unknown') {
   setTelemetryMeta(normalized, 'source', source);
   setTelemetryMeta(normalized, 'quality', telemetryQuality(normalized, source));
   setTelemetryMeta(normalized, 'alignmentMethod', 'distance');
-  setTelemetryMeta(normalized, 'speedModel', null);
-  setTelemetryMeta(normalized, 'throttleModel', null);
   return normalized;
 }
 
@@ -245,10 +245,13 @@ async function fetchTelemetry(lap) {
     setTelemetryMeta(samples, 'modeAvailable', hasRawMode && season < 2026);
 
     samples.forEach(point => {
-      const brake = window.ApexAnalysis?.observedBrake(point.Brake) ?? (point.Brake==null?null:point.Brake===true?100:point.Brake===false?0:Number.isFinite(Number(point.Brake))?Number(point.Brake)>0?100:0:null);
-      point.ReconstructionBrake = telemetryNumber(point.Brake);
+      // The shared decoders return null on purpose for a missing or unknown reading (brake 104, an unknown DRS code): that
+      // null is kept, never replaced by a fallback that would turn it into a definite state.
+      const brake = window.ApexAnalysis ? window.ApexAnalysis.observedBrake(point.Brake, point.RawThrottle ?? point.Throttle)
+        : (point.Brake==null||+point.Brake===104?null:point.Brake===true?100:point.Brake===false?0:Number.isFinite(Number(point.Brake))?Number(point.Brake)>0?100:0:null);
+      point.ReconstructionBrake = brake;
       point.DRS = season < 2026 && hasRawMode
-        ? window.ApexAnalysis?.observedDRS(point.DRS) ?? (point.DRS==null?null:[1,10,12,14].includes(Number(point.DRS))||Number(point.DRS)>=10?1:0)
+        ? (window.ApexAnalysis ? window.ApexAnalysis.observedDRS(point.DRS) : null)
         : null;
       point.Brake = brake;
     });
@@ -325,13 +328,50 @@ function alignedSectorFractions(samples, lap) {
     : sectorFractions(samples, lap);
 }
 
+// One lap supplies the circuit path (the projection target, distance scale and corner markers). It is chosen from the
+// laps' own evidence, never from their order: the most complete position coverage, then the faster lap, then driver code
+// and lap number. The timing reference (loaded[0]) only decides which lap the gaps are measured against.
+function rankSpatialCandidates(items) {
+  const time = item => { const value = +(item.lap?.real?.time ?? item.lap?.time); return value > 0 ? value : Infinity; };
+  return items.sort((left, right) =>
+    ((right.samples.quality?.positionCoverage || 0) - (left.samples.quality?.positionCoverage || 0))
+      || ((time(left) - time(right)) || 0)
+      || String(left.lap?.code || '').localeCompare(String(right.lap?.code || ''))
+      || ((+left.lap?.lap || 0) - (+right.lap?.lap || 0)));
+}
+
+let spatialReferenceChoice = null;   // set by prepareTelemetryAlignment for the laps it aligned
+
+function alignedSpatialChoice() {
+  const choice = spatialReferenceChoice;
+  if (!choice || choice.key !== loaded.map(lap => telemetryKey(lap)).sort().join('|')) return undefined;
+  if (choice.result && telemetryCache.get(telemetryKey(choice.result.lap)) !== choice.result.samples) return undefined;
+  return choice.result;
+}
+
+// The lap whose positions draw the circuit (the map uses it even when alignment fell back to distance).
 function spatialReferenceTelemetry() {
-  return loaded
+  const aligned = alignedSpatialChoice();
+  if (aligned) return aligned;
+  return rankSpatialCandidates(loaded
     .map(lap => ({ lap, samples: telemetryCache.get(telemetryKey(lap)) }))
-    .filter(item => item.samples?.length && completePositionGeometry(item.samples))
-    .sort((left, right) =>
-      (right.samples.quality?.positionCoverage || 0)
-        - (left.samples.quality?.positionCoverage || 0))[0] || null;
+    .filter(item => item.samples?.length && completePositionGeometry(item.samples)))[0] || null;
+}
+
+// The lap that set the alignment: the circuit path when one was usable, otherwise the first lap with telemetry
+// (distance alignment, which follows the timing reference).
+function circuitReferenceTelemetry() {
+  const aligned = alignedSpatialChoice();
+  const spatial = aligned === undefined ? spatialReferenceTelemetry() : aligned;
+  if (spatial) return spatial;
+  const lap = loaded.find(item => telemetryCache.get(telemetryKey(item))?.length);
+  return lap ? { lap, samples: telemetryCache.get(telemetryKey(lap)) } : null;
+}
+
+// Corner markers of the circuit path (projected against that lap), falling back to the timing reference's.
+function circuitCornerMarkers() {
+  const lap = circuitReferenceTelemetry()?.lap;
+  return lap?.cornerMarkers?.length ? lap.cornerMarkers : loaded[0]?.cornerMarkers;
 }
 
 function positionMotionConsistent(samples) {
@@ -622,12 +662,9 @@ function setAlignedFractions(samples, fractions, method) {
   });
   if (samples.length) samples[0].AlignedFraction = 0;
   setTelemetryMeta(samples, 'alignmentMethod', method);
-  setTelemetryMeta(samples, 'speedModel', null);
-  setTelemetryMeta(samples, 'throttleModel', null);
   setTelemetryMeta(samples, 'deltaModel', null);
-  setTelemetryMeta(samples, 'performanceTimeModel', null);
-  setTelemetryMeta(samples, 'performanceTimeModels', {});
-  setTelemetryMeta(samples, 'deltaModels', {});
+  setTelemetryMeta(samples, 'performanceTimeModel', undefined);
+  setTelemetryMeta(samples, 'deltaCache', null);
 }
 
 function alignedValue(samples, fraction, field) {
@@ -701,47 +738,10 @@ function buildTimeCalibration(samples, lap, referenceSectors) {
   }));
 }
 
-// One reconstruction engine is shared by the displayed path, hover values
-// and enhanced timing integration. Accurate mode still reads source samples.
-
-
-function evaluateSpeedModel(model, fraction) {
-  return TelemetryReconstruction.evaluate(model, fraction);
-}
-
-function smoothedTelemetryValue(samples, fraction, field) {
-  if (!samples?.length) return null;
-  const key = field === 'Speed' ? 'speedModel' : field === 'Throttle' ? 'throttleModel' : null;
-  if (!key) return alignedValue(samples, fraction, field);
-  if (!samples[key]) setTelemetryMeta(samples, key, globalThis.TelemetryReconstruction?.build(samples, field) || null);
-  return samples[key] ? evaluateSpeedModel(samples[key], fraction) : alignedValue(samples, fraction, field);
-}
-
-function enhancedInterpolationEnabled() {
-  return Boolean(document.getElementById('interpolationToggle')?.checked);
-}
-
+// The displayed trace, hover values and timing integration all read the measured samples. (The smoothed
+// "enhanced interpolation" mode and its reconstruction model were retired with their toggle in October 2026.)
 function traceTelemetryValue(samples, fraction, field) {
-  if (samples?.alignmentMethod === 'live-distance') return alignedValue(samples, fraction, field);
-  if (!enhancedInterpolationEnabled() || (field !== 'Speed' && field !== 'Throttle')) {
-    return alignedValue(samples, fraction, field);
-  }
-  return smoothedTelemetryValue(samples, fraction, field);
-}
-
-function isReconstructedTelemetry(samples, fraction, field) {
-  if (!enhancedInterpolationEnabled()) return false;
-  const model = field === 'Speed' ? samples?.speedModel
-    : field === 'Throttle' ? samples?.throttleModel : null;
-  return Boolean(model?.gaps?.some(gap => fraction > gap.start && fraction < gap.end));
-}
-
-function telemetryEstimateInfo(samples, fraction, field) {
-  if (!enhancedInterpolationEnabled()) return null;
-  const model = field === 'Speed' ? samples?.speedModel : field === 'Throttle' ? samples?.throttleModel : null;
-  const ranges = model?.gaps?.filter(range => fraction > range.start && fraction < range.end) || [];
-  if (!ranges.length) return null;
-  return ranges.find(range => range.confidence === 'low') || ranges[0];
+  return alignedValue(samples, fraction, field);
 }
 
 function calibratedElapsed(samples, fraction) {
@@ -762,40 +762,20 @@ function calibratedElapsed(samples, fraction) {
   return before.official + (after.official - before.official) * ratio;
 }
 
-// Build a physical time curve from the speed trace currently being displayed.
-// Accurate mode integrates the supplied samples exactly as before; Enhanced
-// mode integrates its reconstructed speed curve. Each sector is then scaled
-// back to its official duration so sector and finish deltas remain exact.
-function buildPerformanceTimeModel(samples, mode = enhancedInterpolationEnabled() ? 'enhanced' : 'accurate') {
+// Build a physical time curve from the measured speed trace. Each sector is then scaled back to its official
+// duration so sector and finish deltas remain exact.
+function buildPerformanceTimeModel(samples) {
   if (!samples?.length) return null;
   const totalDistance = referenceDistance();
   if (!Number.isFinite(totalDistance) || totalDistance <= 0) return null;
-  const enhanced = mode === 'enhanced';
-  const resolution = enhanced
-    ? Math.max(1200, Math.min(3600, Math.ceil(totalDistance / 2)))
-    : Math.max(600, Math.min(1800, Math.ceil(totalDistance / 4)));
+  const resolution = Math.max(600, Math.min(1800, Math.ceil(totalDistance / 4)));
   const raw = new Array(resolution + 1).fill(0);
   for (let index = 1; index <= resolution; index++) {
-    const beforeFraction = (index - 1) / resolution;
-    const afterFraction = index / resolution;
-    const beforeSpeed = enhanced
-      ? smoothedTelemetryValue(samples, beforeFraction, 'Speed')
-      : alignedValue(samples, beforeFraction, 'Speed');
-    const afterSpeed = enhanced
-      ? smoothedTelemetryValue(samples, afterFraction, 'Speed')
-      : alignedValue(samples, afterFraction, 'Speed');
+    const beforeSpeed = alignedValue(samples, (index - 1) / resolution, 'Speed');
+    const afterSpeed = alignedValue(samples, index / resolution, 'Speed');
     if (!Number.isFinite(beforeSpeed) || !Number.isFinite(afterSpeed)) return null;
     const meanSpeed = Math.max(10, (beforeSpeed + afterSpeed) / 2);
-    if (enhanced) {
-      // Simpson integration of dt/ds = 1/v, evaluated from the same curve
-      // as the graph. Averaging v first biases time around braking troughs.
-      const midSpeed = smoothedTelemetryValue(samples, (beforeFraction + afterFraction) / 2, 'Speed');
-      if (!Number.isFinite(midSpeed)) return null;
-      raw[index] = raw[index - 1] + (totalDistance / resolution) * 3.6 / 6
-        * (1 / Math.max(10, beforeSpeed) + 4 / Math.max(10, midSpeed) + 1 / Math.max(10, afterSpeed));
-    } else {
-      raw[index] = raw[index - 1] + (totalDistance / resolution) / (meanSpeed / 3.6);
-    }
+    raw[index] = raw[index - 1] + (totalDistance / resolution) / (meanSpeed / 3.6);
   }
 
   const rawAt = fraction => {
@@ -827,15 +807,13 @@ function buildPerformanceTimeModel(samples, mode = enhancedInterpolationEnabled(
       (after.integrated - before.integrated || 1));
     return before.official + (after.official - before.official) * ratio;
   });
-  return { mode, resolution, values, controls };
+  return { resolution, values, controls };
 }
 
-function performanceElapsed(samples, fraction, mode = enhancedInterpolationEnabled() ? 'enhanced' : 'accurate') {
+function performanceElapsed(samples, fraction) {
   if (!samples?.length) return null;
-  if (!samples.performanceTimeModels) setTelemetryMeta(samples, 'performanceTimeModels', {});
-  if (!Object.hasOwn(samples.performanceTimeModels, mode)) samples.performanceTimeModels[mode] = buildPerformanceTimeModel(samples, mode);
-  const model = samples.performanceTimeModels[mode];
-  setTelemetryMeta(samples, 'performanceTimeModel', model);
+  if (!Object.hasOwn(samples, 'performanceTimeModel') || samples.performanceTimeModel === undefined) setTelemetryMeta(samples, 'performanceTimeModel', buildPerformanceTimeModel(samples));
+  const model = samples.performanceTimeModel;
   if (!model) return calibratedElapsed(samples, fraction);
   const target = clampTelemetry(fraction);
   const exact = model.controls.find(control => Math.abs(control.fraction - target) < 1e-8);
@@ -861,19 +839,18 @@ function deltaAt(samples, reference, targetDistance) {
   return timeHere - referenceHere;
 }
 
-function buildDeltaModel(samples, reference, mode = enhancedInterpolationEnabled() ? 'enhanced' : 'accurate') {
-  const resolution = mode === 'enhanced' ? Math.max(1200, Math.min(3600, Math.ceil(referenceDistance() / 2))) : 360;
+function buildDeltaModel(samples, reference) {
+  const resolution = 360;
   const raw = Array.from({ length: resolution + 1 }, (_, index) => {
     const fraction = index / resolution;
-    const timeHere = performanceElapsed(samples, fraction, mode);
-    const referenceHere = performanceElapsed(reference, fraction, mode);
+    const timeHere = performanceElapsed(samples, fraction);
+    const referenceHere = performanceElapsed(reference, fraction);
     return Number.isFinite(timeHere) && Number.isFinite(referenceHere) ? timeHere - referenceHere : null;
   });
   if (!raw.every(Number.isFinite)) return null;
 
   // Put official start, sector and finish deltas back exactly. Integration
-  // makes the curve continuous without an arbitrary low-pass filter, and the
-  // enhanced curve now follows the same reconstructed speed trace on screen.
+  // makes the curve continuous without an arbitrary low-pass filter.
   const referenceLap = loaded.find(lap => telemetryCache.get(telemetryKey(lap))?.length);
   if (!referenceLap) { updateAlignmentStatus(); return; }
   const anchors = [0, ...alignedSectorFractions(reference, referenceLap), 1].map(fraction => {
@@ -890,7 +867,6 @@ function buildDeltaModel(samples, reference, mode = enhancedInterpolationEnabled
     return value + interpolateControls(anchors, fraction, 'fraction', 'correction');
   });
   return {
-    mode,
     resolution,
     values: corrected,
     anchors: anchors.map(anchor => ({
@@ -900,21 +876,21 @@ function buildDeltaModel(samples, reference, mode = enhancedInterpolationEnabled
   };
 }
 
-function cachedDeltaModel(samples, reference, mode) {
+// One delta model per lap, for the current reference; rebuilt when the reference changes.
+function cachedDeltaModel(samples, reference) {
   if (!samples?.length || !reference?.length) return null;
-  if (!samples.deltaModels) setTelemetryMeta(samples, 'deltaModels', {});
-  if (!Object.hasOwn(samples.deltaModels, mode) || (samples.deltaModels[mode] && samples.deltaModels[mode].reference !== reference)) {
-    const model = buildDeltaModel(samples, reference, mode);
+  if (samples.deltaCache?.reference !== reference) {
+    const model = buildDeltaModel(samples, reference) || null;
     if (model) model.reference = reference;
-    samples.deltaModels[mode] = model;
+    setTelemetryMeta(samples, 'deltaCache', {reference, model});
   }
-  return samples.deltaModels[mode];
+  return samples.deltaCache.model;
 }
 
-function displayDeltaAt(samples, reference, fraction, mode = enhancedInterpolationEnabled() ? 'enhanced' : 'accurate') {
+function displayDeltaAt(samples, reference, fraction) {
   if (samples === reference) return 0;
   if (!samples?.length || !reference?.length) return null;
-  setTelemetryMeta(samples, 'deltaModel', cachedDeltaModel(samples, reference, mode));
+  setTelemetryMeta(samples, 'deltaModel', cachedDeltaModel(samples, reference));
   if (!samples.deltaModel) return deltaAt(samples, reference, referenceDistance() * fraction);
   const target = clampTelemetry(fraction);
   const exactAnchor = samples.deltaModel.anchors?.find(anchor => Math.abs(anchor.fraction - target) < 1e-8);
@@ -1098,10 +1074,6 @@ function cornerSpeedMinimum(samples, zone) {
   const fractions = samples.map(p => traceSampleFraction(samples, p)).filter(f => f >= start && f < end);
   const interpolated = fractions.length < 2;
   fractions.push(start, end - Math.min(1e-9, (end-start)/1000));
-  if (enhancedInterpolationEnabled()) {
-    const steps = Math.max(8, Math.ceil((end-start)*totalDistance/2));
-    for (let i=1;i<steps;i++) fractions.push(start+(end-start)*i/steps);
-  }
   const points = fractions.map(fraction => ({fraction, speed:traceTelemetryValue(samples,fraction,'Speed')}))
     .filter(p => Number.isFinite(p.speed));
   if (points.length < 2) return null;
@@ -1170,7 +1142,7 @@ function updateAlignmentStatus() {
     const retained = ready.filter(lap => !telemetryCache.get(telemetryKey(lap)).alignmentCorrection?.used);
     // Nothing to say when every lap was corrected; only laps that kept their original distance are worth a line.
     correctionNotice.textContent = !ready.length ? 'Estimated alignment will apply to eligible complete laps.'
-      : retained.length ? `Original distance kept: ${retained.map(l => `${l.code} L${l.lap} (${telemetryCache.get(telemetryKey(l)).alignmentCorrection?.reason || 'unavailable'})`).join('; ')}.` : '';
+      : retained.length ? `Original distance kept: ${retained.map(l => `${lapName(l)} L${l.lap} (${telemetryCache.get(telemetryKey(l)).alignmentCorrection?.reason || 'unavailable'})`).join('; ')}.` : '';
     correctionNotice.hidden = !alignmentCorrectionEnabled() || !correctionNotice.textContent;
     correctionNotice.title = 'Assumes equal distance within shared sector lines and linear speed between packets. Up to 0.5 s at a missing start/finish boundary uses the nearest speed. Not guaranteed more accurate; switch off to restore the original mapping.';
   }
@@ -1211,14 +1183,13 @@ function prepareTelemetryAlignment() {
     updateAlignmentStatus();
     return;
   }
-  const candidates = loaded
+  const candidates = rankSpatialCandidates(loaded
     .map(lap => ({ lap, samples: telemetryCache.get(telemetryKey(lap)) }))
-    .filter(item => item.samples?.length)
-    .sort((left, right) =>
-      (right.samples.quality?.positionCoverage || 0) - (left.samples.quality?.positionCoverage || 0));
+    .filter(item => item.samples?.length));
   const spatial = candidates.find(item =>
     completePositionGeometry(item.samples)
       && referencePositionPath(item.samples));
+  spatialReferenceChoice = { key: loaded.map(lap => telemetryKey(lap)).sort().join('|'), result: spatial || null };
   const spatialLap = spatial?.lap || referenceLap;
   const spatialReference = spatial?.samples || reference;
   const referenceSectors = sectorFractions(spatialReference, spatialLap);

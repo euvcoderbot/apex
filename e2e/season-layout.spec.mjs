@@ -31,6 +31,21 @@ test.beforeEach(async ({page}) => {
   await page.route(`**/assets/data/season/${entry.file}`, r => r.fulfill({json: fixture}));
 });
 
+test('expanding calendar results keeps the other desktop column in place', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto('/apex/season/schedule?year=2026');
+  const columns = page.locator('#seasonCalendarRounds[data-two-columns] .season-round-column');
+  const first = columns.first().locator('.season-round').first();
+  const other = columns.last().locator('.season-round').first();
+  await expect(other).toBeVisible();
+  const before = await other.boundingBox();
+  const round = await other.getAttribute('data-calendar-round');
+  await first.locator('.season-round-more').click();
+  await expect(first.locator('.season-round-detail')).toBeVisible();
+  await expect(other).toHaveAttribute('data-calendar-round', round);
+  expect(await other.boundingBox()).toEqual(before);
+});
+
 for (const width of [1440, 1024, 768, 390]) test.describe(`Forecast at ${width}px`, () => {
   test.use({viewport: {width, height: 1000}});
   test(`detailed session forecasts fit the panel at ${width}px`, async ({page}) => {
@@ -78,7 +93,7 @@ test('Las Vegas FP1 switches to the observed wet track as the session ends', asy
 
   const fp2End = Date.parse(next.sessions[1].start) + 60 * 60_000;
   await page.clock.fastForward(fp2End - fp1End);
-  await expect(fp2).toContainText('Observed weather unavailable');
+  await expect(fp2.locator('.season-session-weather')).toHaveCount(0);  // no reading: nothing repeated under the session
   await expect(forecast.getByText('FP2', {exact: true})).toHaveCount(0);
   await expect(forecast.getByText('FP3', {exact: true})).toBeVisible();
   await sessions.screenshot({path: test.info().outputPath('observed-weather.png')});
@@ -104,6 +119,7 @@ for (const width of [1440, 390]) {
   test('Tracks previews the next race and prefers the latest qualifying lap at ' + width + 'px', async ({page}, testInfo) => {
     await page.setViewportSize({width, height: 1000});
     await page.addInitScript(theme => localStorage.setItem('apex-theme', theme), width === 390 ? 'light' : 'dark');
+    await page.clock.setFixedTime(new Date('2026-11-19T12:00:00Z'));
     const vegas = 'Las Vegas Grand Prix';
     const profiles = [2025, 2026].map(year => JSON.parse(readFileSync(new URL('../assets/data/track-profiles/' + year + '.json', import.meta.url))));
     const nextLap = profiles[0].tracks[vegas];
@@ -128,7 +144,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', {name: 'All circuits', exact: true}).click();
     await expect(page.getByRole('button', {name: /Las Vegas/})).toHaveCount(0);
     const table = page.getByRole('region', {name: 'Circuit comparison'});
-    const sort = table.getByRole('button', {name: 'Sort by Gear changes'});
+    const sort = table.getByRole('button', {name: 'Gear changes, sort column'});
     await sort.focus();
     const offset = await table.evaluate(node => node.scrollLeft);
     await sort.press('Enter');
@@ -137,9 +153,11 @@ for (const width of [1440, 390]) {
     expect(await table.evaluate(node => node.scrollLeft)).toBeCloseTo(offset, 0);
 
     profiles[1].tracks[vegas] = {...nextLap, lap_time: 91.234};
+    await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));
     await page.goto('/apex/season/tracks?year=2026');
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
     await expect(header).toContainText('1:31.234');
+    await expect(header).not.toContainText('Next race');
     await expect(header).not.toContainText('telemetry pending');
     const saoPaulo = page.getByRole('group', {name: 'Track'}).getByRole('button', {name: 'São Paulo Grand Prix'});
     await saoPaulo.press('Enter');

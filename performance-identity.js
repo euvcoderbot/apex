@@ -78,12 +78,6 @@ export function grandPrixCountryCode(event) {
     || GRAND_PRIX_FLAG_RULES.find(([name]) => eventName.includes(name))?.[1];
 }
 
-export function gpFlagMarkup(eventName) {
-  const code = grandPrixCountryCode(eventName);
-  if (!code) return '';
-  return `<img class="gp-flag" src="assets/flags/${code.toLowerCase()}.svg" alt="${code}" width="22" height="16">`;
-}
-
 export const teamLabel = team => {
   const t = typeof team === 'object' && team !== null ? team : { team: String(team || '') };
   const teamName = t.displayName || t.team || t.name || '';

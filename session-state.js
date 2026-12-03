@@ -32,11 +32,15 @@ let cornerSort = 'time';
 let showCornerNumbers = window.ApexAnalysis?.preference('corner-numbers',true)!==false;
 let showDistanceNumbers = window.ApexAnalysis?.preference('distance-numbers',true)!==false;
 let showSpeedAnnotations = window.ApexAnalysis?.preference('speed-annotations',false)===true;
+// Mini-sector map: grey for segments closer than the timing resolves (on), or every segment to the quicker lap (off).
+let showMiniSectorLevels = window.ApexAnalysis?.preference('mini-sector-levels',true)!==false;
 // Deliberately opt-in on each page load, never silently restore an estimate.
 let estimateAlignmentCorrection = false;
 let speedAnnotationCache = null;
 // Tint under the main telemetry traces (speed, throttle, brake, rpm): off unless chosen in Display.
 let traceTintEnabled = window.ApexAnalysis?.preference('trace-tint', false) === true;
+// The wash between each lap's timing delta and zero: on by default, hidden from Display.
+let deltaTintEnabled = window.ApexAnalysis?.preference('delta-tint', true) !== false;
 const hiddenTraceKeys = new Set();
 let dominanceMapHitPoints = [];
 let dominanceMapGeometryCache = null;
@@ -457,7 +461,7 @@ async function requestApiData(url, options = {}) {
   const refreshing=parsed.searchParams.get('fresh')==='true'||parsed.searchParams.get('refresh')==='1';
   const identity=new URL(parsed);identity.searchParams.delete('fresh');identity.searchParams.delete('refresh');identity.searchParams.sort();
   const family=/^\/api\/(events|session|telemetry)$/.test(parsed.pathname)?window.APEX_SOURCE_VERSION:/^\/api\/(race|qualifying)-corners$/.test(parsed.pathname)?window.APEX_MEASUREMENT_VERSION:window.APEX_BACKEND_VERSION;
-  const cacheKey='source-'+(family||window.APEX_DATA_VERSION||'20261007-load-v1')+':'+(window.APEX_SNAPSHOT_MODE?snapshotGeneration+':':'')+identity.href;
+  const cacheKey='source-'+(family||window.APEX_DATA_VERSION||'unversioned')+':'+(window.APEX_SNAPSHOT_MODE?snapshotGeneration+':':'')+identity.href;
   const liveCalendar = parsed.pathname === '/api/events'
     && Number(parsed.searchParams.get('year')) >= new Date().getFullYear();
   const cached = liveCalendar||refreshing ? null : await storedData(cacheKey);
@@ -632,7 +636,7 @@ function grandPrixCountryCode(event) {
 }
 
 function escapeUI(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+  return ApexChartKit.escapeHtml(value);
 }
 
 function selectOptionContent(option) {
@@ -685,10 +689,7 @@ function canvasTheme() {
 
 // Timing formatter: seconds -> M:SS.SSS
 function time(t) {
-  if (!Number.isFinite(t)) return '—';
-  const minutes = Math.floor(t / 60);
-  const seconds = (t % 60).toFixed(3).padStart(6, '0');
-  return `${minutes}:${seconds}`;
+  return ApexChartKit.lapClock(t);
 }
 
 // Convert Hex to RGBA for canvas gradients
@@ -711,8 +712,22 @@ function getDriverColor(code) {
   return typeof window !== 'undefined' && window.apexTeamColour ? window.apexTeamColour(display[3]) : display[3];
 }
 
+// Teammates (and two laps by one driver) share a team colour, which made their traces impossible to tell apart. In load
+// order, the second lap on a colour takes a lighter shade and the third a darker one; a colour the person chose wins.
+function shadeColour(hex, toward, share) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return hex;
+  const n = parseInt(m[1], 16), mix = c => Math.round(c + (toward - c) * share);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(c => mix(c).toString(16).padStart(2, '0')).join('');
+}
 function getLapColor(lap) {
-  return lapColorOverrides.get(telemetryKey(lap)) || getDriverColor(lap.code);
+  const chosen = lapColorOverrides.get(telemetryKey(lap));
+  if (chosen) return chosen;
+  const base = lapBaseColour(lap), key = telemetryKey(lap);
+  const index = loaded.findIndex(item => telemetryKey(item) === key);
+  if (index <= 0) return base;
+  const before = loaded.slice(0, index).filter(item => !lapColorOverrides.has(telemetryKey(item)) && lapBaseColour(item) === base).length;
+  return before === 0 ? base : before === 1 ? shadeColour(base, 255, .45) : shadeColour(base, 0, .35);
 }
 
 function currentQuery() {
@@ -747,8 +762,25 @@ async function readApiResponse(response) {
   }
 }
 
+// A lap kept from another year at the same circuit (session-loader.js, carriedLaps) has an `origin`: its year, session,
+// driver and sector bests, frozen when it was loaded. Its key names the year, so VER lap 12 of 2024 and of 2025 are two laps.
 function telemetryKey(lap) {
-  return `${lap.code}:${lap.lap}`;
+  return `${lap.origin ? lap.origin.year + '/' : ''}${lap.code}:${lap.lap}`;
+}
+// How a lap's driver is written wherever laps from two years can meet: "VER" in its own session, "VER 2024" when kept.
+function lapName(lap) {
+  return lap.origin ? `${lap.code} ${lap.origin.year}` : lap.code;
+}
+// The driver as entered in the lap's own session (a kept lap's team can differ from this year's).
+function lapDriver(lap) {
+  return lap.origin ? lap.origin.driver : realDrivers.get(lap.code);
+}
+function lapBaseColour(lap) {
+  if (!lap.origin) return getDriverColor(lap.code);
+  const colour = lap.origin.driver?.team_color;
+  if (!colour) return '#777777';
+  const hex = /^#/.test(colour) ? colour : '#' + colour;
+  return typeof window !== 'undefined' && window.apexTeamColour ? window.apexTeamColour(hex) : hex;
 }
 
 // Team marks are resolved by the session's team, never by a driver's current team: a historical session keeps its team's
@@ -764,23 +796,12 @@ function teamLogoMarkup(teamName, number) {
 
 function compoundBadgeMarkup(compound) {
   const name = String(compound || '').trim().toLowerCase();
-  const spec = ({soft:['S','#ff493e'], medium:['M','#ffd735'], hard:['H','#f5f5f7'], intermediate:['I','#43cf79'], inter:['I','#43cf79'], wet:['W','#3395ff']})[name];
+  const letter = ({soft:'S', medium:'M', hard:'H', intermediate:'I', inter:'I', wet:'W'})[name];
+  const spec = letter && [letter, ApexChartKit.tyreColour(name)];
   if (!spec) return `<span class="compound-label">${escapeUI(compound || 'Unknown')}</span>`;
   return `<svg class="compound-badge" viewBox="0 0 32 32" role="img" aria-label="${name}" width="26" height="26"><title>${name}</title><circle cx="16" cy="16" r="15" fill="#202124"/><circle cx="16" cy="16" r="12" fill="none" stroke="${spec[1]}" stroke-width="3" stroke-dasharray="31.7 6" transform="rotate(-76 16 16)"/><text x="16" y="16.5" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="15" font-weight="700">${spec[0]}</text></svg>`;
 }
 
-// A tyre drawn by the app (dark sidewall, the compound's colour stripe, a five-spoke rim), in place of the tyre maker's images.
-const TYRE_COLOURS = {soft: '#ff493e', medium: '#ffd735', hard: '#f5f5f7', intermediate: '#43cf79', inter: '#43cf79', wet: '#3395ff'};
-function tyreImageMarkup(compound) {
-  const colour = TYRE_COLOURS[String(compound || '').trim().toLowerCase()];
-  if (!colour) return '';
-  const spokes = [0, 72, 144, 216, 288].map(a => { const r = a * Math.PI / 180; return `M${(16 + 2.6 * Math.sin(r)).toFixed(2)} ${(16 - 2.6 * Math.cos(r)).toFixed(2)}L${(16 + 7 * Math.sin(r)).toFixed(2)} ${(16 - 7 * Math.cos(r)).toFixed(2)}`; }).join('');
-  return `<svg class="tyre-image" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">`
-    + `<circle cx="16" cy="16" r="15.5" fill="#18181a"/><circle cx="16" cy="16" r="15.1" fill="none" stroke="#2c2c30" stroke-width=".8"/>`
-    + `<circle cx="16" cy="16" r="11.7" fill="none" stroke="${colour}" stroke-width="2.3"/>`
-    + `<circle cx="16" cy="16" r="8.7" fill="#2b2b2f" stroke="#46464c" stroke-width=".8"/>`
-    + `<path d="${spokes}" stroke="#5e5e66" stroke-width="1.3" stroke-linecap="round"/><circle cx="16" cy="16" r="2.3" fill="#707078"/></svg>`;
-}
 
 function traceLapIsVisible(lap) {
   return !hiddenTraceKeys.has(telemetryKey(lap));

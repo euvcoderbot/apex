@@ -1,12 +1,12 @@
 import {connectedRaceCornerScores,ageAdjustedRaceCornerScores} from './race-cornering.js';
 import {qualifyingRepresentatives} from './corner-geometry.js';
-import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath} from './qualifying-telemetry.js';
+import {fastestTeamTelemetrySelections,repeatQualifyingTelemetrySelections,speedBatchPath,driverPhaseSelections,driverPhaseWindows,representativeWindows} from './qualifying-telemetry.js';
 import {SPEED_DOMAIN_METRICS,speedDomainSeason,speedDomainEventValues,speedDomainTradeOff,speedDomainPhases,speedDomainIsLowConfidence} from './speed-domain.js';
 // APEX - Car Performance Section
 // Full parity with Session Analysis design language: Apple UI, official team logos, GP country flags, custom select menus.
 // Scientific rigor aligned with Astra GPT-6 Hybrid principles: no speculative physical regressions, sampling-aware bounds.
 
-import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace} from './performance-format.js';
+import {$,escape,finite,avg,median,percentile,summarize,fmt,color,signed,sharedPace,niceTicks,stepDecimals,wilsonInterval,medianInterval,parseUtc} from './performance-format.js';
 import {VERIFIED_DRY_ALLOCATIONS,TYRE_ALLOCATION_SOURCES,verifiedDryGrade,grandPrixCountryCode,teamLabel} from './performance-identity.js';
 
 function rebase(rows, keys) {
@@ -24,30 +24,17 @@ async function get(path, signal, cache='default') {
   if(refreshPerformance&&!refreshedPaths.has(path)){refreshedPaths.add(path);path+=(path.includes('?')?'&':'?')+(measured?'refresh=1':'fresh=true');}
   if(measured&&window.apexMeasurementRequest)return window.apexMeasurementRequest(path,signal);
   if(window.apexDataRequest&&!path.startsWith('/api/race-corners'))return window.apexDataRequest(path,signal);
-  for(let attempt=0;attempt<4;attempt++) {
-    try {
-      const response=await fetch(path.startsWith('/api/race-corners')?path:'/api/data?'+new URLSearchParams({path}), {signal,cache});
-      const payload=await response.json().catch(()=>{if(!response.ok)return {};const error=new Error('API returned an invalid response');error.status=502;throw error;});
-      if(response.ok)return payload;
-      const error=new Error(typeof payload.detail==='string'?payload.detail:`Request failed (${response.status})`);
-      error.status=response.status;throw error;
-    } catch(error) {
-      if(signal?.aborted||error.name==='AbortError'||attempt===3||/not been published/i.test(error.message)||error.status&&!([408,429,502,503,504].includes(error.status)))throw error;
-      await new Promise((resolve,reject)=>{
-        const abort=()=>{clearTimeout(timer);reject(signal.reason||new DOMException('Stopped','AbortError'));};
-        const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},1000*2**attempt);
-        signal?.addEventListener('abort',abort,{once:true});
-        if(signal?.aborted)abort();
-      });
-    }
-  }
+  // Retries, timeouts and caching live in one place (session-state.js fetchSessionData behind apexDataRequest).
+  // Without it (tools, tests) this is one plain request.
+  const response=await fetch(path.startsWith('/api/race-corners')?path:'/api/data?'+new URLSearchParams({path}), {signal,cache});
+  const payload=await response.json().catch(()=>{if(!response.ok)return {};const error=new Error('API returned an invalid response');error.status=502;throw error;});
+  if(response.ok)return payload;
+  const error=new Error(typeof payload.detail==='string'?payload.detail:`Request failed (${response.status})`);
+  error.status=response.status;throw error;
 }
 
 function performanceSessionTime(value) {
-  if(!value)return NaN;
-  const text=String(value).trim();
-  const iso=text.replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T');
-  return Date.parse(/^\d{4}-\d{2}-\d{2}T/.test(iso)&&!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)?iso+'Z':iso);
+  return parseUtc(value);
 }
 function completed(event, session, now=Date.now()) {
   const status=String(event.session_statuses?.[session]||'').toLowerCase();
@@ -123,31 +110,30 @@ function telemetrySubjectControls() {
 function cornerSessionControls() {
   return `<div class="performance-scope-toggle" role="group" aria-label="Cornering session">${[['qualy','Qualifying'],['race','Race']].map(([key,label])=>`<button type="button" data-corner-session="${key}" aria-pressed="${cornerSession===key}">${label}</button>`).join('')}</div>`;
 }
+// Qualifying Cornering: /api/qualifying-corners. Straight line and Braking (both subjects) come from loadSpeedDomain,
+// one trace-batch per GP and subject, so these views never fetch the same laps twice under two lap rules.
 async function loadQualifyingMetrics(retry=false,automatic=false) {
-  if(qualifyingMetricsRunning||!context||activeMetric==='corners'&&cornerSession==='race')return;
-  const subject=telemetrySubject,wantCorners=activeMetric==='corners',id=generation,year=context.year;
-  const jobs=events.filter(e=>e.Q&&(!(wantCorners?e.cornerSubjects?.[subject]:e.driverTelemetryReady)||retry)
-    &&firstTelemetryAttempt(e,(wantCorners?'corners:':'telemetry:')+subject,automatic));
+  if(qualifyingMetricsRunning||!context||activeMetric!=='corners'||cornerSession!=='qualy')return;
+  const subject=telemetrySubject,id=generation,year=context.year;
+  const jobs=events.filter(e=>e.Q&&(!e.cornerSubjects?.[subject]||retry)
+    &&firstTelemetryAttempt(e,'corners:'+subject,automatic));
   if(!jobs.length)return;
   qualifyingMetricsController=new AbortController();const signal=qualifyingMetricsController.signal;
   qualifyingMetricsRunning=true;render();
   async function worker(){while(jobs.length&&!signal.aborted){
     const event=jobs.shift();
-    updateStatus(`Qualifying ${wantCorners?'corners':'driver telemetry'} · ${event.name} · ${subject}…`,true);
+    updateStatus(`Qualifying corners · ${event.name} · ${subject}…`,true);
     try{
-      if(wantCorners){
+      {
         const p=new URLSearchParams({year,gp:event.name,round:event.round,subject,...(retry?{refresh:'1'}:{})});
         const measured=await get('/api/qualifying-corners?'+p,signal);
         if(id!==generation||signal.aborted)return;
         if(subject==='driver')event.qualifyingDrivers=measured.entrants;
         event.cornerMeasurements ||= {};event.cornerMeasurements[subject]={};
-        event.cornerLegacyMeasurements ||= {};event.cornerLegacyMeasurements[subject]={};
         for(const entity of measured.entrants||[]){
           const trace=measured.traces?.[entity.driver];
           event.cornerMeasurements[subject][entity.team]=trace?{...trace,corner_selection:trace.selection}:
             {selection:entity.lap,corners:[],categories:{},corner_contribution:null,corner_missing:['Native lap or circuit geometry unavailable']};
-          const old=measured.legacyTraces?.[entity.driver];
-          event.cornerLegacyMeasurements[subject][entity.team]=old?{...old,corner_selection:old.selection}:event.cornerMeasurements[subject][entity.team];
         }
         event.cornerSubjects ||= {};event.cornerSubjects[subject]=measured.complete;
         event.cornerAudit ||= {};event.cornerAudit[subject]={expected:(measured.markers||[]).map(z=>z.corner),
@@ -156,25 +142,6 @@ async function loadQualifyingMetrics(retry=false,automatic=false) {
           entries:measured.received,requested:measured.requested,
           requestErrors:(measured.requestErrors||[]).map(e=>e.driver+': '+e.reason),
           incomplete:(measured.entrants||[]).filter(e=>!measured.traces?.[e.driver]||measured.traces[e.driver].corner_missing?.length).map(e=>e.team)};
-      }else{
-        const base=new URLSearchParams({year,gp:event.name,round:event.round,session:'Q'});
-        event.qualifyingSession ||= await get('/api/session?'+base,signal);
-        const session={...event.qualifyingSession,year,event:event.name};
-        const rows=qualifyingRepresentatives(session,subject,event.Q.teams);
-        const identities=rows.map(row=>({team:row.driver.code,color:row.driver.team_color,displayName:row.driver.name,
-          logoTeam:row.driver.team,driver:row.driver.code,lap:{driver:row.driver.code,number:row.driver.number,
-            lap:row.lap,time:row.time,start:row.lap_start_seconds,end:row.lap_end_seconds,
-            sectors:[row.s1,row.s2,row.s3],phase:row.phase,compound:row.compound}}));
-        event.qualifyingDrivers=identities;
-        const windows=identities.map(t=>({...t.lap,team:t.team,team_name:t.team,driver_number:t.lap.number,
-          qualifying_best_time:t.lap.time,qualifying_best_driver:t.lap.driver,qualifying_best_lap:t.lap.lap}));
-        const batch=windows.length>=3?await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp:event.name,windows:JSON.stringify(windows)}),signal):{teams:{}};
-        if(id!==generation||signal.aborted)return;
-        event.driverTraces=batch.teams||{};event.driverTraceExcluded=batch.excluded||{};
-        if(batch.speed_domain?.cars)(event.speedDomain ||= {}).driver=batch.speed_domain;
-        event.driverTelemetryReady=!batch.error&&!Object.keys(event.driverTraceExcluded).length;
-        event.driverNativeSpeedObservations=batch.native_speed_observations||{};
-        for(const trace of Object.values(event.driverTraces)){trace.braking_selection_policy='fastest-qualifying-lap-only';trace.braking_selection ||= trace.selection;}
       }
       delete event.qualifyingMetricsError;
     }catch(error){if(signal.aborted)return;event.qualifyingMetricsError=error.message;}
@@ -199,7 +166,7 @@ async function loadRaceCorners(automatic=false) {
       const key=year+':'+event.name+':'+subject+suffix;if(raceCornerCache.get(key)?.complete)continue;
       raceCornerAttempts.set(key,id);
       updateStatus(`Race cornering · matching laps at ${event.name}…`,true);
-      const observations=[],legacyObservations=[],requestErrors=[];let entrants=[],sourceCoverage=null,lastPaint=0;
+      const observations=[],requestErrors=[];let entrants=[],sourceCoverage=null,lastPaint=0;
       try {
         const cached=await get('/api/race-corners?'+new URLSearchParams({year,gp:event.name,round:event.round,subject,cached:'1',...extra}),signal);
         entrants=cached.entrants||[];
@@ -213,10 +180,9 @@ async function loadRaceCorners(automatic=false) {
           for(const hit of cached.snapshots||[]){
             if(!groups.some(g=>g.lap===hit.lap&&g.compound===hit.compound&&g.cohort===hit.cohort)||!hit.snapshot?.complete)continue;
             cachedGroups.add(hit.lap+':'+hit.compound+':'+hit.cohort);observations.push(...hit.snapshot.observations||[]);finished++;
-            legacyObservations.push(...hit.snapshot.legacyObservations||[]);
           }
           if(id!==generation||signal.aborted)return;
-          raceCornerCache.set(key,{observations:[...observations],legacyObservations:[...legacyObservations],entrants,sourceCoverage,groups:groups.length,finished,complete:groups.length>0&&finished===groups.length,requestErrors:[]});render();
+          raceCornerCache.set(key,{observations:[...observations],entrants,sourceCoverage,groups:groups.length,finished,complete:groups.length>0&&finished===groups.length,requestErrors:[]});render();
         }catch(error){if(signal.aborted)throw error;}
         const jobs=[...groups.entries()].filter(([,g])=>!cachedGroups.has(g.lap+':'+g.compound+':'+g.cohort));
         async function snapshotWorker(){while(jobs.length){const [index,group]=jobs.shift();
@@ -226,18 +192,17 @@ async function loadRaceCorners(automatic=false) {
             const snapshot=await get('/api/race-corners?'+new URLSearchParams({year,gp:event.name,round:event.round,lap:group.lap,compound:group.compound,cohort:group.cohort,subject,...extra}),signal);
             observations.push(...snapshot.observations||[]);requestErrors.push(...snapshot.requestErrors||[]);
             if(snapshot.sourcePaused){sourcePaused=true;jobs.length=0;requestErrors.push('Native source rate limited; retry after one minute. Completed cached observations are retained.');}
-            legacyObservations.push(...snapshot.legacyObservations||[]);
             if(!snapshot.complete)requestErrors.push(`L${group.lap}: ${snapshot.reason||'Incomplete matched telemetry'}`);
           }catch(error){if(signal.aborted)throw error;requestErrors.push('L'+group.lap+': '+error.message);}
           if(id!==generation)return;
           // Publish each supported snapshot immediately, not after the last GP.
-          finished++;raceCornerCache.set(key,{observations:[...observations],legacyObservations:[...legacyObservations],entrants,sourceCoverage,groups:groups.length,finished,complete:false,requestErrors:[...requestErrors]});
+          finished++;raceCornerCache.set(key,{observations:[...observations],entrants,sourceCoverage,groups:groups.length,finished,complete:false,requestErrors:[...requestErrors]});
           if(Date.now()-lastPaint>=250){lastPaint=Date.now();render();}
         }}
         await Promise.all([snapshotWorker(),snapshotWorker()]);
         if(id!==generation||signal.aborted)return;
-        raceCornerCache.set(key,{observations,legacyObservations,entrants,sourceCoverage,groups:groups.length,finished,complete:requestErrors.length===0,requestErrors});
-      } catch(error){if(signal.aborted)break;raceCornerCache.set(key,{observations,legacyObservations,entrants,sourceCoverage,complete:false,error:error.message,requestErrors});}
+        raceCornerCache.set(key,{observations,entrants,sourceCoverage,groups:groups.length,finished,complete:requestErrors.length===0,requestErrors});
+      } catch(error){if(signal.aborted)break;raceCornerCache.set(key,{observations,entrants,sourceCoverage,complete:false,error:error.message,requestErrors});}
       render();
     }
   } finally {
@@ -401,21 +366,9 @@ async function loadCalendar() {
   calendarInventory=[];
   calendarLoading=true;updateStatus('Loading race calendar…',true);renderTrackPills();
   $('performanceLoad').disabled=true;
-  if ($('performanceEvent')) {
-    $('performanceEvent').innerHTML='<option>Loading calendar…</option>';
-    syncSelect($('performanceEvent'));
-  }
   try {
     calendarInventory=await get(`/api/events?year=${$('performanceYear').value}`,signal);
     calendar=calendarInventory.filter(e=>sessionAvailable(e,'Qualifying'));
-    if ($('performanceEvent')) {
-      $('performanceEvent').innerHTML=calendar.map(e=>{
-        const country = grandPrixCountryCode(e) || '';
-        return `<option value="${escape(e.name)}" data-country="${country}">R${e.round} · ${escape(e.name)}</option>`;
-      }).join('');
-      $('performanceEvent').value=calendar.at(-1)?.name || '';
-      syncSelect($('performanceEvent'));
-    }
     calendarLoading=false;renderTrackPills();
     updateStatus(calendar.length ? 'Ready. Data loads only when you choose Analyse; live or incomplete results are provisional.' : 'No qualifying sessions have started yet for this season.');
     updateTrackCount();
@@ -423,10 +376,6 @@ async function loadCalendar() {
     if(signal.aborted) return;
     calendarLoading=false;renderTrackPills();
     updateStatus(`Calendar unavailable: ${e.message}. Change season to retry.`);
-    if ($('performanceEvent')) {
-      $('performanceEvent').innerHTML='<option>Calendar unavailable</option>';
-      syncSelect($('performanceEvent'));
-    }
   }
 }
 
@@ -505,7 +454,7 @@ async function analyse(refresh=false) {
   // Pit timing is independent of qualifying/race laps and telemetry. Fetch it
   // immediately when that view is open, rather than waiting for every trace.
   if(activeMetric==='pits') loadPitData();
-  if((activeMetric==='corners'&&cornerSession==='qualy')||telemetrySubject==='driver'&&['straight','braking'].includes(activeMetric))void loadQualifyingMetrics();
+  if(activeMetric==='corners'&&cornerSession==='qualy')void loadQualifyingMetrics();
 
   async function worker() {
     while(jobs.length && !signal.aborted) {
@@ -541,25 +490,19 @@ async function analyse(refresh=false) {
 function speedDomainActive() {
   return speedDomainMethod==='speed'&&(activeMetric==='braking'||activeMetric==='straight'||activeMetric==='corners'&&cornerSession==='qualy');
 }
-// Speed-domain metrics come from the same trace-batch as straight line and
-// braking: the fastest qualifying lap per team (or per driver).
-function driverSelectionsFromQualifying(teams) {
-  const best=new Map();
-  for(const team of teams||[])for(const p of team.phase_details||[]){
-    if(!finite(p.time)||!finite(p.start)||!finite(p.end)||p.lap==null||p.number==null||!p.driver)return null;
-    if(!best.has(p.driver)||p.time<best.get(p.driver).time)best.set(p.driver,{...p,teamName:team.team,color:team.color});
-  }
-  return best.size>=3?[...best.values()]:null;
-}
+// Speed-domain metrics (Straight line, Braking, qualifying Cornering bands): one trace-batch per GP and subject.
+// Teams: each team's fastest qualifying lap. Drivers: qualifying-telemetry.js driverPhaseSelections, else the
+// session's representative laps (the rule shared with scripts/precompute-local.mjs).
 async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
   if(!context||speedDomainRunning[subject])return;
   const id=generation,year=context.year;
   const jobs=events.filter(e=>e.Q&&!e.speedDomain?.[subject]&&firstTelemetryAttempt(e,'speed-domain:'+subject,automatic));
   if(!jobs.length)return;
+  const speedDomainVisible=()=>speedDomainActive()||(activeMetric==='pace'&&subject==='team');
   speedDomainController[subject]=new AbortController();const signal=speedDomainController[subject].signal;
-  speedDomainRunning[subject]=true;render();
+  speedDomainRunning[subject]=true;if(speedDomainVisible())render();
   async function worker(){while(jobs.length&&!signal.aborted){const event=jobs.shift();
-    updateStatus(`Speed-domain metrics · ${event.name} · ${subject}…`,true);
+    if(speedDomainVisible())updateStatus(`Speed-domain metrics · ${event.name} · ${subject}…`,true);
     try{
       const compute=globalThis.APEX_LOCAL_MODE || globalThis.APEX_COMPUTE_ORIGIN;
       if(compute || globalThis.apexPreparedSpeedBatch){
@@ -573,35 +516,31 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
           if(id!==generation||signal.aborted)return;
           if(Object.values(expanded?.speed_domain?.cars||{}).filter(car=>car.lap_evidence?.laps>=2).length>=3){
             if(subject==='driver'){
-              const identities=driverSelectionsFromQualifying(event.Q.teams)||[];
+              const identities=driverPhaseSelections(event.Q.teams)||[];
               event.qualifyingDrivers ||= identities.map(p=>({team:p.driver,color:p.color,displayName:p.driver,logoTeam:p.teamName,driver:p.driver}));
             }
             (event.speedDomain ||= {})[subject]={...expanded.speed_domain,samplePolicy:'repeat'};
             delete event[speedDomainErrorKey(subject)];
-            scheduleRender();
+            if(speedDomainVisible())scheduleRender();
             continue;
           }
         }
       }
       let windows;
       if(subject==='team')windows=fastestTeamTelemetrySelections(event.Q.teams);
-      else if(driverSelectionsFromQualifying(event.Q.teams)){
+      else if(driverPhaseSelections(event.Q.teams)){
         // Each driver's fastest qualifying lap is already in the qualifying
         // analysis; loading the whole session again cost ~20 s per GP cold.
-        const picked=driverSelectionsFromQualifying(event.Q.teams);
+        const picked=driverPhaseSelections(event.Q.teams);
         event.qualifyingDrivers ||= picked.map(p=>({team:p.driver,color:p.color,displayName:p.driver,logoTeam:p.teamName,driver:p.driver}));
-        windows=picked.map(p=>({driver:p.driver,number:p.number,lap:p.lap,time:p.time,start:p.start,end:p.end,sectors:p.sectors,phase:p.phase,
-          compound:p.compound,team:p.driver,team_name:p.driver,driver_number:p.number,qualifying_best_time:p.time,qualifying_best_driver:p.driver,qualifying_best_lap:p.lap}));
+        windows=driverPhaseWindows(picked);
       }
       else{
         const base=new URLSearchParams({year,gp:event.name,round:event.round,session:'Q'});
         event.qualifyingSession ||= await get('/api/session?'+base,signal);
-        const identities=qualifyingRepresentatives({...event.qualifyingSession,year,event:event.name},subject,event.Q.teams).map(row=>({team:row.driver.code,
-          color:row.driver.team_color,displayName:row.driver.name,logoTeam:row.driver.team,driver:row.driver.code,lap:{driver:row.driver.code,number:row.driver.number,
-          lap:row.lap,time:row.time,start:row.lap_start_seconds,end:row.lap_end_seconds,sectors:[row.s1,row.s2,row.s3],phase:row.phase,compound:row.compound}}));
-        event.qualifyingDrivers ||= identities;
-        windows=identities.map(t=>({...t.lap,team:t.team,team_name:t.team,driver_number:t.lap.number,
-          qualifying_best_time:t.lap.time,qualifying_best_driver:t.lap.driver,qualifying_best_lap:t.lap.lap}));
+        const rows=qualifyingRepresentatives({...event.qualifyingSession,year,event:event.name},subject,event.Q.teams);
+        event.qualifyingDrivers ||= rows.map(row=>({team:row.driver.code,color:row.driver.team_color,displayName:row.driver.name,logoTeam:row.driver.team,driver:row.driver.code}));
+        windows=representativeWindows(rows);
       }
       if(windows.length<3)throw new Error('Fewer than three qualifying laps have exact timing boundaries.');
       // Speed-only: skip the retired window-timing alignment on the server.
@@ -611,12 +550,12 @@ async function loadSpeedDomain(automatic=false,subject=telemetrySubject) {
       (event.speedDomain ||= {})[subject]=result.speed_domain;
       delete event[speedDomainErrorKey(subject)];
     }catch(error){if(signal.aborted)return;event[speedDomainErrorKey(subject)]=error.message;}
-    scheduleRender();
+    if(speedDomainVisible())scheduleRender();
   }}
   try{await Promise.all([worker(),worker()]);}
   // A subject or tab switch during this run was refused above; start whatever
   // the page needs now, or the new view would wait forever.
-  finally{if(id===generation){speedDomainRunning[subject]=false;updateStatus(signal.aborted?'Speed-domain loading stopped; measured GPs retained.':'Speed-domain metrics updated. Results are cached.');render();if(!signal.aborted)loadActiveTelemetry();}}
+  finally{if(id===generation){speedDomainRunning[subject]=false;if(speedDomainVisible()){updateStatus(signal.aborted?'Speed-domain loading stopped; measured GPs retained.':'Speed-domain metrics updated. Results are cached.');render();}if(!signal.aborted)loadActiveTelemetry();}}
 }
 function speedDomainErrorKey(subject){return subject==='driver'?'speedDomainDriverError':'speedDomainError';}
 // The team and driver charts sit side by side: the subject in view loads first, the other follows.
@@ -646,7 +585,7 @@ async function loadPitData(retry=false) {
   if(!jobs.length) return;
   pitController?.abort(); pitController=new AbortController();
   const signal=pitController.signal, id=generation;
-  pitRunning=true; render();
+  pitRunning=true; if(activeMetric==='pits')render();
   async function worker() {
     while(jobs.length && !signal.aborted && id===generation) {
       const event=jobs.shift();
@@ -658,11 +597,11 @@ async function loadPitData(retry=false) {
         if(signal.aborted) return;
         event.pitError=error.message;
       }
-      if(id===generation) render();
+      if(id===generation && activeMetric==='pits') scheduleRender();
     }
   }
   await Promise.all([worker(),worker(),worker()]);
-  if(id===generation) {pitRunning=false;render();}
+  if(id===generation) {pitRunning=false;if(activeMetric==='pits')render();}
 }
 
 function qualifyingEvolutionSample(teams) {
@@ -994,9 +933,11 @@ function teamProfileModel(paceTeams) {
     {key:'race',label:'Race pace',unit:'%',values:new Map(paceTeams.map(t=>[t.team,t.race]))},
   ];
   const speedLoaded=events.some(e=>e.speedDomain?.team?.cars);
+  const excludedLowConfidence=[];
   if(speedLoaded)for(const [key,label] of PROFILE_SPEED_KEYS){
     const k=speedKey(key),meta=SPEED_DOMAIN_METRICS[k];
     const lowConfidence=speedDomainIsLowConfidence(context?.year,k,events.map(e=>e.speedDomain?.team?.reliability?.[meta.reliability]).filter(Boolean));
+    if(lowConfidence){excludedLowConfidence.push(label);continue;}
     measures.push({key:k,label,lowConfidence,unit:meta.unit,digits:meta.digits,values:new Map(speedDomainSeason(events,'team',k).rows.map(r=>[r.name,r.value]))});
   }
   for(const m of measures){
@@ -1009,13 +950,16 @@ function teamProfileModel(paceTeams) {
     let best=null;measures.forEach((m,i)=>{if(!m.lowConfidence&&ranks[i]!=null&&m.count>2&&(best==null||ranks[i]/m.count<ranks[best]/measures[best].count))best=i;});
     return {team:t,ranks,strongest:best==null?null:measures[best].label};
   });
-  return {measures,rows,speedLoaded,several};
+  return {measures,rows,speedLoaded,several,excludedLowConfidence};
 }
 function teamProfileCard(paceTeams) {
   if(!paceTeams.length)return '';
   const model=teamProfileModel(paceTeams),{measures,rows}=model;
-  const head=`<tr><th scope="col">Team</th>${measures.map(m=>`<th scope="col">${escape(m.label)}</th>`).join('')}<th scope="col">Strongest at</th></tr>`;
-  const body=rows.sort((a,b)=>(a.ranks[0]??99)-(b.ranks[0]??99)).map(r=>`<tr style="--team:${escape(color(r.team.color))}"><th scope="row">${teamLabel(r.team)}</th>${r.ranks.map((rank,i)=>{
+  // A measurement no team has on these weekends is a column of dashes: name it once under the table instead.
+  const shown=measures.map((m,i)=>i).filter(i=>measures[i].count>0);
+  const missing=measures.filter(m=>!m.count).map(m=>m.label);
+  const head=`<tr><th scope="col">Team</th>${shown.map(i=>`<th scope="col">${escape(measures[i].label)}</th>`).join('')}<th scope="col">Strongest at</th></tr>`;
+  const body=rows.sort((a,b)=>(a.ranks[0]??99)-(b.ranks[0]??99)).map(r=>`<tr style="--team:${escape(color(r.team.color))}"><th scope="row">${teamLabel(r.team)}</th>${shown.map(i=>[r.ranks[i],i]).map(([rank,i])=>{
     const m=measures[i],v=m.values.get(r.team.team);
     const heat=rank!=null&&m.count>1?(m.count-rank)/(m.count-1):0;
     const reading=escape(`${m.label}: ${rank==null?'not measured':`rank ${rank} of ${m.count} · ${signed(v,m.digits??3,m.unit)}`}`);
@@ -1024,6 +968,8 @@ function teamProfileCard(paceTeams) {
   return `<section class="dashboard-card performance-card team-profile-card"><div class="panel-heading"><h2>Car strengths and weaknesses</h2></div>
     <p class="performance-note">Each team’s rank among the teams measured, 1 = best, in every measurement on this page set. Deeper shading is a better rank; the measured value is on hover. Ranks hide how close teams are: check the gaps before reading much into neighbouring places.</p>
     ${loadButton}<div class="performance-table-wrap" tabindex="0" role="region" aria-label="Car strengths and weaknesses"><table class="performance-table team-profile-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    ${missing.length&&model.speedLoaded?`<p class="team-profile-missing">Not measured on these weekends: ${escape(missing.join(', ').toLowerCase().replace(/^./,c=>c.toUpperCase()))}.</p>`:''}
+    ${model.excludedLowConfidence?.length&&model.speedLoaded?`<p class="team-profile-missing">Excluded from rank table due to weak 4 Hz car-to-car signal: ${escape(model.excludedLowConfidence.join(', '))} (inspect in tabs above).</p>`:''}
     ${model.speedLoaded?tradeOffPlot(model):''}</section>`;
 }
 // Plot both measured deficits on the same set of qualifying weekends.
@@ -1054,7 +1000,8 @@ function tradeOffPlot(model) {
   });
   const unit=model.several?'% of lap':'s';
   // Four to seven round ticks on each axis, labelled with the step's decimals so 0.25 and 0.5 read alike.
-  const ticks=(a,b,most=7)=>{const step=[.001,.002,.0025,.005,.01,.02,.025,.05,.1,.2,.25,.5,1,2].find(st=>(b-a)/st<=most)||5;const digits=(String(step).split('.')[1]||'').length;const out=[];for(let v=Math.ceil(a/step-1e-9)*step;v<=b+1e-12;v+=step)out.push((+v.toFixed(4)).toFixed(digits));return out;};
+  // Inside the plotted range, at most `most` intervals (chart-kit.js niceTicks), labelled with the decimals the step needs.
+  const ticks=(a,b,most=7)=>{const t=niceTicks(a,b,most,{outward:false}),digits=t.length>1?stepDecimals(t[1]-t[0]):0;return t.map(v=>v.toFixed(digits));};
   let svg=`<svg class="trade-off-plot" viewBox="0 0 ${W} ${H}" role="group" aria-label="Time lost on the straights against time lost in corners, per team; use arrow keys to inspect values">`;
   for(const v of ticks(x0,x1,W<500?4:7))svg+=`<line class="grid" x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${T}" y2="${H-B}"/><text class="axis" x="${X(v).toFixed(1)}" y="${H-B+14}" text-anchor="middle">${v}</text>`;
   for(const v of ticks(y0,y1,5))svg+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="axis" x="${L-6}" y="${(Y(v)+3.5).toFixed(1)}" text-anchor="end">${v}</text>`;
@@ -1299,7 +1246,7 @@ function tyreAgeView(teams) {
     note:`The number is the change in lap time for each additional lap on the tyre: +0.050 s/lap means a 0.500-second loss over ten tyre-age steps if the trend continues. Each driver's stint is fitted separately over its observed ages; pit, wet and neutralised laps are excluded. Runs are split at SC/VSC/red flags and unusual laps are screened around the fitted trend. ${tyreLapMode==='clear'?'Clean air requires more than 2 seconds to the car ahead at timing checkpoints.':'All usable laps includes traffic and race management.'} ${tyreCorrection==='fuel'?`The rate adds an assumed ${tyreFuelRate.toFixed(3)} s per race lap for fuel burn. This fixed sensitivity assumption is not a measured fuel load or a calibrated value for any season.`:'Observed rates include the benefit of burning fuel.'} ${tyreWeighting==='balanced'?'Median stints describe each driver, then both drivers receive equal weight within each GP and C grade.':'Stints receive weight proportional to their usable laps within each GP and C grade.'} Each GP receives equal weight in the season summary. Overall averages only the C grades observed in each GP, so differing compound and circuit coverage can affect comparisons. Track evolution, temperature, driving targets and energy management can still influence these estimates.`,
     quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} ${jointRanking?'Ranked from clean-air laps only, all cars fitted together per race: a shared race-lap effect absorbs fuel burn and track evolution, and each car is compared with the field on the same compound (s/lap of tyre age; negative is less degradation). Slower cars put less energy into their tyres, so low degradation is not the same as a fast car. ':''}This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'The headline uses the steady segment; warm-up and supported late falloff remain in the plotted curve. Short runs use a labelled linear diagnostic.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
     commonCoverage:commonTyreCoverage?`Same observed GP + grade pairs: ${commonTyreCoverage.events.join(', ')||'none'} · ${commonTyreCoverage.teams.length} comparable entrants. These are still own-run absolute slopes, not rival-subtracted or rebased scores.`:null,
-    coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,
+    coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,joint:jointRanking,
     chart:scored.length?{title:`Tyre-age lap-time change · ${tyreView==='OVERALL'?'verified C grades':tyreView}`,rows:scored.map(r=>({...r,evidenceLabel:`${r.events} GPs`})),extent}:null,
     emptyMessage:tyreSeasonStat==='p75'?'P75 needs at least four supported Grands Prix for every included C grade. The table shows each missing grade and its GP count.':tyreLapMode==='clear'?'No supported clean-air fits. Try All usable laps to inspect traffic-affected trends.':'No runs with at least six usable laps spanning five tyre-age steps. Short runs remain in the evidence table.',
     sort:{name:sortHeaderModel('tyreAgeName',tyreSubject==='team'?'Team':'Driver · team'),value:sortHeaderModel('tyreAgeValue','Change per tyre-age lap'),
@@ -1318,9 +1265,9 @@ function tyreAgeView(teams) {
       ages:finite(s.min_age)&&finite(s.max_age)?`${s.min_age}–${s.max_age}`:'—',laps:s.trendSamples||0,
       trend:finite(s.trendValue)?signed(s.trendValue,3,' s/lap'):'—',
       earlyLate:finite(s.early_slope)&&finite(s.late_slope)?`${signed(s.early_slope-(s.fuel_assumption_s_per_lap??.060)+fuelFor(s),3,'')} → ${signed(s.late_slope-(s.fuel_assumption_s_per_lap??.060)+fuelFor(s),3,'')} s/lap`:'—',
-      error:finite(s.residual_spread_s)?fmt(s.residual_spread_s,3,' s'):'—',
+      error:finite(s.residual_spread_s)?`${fmt(s.residual_spread_s,3,' s')}${finite(s.slope_se)?` · ±${fmt(s.slope_se,3,' s/lap SE')}`:''}`:'—',
       sensitivity:s.trendSensitivity?`${signed(s.trendSensitivity[0],3,'')} to ${signed(s.trendSensitivity[1],3,'')} s/lap`:'—',
-      status:`${s.trendSupported&&s.compound_grade?'Included':'Diagnostic only'}${!s.supported?' · insufficient span or laps':''}${s.condition_flags?.length?` · ${s.condition_flags.join(', ')}`:''}${s.stable_condition_screen==null?' · condition screening unavailable':''}${finite(s.field_trend_s_per_lap)?` · field trend ${signed(s.field_trend_s_per_lap,3,'')} s/lap (${s.field_trend_drivers} drivers)`:''}${!s.compound_grade?' · unverified compound':''}${s.used_start?' · used tyres':''}`,
+      status:`${s.trendSupported&&s.compound_grade?'Included':'Diagnostic only'}${s.high_variance?' · high fit variance (SE > 0.08 s/lap)':!s.supported?' · insufficient span or laps':''}${s.condition_flags?.length?` · ${s.condition_flags.join(', ')}`:''}${s.stable_condition_screen==null?' · condition screening unavailable':''}${finite(s.field_trend_s_per_lap)?` · field trend ${signed(s.field_trend_s_per_lap,3,'')} s/lap (${s.field_trend_drivers} drivers)`:''}${!s.compound_grade?' · unverified compound':''}${s.used_start?' · used tyres':''}`,
       inspect:s.points?.length>=3?tyreStintKey(entity,s):null}))),
     auditOpen:!!tyreRunKey};
 }
@@ -1524,14 +1471,21 @@ function sprintPointsForTeam(selectedEvents,team) {
 }
 
 function renderResults(teams) {
+  const fieldSize=Math.max(20,...teams.flatMap(t=>t.positions));
   const resultRows=teams.map(t=>{
     const sprint=sprintPointsForTeam(events,t.team);
     const known=t.pointsKnown&&sprint.known;
+    const dnfs=Math.max(0,(t.starts||0)-(t.positions?.length||0));
+    const dnfInclusive=t.starts?median([...(t.positions||[]),...Array(dnfs).fill(fieldSize+1)]):null;
+    const mechanicalUpperRatePct=t.starts?100*(t.puRetirements+t.chassisRetirements+(t.unknownRetirements||0))/t.starts:null;
     return {...t,racePoints:t.pointsKnown?t.points:null,sprintPoints:sprint.known?sprint.points:null,
     points:known?t.points+sprint.points:null,
     // This ratio intentionally remains race-only; sprint starts are not races.
     pointsPerStart:t.starts&&t.pointsKnown?t.points/t.starts:null,
     finishRatePct:t.starts?100*t.finishes/t.starts:null,
+    finishRateCi:wilsonInterval(t.finishes,t.starts),
+    dnfInclusiveMedian:dnfs>0?dnfInclusive:null,fieldSize,
+    mechanicalUpperRatePct,
     mechanicalPer1000Laps:t.completedLaps>0&&t.lapExposureEntries===t.starts?1000*(t.puRetirements+t.chassisRetirements)/t.completedLaps:null,
     mechanicalRatePct:t.starts?100*(t.puRetirements+t.chassisRetirements)/t.starts:null};});
   const ordered=sorted(resultRows,{
@@ -1615,6 +1569,7 @@ function pitSummary(events, teams) {
     return {mean:avg(timed),median:median(timed),fastest:timed.length?Math.min(...timed):null,
       trimmed:timed.length>=10?avg(trimmed):null,winsorized:timed.length>=10?avg(winsorized):null,
       mad:timed.length>=4?median(timed.map(v=>Math.abs(v-median(timed)))):null,
+      ci90:medianInterval(timed),outliers5s:timed.filter(v=>v>5).length,
       p10:timed.length>=10?percentile(timed,.1):null,p25:percentile(timed,.25),p75:percentile(timed,.75),p90:timed.length>=10?percentile(timed,.9):null,count:timed.length};
   };
   const laneByEvent=new Map();
@@ -1673,7 +1628,7 @@ function renderPits(teams) {
   const pending=data.total-data.loaded-failures.length;
   const note=`${data.loaded}/${data.total} race${data.total===1?'':'s'} loaded${pending>0?' · loading pit timing…':''}${failures.length?` · ${failures.length} race${failures.length===1?'':'s'} unavailable`:''}. Stationary is the broadcast-style time stopped at the box; pit-lane time includes the stop. Raw summaries weight every timed visit; GP-relative lane summaries compare each team or driver's GP median with the median of team GP medians, then give each GP equal weight. Mean includes long stops; median shows a typical visit; the middle-50% spread shows consistency (≥4 samples); P10 and P90 show the quick and slow tails (≥10 samples). Missing stationary times are never inferred.`;
   const chartRowsFor=driver=>sorted(driver?data.drivers:data.teams,{pitName:r=>driver?r.driver:r.team,pitTeam:r=>r.team,pitMean:r=>r[measure].mean,pitMedian:r=>r[measure].median,pitTrimmed:r=>r[measure].trimmed,pitWinsorized:r=>r[measure].winsorized,pitFastest:r=>r[measure].fastest,pitP10:r=>r[measure].p10,pitP90:r=>r[measure].p90,pitSpread:r=>pitMiddleSpread(r[measure]),pitCount:r=>r[measure].count,pitEvents:r=>r.eventCount},'pitMedian')
-    .map(r=>({...r,displayName:driver?r.driver:r.team,logoTeam:r.team,evidenceLabel:`${r[measure].count} ${relativeLane?'GPs':'visits'}`,chartValue:pitChartMetric==='spread'?pitMiddleSpread(r[measure]):r[measure][pitChartMetric]}));
+    .map(r=>({...r,displayName:driver?r.driver:r.team,logoTeam:r.team,ci90:r[measure].ci90,evidenceLabel:`${r[measure].count} ${relativeLane?'GPs':'visits'}`,chartValue:pitChartMetric==='spread'?pitMiddleSpread(r[measure]):r[measure][pitChartMetric]}));
   const chartTitle=pitChartMetric==='trimmed'?'10% trimmed mean':pitChartMetric==='winsorized'?'10% winsorized mean':pitChartMetric==='spread'?'Middle-50% spread':pitChartMetric==='p10'?'P10 quick-end time':pitChartMetric==='p90'?'P90 slow-tail time':pitChartMetric==='mean'?'Mean time':pitChartMetric==='fastest'?(relativeLane?'Best GP gap':'Quickest visit'):'Median time';
   // Rendered by src/views/PitsView.tsx; its data-pit-* buttons are handled below.
   const sample=r=>({...r[measure],spread:pitMiddleSpread(r[measure])});
@@ -1692,7 +1647,7 @@ function renderPits(teams) {
         ? `75th minus 25th percentile · at least four ${relativeLane?'GPs':'visits'} · lower is more consistent`
         : pitChartMetric==='p10'||pitChartMetric==='p90'?`${pitChartMetric==='p10'?'10th':'90th'} percentile · at least ten ${relativeLane?'GPs':'visits'} · lower is better`
         : relativeLane?'Equal-weighted GP median gaps; zero is the GP field median':'Visit-weighted seconds · lower is faster',
-      benchmark:relativeLane&&pitChartMetric!=='spread'?'0 = GP field median':undefined,valueKey:'chartValue',labelKey:'team',unit:' s',digits:3,signedValue:relativeLane&&pitChartMetric!=='spread',preserveSignedValues:relativeLane&&pitChartMetric!=='spread',zeroBaseline:true},
+      benchmark:relativeLane&&pitChartMetric!=='spread'?'0 = GP field median':undefined,valueKey:'chartValue',labelKey:'team',unit:' s',digits:3,signedValue:relativeLane&&pitChartMetric!=='spread',preserveSignedValues:relativeLane&&pitChartMetric!=='spread',zeroBaseline:true,intervalKey:pitChartMetric==='median'?'ci90':undefined},
     emptyMessage:pending>0?'Loading published pit timings… measured visits will appear as each selected race is received.':['trimmed','winsorized','p10','p90'].includes(pitChartMetric)?'This statistic needs at least ten measured visits (or ten GPs in GP-relative mode).':pitChartMetric==='spread'?'At least four samples per team or driver are needed for the middle-50% chart.':pitMeasure==='stop'?'No published stationary-stop times for the selected races. Pit-lane timing is a separate measurement; select Pit lane to view it.':'No timed pit-lane visits for the selected races yet.',
     rows:ordered.map(r=>({...r,sample:sample(r)})),
     sort:Object.fromEntries([['pitName',isDriver?'Driver':'Team',1],['pitTeam','Team',1],['pitMean','Mean',1],['pitMedian','Median',1],
@@ -1736,9 +1691,11 @@ function huberRegression(rounds, paces) {
   let medRes = median(res);
   let mad = median(res.map(r => Math.abs(r - medRes)));
   let s = 1.4826 * mad;
-  if (!finite(s) || s < 1e-6) return { slope: b, intercept: a };
+  if (!finite(s) || s < 1e-6) return { slope: b, intercept: a, slopeSe: 0, tStat: Math.abs(b) > 1e-6 ? 999 : null };
 
+  let slope=b,slopeSe=null,tStat=null;
   const c = 1.345;
+  let finalWeights=Array(n).fill(1),finalWDen=den;
   for (let iter = 0; iter < 50; iter++) {
     let wSum = 0, wXSum = 0, wYSum = 0;
     const weights = [];
@@ -1758,6 +1715,7 @@ function huberRegression(rounds, paces) {
       wNum += weights[i] * (rounds[i] - wXMean) * (paces[i] - wYMean);
       wDen += weights[i] * (rounds[i] - wXMean) * (rounds[i] - wXMean);
     }
+    finalWeights = weights; finalWDen = wDen;
     const bNew = wDen > 0 ? wNum / wDen : b;
     const aNew = wYMean - bNew * wXMean;
     if (Math.abs(bNew - b) < 1e-6) {
@@ -1766,22 +1724,34 @@ function huberRegression(rounds, paces) {
     }
     b = bNew; a = aNew;
     res = paces.map((p, i) => p - (a + b * rounds[i]));
-    const newMad = median(res.map(r => Math.abs(r)));
+    const newMed = median(res);
+    const newMad = median(res.map(r => Math.abs(r - newMed)));
     s = Math.max(1e-6, 1.4826 * newMad);
   }
-  return { slope: b, intercept: a };
+  if (n >= 3 && finalWDen > 0) {
+    res = paces.map((p, i) => p - (a + b * rounds[i]));
+    const wRss = res.reduce((acc, r, i) => acc + finalWeights[i] * r * r, 0);
+    const sigma2 = wRss / Math.max(1, n - 2);
+    slopeSe = Math.sqrt(sigma2 / finalWDen);
+    tStat = slopeSe > 1e-9 ? Math.abs(b) / slopeSe : (Math.abs(b) > 1e-6 ? 999 : null);
+  }
+  return { slope: b, intercept: a, slopeSe, tStat };
 }
 
 
 function renderTrend(teams) {
   // Rendered by src/views/TrendView.tsx; its data-trend-view buttons are handled below.
   if (!context?.season) return reactView('trend',{single:true,event:events[0]?.name||'Grand Prix'});
+  const wetRounds=new Set(events.filter(e=>e.Q?.teams?.some(t=>t.lap?.rain===true||['INTERMEDIATE','WET'].includes(String(t.lap?.compound||'').toUpperCase()))).map(e=>e.name));
+  const dryTotal=events.filter(e=>e.Q&&!wetRounds.has(e.name)).length;
+  const wetExcluded=dryTotal>=4?[...wetRounds]:[];
   const trendRows = teams.map(t => {
     // Track-evolution-adjusted gaps: a team moving from Q1 exits to Q3 runs
-    // must not show the ~1% Q1->Q3 track gain as car development.
-    const valid = t.q.filter(q => finite(q.adjusted)).map(q => ({...q, pace: q.adjusted})).sort((a,b)=>a.round-b.round);
+    // must not show the ~1% Q1->Q3 track gain as car development. Wet qualifying
+    // events are screened out when >=4 dry events remain so wet lotteries do not masquerade as updates.
+    const valid = t.q.filter(q => finite(q.adjusted)&&!wetExcluded.includes(q.event)).map(q => ({...q, pace: q.adjusted})).sort((a,b)=>a.round-b.round);
     let first = null, last = null, label = '';
-    let slopePerRound = null;
+    let slopePerRound = null, shiftSe = null, ci90 = null, tStat = null, significant = false;
     let modelledShift = null;
     let leaveEventRange = null, fit = null;
     const n = valid.length;
@@ -1797,6 +1767,12 @@ function renderTrend(teams) {
       if(finite(h.slope)&&finite(h.intercept))fit=[valid[0].round,valid.at(-1).round].map(round=>({round,pace:h.intercept+h.slope*round}));
       const roundSpan = valid.at(-1).round - valid[0].round;
       modelledShift = finite(slopePerRound) ? slopePerRound * roundSpan : null;
+      if (finite(h.slopeSe) && finite(modelledShift)) {
+        shiftSe = h.slopeSe * roundSpan;
+        ci90 = [modelledShift - 1.645 * shiftSe, modelledShift + 1.645 * shiftSe];
+        tStat = h.tStat;
+        significant = n >= 6 && finite(tStat) && tStat >= 1.96;
+      }
       if(n>=5){
         const rates=valid.map((_,i)=>{const subset=valid.filter((_,j)=>j!==i);return huberRegression(subset.map(q=>q.round),subset.map(q=>q.pace)).slope;}).filter(finite);
         if(rates.length)leaveEventRange=[Math.min(...rates),Math.max(...rates)];
@@ -1814,7 +1790,7 @@ function renderTrend(teams) {
     }
     const sampleTier = n >= 15 ? 'Broad (≥15 events)' : n >= 10 ? 'Moderate (10–14 events)' : 'Limited (<10 events)';
     const sampleTierClass = n >= 15 ? 'is-fast' : n >= 10 ? 'is-mid' : 'is-slow';
-    return { team: t, valid, first, last, change, midSeason, modelledShift, slopePerRound, fit, leaveEventRange, sampleTier, sampleTierClass, label, count: n };
+    return { team: t, valid, first, last, change, midSeason, modelledShift, slopePerRound, shiftSe, ci90, tStat, significant, fit, leaveEventRange, sampleTier, sampleTierClass, label, count: n };
   });
 
   const ordered = sorted(trendRows, {
@@ -1831,7 +1807,7 @@ function renderTrend(teams) {
   const changeKey=trendView==='fitted'?'trendModelled':'trendChange';
   const round = events.find(event => String(event.round) === trendRound);
   const year = $('performanceYear').value;
-  return reactView('trend',{view:trendView,showSensitivity,
+  return reactView('trend',{view:trendView,showSensitivity,wetExcluded,
     rounds: events.map(event => ({round:String(event.round), name:event.name})),
     round: round ? trendRound : '',
     qualifyingHref: round ? window.ApexUrl?.href('session', {year, round:round.round, session:'Qualifying'}) : null,
@@ -1841,7 +1817,7 @@ function renderTrend(teams) {
     sort:{team:sortHeaderModel('trendTeam','Team'),last:sortHeaderModel('trendLast','Start → latest'),
       change:sortHeaderModel(changeKey,'Change')},
     rows:ordered.map(row=>({team:row.team,first:row.first,last:row.last,label:row.label,count:row.count,sampleTier:row.sampleTier,
-      change:row.change,midSeason:row.midSeason,fittedChange:row.modelledShift,slopePerRound:row.slopePerRound,range:row.leaveEventRange,fit:row.fit,
+      change:row.change,midSeason:row.midSeason,fittedChange:row.modelledShift,slopePerRound:row.slopePerRound,ci90:row.ci90,tStat:row.tStat,significant:row.significant,range:row.leaveEventRange,fit:row.fit,
       points:row.valid.map(q=>({round:q.round,event:q.event,pace:q.pace}))}))});
 }
 
@@ -2010,11 +1986,17 @@ function speedDomainEntities(subject=telemetrySubject) {
   }
   return style;
 }
+// Cross-corner braking MAD spread >= 50% indicates high corner-to-corner variance (e.g. partial zone coverage).
+const BRAKING_HIGH_SPREAD_PCT=50;
 // View data for src/views/SpeedView.tsx (Cornering, Straight line, Braking).
 function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
   const meta=SPEED_DOMAIN_METRICS[key],season=speedDomainSeason(events,subject,key),style=speedDomainEntities(subject);
   const ranked=season.rows.filter(r=>finite(r.value));
   const bestByMean=Math.min(...ranked.map(r=>r.value));
+  // Until both subjects have finished measuring, a short or empty chart is still loading: the first visit used to say
+  // "insufficient" or "no measurement" for the GPs and subject not fetched yet.
+  const pending=running||speedDomainRunning.team||speedDomainRunning.driver;
+  if(pending&&!ranked.length)return {title:title||meta.label,empty:'Loading qualifying telemetry…'};
   if(season.gps&&!ranked.length)return {title:title||meta.label,empty:`Insufficient shared weekends for a ranking. ${season.sharedEvents.length} of ${season.gps} supported GPs overlap. Individual measurements are under Values by GP.`};
   const medians=ranked.map(r=>median(r.perEvent.filter(e=>season.sharedEvents.includes(e.event)).map(e=>e.value)));
   const bestByMedian=Math.min(...medians);
@@ -2024,12 +2006,24 @@ function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
     : `${season.sharedEvents.length} shared of ${season.gps} supported GP${season.gps===1?'':'s'} of ${events.filter(e=>e.Q).length} selected`;
   const sampleNote=season.samplePolicy==='repeat'?'Expanded lap sample':season.otherPolicyGPs?'Single-lap sample':'';
   const other=season.otherPolicyGPs?`${season.otherPolicyGPs} GPs with a different lap sample`:'';
-  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other].filter(Boolean).join(' · ');
-  const rows=season.rows.map(r=>({...(style.get(r.name)||{team:r.name}),value:r.value,missingReason:r.missingReason,traceProvisional:r.provisional,
-    evidenceLabel:season.rivalOverlap?`${r.gps} measured GPs · ${evidence}`:`${season.sharedEvents.length} shared GPs`,evidenceBadge:season.rivalOverlap?'':undefined}));
+  const highSpreadFor=row=>{
+    if(key!=='braking')return [];
+    const seen=season.rivalOverlap?new Set(row.perEvent.map(e=>e.event)):new Set(season.sharedEvents);
+    return events.filter(e=>seen.has(e.name)).map(e=>e.speedDomain?.[subject]?.cars?.[row.name]?.braking)
+      .filter(b=>finite(b?.spread_pct)&&b.spread_pct>=BRAKING_HIGH_SPREAD_PCT);
+  };
+  let anyHighSpread=false;
+  const rows=season.rows.map(r=>{
+    const spreads=highSpreadFor(r);
+    if(spreads.length)anyHighSpread=true;
+    const spreadBadge=spreads.length?(spreads.length===1&&r.perEvent.length===1?`High spread (${Math.round(spreads[0].spread_pct)}%)`:`${spreads.length} high-spread GP${spreads.length===1?'':'s'}`):undefined;
+    return {...(style.get(r.name)||{team:r.name}),value:r.value,range:r.gapRange&&finite(bestByMean)?[bestByMean+r.gapRange[0],bestByMean+r.gapRange[1]]:undefined,missingReason:r.missingReason,traceProvisional:r.provisional,
+      evidenceLabel:season.rivalOverlap?`${r.gps} measured GPs · ${evidence}`:`${season.sharedEvents.length} shared GPs`,evidenceBadge:spreadBadge??(season.rivalOverlap?'':undefined),evidenceWarning:Boolean(spreadBadge)};
+  });
+  const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other,season.rows.some(r=>r.gapRange)?'90% GP-resample range':'',anyHighSpread?`High corner spread (≥${BRAKING_HIGH_SPREAD_PCT}% MAD) flagged`:'',speedDomainLowConfidence(key)?'Low confidence (weak 4 Hz car signal)':''].filter(Boolean).join(' · ');
   // While GPs are still loading an empty chart is pending, not a missing measurement.
-  if(!rows.length)return {title:title||meta.label,empty:running||speedDomainRunning[subject]?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band. Missing values are not zero.':'No supported measurement in the loaded GPs. Missing values are not zero.'};
-  return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,
+  if(!rows.length)return {title:title||meta.label,empty:pending?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band. Missing values are not zero.':'No supported measurement in the loaded GPs. Missing values are not zero.'};
+  return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,intervalKey:rows.some(r=>r.range)?'range':undefined,
     subtitle:`${subtitle?subtitle+' · ':''}${season.rivalOverlap?'':evidence+' · '}0 = best${sensitive?' · Leader changes when GPs are summarized by median':''}${rows.some(r=>r.traceProvisional)?' · ≈ provisional: source gaps >0.6 s':''}`,unit:meta.unit,digits:meta.digits}};
 }
 function speedDomainLowConfidence(key) {
@@ -2044,7 +2038,14 @@ function speedDomainEventTable(keys) {
     const values=Object.fromEntries(keys.map(k=>[k,speedDomainEventValues(result,k)]));
     for(const [name,car] of Object.entries(result.cars)){
       rows.push({event:event.name,team:style.get(name)||{team:name},
-        values:keys.map(k=>signed(values[k][name],SPEED_DOMAIN_METRICS[k].digits,SPEED_DOMAIN_METRICS[k].unit)),
+        values:keys.map(k=>{
+          const formatted=signed(values[k][name],SPEED_DOMAIN_METRICS[k].digits,SPEED_DOMAIN_METRICS[k].unit);
+          if(k==='braking'&&finite(values[k][name])&&finite(car.braking?.spread_pct)&&car.braking.spread_pct>=BRAKING_HIGH_SPREAD_PCT){
+            const coverage=finite(car.braking?.corners)&&finite(car.braking?.expected)?` across ${car.braking.corners}/${car.braking.expected} corners`:'';
+            return `${formatted} · High spread (${Math.round(car.braking.spread_pct)}% MAD${coverage})`;
+          }
+          return formatted;
+        }),
         lapEvidence:car.lap_evidence});
     }
   }
@@ -2120,7 +2121,7 @@ function renderSpeedDomain() {
       ...subjectCharts(key,pill.title,subtitle),events:speedDomainEventTable([key])});
   }
   return reactView('speed',{...head,metric:'braking',lowConfidence:speedDomainLowConfidence('braking'),
-    note:`Average deceleration from brake onset until the car reaches its own apex speed, at every braked corner. Distances come from GPS, and each car is compared with the field at the same speeds, because downforce makes every car brake harder when faster. % longer braking distance than the best ${telemetrySubject==='driver'?'driver':'team'}. The brake flag brackets onset between packets. Timing resolution and GPS registration limit comparisons of small gaps.`,
+    note:`Average deceleration from brake onset until the car reaches its own apex speed, at every braked corner. Distances come from GPS, and each car is compared with the field at the same speeds, because downforce makes every car brake harder when faster. % longer braking distance than the best ${telemetrySubject==='driver'?'driver':'team'}. The brake flag brackets onset between packets. Timing resolution and GPS registration limit comparisons of small gaps. Cross-corner MAD spread ≥${BRAKING_HIGH_SPREAD_PCT}% is flagged as high spread.`,
     ...subjectCharts('braking','Longer braking distance','same speed drop · % longer than the best'),events:speedDomainEventTable(['braking'])});
 }
 function renderMetricBoundaryEvidence(kind){
@@ -2145,6 +2146,19 @@ function hydratePerformanceEvidence(detail) {
   window.ApexPresentation?.arrangePerformance(host,activeMetric);
 }
 root.addEventListener('toggle',event=>{if(event.target.matches('details')&&event.target.open)hydratePerformanceEvidence(event.target);},true);
+// Pointing at an entrant in one ranking marks the same entrant in every other ranking on the view (qualifying beside race
+// pace, teams beside a band), so one team can be followed across the cards without reading each list again.
+let linkedEntrant='';
+const linkEntrant=name=>{
+  if(name===linkedEntrant)return;linkedEntrant=name;
+  const panel=root.querySelector('#performanceMetricPanel');if(!panel)return;
+  panel.classList.toggle('has-linked-entrant',!!name);
+  panel.querySelectorAll('.performance-bar-row.is-linked').forEach(row=>row.classList.remove('is-linked'));
+  if(name)panel.querySelectorAll('.performance-bar-row[data-entrant]').forEach(row=>{if(row.dataset.entrant===name)row.classList.add('is-linked');});
+};
+root.addEventListener('pointerover',event=>{const row=event.target.closest?.('#performanceMetricPanel .performance-bar-row[data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
+root.addEventListener('pointerleave',()=>linkEntrant(''));
+root.addEventListener('focusin',event=>{const row=event.target.closest?.('#performanceMetricPanel .performance-bar-row[data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
 root.addEventListener('input',event=>{
   if(!event.target.matches('[data-evidence-search]'))return;
   const query=event.target.value.trim().toLowerCase();
@@ -2184,18 +2198,19 @@ function restorePerformanceUI(container,state) {
 }
 // Background loaders deliver dozens of results in bursts; re-rendering the
 // whole view for each one blocked the page. Coalesce them to one per frame.
-let renderQueued=false;
+let renderQueued=false,renderTimer=0;
 function scheduleRender() {
   if(renderQueued)return;
   renderQueued=true;
   // A timer, not requestAnimationFrame: frames pause in background tabs, which
   // froze progress until the whole load finished.
-  setTimeout(()=>{renderQueued=false;render();},60);
+  renderTimer=setTimeout(()=>{renderQueued=false;renderTimer=0;render();},60);
 }
 // Haas is drawn darker on light backgrounds (team-colours.js), so the bars are redrawn when the appearance changes.
 if(typeof window!=='undefined')window.addEventListener?.('apex-theme',()=>{try{render();}catch(_){/* not mounted yet */}});
 let renderedStartContext;
 function render() {
+  clearTimeout(renderTimer);renderTimer=0;renderQueued=false;
   // Start execution has its own data. Background pace jobs must not remount
   // the driver inspector or reset the start-type and units controls.
   if(activeMetric==='starts' && context && renderedStartContext===context && root.querySelector('[data-react-view="starts"]'))return;
@@ -2299,7 +2314,7 @@ function renderContent() {
   const modeBar = `<div class="performance-toolbar">${categoryPicker}<div class="performance-mode" role="tablist" aria-label="Performance metric" aria-orientation="horizontal">${modes.map(([key,label])=>`<button type="button" role="tab" data-performance-metric="${key}" aria-controls="performanceMetricPanel" tabindex="${activeMetric===key?0:-1}" aria-selected="${activeMetric===key}"><span class="metric-nav-emoji" aria-hidden="true">${navEmoji[key]}</span>${label}</button>`).join('')}</div>${refreshButton}</div>`;
 
   if(activeMetric==='starts'&&context){
-    root.innerHTML=modeBar+'<div id="performanceMetricPanel" role="tabpanel" aria-label="Starts and restarts">'+reactView('starts',{year:context.year,events:(context.requestedRounds||events).map(e=>e.name)})+'</div>';
+    root.innerHTML=modeBar+'<div id="performanceMetricPanel" role="tabpanel" aria-label="Starts and restarts">'+reactView('starts',{year:Number(context.year),events:[...(context.requestedRounds||events)].sort((a,b)=>b.round-a.round).map(e=>e.name)})+'</div>';
     return;
   }
   if (running && !events.length && activeMetric !== 'pits') {
@@ -2382,7 +2397,6 @@ document.querySelectorAll('[data-analysis-view]').forEach(button=>button.addEven
     const year=new Date().getFullYear();
     $('performanceYear').innerHTML=Array.from({length:year-2017},(_,i)=>`<option value="${year-i}">${year-i}</option>`).join('');
     syncSelect($('performanceYear'));
-    if ($('performanceScope')) syncSelect($('performanceScope'));
     calendarReady=loadCalendar();
     // On the published site the season's analysis is already computed: open on it, not on an empty "click Analyse" page.
     if(!restoringUrl&&publishedAuto())calendarReady.then(()=>{if(!events.length&&!running&&activeScope==='season'){autoRun=true;void analyse();}}).catch(()=>{});
@@ -2466,8 +2480,6 @@ document.querySelectorAll('[data-performance-scope]').forEach(btn => {
     const isSeason = activeScope === 'season';
     const tray = $('performanceTrackTray');
     if (tray) tray.hidden = isSeason;
-    // Satisfy compatibility check: performanceEventField hidden when performanceScope is season
-    if ($('performanceEventField')) $('performanceEventField').hidden=($('performanceScope')?.value === 'season' || activeScope === 'season');
     renderTrackPills();
     updateTrackCount();
     reset();
@@ -2520,22 +2532,6 @@ $('performanceTrackPills')?.addEventListener('click', (ev) => {
   }
   reset();
 });
-
-// Fallback legacy event listeners if present in DOM
-if ($('performanceEvent')) {
-  $('performanceEvent').addEventListener('change', () => {
-    reset();
-    syncSelect($('performanceEvent'));
-  });
-}
-if ($('performanceScope')) {
-  $('performanceScope').addEventListener('change', () => {
-    reset();
-    const isSeason = $('performanceScope').value === 'season';
-    if ($('performanceEventField')) $('performanceEventField').hidden = isSeason;
-    syncSelect($('performanceScope'));
-  });
-}
 
 // Folding the race picker on the click itself, not when results arrive: a shift right after input is not a layout shift.
 $('performanceLoad').addEventListener('click',()=>{autoRun=false;setTrackTrayCollapsed(true);void analyse();});
