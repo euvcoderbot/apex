@@ -220,7 +220,7 @@ function capturePaintHeader(ctx, width, zoom, family) {
 
 function captureFileName(kind) {
   const context = $('#loadedSessionContext')?.textContent || '';
-  const laps = loaded.map(lap => `${lap.code}-L${lap.lap}`).join('-');
+  const laps = loaded.map(lap => `${lapName(lap).replace(' ', '-')}-L${lap.lap}`).join('-');
   const name = [`apex ${context}`, laps, kind === 'all' ? 'all-charts' : kind === 'cards' ? 'laps-speed-delta' : 'speed-delta'].join(' ');
   return `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.png`;
 }

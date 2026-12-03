@@ -5,7 +5,7 @@ function sessionUrlState() {
   if (!sessionEventName || !loadedSessionQuery) return {};
   const query = new URLSearchParams(loadedSessionQuery);
   return {year: query.get('year'), round: query.get('round'), session: query.get('session'),
-    laps: loaded.map(lap => `${lap.code}.${lap.lap}`).join(',')};
+    laps: loaded.filter(lap => !lap.origin).map(lap => `${lap.code}.${lap.lap}`).join(',')};  // a kept lap's session is not this link's
 }
 window.sessionUrlState = sessionUrlState;
 function syncSessionUrl() {
@@ -263,7 +263,7 @@ function renderCornerAnalysis() {
       && Math.abs(item.metric.minimumSpeed - highestMinimumSpeed) < .05;
     return `
       <tr class="corner-measurement-row ${fastest && loaded.length > 1 ? 'is-fastest' : ''} ${highestMinimum && loaded.length > 1 ? 'is-highest-min' : ''}">
-        <th scope="row" class="corner-driver-cell"><span class="corner-driver">${teamLogoMarkup(realDrivers.get(item.lap.code)?.team || drivers.find(driver=>driver[0]===item.lap.code)?.[4], drivers.find(driver=>driver[0]===item.lap.code)?.[1])}<span class="corner-driver-copy"><b>${item.lap.code}</b><small>L${item.lap.lap}</small></span></span></th>
+        <th scope="row" class="corner-driver-cell"><span class="corner-driver">${teamLogoMarkup(lapDriver(item.lap)?.team || drivers.find(driver=>driver[0]===item.lap.code)?.[4], lapDriver(item.lap)?.number ?? drivers.find(driver=>driver[0]===item.lap.code)?.[1])}<span class="corner-driver-copy"><b>${lapName(item.lap)}</b><small>L${item.lap.lap}</small></span></span></th>
         <td class="corner-time"><strong>${Number.isFinite(sectionTime) ? sectionTime.toFixed(3)+'s' : '—'}</strong></td>
         <td class="corner-delta ${deltaClass}"><strong>${Number.isFinite(toReference) ? signedDelta(toReference) : '—'}</strong></td>
         <td class="corner-speed"><strong>${Number.isFinite(item.metric.minimumSpeed) ? item.metric.minimumSpeed.toFixed(1) : '—'}</strong></td>
