@@ -66,7 +66,7 @@ function bindAllChartHover() {
     const sourceGapNotes = new Map();
     const noteSourceGap = (lap, series) => {
       const gap = telemetrySourceGapAt(series, fraction);
-      if (gap) sourceGapNotes.set(telemetryKey(lap), `${lap.code} L${lap.lap}: ${gap.interval.toFixed(3)} s`);
+      if (gap) sourceGapNotes.set(telemetryKey(lap), `${lapName(lap)} L${lap.lap}: ${gap.interval.toFixed(3)} s`);
     };
     if (hoveredChartName === 'Timing delta') noteSourceGap(loaded[0], refSamples);
 
@@ -105,7 +105,7 @@ function bindAllChartHover() {
 
     canvas.setAttribute('aria-valuenow', String(Math.round(fraction * 1000)));
     // Every visible lap, as the tooltip shows them: a screen reader heard only the reference lap's value before.
-    const summary = entries.map(({lap, index, series}) => `${lap.code}: ${readingFor(hoveredChartName, lap, index, series)}`).join(', ');
+    const summary = entries.map(({lap, index, series}) => `${lapName(lap)}: ${readingFor(hoveredChartName, lap, index, series)}`).join(', ');
     canvas.setAttribute('aria-valuetext', [Number.isFinite(maxDistance) ? `${((fraction * maxDistance) / 1000).toFixed(2)} km` : `${Math.round(fraction * 100)}% of lap`, summary].filter(Boolean).join(' · '));
 
     const allChannels = window.hoverAllChannels !== false;
@@ -114,10 +114,10 @@ function bindAllChartHover() {
       const channels = [...document.querySelectorAll('#charts canvas[data-chart]')].map(c => c.dataset.chart).filter(name => chartField[name] || name === 'Timing delta');
       const short = {'Speed trace': 'km/h', 'Timing delta': 'Δ', 'Throttle application': 'Thr %', 'Brake application': 'Brake', Gear: 'Gear', DRS: 'DRS', 'Engine speed': 'rpm'};
       const head = `<tr><th></th>${channels.map(name => `<th${name === hoveredChartName ? ' class="is-hovered"' : ''}>${short[name] || name}</th>`).join('')}</tr>`;
-      const rows = entries.map(({lap, index, series}) => `<tr><th><span style="color: ${getLapColor(lap)}">●</span> ${lap.code} L${lap.lap}</th>${channels.map(name => `<td${name === hoveredChartName ? ' class="is-hovered"' : ''}>${readingFor(name, lap, index, series).replace(/ (km\/h|%|rpm)$/, '')}</td>`).join('')}</tr>`).join('');
+      const rows = entries.map(({lap, index, series}) => `<tr><th><span style="color: ${getLapColor(lap)}">●</span> ${lapName(lap)} L${lap.lap}</th>${channels.map(name => `<td${name === hoveredChartName ? ' class="is-hovered"' : ''}>${readingFor(name, lap, index, series).replace(/ (km\/h|%|rpm)$/, '')}</td>`).join('')}</tr>`).join('');
       body = `<table class="hover-readout">${head}${rows}</table>`;
     } else {
-      body = entries.map(({lap, index, series}) => `<span style="color: ${getLapColor(lap)}">●</span> ${lap.code} L${lap.lap} · <b>${readingFor(hoveredChartName, lap, index, series)}</b>`).join('<br>');
+      body = entries.map(({lap, index, series}) => `<span style="color: ${getLapColor(lap)}">●</span> ${lapName(lap)} L${lap.lap} · <b>${readingFor(hoveredChartName, lap, index, series)}</b>`).join('<br>');
     }
     const lines = [body];
     const zoomedMetres = (traceZoom.end - traceZoom.start) * maxDistance;
@@ -285,7 +285,7 @@ function bindTrackMapHover() {
               if (Number.isFinite(delta)) deltaDisplay = ` · <b>${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(3)}s</b>`;
             }
           }
-          return `<span style="color: ${getLapColor(lap)}">●</span> ${lap.code} L${lap.lap} · <b>${speedDisplay}</b>${deltaDisplay}`;
+          return `<span style="color: ${getLapColor(lap)}">●</span> ${lapName(lap)} L${lap.lap} · <b>${speedDisplay}</b>${deltaDisplay}`;
         });
 
         tooltip.innerHTML = `<b>Track map · ${distanceKM.toFixed(3)} km</b><br>${lines.join('<br>')}`;
@@ -344,8 +344,8 @@ async function drawAll() {
   await Promise.all(promises);
   if (generation !== drawGeneration) return;
   if (failures.length) {
-    loaded = loaded.filter(item => !failures.some(({ lap }) => item.code === lap.code && item.lap === lap.lap));
-    const failed = failures.map(({ lap }) => `${lap.code} L${lap.lap}`).join(', ');
+    loaded = loaded.filter(item => !failures.some(({ lap }) => telemetryKey(item) === telemetryKey(lap)));
+    const failed = failures.map(({ lap }) => `${lapName(lap)} L${lap.lap}`).join(', ');
     notify(`Telemetry is unavailable for ${failed}.`);
     renderLoaded();
     renderSectors();

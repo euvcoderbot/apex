@@ -202,7 +202,7 @@ async function loadCalendar() {
     calendar = payload;
     $('#gp').innerHTML = calendar.map(event => `<option value="${event.round}" data-country="${grandPrixCountryCode(event) || ''}">R${event.round} · ${escapeUI(event.name)}</option>`).join('');
     syncSelectUI($('#gp'));
-    selectLatestCompletedEvent();
+    if (!selectLoadedCircuit()) selectLatestCompletedEvent();
   } catch (error) {
     if (generation !== calendarGeneration || error.name === 'AbortError') return;
     $('#gp').innerHTML = '<option value="">Calendar unavailable — retry season</option>';
@@ -383,6 +383,20 @@ function selectLatestCompletedEvent() {
   populateSessions(latest?.session || null);
 }
 
+// A new season keeps the menus on the circuit on screen (same event name, else the same venue), with the same session, so
+// another year of it is one Load away; the laps on screen then stay to compare (carriedLaps).
+function selectLoadedCircuit() {
+  if (!sessionEventName) return false;
+  const event = calendar.find(item => item.name === sessionEventName)
+    || (sessionLocation && calendar.find(item => item.location === sessionLocation));
+  if (!event) return false;
+  customSelectValues.delete($('#gp'));
+  $('#gp').value = String(event.round);
+  syncSelectUI($('#gp'));
+  populateSessions(loadedSessionName || null);
+  return true;
+}
+
 // UI State Resets
 function clearBeforeSessionLoad() {
   clearTimeout(raceResultRefreshTimer);
@@ -418,6 +432,45 @@ function clearBeforeSessionLoad() {
   const tireCard = $('#tireCard');
   if (tireCard) tireCard.style.display = 'none';
   updateTelemetryVisibility();
+}
+
+// Laps on screen that stay when the next session is the same circuit in another year, so years can be compared lap by
+// lap. Only laps whose telemetry has arrived are kept: a kept lap is never fetched again (its session is gone). The circuit
+// is matched by its key when both sessions have one, otherwise by event name. A lap from the year being loaded is
+// dropped: that year's own laps are in the new session.
+function carriedLaps(payload, nextYear) {
+  if (!loaded.length || !Number.isFinite(sessionYear) || !Number.isFinite(nextYear)) return [];
+  const keys = [sessionCircuitKey, payload.circuit_key];
+  const sameCircuit = keys.every(Number.isInteger) ? keys[0] === keys[1] : !!payload.event && payload.event === sessionEventName;
+  if (!sameCircuit) return [];
+  const sectors = ['s1', 's2', 's3'];
+  const best = values => { const finite = values.filter(v => Number.isFinite(v) && v > 0); return finite.length ? Math.min(...finite) : null; };
+  const personal = code => sectors.map(field => best((realDrivers.get(code)?.laps || []).map(lap => lap[field])));
+  const field = sectors.map((_, i) => best([...realDrivers.keys()].map(code => personal(code)[i])));
+  return loaded.filter(lap => (lap.origin ? lap.origin.year : sessionYear) !== nextYear).flatMap(lap => {
+    const key = telemetryKey(lap), samples = telemetryCache.get(key);
+    if (!samples?.length) return [];
+    const driver = realDrivers.get(lap.code);
+    const origin = lap.origin || {year: sessionYear, session: loadedSessionName, event: sessionEventName,
+      driver: driver && {code: driver.code, name: driver.name, number: driver.number, team: driver.team, team_color: driver.team_color},
+      sectorBests: {personal: personal(lap.code), session: field}};
+    const kept = {...lap, origin};
+    return [{lap: kept, samples, colour: lapColorOverrides.get(key), hidden: hiddenTraceKeys.has(key)}];
+  });
+}
+
+function restoreCarriedLaps(carried) {
+  for (const {lap, samples, colour, hidden} of carried) {
+    const key = telemetryKey(lap);
+    loaded.push(lap);
+    telemetryCache.set(key, samples);
+    if (colour) lapColorOverrides.set(key, colour);
+    if (hidden) hiddenTraceKeys.add(key);
+  }
+  if (carried.length) {
+    const years = [...new Set(carried.map(({lap}) => lap.origin.year))].sort().join(', ');
+    notify(`Kept ${carried.length} ${carried.length === 1 ? 'lap' : 'laps'} from ${years} to compare.`, 'info');
+  }
 }
 
 // Main Session API Loader
@@ -462,7 +515,9 @@ async function loadRealSession() {
       const affected=payload.drivers.filter(d=>d.lap_data_complete===false || d.telemetry_missing_laps?.length).map(d=>d.code);
       notify(`Source laps or telemetry are incomplete${affected.length?' for '+affected.join(', '):''}. Only supported data is shown; missing data is not estimated.`, 'info');
     }
+    const carried = carriedLaps(payload, Number(new URLSearchParams(requestedQuery).get('year')));
     clearBeforeSessionLoad();
+    restoreCarriedLaps(carried);
     loadedSessionQuery = requestedQuery;
     renderCharts();
     

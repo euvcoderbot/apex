@@ -107,7 +107,7 @@ function renderDrivers() {
       const code = btn.dataset.code;
       if (selected.includes(code)) {
         selected = selected.filter(x => x !== code);
-        loaded = loaded.filter(x => x.code !== code);
+        loaded = loaded.filter(x => x.origin || x.code !== code);
       } else {
         selected.push(code);
       }
@@ -194,7 +194,7 @@ function lapRoles(laps, sessionName) {
 function toggleLoadedLap(code, lapNum) {
   const lapObj = realDrivers.get(code)?.laps?.find(item => item.lap === lapNum);
   if (!lapObj || (!Number.isFinite(lapObj.time) && !lapObj.in_lap && !lapObj.out_lap)) return;
-  const index = loaded.findIndex(item => item.code === code && item.lap === lapNum);
+  const index = loaded.findIndex(item => !item.origin && item.code === code && item.lap === lapNum);
   if (index === -1) {
     loaded.push({ code, lap: lapNum, time: lapObj.out_lap ? null : lapObj.time, real: lapObj });
     mapView = 'comparison';
@@ -217,7 +217,7 @@ function renderStints() {
 
   const isAllFastestLoaded = selected.every(code => {
     const fastest = fastestTimedLap(realDrivers.get(code));
-    return fastest && loaded.some(item => item.code === code && item.lap === fastest.lap);
+    return fastest && loaded.some(item => !item.origin && item.code === code && item.lap === fastest.lap);
   });
 
   const toolbar = `
@@ -238,7 +238,7 @@ function renderStints() {
 
     const timedLaps = driver.laps.filter(ApexLapRules.completed); // driven line to line, deleted times included
     const fastest = fastestTimedLap(driver);
-    const fastestLoaded = fastest && loaded.some(item => item.code === code && item.lap === fastest.lap);
+    const fastestLoaded = fastest && loaded.some(item => !item.origin && item.code === code && item.lap === fastest.lap);
     const hasQualifyingPhases = /^(Qualifying|Q|Sprint Qualifying|Sprint Shootout|SQ)$/i.test(loadedSessionName)
       || driver.laps.some(lap => /^Q[1-3]$/.test(lap.phase || ''));
     const phaseFor = lap => /^Q[1-3]$/.test(lap.phase || '') ? lap.phase : 'Unassigned';
@@ -272,7 +272,7 @@ function renderStints() {
     const qualifyingRuns = [...new Set(activeLaps.map(lap => lap.stint))];
     const roles = lapRoles(driver.laps, loadedSessionName);
     const lapButtons = activeLaps.map(lap => {
-      const isLoaded = loaded.some(item => item.code === code && item.lap === lap.lap);
+      const isLoaded = loaded.some(item => !item.origin && item.code === code && item.lap === lap.lap);
       const flag = `L${lap.lap}`;
       const role = roles.get(lap.lap);
       const classes = ['lap', 'lap-chip', ['in', 'out', 'inOut'].includes(role?.kind) ? 'in-out' : '', ['warm', 'prep', 'cool', 'flag', 'red'].includes(role?.kind) ? 'is-preparation' : '', role?.kind === 'push' ? 'is-push' : '', ['abort', 'deleted'].includes(role?.kind) ? 'is-abort' : '', isLoaded ? 'selected' : ''].filter(Boolean).join(' ');
@@ -362,8 +362,8 @@ function renderLoaded() {
     const gap = index && referenceTime != null && measured != null ? measured - referenceTime : null;
     const difference = gap == null ? '' : (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(3) + ' s';
     return `
-    <div class="loaded-lap-pill ${index === 0 ? 'reference' : ''}" style="--team:${getLapColor(item)}" data-motion-key="comparison-${item.code}-${item.lap}" data-index="${index}">
-      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${item.code}-${item.lap}" aria-pressed="${index === 0}" title="Use ${item.code} lap ${item.lap} as reference"><b>${item.code}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><strong>${item.real?.display_time_estimated ? '~' : ''}${time(Number.isFinite(item.real?.display_time) ? item.real.display_time : item.time)}</strong>${difference ? '<small class="comparison-lap-gap">' + difference + '</small>' : ''}<span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${item.code}-${item.lap}" data-remove="${index}" aria-label="Remove ${item.code} lap ${item.lap}">×</button>
+    <div class="loaded-lap-pill ${index === 0 ? 'reference' : ''}" style="--team:${getLapColor(item)}" data-motion-key="comparison-${telemetryKey(item)}" data-index="${index}">
+      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${telemetryKey(item)}" aria-pressed="${index === 0}" title="Use ${lapName(item)} lap ${item.lap} as reference"><b>${lapName(item)}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><strong>${item.real?.display_time_estimated ? '~' : ''}${time(Number.isFinite(item.real?.display_time) ? item.real.display_time : item.time)}</strong>${difference ? '<small class="comparison-lap-gap">' + difference + '</small>' : ''}<span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${telemetryKey(item)}" data-remove="${index}" aria-label="Remove ${lapName(item)} lap ${item.lap}">×</button>
     </div>`;
   }).join(''));
   
@@ -419,13 +419,15 @@ function renderSectors() {
   const sessionBests = sectorFields.map((field, sectorIndex) => finiteMinimum(
     [...personalBests.values()].map(best => best[sectorIndex])
   ));
-  const sectorState = (code, sectorIndex, value) => {
+  // A lap kept from another year is coloured against its own session's bests, frozen when it was kept.
+  const bestsFor = item => item.origin ? item.origin.sectorBests : {personal: personalBests.get(item.code), session: sessionBests};
+  const sectorState = (item, sectorIndex, value) => {
     if (!Number.isFinite(value)) return { className: 'is-unset', label: 'No sector time' };
-    const tolerance = .0005;
-    if (Number.isFinite(sessionBests[sectorIndex]) && Math.abs(value - sessionBests[sectorIndex]) <= tolerance) {
+    const tolerance = .0005, bests = bestsFor(item);
+    if (Number.isFinite(bests.session?.[sectorIndex]) && Math.abs(value - bests.session[sectorIndex]) <= tolerance) {
       return { className: 'is-session-best', label: 'Session best' };
     }
-    const personal = personalBests.get(code)?.[sectorIndex];
+    const personal = bests.personal?.[sectorIndex];
     if (Number.isFinite(personal) && Math.abs(value - personal) <= tolerance) {
       return { className: 'is-personal-best', label: 'Personal best' };
     }
@@ -462,7 +464,7 @@ function renderSectors() {
       label: `S${sectorIndex + 1}`,
       value: lap[field],
       reference: refLap[field],
-      state: sectorState(item.code, sectorIndex, lap[field]),
+      state: sectorState(item, sectorIndex, lap[field]),
       quickest: Number.isFinite(lap[field]) && Number.isFinite(comparedBests[sectorIndex]) && Math.abs(lap[field] - comparedBests[sectorIndex]) <= .0005,
     }));
     const conditions = lap.conditions || {};
@@ -479,12 +481,12 @@ function renderSectors() {
     const tyreAge = Number.isFinite(lap.tyre_life) ? Math.max(1, Math.round(lap.tyre_life)) : null;
     const tyreLife = tyreAge === null ? '' : `Tyre lap ${tyreAge}`;
     // The driver's ideal lap in this session: the sum of their best three sectors.
-    const own = personalBests.get(item.code);
+    const own = bestsFor(item).personal;
     const ideal = own && own.every(Number.isFinite) ? own.reduce((a, b) => a + b, 0) : null;
     return `
-      <article class="lap-summary-card has-conditions" data-motion-key="summary-${item.code}-${item.lap}" style="--team:${color}">
+      <article class="lap-summary-card has-conditions" data-motion-key="summary-${telemetryKey(item)}" style="--team:${color}">
         <header>
-          <span class="summary-driver" title="${item.code} · lap ${item.lap}">${teamLogoMarkup(realDrivers.get(item.code)?.team || drivers.find(driver=>driver[0]===item.code)?.[4], drivers.find(driver=>driver[0]===item.code)?.[1])}<b>${item.code}</b><span class="summary-lap-label">Lap ${item.lap}</span>${i === 0 ? '<em>REF</em>' : ''}</span>
+          <span class="summary-driver" title="${lapName(item)} · lap ${item.lap}">${teamLogoMarkup(lapDriver(item)?.team || drivers.find(driver=>driver[0]===item.code)?.[4], lapDriver(item)?.number ?? drivers.find(driver=>driver[0]===item.code)?.[1])}<b>${lapName(item)}</b><span class="summary-lap-label">Lap ${item.lap}</span>${i === 0 ? '<em>REF</em>' : ''}</span>
           <span class="summary-tyre ${compoundClass}">${compoundBadgeMarkup(lap.compound)}<span class="summary-tyre-copy"><b>${compound}</b>${tyreLife ? `<small>${tyreLife}</small>` : ''}</span></span>
         </header>
         ${conditionsHtml}

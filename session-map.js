@@ -415,7 +415,7 @@ function renderMiniSectorMap() {
   legend.innerHTML = `<span class="map-north" aria-label="North is up"><svg viewBox="0 0 16 20" width="12" height="16" aria-hidden="true"><path d="M8 1 14 18 8 14 2 18Z" fill="currentColor"/></svg>N</span>${windText}` + legendIndexes.map(index => {
     const lap = mapEntries[index]?.lap;
     if (!lap) return '';
-    return `<span class="legend-item"><i class="legend-color" style="--team:${getLapColor(lap)}"></i>${lap.code} L${lap.lap}</span>`;
+    return `<span class="legend-item"><i class="legend-color" style="--team:${getLapColor(lap)}"></i>${lapName(lap)} L${lap.lap}</span>`;
   }).join('') + (levelSegments ? `<span class="legend-item" title="The quickest two laps are closer than the telemetry can separate over this segment (5 ms or more, by length).">${levelSegments} level <i class="legend-color is-level" aria-hidden="true"></i></span>` : '')
     + (unavailableSegments ? `<span class="legend-item" title="Every selected lap needs a supported positive timing for a segment to be compared.">${unavailableSegments} unavailable <i class="legend-color is-missing" aria-hidden="true"></i></span>` : '');
 }

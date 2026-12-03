@@ -41,7 +41,7 @@ test('keyboard telemetry readout keeps estimates, partial-lap delta and visible 
   const nodes=Object.fromEntries(['telemetryDataAccess','telemetrySample','telemetrySampleDistance','telemetrySampleRows','telemetrySampleStatus','year'].map(id=>[id,{open:true,value:id==='year'?'2026':'250',setAttribute(k,v){this[k]=v;}}]));
   const reference={code:'VER',lap:1},partial={code:'LEC',lap:2,real:{out_lap:true}},calls=[];
   const series=[{Distance:0},{Distance:6000}];
-  const box={window:{},$:s=>nodes[s.slice(1)],loaded:[reference,partial],telemetryCache:new Map([['VER',series],['LEC',series]]),telemetryKey:l=>l.code,
+  const box={window:{},$:s=>nodes[s.slice(1)],loaded:[reference,partial],telemetryCache:new Map([['VER',series],['LEC',series]]),telemetryKey:l=>l.code,lapName:l=>l.code,
     visibleTraceLaps:()=>[{lap:reference,index:0},{lap:partial,index:1}],traceTelemetryValue:(samples,fraction,field)=>{calls.push([fraction,field]);return field==='Speed'?301.25:75;},
     interpolate:(samples,distance,field)=>field==='Brake'?0:8,telemetrySourceGapAt:()=>null,escapeUI:s=>s,displayDeltaAt:()=>.1,circuitReferenceTelemetry:()=>({lap:reference,samples:series}),telemetryChannelGapRanges:()=>[]};
   vm.createContext(box);const source=read('session-charts.js');

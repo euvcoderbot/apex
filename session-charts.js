@@ -236,9 +236,9 @@ function renderTraceVisibilityControls() {
     const displayTime=Number.isFinite(lap.real?.display_time)?lap.real.display_time:lap.time;
     const lapLabel=`${lap.real?.display_time_estimated?'~':''}${time(displayTime)}${displayTime<60?'s':''}`;  // 1:35.130, as on the lap cards; a seconds-only lap keeps its unit
     // One chart-key pill (as the lap chart's legend): the colour dot opens a colour picker, the rest shows or hides the trace.
-    return `<div class="trace-pill-group" style="--team:${getLapColor(lap)}"><label class="trace-swatch"${window.apexDriverFaces?.img(realDrivers.get(lap.code)?.name) ? ' data-face' : ''} title="Change ${lap.code} lap ${lap.lap} colour">${(() => { const f = window.apexDriverFaces?.img(realDrivers.get(lap.code)?.name); return f ? f : ''; })()}<input type="color" value="${getLapColor(lap)}" data-lap-color="${key}" aria-label="Change ${lap.code} lap ${lap.lap} trace colour"></label><label class="trace-driver-chip ${visible ? 'is-visible' : ''}" style="--team:${getLapColor(lap)}" title="${visible ? 'Hide' : 'Show'} ${lap.code} lap ${lap.lap}">
+    return `<div class="trace-pill-group" style="--team:${getLapColor(lap)}"><label class="trace-swatch"${window.apexDriverFaces?.img(lapDriver(lap)?.name) ? ' data-face' : ''} title="Change ${lapName(lap)} lap ${lap.lap} colour">${(() => { const f = window.apexDriverFaces?.img(lapDriver(lap)?.name); return f ? f : ''; })()}<input type="color" value="${getLapColor(lap)}" data-lap-color="${key}" aria-label="Change ${lapName(lap)} lap ${lap.lap} trace colour"></label><label class="trace-driver-chip ${visible ? 'is-visible' : ''}" style="--team:${getLapColor(lap)}" title="${visible ? 'Hide' : 'Show'} ${lapName(lap)} lap ${lap.lap}">
       <input type="checkbox" data-trace-key="${key}" ${visible ? 'checked' : ''} ${disableLast ? 'disabled' : ''}>
-      <b>${lap.code}</b><small>${lapLabel}</small>
+      <b>${lapName(lap)}</b><small>${lapLabel}</small>
     </label></div>`;
   }).join('');
 
@@ -422,7 +422,7 @@ function renderTelemetryReadout() {
     const delta=window.ApexTelemetryFrame?.partial()||lap.real?.out_lap||loaded[0]?.real?.out_lap?null:index===0?0:typeof displayDeltaAt==='function'?displayDeltaAt(samples,reference,fraction):deltaAt(samples,reference,fraction*maxDistance);
     const deltaText=Number.isFinite(delta)?(delta>=0?'+':'')+delta.toFixed(3):'—';
     const sourceGap=telemetrySourceGapAt(samples,fraction);
-    return {label:`${lap.code} L${lap.lap}${index===0?' (reference)':''}${sourceGap?' · '+sourceGap.interval.toFixed(3)+' s source gap':''}`,values,deltaText};
+    return {label:`${lapName(lap)} L${lap.lap}${index===0?' (reference)':''}${sourceGap?' · '+sourceGap.interval.toFixed(3)+' s source gap':''}`,values,deltaText};
   });
   $('#telemetrySampleRows').innerHTML=rows.length?rows.map(({label,values,deltaText})=>`<tr><th scope="row">${escapeUI(label)}</th><td>${values.Speed}</td><td>${deltaText}</td><td>${values.Throttle}</td><td>${values.Brake}</td><td>${values.nGear}</td>${Number($('#year').value)<2026?'<td>'+values.DRS+'</td>':''}</tr>`).join(''):'<tr><td colspan="7">Load a lap to inspect its telemetry.</td></tr>';
   $('#telemetrySampleStatus').textContent=rows.length?distance+' · '+rows.map(row=>row.label+': '+row.values.Speed+' km/h').join('; '):'Load a lap to inspect its telemetry.';

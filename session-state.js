@@ -723,10 +723,10 @@ function shadeColour(hex, toward, share) {
 function getLapColor(lap) {
   const chosen = lapColorOverrides.get(telemetryKey(lap));
   if (chosen) return chosen;
-  const base = getDriverColor(lap.code);
-  const index = loaded.findIndex(item => item.code === lap.code && item.lap === lap.lap);
+  const base = lapBaseColour(lap), key = telemetryKey(lap);
+  const index = loaded.findIndex(item => telemetryKey(item) === key);
   if (index <= 0) return base;
-  const before = loaded.slice(0, index).filter(item => !lapColorOverrides.has(telemetryKey(item)) && getDriverColor(item.code) === base).length;
+  const before = loaded.slice(0, index).filter(item => !lapColorOverrides.has(telemetryKey(item)) && lapBaseColour(item) === base).length;
   return before === 0 ? base : before === 1 ? shadeColour(base, 255, .45) : shadeColour(base, 0, .35);
 }
 
@@ -762,8 +762,25 @@ async function readApiResponse(response) {
   }
 }
 
+// A lap kept from another year at the same circuit (session-loader.js, carriedLaps) has an `origin`: its year, session,
+// driver and sector bests, frozen when it was loaded. Its key names the year, so VER lap 12 of 2024 and of 2025 are two laps.
 function telemetryKey(lap) {
-  return `${lap.code}:${lap.lap}`;
+  return `${lap.origin ? lap.origin.year + '/' : ''}${lap.code}:${lap.lap}`;
+}
+// How a lap's driver is written wherever laps from two years can meet: "VER" in its own session, "VER 2024" when kept.
+function lapName(lap) {
+  return lap.origin ? `${lap.code} ${lap.origin.year}` : lap.code;
+}
+// The driver as entered in the lap's own session (a kept lap's team can differ from this year's).
+function lapDriver(lap) {
+  return lap.origin ? lap.origin.driver : realDrivers.get(lap.code);
+}
+function lapBaseColour(lap) {
+  if (!lap.origin) return getDriverColor(lap.code);
+  const colour = lap.origin.driver?.team_color;
+  if (!colour) return '#777777';
+  const hex = /^#/.test(colour) ? colour : '#' + colour;
+  return typeof window !== 'undefined' && window.apexTeamColour ? window.apexTeamColour(hex) : hex;
 }
 
 // Team marks are resolved by the session's team, never by a driver's current team: a historical session keeps its team's
