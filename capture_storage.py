@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 
 @contextmanager
@@ -22,15 +23,20 @@ def storage_lock(folder):
     try:
         if os.fstat(descriptor).st_size==0:os.write(descriptor,b' ')
         os.lseek(descriptor,0,os.SEEK_SET)
-        try:
-            if os.name=='nt':
-                import msvcrt
-                msvcrt.locking(descriptor,msvcrt.LK_NBLCK,1)
-            else:
-                import fcntl
-                fcntl.flock(descriptor,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except OSError as error:
-            raise RuntimeError('Another capture is updating the index; retry after it finishes.') from error
+        deadline=time.monotonic()+6
+        while True:
+            try:
+                if os.name=='nt':
+                    import msvcrt
+                    msvcrt.locking(descriptor,msvcrt.LK_NBLCK,1)
+                else:
+                    import fcntl
+                    fcntl.flock(descriptor,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                break
+            except OSError as error:
+                if error.errno not in (11,13,36) or time.monotonic()>=deadline:
+                    raise RuntimeError('Another capture is updating the index; retry after it finishes.') from error
+                time.sleep(.1)
         acquired=True
         # Diagnostic only: never use these bytes to decide whether to steal a lock.
         os.lseek(descriptor,1,os.SEEK_SET)
