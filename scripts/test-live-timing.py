@@ -290,6 +290,34 @@ class Replay(unittest.TestCase):
         self.assertAlmostEqual(source.base, T0 + 1 - 1.2, places=3)
         self.assertEqual(len(state.telemetry['1']), 1)
 
+    def test_sector_three_previous_value_survives_the_lap_reset(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'81': {'Sectors': [
+            {'Value': '31.139'}, {'Value': '42.343'}, {'Value': '23.956'}
+        ]}}})
+        state.apply('TimingData', {'Lines': {'81': {'Sectors': {'2': {
+            'Value': '', 'PreviousValue': '23.956', 'Segments': {'0': {'Status': 2049}}
+        }}}}})
+        sectors = state.snapshot()['drivers'][0]['sectors']
+        self.assertEqual([s['time'] for s in sectors], ['31.139', '42.343', None])
+        self.assertEqual(sectors[2]['previous_time'], '23.956')
+        self.assertEqual(sectors[2]['segments'], [2049])
+
+    def test_replay_clock_excludes_time_spent_rebuilding_history(self):
+        from unittest.mock import patch
+
+        clock = [0.0]
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=2, start=10)
+        with patch.object(source, '_load', return_value=[
+            (0, 'SessionInfo', {}), (10, 'SessionStatus', {}), (12, 'SessionStatus', {})
+        ]), patch.object(lt.time, 'monotonic', side_effect=lambda: clock[0]), patch.object(
+            state, 'apply', side_effect=lambda topic, data, timestamp: clock.__setitem__(0, 8) if timestamp == 0 else None
+        ), patch.object(source.stop_event, 'wait', return_value=False) as wait:
+            source.run()
+        wait.assert_called_once_with(1)
+        self.assertEqual(source.detail['position'], 12)
+
     def test_replay_without_cached_data_explains_itself(self):
         source = lt.ReplaySource(lt.LiveState(), '/static/x/', fetch=lambda path, topic: None)
         source.run()

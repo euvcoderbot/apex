@@ -691,7 +691,8 @@ class LiveState:
                     # lane, 0 not yet run.
                     segments = [int(seg.get('Status') or 0) if isinstance(seg, dict) else 0 for seg in _seq(sector.get('Segments'))]
                     sectors.append({'time': sector.get('Value') or None, 'personal': bool(sector.get('PersonalFastest')),
-                                    'overall': bool(sector.get('OverallFastest')), 'segments': segments})
+                                    'overall': bool(sector.get('OverallFastest')), 'segments': segments,
+                                    'previous_time': sector.get('PreviousValue') or None})
                 best_sectors = [(s_.get('Value') or None) if isinstance(s_, dict) else None for s_ in _seq((stats.get(number) or {}).get('BestSectors'))[:3]]
                 grid = (app.get(number) or {}).get('GridPos')
                 last, best = line.get('LastLapTime') or {}, line.get('BestLapTime') or {}
@@ -1127,13 +1128,18 @@ class ReplaySource(Source):
             self.error = 'This session is not in the local cache. Load it once in Session analysis, then replay it.'
             return
         self.detail['duration'] = events[-1][0]
-        wall0, feed0 = time.monotonic(), self.start_at
+        feed0 = min(self.start_at, self.detail['duration'])
+        wall0 = None
         for offset, topic, data in events:
             if self.stop_event.is_set():
                 return
-            if offset < self.start_at:  # fast-forward: apply without waiting
+            if offset < feed0:
                 self.state.apply(topic, data, self._clock(offset))
                 continue
+            if wall0 is None:
+                # Reconstruct the requested position before starting the playback clock.
+                wall0 = time.monotonic()
+                self.detail['position'] = feed0
             wait = (offset - feed0) / self.speed - (time.monotonic() - wall0)
             if wait > 0 and self.stop_event.wait(wait):
                 return

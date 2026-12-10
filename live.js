@@ -28,7 +28,10 @@
   const TYRES = Object.fromEntries(['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET'].map(c => [c, [c[0], globalThis.ApexChartKit.tyreColour(c)]]));
   const FLAGS = {'2': 'yellow', '4': 'sc', '5': 'red', '6': 'vsc', '7': 'vsc'};
   let page, button, stream, statusTimer, active = false;
-  let streamOffline = false, startBusy = false;
+  let streamOffline = false, startBusy = false, feedVersion = 0;
+  let connectionError = '', authHelp = '', outlineRequest = null, statusError = '';
+  let backfillRequest = null, archiveTimer = null;
+  let replayChange = null, replayPending = null, replayPreview = null, replayTarget = null;
   let state = null, source = null, outline = null, telemetry = {}, bounds = null;
   const chosen = [];
   let lapLists = {}, compareTraces = [], lapsFetchedAt = 0, compareKey = '', currentLaps = null;
@@ -38,7 +41,7 @@
   const MAX_PICKS = 4;
   let drawQueued = false;
 
-  const api = (path, options = {}) => fetch(base + '/api/live/' + path, {cache: 'no-store', ...options}).then(async r => {
+  const api = (path, options = {}) => fetch(base + '/api/live/' + path, {cache: 'no-store', signal: AbortSignal.timeout(15000), ...options}).then(async r => {
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.detail || `Live service error ${r.status}`);
     return body;
@@ -55,31 +58,35 @@
     // Static authored markup only.
     page.innerHTML = `
       <header class="live-head">
-        <div class="live-title"><span class="workspace-eyebrow">LIVE TIMING</span><h1 data-live="title">No session running</h1><p data-live="subtitle">Connect during a session, or replay one from this PC's cache.</p></div>
+        <div class="live-title"><h1 data-live="title">Live timing</h1><p data-live="subtitle">Connect to Formula 1 timing or choose a saved replay.</p></div>
         <div class="live-meta">
-          <span class="live-badge" data-live="badge" role="status">Idle</span>
+          <span class="live-badge" data-live="badge" role="status">Ready to connect</span>
           <span class="live-chip" data-live="lap" hidden></span>
           <span class="live-chip" data-live="clock" hidden></span>
         </div>
       </header>
       <div class="live-flag" data-live="flag" role="status" aria-live="polite" hidden></div>
-      <section class="dashboard-card live-source" aria-label="Data source">
+      <section class="live-source" aria-label="Data source">
         <div class="live-source-row">
           <div class="live-source-group live-connect" role="group" aria-label="Live">
             <button type="button" class="live-button live-primary" data-live="connect">Connect</button>
-            <span class="live-auth" data-live="auth"></span>
-            <button type="button" class="live-button" data-live="signin" aria-expanded="false" aria-controls="liveSignin">Sign in to F1 TV</button>
-            <button type="button" class="live-button live-quiet" data-live="signout" hidden>Sign out</button>
+            <button type="button" class="live-button" data-live="retry" hidden>Retry connection</button>
+            <button type="button" class="live-button" data-live="account" aria-expanded="false" aria-controls="liveAccount">F1 TV account</button>
           </div>
           <div class="live-source-group live-source-actions">
             <button type="button" class="live-button" data-live="stop" hidden>Stop replay</button>
             <button type="button" class="live-button" data-live="replaySettings" aria-expanded="false" aria-controls="liveReplaySettings">Replay</button>
           </div>
         </div>
+        <div class="live-source-group live-account" id="liveAccount" hidden>
+            <span class="live-auth" data-live="auth"></span>
+            <button type="button" class="live-button" data-live="signin" aria-expanded="false" aria-controls="liveSignin">Sign in to F1 TV</button>
+            <button type="button" class="live-button live-quiet" data-live="signout" hidden>Sign out</button>
+          </div>
         <div id="liveReplaySettings" class="live-source-group live-replay" role="group" aria-label="Replay settings" hidden>
           <select id="liveReplay" data-live="replay" aria-label="Session to replay"></select>
-          <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
           <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
+          <select id="liveStartSpeed" data-live="startSpeed" aria-label="Starting replay speed"></select>
           <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
         </div>
         <form id="liveSignin" class="live-signin" data-live="signinForm" hidden>
@@ -93,41 +100,46 @@
           <p class="live-signin-note" data-live="browserWaiting" hidden>Waiting for the browser sign-in… finish it in the tab that opened. <a data-live="browserLink" target="_blank" rel="noopener">Open the sign-in page again</a></p>
           <p class="live-signin-error" data-live="signinError" role="alert" hidden></p>
         </form>
-        <p class="live-help" data-live="help" hidden></p>
+        <p class="live-help" data-live="help" role="status" hidden></p>
         <div class="live-seek" data-live="seek" hidden>
-          <div class="live-progress" data-live="progress" role="slider" tabindex="0" aria-label="Replay position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><span></span></div>
+          <button type="button" class="live-button" data-live="rewind" aria-label="Back 30 seconds">−30 s</button>
+          <input class="live-progress" data-live="progress" type="range" min="0" max="0" step="any" value="0" aria-label="Replay position">
+          <button type="button" class="live-button" data-live="forward" aria-label="Forward 30 seconds">+30 s</button>
+          <output data-live="elapsed" class="live-elapsed"></output>
           <select data-live="jumpLap" aria-label="Jump to a lap"></select>
+          <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
         </div>
       </section>
-      <nav class="live-tower-mode" aria-label="Live workspace" data-ui-group="segments">
-        <button type="button" data-live-workspace="timing" aria-pressed="true">Timing and strategy</button>
+      <nav class="live-tower-mode live-workspace-nav" aria-label="Live workspace" data-ui-group="segments">
+        <button type="button" data-live-workspace="timing" aria-pressed="true">Timing</button>
+        <button type="button" data-live-workspace="strategy" aria-pressed="false">Strategy</button>
         <button type="button" data-live-workspace="laps" aria-pressed="false">Completed laps</button>
         <button type="button" data-live-workspace="telemetry" aria-pressed="false">Current telemetry</button>
       </nav>
       <div class="live-grid" data-workspace="timing">
         <div class="live-col live-col-main">
           <section class="dashboard-card live-tower" aria-label="Timing tower">
-            <div class="live-card-head"><h2>Timing</h2><small>Select a best time to compare laps</small><div class="live-tower-mode" data-ui-group="segments" role="group" aria-label="Sector times"><button type="button" data-live="towerLive" aria-pressed="true">Live</button><button type="button" data-live="towerBest" aria-pressed="false">Best</button></div></div>
-            <div class="live-table-wrap"><table class="live-table">
-              <thead><tr><th scope="col">P</th><th scope="col">Driver</th><th scope="col">Best lap</th><th scope="col">Gap</th><th scope="col">Int</th><th scope="col">Last</th><th scope="col">S1</th><th scope="col">S2</th><th scope="col">S3</th><th scope="col">Tyre</th><th scope="col">Pit</th></tr></thead>
+            <div class="live-card-head"><h2>Timing tower</h2><div class="live-tower-mode" data-ui-group="segments" role="group" aria-label="Sector times"><button type="button" data-live="towerLive" aria-pressed="true">Current sectors</button><button type="button" data-live="towerBest" aria-pressed="false">Best sectors</button></div></div>
+            <div class="live-table-wrap" tabindex="0" role="region" aria-label="Timing columns"><table class="live-table">
+              <thead><tr><th scope="col">P</th><th scope="col">Driver</th><th scope="col">Best lap</th><th scope="col">Gap</th><th scope="col" title="Gap to the car ahead">Interval</th><th scope="col">Last</th><th scope="col">S1</th><th scope="col">S2</th><th scope="col">S3</th><th scope="col">Tyre</th><th scope="col">Pit</th></tr></thead>
               <tbody data-live="tower"><tr><td colspan="11" class="live-empty">Waiting for timing data.</td></tr></tbody>
             </table></div>
           </section>
-        <section class="dashboard-card live-engineer" data-live="engineer" aria-label="Race strategy" hidden>
-          <div class="live-card-head"><h2>Race strategy</h2><small>From timing gaps and completed laps</small></div>
+        <section class="dashboard-card live-engineer" data-live="engineer" aria-label="Race strategy">
+          <div class="live-card-head"><h2>Race strategy</h2></div>
+          <p class="live-empty" data-live="strategyEmpty">Strategy becomes available once race timing arrives.</p>
           <div class="live-engineer-tiles" data-live="engineerTiles"></div>
-          <div class="live-table-wrap"><table class="live-table live-engineer-table">
-            <thead><tr><th scope="col" class="num">P</th><th scope="col">Driver</th><th scope="col">Tyre</th><th scope="col" class="num">Pace</th><th scope="col" class="num">Trend</th><th scope="col" class="num">Gap</th><th scope="col" class="num">Int</th><th scope="col" class="num">Pit now</th></tr></thead>
+          <div class="live-table-wrap" tabindex="0" role="region" aria-label="Strategy columns" hidden><table class="live-table live-engineer-table">
+            <thead><tr><th scope="col" class="num">P</th><th scope="col">Driver</th><th scope="col" class="num">Recent pace</th><th scope="col" class="num">Gap per lap</th><th scope="col" class="num">Estimated rejoin</th></tr></thead>
             <tbody data-live="engineerRows"></tbody>
           </table></div>
-          <p class="live-note explanation-only">Pace: mean of the last three clean laps. Trend: seconds a lap against the leader over the same laps (negative is catching). Pit now: where the car would rejoin, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>
+          <p class="live-note explanation-only">Pace: mean of the last three clean laps. Gap per lap: seconds against the leader over the same laps (negative is catching). Estimated rejoin: where the car would return, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>
         </section>
         <section class="dashboard-card live-compare" aria-label="Compare completed laps">
           <div class="live-card-head">
-            <div class="live-card-title"><h2>Compare laps</h2><small data-live="lapsNote"></small></div>
+            <div class="live-card-title"><h2>Lap comparison</h2><small data-live="lapsNote" role="status"></small></div>
             <div class="live-card-actions">
               <button type="button" class="live-button live-primary-compare" data-live="quickFastest" disabled>Compare selected fastest laps</button>
-              <button type="button" class="live-button" data-live="backfill" title="Load earlier laps from Formula 1’s archive">Load earlier laps</button>
               <button type="button" class="live-button" data-live="sessionAnalysis" hidden>Open in Session analysis</button>
             </div>
           </div>
@@ -137,16 +149,6 @@
           <div class="comparison-tray live-comparison-tray" aria-label="Loaded comparison laps">
             <div class="live-lap-chips loaded-laps" data-live="lapChips" role="list" aria-label="Laps being compared"></div>
           </div>
-          <details class="live-lap-history">
-            <summary>Lap history</summary>
-            <div class="live-chart-actions">
-              <button type="button" class="live-button" data-live="chartSlow" aria-pressed="false">Show slow laps</button>
-              <button type="button" class="live-button" data-live="chartList" aria-pressed="false">Lap list</button>
-            </div>
-            <div class="live-chart-plot" data-live="chartPlot"></div>
-            <div class="tooltip overview-tip live-chart-card" data-live="chartCard" role="tooltip" hidden></div>
-            <div class="live-lap-list-wrap" data-live="lapList" hidden></div>
-          </details>
           <div class="live-sector-table" data-live="sectorTable"></div>
           <p class="live-note" data-live="traceStatus" role="status" hidden></p>
           <div class="live-lap-picker" id="liveLapPicker" data-live="lapPicker" popover="auto" aria-label="Choose a lap">
@@ -155,21 +157,31 @@
             <div class="live-picker-laps" data-live="pickerLaps" role="group" aria-label="Lap"></div>
           </div>
           <div class="live-charts" data-live="compareCharts" role="region" aria-label="Completed lap telemetry"></div>
+          <details class="live-lap-history">
+            <summary>Lap history <small data-live="lapCount"></small></summary>
+            <div class="live-chart-actions">
+              <button type="button" class="live-button" data-live="chartSlow" aria-pressed="false">Show slow laps</button>
+              <button type="button" class="live-button" data-live="chartList" aria-pressed="false">Show lap list</button>
+            </div>
+            <div class="live-chart-plot" data-live="chartPlot"></div>
+            <div class="tooltip overview-tip live-chart-card" data-live="chartCard" role="tooltip" hidden></div>
+            <div class="live-lap-list-wrap" data-live="lapList" hidden></div>
+          </details>
         </section>
         </div>
         <div class="live-col live-col-side">
           <section class="dashboard-card live-map-card" aria-label="Track map">
-            <div class="live-card-head"><h2>Track</h2><small data-live="mapnote">Learning the circuit from car positions</small></div>
-            <canvas data-live="map" role="img" aria-label="Car positions on track"></canvas>
+            <div class="live-card-head"><h2>Track</h2><small data-live="mapnote">Waiting for car positions</small></div>
+            <canvas data-live="map" hidden role="img" aria-label="Car positions on track"></canvas>
           </section>
           <section class="dashboard-card live-telemetry-card" aria-label="Live telemetry">
-            <div class="live-card-head"><h2>Telemetry</h2><small data-live="telenote">Current lap</small></div>
+            <div class="live-card-head"><h2>Current lap telemetry</h2><small data-live="telenote">Select up to four drivers</small></div>
             <div class="live-chart-drivers" data-live="traceDrivers" role="group" aria-label="Current telemetry drivers"></div>
             <div class="live-readouts" data-live="readouts"></div>
             <div class="live-charts" data-live="traceCharts" role="region" aria-label="Current lap telemetry"></div>
           </section>
           <section class="dashboard-card live-side" aria-label="Race control and weather">
-            <div class="live-card-head"><h2>Conditions</h2></div>
+            <div class="live-card-head" data-live="weatherHead" hidden><h2>Conditions</h2></div>
             <dl class="live-weather" data-live="weather"></dl>
             <div class="live-card-head"><h2>Race control</h2></div>
             <ol class="live-rc" data-live="rc"><li class="live-empty">No messages yet.</li></ol>
@@ -179,8 +191,17 @@
     const anchor = document.getElementById('carPerformance');
     (anchor || document.querySelector('main#top')).after(page);
     const speed = $(page, 'speed');
-    for (const value of SPEEDS) speed.append(new Option(value + '×', value, value === 10, value === 10));
+    for (const select of [speed, $(page, 'startSpeed')]) {
+      for (const value of SPEEDS) select.append(new Option(value + '×', value, value === 10, value === 10));
+    }
     $(page, 'connect').addEventListener('click', () => start({mode: 'live'}));
+    $(page, 'retry').addEventListener('click', () => { connectionError = ''; statusError = ''; connect(); void refreshStatus(); });
+    $(page, 'account').addEventListener('click', event => {
+      const account = page.querySelector('#liveAccount');
+      account.hidden = !account.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!account.hidden));
+      if (account.hidden) showSignin(false);
+    });
     $(page, 'signin').addEventListener('click', () => showSignin($(page, 'signinForm').hidden));
     $(page, 'signinCancel').addEventListener('click', () => showSignin(false));
     $(page, 'signinBrowser').addEventListener('click', signInWithBrowser);
@@ -194,19 +215,38 @@
     $(page, 'replay').addEventListener('change', syncSource);
     $(page, 'play').addEventListener('click', () => {
       const path = $(page, 'replay').value; if (!path) return;
-      start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
+      start({mode: 'replay', path, speed: Number($(page, 'startSpeed').value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
-    $(page, 'stop').addEventListener('click', () => post('stop').then(applyStatus).catch(showError));
-    // Seek: restart the same replay at the chosen point and speed (everything before it is applied at once).
-    const seekTo = seconds => { const path = source?.path || $(page, 'replay').value; if (!path || !Number.isFinite(seconds)) return;
-      start({mode: 'replay', path, speed: Number(speed.value), start: Math.max(0, Math.min(seconds, source?.duration ?? seconds))});
-     };
-    $(page, 'progress').addEventListener('click', event => { const r = event.currentTarget.getBoundingClientRect(); seekTo((event.clientX - r.left) / r.width * (source?.duration || 0)); });
+    $(page, 'stop').addEventListener('click', async () => {
+      if (startBusy || replayChange) return;
+      startBusy = true;
+      syncSource();
+      try { applyStatus(await post('stop')); }
+      catch (error) { showError(error); }
+      finally { startBusy = false; syncSource(); }
+    });
+    $(page, 'speed').value = '10';
+    const cursor = () => replayPending?.start ?? replayTarget?.start ?? source?.position ?? 0;
+    const seekTo = seconds => changeReplay(seconds, Number(speed.value));
+    const progress = $(page, 'progress');
+    progress.addEventListener('input', () => {
+      replayPreview = Number(progress.value);
+      syncSource();
+    });
+    progress.addEventListener('change', () => {
+      const position = Number(progress.value);
+      replayPreview = null;
+      seekTo(position);
+    });
+    progress.addEventListener('pointercancel', () => { replayPreview = null; syncSource(); });
+    speed.addEventListener('change', () => changeReplay(cursor(), Number(speed.value)));
+    $(page, 'rewind').addEventListener('click', () => seekTo(cursor() - 30));
+    $(page, 'forward').addEventListener('click', () => seekTo(cursor() + 30));
     $(page, 'progress').addEventListener('keydown', event => {
       const step = {ArrowRight: 60, ArrowLeft: -60, PageUp: 300, PageDown: -300}[event.key];
       if (step || event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
-        seekTo(event.key === 'Home' ? 0 : event.key === 'End' ? source?.duration : (source?.position || 0) + step);
+        seekTo(event.key === 'Home' ? 0 : event.key === 'End' ? source?.duration : cursor() + step);
       }
     });
     $(page, 'jumpLap').addEventListener('change', event => { const at = Number(event.target.value); if (Number.isFinite(at)) seekTo(at - 5); event.target.value = 'none'; window.syncSelectUI?.(event.target); });
@@ -235,12 +275,19 @@
     $(page, 'chartSlow').addEventListener('click', () => { chartSlow = !chartSlow; renderLapChart(); });
     $(page, 'chartList').addEventListener('click', () => { chartList = !chartList; renderLapChart(); });
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(() => renderLapChart())).observe($(page, 'chartPlot'));
-    $(page, 'pickerClose').addEventListener('click', () => $(page, 'lapPicker').hidePopover?.());
+    $(page, 'pickerClose').addEventListener('click', closePicker);
+    $(page, 'lapPicker').addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); closePicker(); }
+    });
     $(page, 'lapChips').addEventListener('click', event => {
       const reference = event.target.closest('[data-reference]');
       if (reference) {
         const [pick] = picks.splice(Number(reference.dataset.reference), 1);
-        if (pick) { picks.unshift(pick); renderChips(); loadCompare(); renderLapChart(); }
+        if (pick) {
+          picks.unshift(pick);
+          renderChips(); loadCompare(); renderLapChart();
+          $(page, 'lapChips').querySelector('[data-pick="0"]')?.focus({preventScroll: true});
+        }
         return;
       }
       const remove = event.target.closest('[data-remove]');
@@ -253,8 +300,11 @@
   function showWorkspace(name) {
     page.querySelector('.live-grid').dataset.workspace = name;
     for (const option of page.querySelectorAll('[data-live-workspace]')) option.setAttribute('aria-pressed', String(option.dataset.liveWorkspace === name));
-    requestAnimationFrame(() => { renderLapChart(); queueDraw(); });
-    if (name === 'laps') void loadCompare();
+    render();
+    if (name === 'laps') {
+      renderLapChart();
+      void loadCompare();
+    }
   }
 
   function buildButton() {
@@ -304,6 +354,8 @@
     document.body.classList.remove('live-view');
     page.hidden = true; mark(false);
     disconnect();
+    clearTimeout(archiveTimer);
+    archiveTimer = null;
   }
   // Any of the existing view tabs takes the page back; their own handlers then show their view.
   document.addEventListener('click', event => { if (event.target.closest?.('[data-analysis-view], #seasonViewButton, [data-season-tab]')) leave(); }, true);
@@ -311,17 +363,34 @@
   // ---------- data ----------
   function connect() {
     disconnect();
-    streamOffline = false;
-    stream = new EventSource(base + '/api/live/stream' + (chosen.length ? '?drivers=' + chosen.join(',') : ''));
-    stream.onopen = () => { streamOffline = false; syncSource(); };
-    stream.onerror = () => { streamOffline = true; syncSource(); };
-    stream.onmessage = event => {
+    const connection = new EventSource(base + '/api/live/stream' + (chosen.length ? '?drivers=' + chosen.join(',') : ''));
+    stream = connection;
+    connection.onerror = () => {
+      if (stream !== connection) return;
+      streamOffline = true;
+      syncSource(); syncDot();
+    };
+    connection.onmessage = event => {
+      if (stream !== connection) return;
       let payload; try { payload = JSON.parse(event.data); } catch { return; }
+      if (!payload?.state || typeof payload.state !== 'object') return;
+      if (replayTarget) {
+        if (!replayTarget.confirmed) return;
+        const next = payload.source;
+        if (next?.path !== replayTarget.path || next.speed !== replayTarget.speed || !next.duration) return;
+        if (next.running && (next.position || 0) + .1 < replayTarget.start) return;
+        replayTarget = null;
+        clearTimeout(replayReadyTimer);
+      }
       if (state?.session?.path && payload.state?.session?.path && state.session.path !== payload.state.session.path) {
+        clearTimeout(archiveTimer); archiveTimer = null;
+        $(page, 'lapsNote').textContent = '';
         resetLapComparison();
         outline = null; bounds = null; currentLaps = null; telemetry = {};
       }
+      feedVersion++;
       streamOffline = false;
+      statusError = '';
       state = payload.state; source = payload.source;
       if (payload.telemetry) telemetry = payload.telemetry;
       if (payload.current) currentLaps = payload.current;
@@ -331,14 +400,33 @@
   }
   function disconnect() { stream?.close(); stream = null; }
   async function refreshOutline() {
-    try { outline = {...await api('outline'), fetchedAt: Date.now()}; bounds = null; queueDraw(); } catch { /* next update retries */ }
+    if (outlineRequest) return;
+    const session = state?.session?.path;
+    const pending = api('outline');
+    outlineRequest = pending;
+    try {
+      const result = await pending;
+      if (session !== state?.session?.path) return;
+      outline = {...result, fetchedAt: Date.now()};
+      bounds = null;
+      queueDraw();
+    } catch { /* the next update retries */ }
+    finally { if (outlineRequest === pending) outlineRequest = null; }
   }
   async function refreshStatus() {
-    try { applyStatus(await api('status')); } catch (error) { showError(error); }
+    const version = feedVersion;
+    try {
+      const status = await api('status');
+      statusError = '';
+      applyStatus(version === feedVersion ? status : {...status, source});
+    } catch (error) {
+      if (version === feedVersion) { statusError = error.message; syncSource(); }
+    }
   }
   // ---------- F1 TV sign-in ----------
-  let signinBusy = false;
+  let signinBusy = false, accountAvailable = false;
   function signedIn(yes) {
+    accountAvailable = yes;
     $(page, 'signin').hidden = yes; $(page, 'signout').hidden = !yes;
     if (yes) showSignin(false);
   }
@@ -399,9 +487,9 @@
   }
 
   function applyStatus(status) {
-    source = status.source;
+    if (!replayTarget) source = status.source;
     const auth = status.auth || {};
-    const authText = $(page, 'auth'), help = $(page, 'help');
+    const authText = $(page, 'auth');
     if (auth.available) {
       const until = auth.expires_at ? new Date(Number(auth.expires_at) * 1000) : null;
       const untilText = until && !Number.isNaN(until.getTime()) ? ` until ${until.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'})}` : '';
@@ -410,13 +498,11 @@
       // The F1 TV sign-in lasts a few days: when it ends within three, say so here, so it is renewed before a session
       // rather than found expired when the cars go out.
       const left = until ? until.getTime() - Date.now() : Infinity;
-      help.hidden = !(left < 3 * 86400000);
-      if (!help.hidden) help.textContent = `Your F1 TV sign-in ends ${until.toLocaleString([], {weekday: 'long', hour: '2-digit', minute: '2-digit'})}. To use live timing after that, sign out and sign in again before the session.`;
+      authHelp = left < 3 * 86400000 ? 'F1 TV sign-in expires soon. Renew it from F1 TV account before the next session.' : '';
       signedIn(true);
     } else {
       authText.textContent = auth.reason || 'Not signed in.';
-      help.hidden = false;
-      help.textContent = 'Live timing needs your F1 TV account (Access or Pro). Sign in once; it lasts a few days. Replays need no sign-in.';
+      authHelp = 'If Formula 1 requests sign-in, open F1 TV account. Saved replays work without signing in.';
       signedIn(false);
     }
     if (Array.isArray(status.replays)) {
@@ -432,8 +518,11 @@
     syncSource(); syncDot();
   }
   async function start(body) {
-    if (startBusy) return;
+    if (startBusy || replayChange) return;
+    replayTarget = null;
+    clearTimeout(replayReadyTimer);
     startBusy = true;
+    connectionError = '';
     syncSource();
     try {
       const status = await post('start', body);
@@ -445,8 +534,44 @@
     } catch (error) { showError(error); }
     finally { startBusy = false; syncSource(); }
   }
+  let replayReadyTimer;
+  async function changeReplay(seconds, speed) {
+    if (startBusy || source?.kind !== 'replay' || !source.path || !source.duration ||
+        !Number.isFinite(seconds) || !SPEEDS.includes(speed)) return;
+    const start = Math.max(0, Math.min(seconds, source.duration));
+    const request = {mode: 'replay', path: source.path, speed, start};
+    replayPending = request;
+    if (replayChange) { syncSource(); return; }
+    replayChange = request;
+    connectionError = '';
+    while (replayPending) {
+      const pending = replayPending;
+      replayPending = null;
+      replayTarget = pending;
+      clearTimeout(replayReadyTimer);
+      syncSource();
+      try {
+        const status = await post('start', pending);
+        // Retain the previous cursor and dashboard until the newly positioned stream has usable timing.
+        if (status.source?.error) throw new Error(status.source.error);
+        pending.confirmed = true;
+        if (active) connect();
+        replayReadyTimer = setTimeout(() => {
+          if (replayTarget !== pending) return;
+          replayTarget = null;
+          showError(new Error('Replay position is taking longer than expected. You can try seeking again.'));
+        }, 20000);
+      } catch (error) {
+        replayTarget = null;
+        showError(error);
+      }
+    }
+    replayChange = null;
+    syncSource();
+  }
   function showError(error) {
-    const help = $(page, 'help'); help.hidden = false; help.textContent = error.message || String(error);
+    connectionError = error.message || String(error);
+    syncSource();
   }
   function toggleDriver(number) {
     const at = chosen.indexOf(number);
@@ -459,39 +584,55 @@
 
   // ---------- rendering ----------
   function syncDot() {
-    const running = !!source?.running;
+    const running = !!source?.running && !streamOffline && source.connected !== false;
     button.dataset.state = running ? source.kind : 'idle';
     button.title = running ? (source.kind === 'live' ? 'Live timing · connected' : 'Live timing · replaying') : 'Live timing';
   }
   function syncSource() {
     if (!page) return;
-    $(page, 'backfill').hidden = source?.kind !== 'live';
     const running = !!source?.running, badge = $(page, 'badge');
-    badge.dataset.kind = running ? source.kind : 'idle';
-    const badgeText = startBusy ? 'Starting…' : streamOffline ? 'Reconnecting…' :
-      running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Idle';
+    const reconnecting = streamOffline || (running && source.kind === 'live' && source.connected === false);
+    badge.dataset.kind = running && !reconnecting ? source.kind : 'idle';
+    const badgeText = startBusy ? 'Connecting…' : replayTarget ? 'Positioning replay…' : reconnecting ? 'Reconnecting…' :
+      running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Ready to connect';
+    $(page, 'retry').hidden = !streamOffline && !connectionError;
+    const help = $(page, 'help');
+    const message = connectionError || statusError || source?.error || (streamOffline
+      ? 'Connection to this PC was interrupted. Showing the last received timing while it reconnects.'
+      : source?.waiting || (!running ? authHelp : ''));
+    help.hidden = !message;
+    if (help.textContent !== message) help.textContent = message;
     if (badge.textContent !== badgeText) badge.textContent = badgeText;
+    $(page, 'account').textContent = accountAvailable ? 'F1 TV · Signed in' : 'F1 TV account';
     $(page, 'stop').hidden = !running;
     if (active) { const crumb = document.getElementById('windowTitle'); if (crumb) crumb.textContent = source?.kind === 'replay' && running ? 'Replay' : 'Timing'; }
     $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Stop replay';
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
-    $(page, 'connect').disabled = startBusy || (running && source.kind === 'live');
+    $(page, 'connect').hidden = running && source.kind === 'live';
+    $(page, 'connect').disabled = startBusy;
     $(page, 'play').disabled = startBusy || !$(page, 'replay').value;
-    $(page, 'stop').disabled = startBusy;
+    $(page, 'stop').disabled = startBusy || !!replayChange;
     if (running && source.kind === 'replay') {
       const speed = $(page, 'speed');
-      if ([...speed.options].some(o => Number(o.value) === Number(source.speed)) && Number(speed.value) !== Number(source.speed)) { speed.value = String(source.speed); window.syncSelectUI?.(speed); }
+      const playbackSpeed = replayPending?.speed ?? replayTarget?.speed ?? source.speed;
+      if (SPEEDS.includes(playbackSpeed) && Number(speed.value) !== playbackSpeed) {
+        speed.value = String(playbackSpeed);
+        window.syncSelectUI?.(speed);
+      }
     }
-    if (source?.waiting) { const help = $(page, 'help'); help.hidden = false; help.textContent = source.waiting; }
-    if (source?.error) showError({message: source.error});
     const progress = $(page, 'progress'), seek = $(page, 'seek');
     seek.hidden = !(source?.kind === 'replay' && source.duration);
     if (!seek.hidden) {
-      const position = Math.max(0, Math.min(source.duration, source.position || 0));
+      const position = Math.max(0, Math.min(source.duration, replayPreview ?? replayPending?.start ?? replayTarget?.start ?? source.position ?? 0));
       const elapsed = Math.round(position);
-      progress.firstElementChild.style.width = (100 * position / source.duration) + '%';
+      progress.max = String(source.duration);
+      progress.value = String(position);
+      $(page, 'rewind').disabled = position <= 0;
+      $(page, 'forward').disabled = position >= source.duration;
       progress.setAttribute('aria-valuemax', String(Math.ceil(source.duration)));
       progress.setAttribute('aria-valuenow', String(elapsed));
+      const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      $(page, 'elapsed').textContent = `${clock(elapsed)} / ${clock(Math.round(source.duration))}`;
       progress.setAttribute('aria-valuetext', `${Math.floor(elapsed / 60)} min ${elapsed % 60} s elapsed`);
       const laps = source.laps || [], jump = $(page, 'jumpLap');
       const changed = jump.options.length !== laps.length + 1 || laps.some(([lap, at], i) =>
@@ -499,12 +640,27 @@
       if (changed) {
         jump.replaceChildren(new Option('Jump to lap', 'none'), ...laps.map(([lap, at]) => new Option(`Lap ${lap}`, String(at))));
         jump.value = 'none'; window.syncSelectUI?.(jump);
+        jump.disabled = !laps.length;
       }
     }
   }
   function render() {
-    if (!active || !state) { syncSource(); syncDot(); return; }
+    if (!active || !state) {
+      if (active) {
+        $(page, 'title').textContent = 'Live timing';
+        delete $(page, 'title').dataset.text;
+        $(page, 'subtitle').textContent = 'Waiting for session timing.';
+        for (const field of ['lap', 'clock', 'flag']) $(page, field).hidden = true;
+        const row = el('tr'), cell = el('td', 'live-empty', 'Waiting for timing data.');
+        cell.colSpan = 11;
+        row.append(cell);
+        $(page, 'tower').replaceChildren(row);
+        renderChips(); renderSectorTable();
+      }
+      syncSource(); syncDot(); return;
+    }
     const s = state.session || {};
+    const hasPositions = Object.values(state.positions || {}).some(position => position?.x || position?.y);
     const title = $(page, 'title'), titleText = s.meeting ? `${s.meeting} · ${s.name || ''}` : 'Waiting for session data';
     if (title.dataset.text !== titleText) {
     title.dataset.text = titleText; title.textContent = titleText;
@@ -514,7 +670,7 @@
       title.prepend(img);
     }
     }
-    $(page, 'subtitle').textContent = [s.circuit, s.status].filter(Boolean).join(' · ') || 'Connected. Timing appears when the session sends it.';
+    $(page, 'subtitle').textContent = [s.circuit, s.status].filter(Boolean).join(' · ') || ((state.drivers || []).length ? 'Session timing' : 'Waiting for timing data.');
     const lap = $(page, 'lap');
     lap.hidden = !state.lap?.current;
     if (!lap.hidden) lap.textContent = `Lap ${state.lap.current}${state.lap.total ? ' / ' + state.lap.total : ''}`;
@@ -526,12 +682,19 @@
     if (!flag.hidden) { flag.dataset.flag = FLAGS[code] || 'yellow'; flag.textContent = state.track_status.label || 'Track status'; }
     if (state.outline === 'complete' && !outline?.complete) refreshOutline();
     else if (!outline && Object.keys(state.positions || {}).length) refreshOutline();
-    $(page, 'mapnote').textContent = outline?.complete ? `${s.circuit || 'Circuit'}${outline.sectors?.every(Boolean) ? ' · S1 S2 S3' : ''}` : 'Learning the circuit from car positions';
+    $(page, 'map').hidden = !hasPositions && !outline?.points?.length;
+    $(page, 'mapnote').textContent = outline?.complete ? (s.circuit || 'Circuit') :
+      hasPositions ? 'Building the track outline' : 'Waiting for car positions';
     if (outline?.complete && !outline.sectors?.every(Boolean) && Date.now() - (outline.fetchedAt || 0) > 10000) refreshOutline();
     syncSource(); syncDot();
-    renderTower(); renderWeather(); renderRaceControl(); renderReadouts(); renderTraceDrivers(); renderEngineer(); queueDraw();
-    if (Date.now() - lapsFetchedAt > 2000) refreshLaps();
-    backfill();
+    const workspace = page.querySelector('.live-grid').dataset.workspace;
+    if (workspace === 'timing') { renderTower(); renderWeather(); renderRaceControl(); }
+    if (workspace === 'strategy') renderEngineer();
+    if (workspace === 'laps') { renderChips(); renderSectorTable(); }
+    if (workspace === 'telemetry') { renderReadouts(); renderTraceDrivers(); }
+    if (Date.now() - lapsFetchedAt > 4000) void refreshLaps();
+    if (!archiveTimer && !backfillRequest && source?.kind === 'live' && source.running && s.path) scheduleArchive(0);
+    queueDraw();
   }
   let towerBest = false;
   const MINI = {2051: 'overall', 2049: 'personal', 2048: 'slower', 2064: 'pit'};
@@ -572,8 +735,15 @@
       timeCell(row, d.last?.time, d.last);
       for (let i = 0; i < 3; i++) {
         if (towerBest) { timeCell(row, d.best_sectors?.[i]); continue; }
-        timeCell(row, d.sectors?.[i]?.time, d.sectors?.[i] || {});
-        const segments = d.sectors?.[i]?.segments || [];
+        const sector = d.sectors?.[i];
+        const previousS3 = i === 2 && !sector?.time && sector?.previous_time;
+        timeCell(row, previousS3 || sector?.time, previousS3 ? {} : sector);
+        if (previousS3) {
+          row.lastChild.title = 'Last completed sector 3';
+          row.lastChild.firstChild?.remove();
+          row.lastChild.append(el('span', 'visually-hidden', 'Last completed sector 3: '), document.createTextNode(previousS3));
+        }
+        const segments = sector?.segments || [];
         if (segments.length) {
           const bars = el('span', 'live-minis'); bars.setAttribute('aria-hidden', 'true');
           for (const status of segments) { const b = el('i'); b.dataset.s = MINI[status] || 'none'; bars.append(b); }
@@ -612,10 +782,14 @@
       const dt = el('dt'); dt.append(el('i', 'live-condition-icon', icon), label); dt.firstChild.setAttribute('aria-hidden', 'true');
       items.push(dt, el('dd', null, value));
     };
-    const compass = deg => { const n = Number(deg); return Number.isFinite(n) ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((n % 360) + 360) % 360) / 45) % 8] : ''; };
-    add('🌤️', 'Air', w.air && `${w.air} °C`); add('🌡️', 'Track', w.track && `${w.track} °C`); add('💧', 'Humidity', w.humidity && `${w.humidity}%`);
-    add('💨', 'Wind', w.wind_speed && `${w.wind_speed} m/s${compass(w.wind_direction) ? ' ' + compass(w.wind_direction) : ''}`);
+    const compass = deg => { if (deg == null || deg === '') return ''; const n = Number(deg); return Number.isFinite(n) ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((n % 360) + 360) % 360) / 45) % 8] : ''; };
+    const measured = (value, unit) => value == null || value === '' ? null : `${value}${unit}`;
+    const windDirection = compass(w.wind_direction);
+    add('🌤️', 'Air', measured(w.air, ' °C')); add('🌡️', 'Track', measured(w.track, ' °C')); add('💧', 'Humidity', measured(w.humidity, '%'));
+    add('💨', 'Wind', measured(w.wind_speed, ' m/s' + (windDirection ? ' ' + windDirection : '')));
     add('🌧️', 'Rain', w.rain == null ? null : (String(w.rain) === '1' || w.rain === true ? 'Yes' : 'No'));
+    $(page, 'weatherHead').hidden = !items.length;
+    list.hidden = !items.length;
     list.replaceChildren(...items);
   }
   function renderRaceControl() {
@@ -639,8 +813,7 @@
         el('span', null, last.speed != null ? `${last.speed} km/h` : '—'),
         el('span', null, last.gear != null ? `Gear ${last.gear}` : ''),
         el('span', null, last.throttle != null ? `Throttle ${last.throttle}%` : ''),
-        el('span', last.brake ? 'is-braking' : null, last.brake ? 'Brake' : ''),
-        el('span', 'live-readout-sectors', (d.sectors || []).map((sector, k) => sector.time ? `S${k + 1} ${sector.time}` : '').filter(Boolean).join(' · ')));
+        el('span', last.brake ? 'is-braking' : null, last.brake ? 'Brake' : ''));
       return card;
     }));
   }
@@ -648,26 +821,43 @@
   const lapSecondsOf = text => { const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(String(text || '').trim()); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : Infinity; };
 
   // ---------- earlier laps from Formula 1's archive ----------
-  const backfilled = new Set();
-  async function backfill(force = false) {
+  function scheduleArchive(delay) {
+    clearTimeout(archiveTimer);
+    archiveTimer = setTimeout(() => {
+      archiveTimer = null;
+      void backfill();
+    }, delay);
+  }
+  async function backfill() {
     const path = state?.session?.path;
-    if (source?.kind !== 'live' || !path || (!force && backfilled.has(path))) return;
-    backfilled.add(path);
+    if (!active || source?.kind !== 'live' || !source.running || !path || backfillRequest) return;
+    const current = () => active && source?.kind === 'live' && source.running && state?.session?.path === path;
     const note = $(page, 'lapsNote');
-    note.textContent = 'Loading the laps Formula 1 has published for this session…';
+    backfillRequest = {path};
+    let next = 90_000;
     try {
-      await post('backfill');
-      for (let i = 0; i < 60; i++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        const status = (await api('status')).backfill || {};
-        if (!status.running) {
-          note.textContent = status.error?.includes('has not published') ? 'Earlier laps are available once Formula 1 publishes the archive.' :
-            status.error || (status.laps ? `${status.laps} earlier laps loaded` : '');
-          lapsFetchedAt = 0; refreshLaps();
-          return;
-        }
+      let status = (await api('status')).backfill;
+      if (!current()) return;
+      const same = status?.path?.replace(/^\/+|\/+$/g, '') === path.replace(/^\/+|\/+$/g, '');
+      if (!(same && (status.running || (status.finished_at && Date.now() - status.finished_at * 1000 < next)))) {
+        status = await post('backfill');
       }
-    } catch (error) { note.textContent = error.message || String(error); }
+      if (!current()) return;
+      if (status?.running) {
+        if (note.textContent !== 'Syncing available session laps…') note.textContent = 'Syncing available session laps…';
+        next = 5000;
+      } else if (status?.error) {
+        note.textContent = 'Earlier laps will appear when the timing archive is available.';
+      } else {
+        note.textContent = '';
+        await refreshLaps();
+      }
+    } catch {
+      if (current()) note.textContent = 'Lap history is temporarily unavailable. Retrying automatically.';
+    } finally {
+      backfillRequest = null;
+      if (current()) scheduleArchive(next);
+    }
   }
 
   // ---------- race strategy (races): battles, pace trends and a pit call, from timing gaps and completed laps ----------
@@ -700,14 +890,16 @@
     const card = $(page, 'engineer');
     if (!card) return;
     const race = /race|sprint/i.test(String(state?.session?.type || state?.session?.name || ''));
-    card.hidden = !race;
-    if (!race) return;
+    const empty = $(page, 'strategyEmpty');
+    empty.textContent = race ? 'Waiting for race timing.' : 'Race strategy is available during races and sprints.';
     const drivers = (state.drivers || []).filter(d => d.position && !d.retired && !d.stopped).sort((a, b) => a.position - b.position);
     const leader = drivers[0];
-    if (!leader) {
+    empty.hidden = !!leader && race;
+    card.querySelector('.live-table-wrap').hidden = !empty.hidden;
+    card.querySelector('.explanation-only').hidden = !empty.hidden;
+    if (!leader || !race) {
       $(page, 'engineerTiles').replaceChildren();
       $(page, 'engineerRows').replaceChildren();
-      card.hidden = true;
       return;
     }
     const recent = number => { const laps = cleanLaps(number).slice(-3); return laps.length === 3 ? {pace: mean(laps.map(l => l.seconds)), laps: laps.map(l => l.lap)} : null; };
@@ -728,21 +920,18 @@
     const mover = rows.filter(r => r.trend != null).sort((a, b) => a.trend - b.trend)[0];
     const tile = (label, value, note) => { const t = el('div', 'live-engineer-tile'); t.append(el('small', null, label), el('b', null, value), el('span', null, note || '')); return t; };
     $(page, 'engineerTiles').replaceChildren(
-      tile('Leader', leader.code, leaderPace ? `${lapClock(leaderPace.pace)} recent pace` : 'pace after three clean laps'),
       battle ? tile('Closest battle', `P${battle.d.position} ${battle.d.code}`, `${battle.interval.toFixed(3)} s to the car ahead`) : tile('Closest battle', '—'),
       mover ? tile('Pace mover', `P${mover.d.position} ${mover.d.code}`, `${mover.trend > 0 ? '+' : '−'}${Math.abs(mover.trend).toFixed(2)} s a lap on the leader`) : tile('Pace mover', '—', 'after three clean laps'),
       tile('Pit loss', loss != null ? `${loss.toFixed(1)} s` : '—', loss != null ? 'measured from this race’s stops' : 'after the first stops'));
     // Table.
     const body = $(page, 'engineerRows');
-    body.replaceChildren(...rows.map(({d, mine, gap, interval, trend, rejoin}) => {
+    body.replaceChildren(...rows.map(({d, mine, trend, rejoin}) => {
       const tr = el('tr');
       const who = el('td', 'live-driver'); const label = el('span', 'live-driver-label'), bar = el('i'); bar.style.background = colour(d);
       label.append(bar, el('strong', null, d.code)); who.append(label);
-      const tyre = el('td'); if (d.stint?.compound) tyre.textContent = `${(TYRES[String(d.stint.compound).toUpperCase()] || ['?'])[0]} ${d.stint.laps ?? ''}`;
       const trendCell = el('td', `num${trend == null ? '' : trend < -.05 ? ' is-gain' : trend > .05 ? ' is-loss' : ''}`, trend == null ? '—' : `${trend > 0 ? '+' : '−'}${Math.abs(trend).toFixed(2)}`);
       const rejoinCell = el('td', 'num', rejoin == null ? '—' : `P${rejoin}${rejoin > d.position ? ` (−${rejoin - d.position})` : ''}`);
-      tr.append(el('td', 'num', String(d.position)), who, tyre, el('td', 'num', mine ? lapClock(mine.pace) : '—'), trendCell,
-        el('td', 'num', d.position === 1 ? 'Leader' : gap != null ? `+${gap.toFixed(1)}` : d.gap || '—'), el('td', 'num', interval != null ? interval.toFixed(1) : '—'), rejoinCell);
+      tr.append(el('td', 'num', String(d.position)), who, el('td', 'num', mine ? lapClock(mine.pace) : '—'), trendCell, rejoinCell);
       return tr;
     }));
   }
@@ -755,6 +944,7 @@
     clearTimeout(compareRetryTimer);
     lapLists = {}; compareTraces = []; compareKey = ''; compareRequest = null; compareRetryAt = 0; picks = [];
     chartChosenSet = []; lapsFetchedAt = 0;
+    $(page, 'lapCount').textContent = '';
   }
   function chartDrivers() {
     const eligible = pickerDrivers();
@@ -804,6 +994,7 @@
     $(page, 'chartSlow').setAttribute('aria-pressed', String(chartSlow));
     $(page, 'chartSlow').textContent = chartSlow ? 'Hide slow laps' : 'Show slow laps';
     $(page, 'chartList').setAttribute('aria-pressed', String(chartList));
+    $(page, 'chartList').textContent = chartList ? 'Hide lap list' : 'Show lap list';
     const plot = $(page, 'chartPlot');
     const series = chosen.map(d => ({d, colour: chartColour(d), laps: chartLaps(d.number)})).filter(s => s.laps.length);
     if (!series.length) { plot.replaceChildren(el('p', 'live-empty', all.length ? 'Choose a driver above.' : 'Laps appear here as drivers complete them.')); renderLapList(chosen); return; }
@@ -928,10 +1119,14 @@
       const laps = await api('laps');
       if (session !== state?.session?.path) { lapsFetchedAt = 0; return; }
       lapLists = laps;
+      const count = Object.values(lapLists).reduce((total, list) => total + list.length, 0);
+      $(page, 'lapCount').textContent = count ? `${count} recorded` : '';
     } catch { return; } finally { refreshLaps.busy = false; }
     // Colours follow the session as it runs: a new session or personal best elsewhere recolours these laps at once.
-    renderChips(); renderSectorTable(); loadCompare(); renderLapChart();
+    const workspace = page.querySelector('.live-grid').dataset.workspace;
+    if (workspace === 'laps') { renderChips(); renderSectorTable(); loadCompare(); renderLapChart(); }
     if ($(page, 'lapPicker').matches?.(':popover-open')) renderPicker();
+    if (page.querySelector('.live-grid').dataset.workspace === 'strategy') renderEngineer();
   }
   const pickerDrivers = () => (state?.drivers || []).filter(d => lapLists[d.number]?.length || (source?.kind === 'live' && d.best));
   function compareSelectedBest() {
@@ -1002,7 +1197,7 @@
     const box = $(page, 'lapChips'), colours = pickColours(), ref = picks[0] && resolve(picks[0]);
     $(page, 'sessionAnalysis').hidden = !state?.session?.year || !picks.length || !picks.every((p, i) => displayedLap(p, i)?.lap != null);
     const focused = box.contains(document.activeElement) ? document.activeElement : null;
-    const focusKey = focused?.hasAttribute('data-remove') ? 'remove' : 'pick';
+    const focusKey = focused?.hasAttribute('data-reference') ? 'reference' : focused?.hasAttribute('data-remove') ? 'remove' : 'pick';
     const chips = picks.map((pick, i) => {
       const lap = displayedLap(pick, i), d = driverFor(pick.driver);
       // The main site's comparison pill (loaded-lap-pill): team dot, code, lap, time, "Ref" on the reference, ×. Which lap a
@@ -1035,9 +1230,15 @@
     if (focused) [...box.querySelectorAll(`[data-${focusKey}]`)].find(button => button.dataset[focusKey] === focused.dataset[focusKey])?.focus({preventScroll: true});
   }
   // The picker: drivers in running order, then the chosen driver's laps.
-  let pickerTarget = null, pickerDriver = null;
+  let pickerTarget = null, pickerDriver = null, pickerAnchor = null;
+  function closePicker() {
+    $(page, 'lapPicker').hidePopover?.();
+    const anchor = [...$(page, 'lapChips').querySelectorAll('[data-pick]')].find(button => button.dataset.pick === pickerAnchor);
+    anchor?.focus({preventScroll: true});
+  }
   function openPicker(anchor, index) {
     const drivers = pickerDrivers();
+    pickerAnchor = anchor.dataset.pick;
     pickerTarget = index; pickerDriver = index == null ? (drivers.find(d => !picks.some(p => p.driver === d.number)) || drivers[0])?.number : picks[index].driver;
     const picker = $(page, 'lapPicker');
     $(page, 'pickerTitle').textContent = index == null ? 'Add a driver or lap' : `Change lap ${index + 1}`;
@@ -1089,8 +1290,8 @@
     if (!$(page, 'lapPicker').matches?.(':popover-open') || (pickerTarget == null && picks.length >= MAX_PICKS)) return;
     const pick = {driver: pickerDriver, lap: value};
     if (pickerTarget == null) picks.push(pick); else picks[pickerTarget] = pick;
-    $(page, 'lapPicker').hidePopover?.();
-    renderChips(); loadCompare(); renderLapChart();
+    pickerAnchor = String(pickerTarget ?? picks.length - 1);
+    renderChips(); closePicker(); loadCompare(); renderLapChart();
   }
   async function loadCompare() {
     const entries = picks.map(pick => ({pick, lap: resolve(pick)}));
@@ -1165,19 +1366,28 @@
       const lap = displayedLap(pick, i);
       return lap && {trace: {...lap, driver: pick.driver}, colour: colours[i], index: i};
     }).filter(Boolean);
-    if (!rows.length) { box.replaceChildren(); return; }
+    if (!rows.length) {
+      box.replaceChildren();
+      for (const attribute of ['tabindex', 'role', 'aria-label']) box.removeAttribute(attribute);
+      return;
+    }
     const value = (r, k) => (k < 3 ? r.trace.sectors?.[k]?.seconds : r.trace.seconds) ?? null;
     const text = (r, k) => (k < 3 ? r.trace.sectors?.[k]?.time : r.trace.time) || null;
     const bests = sessionBests(), close = (a, b) => Math.abs(a - b) < 0.0005;
     const grid = el('div', 'live-sectors'); grid.setAttribute('role', 'table'); grid.setAttribute('aria-label', 'Sector times of the compared laps');
     const head = el('div', 'live-sectors-row is-head'); head.setAttribute('role', 'row');
-    ['Lap', 'Sector 1', 'Sector 2', 'Sector 3', 'Lap time'].forEach((label, k) => { const c = el('span', null, label); c.setAttribute('role', k ? 'columnheader' : 'rowheader'); head.append(c); });
+    ['Lap', 'Sector 1', 'Sector 2', 'Sector 3', 'Lap time'].forEach(label => { const c = el('span', null, label); c.setAttribute('role', 'columnheader'); head.append(c); });
     grid.append(head);
     rows.forEach(r => {
       const i = r.index, reference = rows[0].index === 0 ? rows[0] : null;
       const row = el('div', 'live-sectors-row'); row.setAttribute('role', 'row');
       const who = el('div', 'live-sectors-who'); who.setAttribute('role', 'rowheader'); who.style.setProperty('--team', r.colour);
       who.append(el('i'), el('strong', null, driverFor(r.trace.driver).code), el('small', null, r.trace.lap == null ? 'Time only' : `L${r.trace.lap}`));
+      if (!i && rows.length > 1) {
+        const badge = el('span', 'live-sector-ref', 'Ref');
+        badge.setAttribute('aria-label', 'Reference lap');
+        who.append(badge);
+      }
       row.append(who);
       for (let k = 0; k < 4; k++) {
         const v = value(r, k), ref = reference ? value(reference, k) : null, cell = el('div', 'live-sectors-cell'); cell.setAttribute('role', 'cell');
@@ -1186,7 +1396,8 @@
         const gap = i && v != null && ref != null ? v - ref : null;
         cell.dataset.tone = v == null ? 'none' : close(v, bests.overall[k]) ? 'overall' : close(v, bests.personal[r.trace.driver]?.[k] ?? Infinity) ? 'personal' : 'slower';
         cell.title = {overall: 'Fastest of the session', personal: `${driverFor(r.trace.driver).code}'s personal best`, slower: `Neither the session's nor the driver's best`}[cell.dataset.tone] || '';
-        cell.append(el('b', null, text(r, k) || '—'), el('small', gap > 0 ? 'is-slower' : gap < 0 ? 'is-faster' : null, !i ? (rows.length > 1 ? 'Ref' : '') : gap == null ? '' : formatGap(gap)));
+        cell.append(el('b', null, text(r, k) || '—'));
+        if (gap != null) cell.append(el('small', gap > 0 ? 'is-slower' : gap < 0 ? 'is-faster' : null, formatGap(gap)));
         row.append(cell);
       }
       grid.append(row);
@@ -1196,6 +1407,9 @@
       const item = el('span'); if (tone) { const bar = el('i'); bar.style.setProperty('--tone', tone); item.append(bar); } item.append(label); legend.append(item);
     });
     box.replaceChildren(grid, legend);
+    box.tabIndex = 0;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Compared lap splits');
   }
 
   const traceFrames = new WeakMap();
@@ -1297,7 +1511,7 @@
       drawQueued = false;
       if (!active) return;
       const workspace = page.querySelector('.live-grid').dataset.workspace;
-      if (workspace !== 'laps') drawMap();
+      if (workspace === 'timing' || workspace === 'telemetry') drawMap();
       if (workspace === 'laps') drawCompare();
       if (workspace === 'telemetry') drawTrace();
     });
