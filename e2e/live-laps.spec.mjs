@@ -175,6 +175,9 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(charts.locator('canvas[data-chart="Timing delta"]')).toBeVisible();
   const splits = compare.getByRole('table', {name: 'Sector times of the compared laps'});
   const firstRow = splits.getByRole('row').nth(1);
+  const cellBackground = await splits.getByRole('cell').first().evaluate(cell => getComputedStyle(cell).backgroundColor);
+  const panelBackground = await compare.evaluate(panel => getComputedStyle(panel.closest('.dashboard-card')).backgroundColor);
+  expect(cellBackground).not.toBe(panelBackground);
   await expect(splits.locator('.live-sector-ref')).toHaveCount(1);
   await expect(firstRow.getByRole('rowheader')).toContainText('Ref');
   await expect(firstRow.getByRole('cell').filter({hasText: 'Ref'})).toHaveCount(0);
