@@ -150,7 +150,19 @@
 :root[data-skin="linear"] #liveTiming .live-seek .live-progress:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 :root[data-skin="linear"] #liveTiming .live-seek select { min-height: 28px; }
 :root[data-skin="linear"] #liveTiming .live-seek .select-shell { min-width: 0; }
-:root[data-skin="linear"] #liveTiming .live-replay:not([hidden]) { padding-block-start: 8px; }
+:root[data-skin="linear"] #liveTiming .live-replay:not([hidden]) { display: grid; gap: 10px; padding-block-start: 10px; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields {
+  display: grid; grid-template-columns: minmax(0, 100px) minmax(0, 240px) minmax(0, 210px); gap: 8px;
+}
+:root[data-skin="linear"] #liveTiming .live-replay-fields .control-field { display: grid; gap: 5px; min-width: 0; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields .select-shell,
+:root[data-skin="linear"] #liveTiming .live-replay-fields select { width: 100%; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields .control-field > label { color: var(--ui-tertiary); }
+:root[data-skin="linear"] #liveTiming .live-replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-skin="linear"] #liveTiming .live-replay .live-help { margin: 0; }
+@media (max-width: 560px) {
+  :root[data-skin="linear"] #liveTiming .live-replay-fields { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
   :root[data-skin="linear"] #liveTiming .live-seek { grid-template-columns: auto minmax(0, 1fr) auto; }
   :root[data-skin="linear"] #liveTiming .live-elapsed { justify-self: start; white-space: nowrap; }

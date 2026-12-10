@@ -83,11 +83,27 @@
             <button type="button" class="live-button" data-live="signin" aria-expanded="false" aria-controls="liveSignin">Sign in to F1 TV</button>
             <button type="button" class="live-button live-quiet" data-live="signout" hidden>Sign out</button>
           </div>
-        <div id="liveReplaySettings" class="live-source-group live-replay" role="group" aria-label="Replay settings" hidden>
-          <select id="liveReplay" data-live="replay" aria-label="Session to replay"></select>
-          <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
-          <select id="liveStartSpeed" data-live="startSpeed" aria-label="Starting replay speed"></select>
-          <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
+        <div id="liveReplaySettings" class="live-replay" role="group" aria-label="Replay settings" hidden>
+          <div class="live-replay-fields">
+            <div class="control-field">
+              <label for="liveReplaySeason">Season</label>
+              <div class="select-shell"><select id="liveReplaySeason" data-live="replaySeason" disabled></select></div>
+            </div>
+            <div class="control-field">
+              <label for="liveReplayEvent">Grand Prix</label>
+              <div class="select-shell"><select id="liveReplayEvent" data-live="replayEvent" disabled></select></div>
+            </div>
+            <div class="control-field">
+              <label for="liveReplay">Session</label>
+              <div class="select-shell"><select id="liveReplay" data-live="replay" disabled></select></div>
+            </div>
+          </div>
+          <div class="live-replay-actions">
+            <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
+            <select id="liveStartSpeed" data-live="startSpeed" aria-label="Starting replay speed"></select>
+            <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
+          </div>
+          <small class="live-help" data-live="replayHelp" role="status" hidden></small>
         </div>
         <form id="liveSignin" class="live-signin" data-live="signinForm" hidden>
           <label>F1 TV email <input name="email" type="email" autocomplete="username" required></label>
@@ -211,17 +227,36 @@
       const settings = page.querySelector('#liveReplaySettings');
       settings.hidden = !settings.hidden;
       event.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
+      if (!settings.hidden) void refreshStatus();
     });
-    $(page, 'replay').addEventListener('change', syncSource);
+    $(page, 'replaySeason').addEventListener('change', event => {
+      chooseReplay(entry => String(entry.year) === event.target.value);
+    });
+    $(page, 'replayEvent').addEventListener('change', event => {
+      const year = $(page, 'replaySeason').value;
+      chooseReplay(entry => String(entry.year) === year && entry.event === event.target.value);
+    });
+    $(page, 'replay').addEventListener('change', event => {
+      chooseReplay(entry => entry.path === event.target.value);
+    });
     $(page, 'play').addEventListener('click', () => {
       const path = $(page, 'replay').value; if (!path) return;
+      replayChoice = path;
       start({mode: 'replay', path, speed: Number($(page, 'startSpeed').value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
     $(page, 'stop').addEventListener('click', async () => {
       if (startBusy || replayChange) return;
       startBusy = true;
       syncSource();
-      try { applyStatus(await post('stop')); }
+      try {
+        const stopped = await post('stop');
+        replayChoice = '';
+        state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
+        resetLapComparison();
+        applyStatus(stopped);
+        if (active) connect();
+        render();
+      }
       catch (error) { showError(error); }
       finally { startBusy = false; syncSource(); }
     });
@@ -486,6 +521,40 @@
     try { await post('signout'); refreshStatus(); } catch (error) { showError(error); }
   }
 
+  let replayChoice = '', replayCatalogue = [];
+
+  function chooseReplay(matches) {
+    replayChoice = replayCatalogue.find(matches)?.path || '';
+    renderReplayPicker();
+    syncSource();
+  }
+
+  function renderReplayPicker() {
+    const activePath = source?.kind === 'replay' && source.running ? source.path : '';
+    const selected = replayCatalogue.find(entry => entry.path === replayChoice) ||
+      replayCatalogue.find(entry => entry.path === activePath) || replayCatalogue[0];
+    const year = selected ? String(selected.year) : '';
+    const event = selected?.event || '';
+    const season = replayCatalogue.filter(entry => String(entry.year) === year);
+    const eventSessions = season.filter(entry => entry.event === event);
+    const distinct = values => [...new Set(values)].map(value => [value, value]);
+    const fields = [
+      ['replaySeason', distinct(replayCatalogue.map(entry => String(entry.year))), year, '—'],
+      ['replayEvent', distinct(season.map(entry => entry.event)), event, '—'],
+      ['replay', eventSessions.map(entry => [entry.path, entry.session + (entry.recorded ? ' · Saved recording' : '')]),
+        selected?.path || '', 'No replays available'],
+    ];
+    for (const [name, choices, value, empty] of fields) {
+      const select = $(page, name);
+      const options = choices.length ? choices : [['', empty]];
+      const disabled = !choices.length;
+      if (select.value === value && select.disabled === disabled && select.options.length === options.length &&
+          options.every(([key, label], i) => select.options[i].value === key && select.options[i].text === label)) continue;
+      select.disabled = disabled;
+      populate(select, options, option => option[0], option => option[1], value);
+    }
+  }
+
   function applyStatus(status) {
     if (!replayTarget) source = status.source;
     const auth = status.auth || {};
@@ -506,15 +575,19 @@
       signedIn(false);
     }
     if (Array.isArray(status.replays)) {
-      const select = $(page, 'replay'), current = select.value;
-      select.replaceChildren(...status.replays.map(s => new Option(`${s.year} ${s.event} · ${s.session}`, s.path)));
-      if (!status.replays.length) select.append(new Option('No cached sessions', ''));
-      if (current && status.replays.some(s => s.path === current)) select.value = current;
+      replayCatalogue = status.replays.filter(entry => entry.year && entry.event && entry.session && entry.path);
     }
-    if (source?.kind === 'replay' && source.path) $(page, 'replay').value = source.path;
-    const replay = $(page, 'replay');
-    replay.disabled = ![...replay.options].some(option => option.value);
-    window.syncSelectUI?.(replay);
+    renderReplayPicker();
+    if (status.replay_archive) {
+      const note = {
+        'sign-in-required': 'Sign in to F1 TV to load sessions from the Formula 1 archive.',
+        loading: 'Checking the Formula 1 archive for more sessions…',
+        unavailable: 'The Formula 1 archive did not load. Saved replays are still available.',
+      }[status.replay_archive];
+      const help = $(page, 'replayHelp');
+      help.textContent = note || '';
+      help.hidden = !note;
+    }
     syncSource(); syncDot();
   }
   async function start(body) {
@@ -734,7 +807,7 @@
       row.append(el('td', 'live-gap', d.position === 1 ? '' : d.interval || ''));
       timeCell(row, d.last?.time, d.last);
       for (let i = 0; i < 3; i++) {
-        if (towerBest) { timeCell(row, d.best_sectors?.[i]); continue; }
+        if (towerBest) { timeCell(row, d.best_sectors?.[i] || '—'); continue; }
         const sector = d.sectors?.[i];
         const previousS3 = i === 2 && !sector?.time && sector?.previous_time;
         timeCell(row, previousS3 || sector?.time, previousS3 ? {} : sector);
@@ -1665,7 +1738,11 @@
   function poll() {
     clearInterval(statusTimer);
     // The red dot stays current while another view is open; inside the view the stream keeps it current.
-    statusTimer = setInterval(() => { if (!active && !document.hidden) api('status').then(status => { source = status.source; syncDot(); }).catch(() => {}); }, 15000);
+    statusTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (active && !page.querySelector('#liveReplaySettings').hidden) void refreshStatus();
+      else if (!active) api('status').then(status => { source = status.source; syncDot(); }).catch(() => {});
+    }, 15000);
   }
   const boot = () => {
     build(); buildButton(); place(); poll();

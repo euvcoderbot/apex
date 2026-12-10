@@ -39,6 +39,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   const channels = {x: [0, 3000, 6000], t: [0, 46, 95], speed: [170, 300, 170], throttle: [100, 100, 100], brake: [0, 0, 0], gear: [4, 8, 4], rpm: [11000, 12000, 11000]};
   await page.route('**/api/live/status', route => route.fulfill({json: {
     source, auth: {available: true},
+    replays: [{year:2026, event:'Las Vegas Grand Prix', session:'Practice 3', path:state.session.path}],
     backfill: archiveRequests ? {running:false, path:state.session.path, finished_at:Date.now()/1000} : null,
   }}));
   await page.route(/\/api\/live\/stream(?:\?|$)/, route => {
@@ -69,6 +70,16 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(replaySettings).toBeHidden();
   await replay.click();
   await expect(replaySettings).toBeVisible();
+  await expect(replaySettings.getByRole('combobox', {name:'Season'})).toHaveText('2026');
+  await expect(replaySettings.getByRole('combobox', {name:'Grand Prix'})).toHaveText('Las Vegas Grand Prix');
+  await expect(replaySettings.getByRole('combobox', {name:'Session'})).toHaveText('Practice 3');
+  expect(await replaySettings.getByRole('combobox').evaluateAll(controls =>
+    controls.every(control => {
+      const {left, right} = control.getBoundingClientRect();
+      return left >= 0 && right <= innerWidth + 1;
+    })
+  )).toBe(true);
+  await replaySettings.screenshot({path: testInfo.outputPath('replay-picker.png')});
   await replay.click();
   await expect(replaySettings).toBeHidden();
   const tower = page.getByRole('region', {name: 'Timing tower'});
@@ -331,10 +342,13 @@ test('replay seeks respect the timeline and a failed start leaves timing in plac
 test('Live setup connects, disconnects, opens browser sign-in and starts a selected replay', async ({page}) => {
   await isolate(page);
   await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
-  let source = {running:false};
+  let source = {kind:'replay', running:false, path:'bahrain'};
   let authenticated = false, waiting = false;
   const starts = [];
-  const replays = [{year:2026, event:'Fixture Grand Prix', session:'Race', path:'fixture'}];
+  const replays = [
+    {year:2026, event:'Fixture Grand Prix', session:'Race', path:'fixture', recorded:true},
+    {year:2025, event:'Bahrain Grand Prix', session:'Race', path:'bahrain'},
+  ];
   const status = () => ({source, auth:{available:authenticated}, browser_signin:{waiting}, replays});
   const state = {session:{meeting:'Fixture Grand Prix', name:'Race', type:'Race'}, drivers:[]};
   await page.route('**/api/live/status', route => route.fulfill({json:status()}));
@@ -363,6 +377,7 @@ test('Live setup connects, disconnects, opens browser sign-in and starts a selec
 
   await page.goto('/apex/');
   await page.locator('#liveViewButton').click();
+  await expect(page.locator('#liveReplay')).toHaveValue('fixture');
   const connect = page.getByRole('button', {name:'Connect', exact:true});
   await connect.click();
   await expect.poll(() => starts.at(-1)).toEqual({mode:'live'});
@@ -386,17 +401,26 @@ test('Live setup connects, disconnects, opens browser sign-in and starts a selec
   await expect(signin).toBeVisible();
   await account.click();
 
-  await page.getByRole('button', {name:'Replay', exact:true}).click();
-  for (const [id, value] of [['liveReplay', 'fixture'], ['liveStartSpeed', '5']]) {
-    await page.locator('#' + id).evaluate((select, next) => {
-      select.value = next;
-      select.dispatchEvent(new Event('change', {bubbles:true}));
-    }, value);
-  }
+  const replayButton = page.getByRole('button', {name:'Replay', exact:true});
+  await replayButton.click();
+  const picker = page.getByRole('group', {name:'Replay settings'});
+  await expect(picker.getByRole('combobox', {name:'Session'})).toHaveText('Race · Saved recording');
+  await picker.getByRole('combobox', {name:'Season'}).click();
+  await page.getByRole('listbox', {name:'Season'}).getByRole('option', {name:'2025'}).click();
+  await expect(picker.getByRole('combobox', {name:'Grand Prix'})).toHaveText('Bahrain Grand Prix');
+  await expect(page.locator('#liveReplay')).toHaveValue('bahrain');
+  await replayButton.click();
+  await replayButton.click();
+  await expect(page.locator('#liveReplay')).toHaveValue('bahrain');
+  await page.locator('#liveStartSpeed').evaluate(select => {
+    select.value = '5';
+    select.dispatchEvent(new Event('change', {bubbles:true}));
+  });
   await page.getByRole('spinbutton', {name:'Start minutes into the session'}).fill('2');
   await page.getByRole('button', {name:'Play replay'}).click();
-  await expect.poll(() => starts.at(-1)).toEqual({mode:'replay', path:'fixture', start:120, speed:5});
+  await expect.poll(() => starts.at(-1)).toEqual({mode:'replay', path:'bahrain', start:120, speed:5});
   await expect(page.getByRole('slider', {name:'Replay position'})).toHaveAttribute('aria-valuetext', '2 min 0 s elapsed');
   await page.getByRole('button', {name:'Stop replay'}).click();
   await expect(page.getByRole('slider', {name:'Replay position'})).toBeHidden();
+  await expect(page.locator('#liveReplay')).toHaveValue('fixture');
 });

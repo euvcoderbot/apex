@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,40 @@ import local_api
 import live_timing
 import server
 import pandas as pd
+
+
+class ReplayCatalogueTests(unittest.TestCase):
+    def test_folder_requires_a_cached_timing_stream(self):
+        from requests import Request
+        from requests_cache import CachedSession
+        from requests_cache.models import CachedResponse
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            gp = '2026/2026-12-06_Abu_Dhabi_Grand_Prix/'
+            qualifying = gp + '2026-12-05_Qualifying/'
+            (root / qualifying).mkdir(parents=True)
+            (root / (gp + '2026-12-06_Race/')).mkdir(parents=True)
+            with CachedSession(str(root / 'fastf1_http_cache'), backend='sqlite') as session:
+                url = 'https://livetiming.formula1.com/static/' + qualifying + 'TimingData.jsonStream'
+                key = session.cache.create_key(Request('GET', url).prepare())
+                session.cache.responses[key] = CachedResponse(url=url, status_code=200)
+                session.cache.close()
+            try:
+                with patch.object(local_api, 'REPLAY_CACHE', root):
+                    self.assertEqual([row['session'] for row in local_api.replay_sessions(0)], ['Qualifying'])
+            finally:
+                local_api.replay_sessions.cache_clear()
+
+    def test_same_day_race_outranks_qualifying_when_it_has_a_source(self):
+        qualifying = {'path': '/qualifying', 'date': '2026-12-06', 'session': 'Qualifying'}
+        race = {'path': '/race', 'date': '2026-12-06', 'session': 'Race', 'archive': True}
+        with patch.object(local_api, 'recorded_replays', return_value=[qualifying]), \
+             patch.object(local_api, 'replay_sessions', return_value=[]), \
+             patch.object(local_api, 'archive_replays', return_value=([race], 'ready')):
+            rows, state = local_api.all_replays(True)
+        self.assertEqual(state, 'ready')
+        self.assertEqual([row['path'] for row in rows], ['/race', '/qualifying'])
 
 
 class LocalPracticeTests(unittest.TestCase):

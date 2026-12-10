@@ -40,9 +40,10 @@ function safeDriver(driver) {
   return {...driver, code, number, team_color: color};
 }
 
-function populate(select, values, valueFor = x => x, labelFor = x => x) {
+function populate(select, values, valueFor = x => x, labelFor = x => x, selectedValue = null) {
   customSelectValues.delete(select);
   select.innerHTML = values.map(val => `<option value="${escapeUI(valueFor(val))}">${escapeUI(labelFor(val))}</option>`).join('');
+  if (selectedValue !== null) select.value = selectedValue;
   syncSelectUI(select);
 }
 

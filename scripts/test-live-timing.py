@@ -4,6 +4,7 @@ import base64
 import json
 import math
 import sys
+import tempfile
 import unittest
 import zlib
 
@@ -26,6 +27,36 @@ def iso(seconds):
 def speed_at(t, period=60.0):
     """A repeating 'lap': slow corner at the start of each period, fast straight halfway."""
     return 150 + 150 * math.sin(math.pi * ((t % period) / period))
+
+
+class ReplayCatalogueTiming(unittest.TestCase):
+    def test_sparse_sector_packets_keep_their_index_and_best_available_time(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'1': {'Sectors': {'2': {'PreviousValue': '31.200'}}}}})
+        self.assertEqual([row['previous_time'] for row in state.snapshot()['drivers'][0]['sectors']],
+                         [None, None, '31.200'])
+        state.apply('TimingData', {'Lines': {'1': {'Sectors': {'0': {'Value': '30.200'}, '2': {'Value': '32.000'}}}}})
+        state.apply('TimingStats', {'Lines': {'1': {'BestSectors': {'1': {'Value': '35.100'}}}}})
+        self.assertEqual(state.snapshot()['drivers'][0]['best_sectors'], ['30.200', '35.100', '31.200'])
+
+    def test_saved_recording_replays_timing_at_original_intervals(self):
+        path = '2026/event/session/'
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / 'live-test.txt'
+            messages = [
+                ('DriverList', {'1': {'Tla': 'NOR'}}, iso(T0)),
+                ('SessionInfo', {'Path': path}, iso(T0)),
+                ('TimingData', {'Lines': {'1': {'Position': '1'}}}, iso(T0 + 3)),
+                ('TimingData', {'Lines': {'1': {'Position': '2'}}}, iso(T0 + 5)),
+                ('SessionInfo', {'Path': 'another/session/'}, iso(T0 + 8)),
+                ('TimingData', {'Lines': {'1': {'Position': '4'}}}, iso(T0 + 10)),
+            ]
+            record.write_text(''.join(repr(row) + '\n' for row in messages), encoding='utf-8')
+            state = lt.LiveState()
+            replay = lt.ReplaySource(state, '/static/' + path, speed=1000, recording=record)
+            replay.run()
+            self.assertEqual(replay.detail['duration'], 5)
+            self.assertEqual(state.snapshot()['drivers'][0]['position'], 2)
 
 
 class Decoding(unittest.TestCase):
@@ -310,7 +341,7 @@ class Replay(unittest.TestCase):
         state = lt.LiveState()
         source = lt.ReplaySource(state, '/static/x/', speed=2, start=10)
         with patch.object(source, '_load', return_value=[
-            (0, 'SessionInfo', {}), (10, 'SessionStatus', {}), (12, 'SessionStatus', {})
+            (0, 'TimingData', {}), (10, 'SessionStatus', {}), (12, 'SessionStatus', {})
         ]), patch.object(lt.time, 'monotonic', side_effect=lambda: clock[0]), patch.object(
             state, 'apply', side_effect=lambda topic, data, timestamp: clock.__setitem__(0, 8) if timestamp == 0 else None
         ), patch.object(source.stop_event, 'wait', return_value=False) as wait:
@@ -321,7 +352,7 @@ class Replay(unittest.TestCase):
     def test_replay_without_cached_data_explains_itself(self):
         source = lt.ReplaySource(lt.LiveState(), '/static/x/', fetch=lambda path, topic: None)
         source.run()
-        self.assertIn('not in the local cache', source.error)
+        self.assertIn('timing stream for this replay could not be loaded', source.error)
 
     def test_backfill_adds_laps_from_before_the_connection(self):
         def stamp(seconds):
