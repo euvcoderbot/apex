@@ -214,17 +214,16 @@
       if (!settings.hidden) void refreshStatus();
     });
     $(page, 'replaySeason').addEventListener('change', event => {
-      chooseReplay(entry => String(entry.year) === event.target.value);
+      pickYear = event.target.value; pickEvent = ''; replayChoice = ''; renderReplayPicker(); syncSource();
     });
     $(page, 'replayEvent').addEventListener('change', event => {
-      const year = $(page, 'replaySeason').value;
-      chooseReplay(entry => String(entry.year) === year && entry.event === event.target.value);
+      pickEvent = event.target.value; replayChoice = ''; renderReplayPicker(); syncSource();
     });
     $(page, 'replay').addEventListener('change', event => {
-      chooseReplay(entry => entry.path === event.target.value);
+      replayChoice = event.target.value.startsWith('unavailable:') ? '' : event.target.value; renderReplayPicker(); syncSource();
     });
     $(page, 'play').addEventListener('click', () => {
-      const path = $(page, 'replay').value; if (!path) return;
+      const path = replayChoice; if (!path) return;
       replayChoice = path;
       start({mode: 'replay', path, speed: Number($(page, 'startSpeed').value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
@@ -234,7 +233,7 @@
       syncSource();
       try {
         const stopped = await post('stop');
-        replayChoice = '';
+        replayChoice = ''; pickYear = ''; pickEvent = '';   // back to the newest playable session
         state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
         resetLapComparison();
         applyStatus(stopped);
@@ -509,38 +508,72 @@
     try { await post('signout'); refreshStatus(); } catch (error) { showError(error); }
   }
 
-  let replayChoice = '', replayCatalogue = [];
-
-  function chooseReplay(matches) {
-    replayChoice = replayCatalogue.find(matches)?.path || '';
-    renderReplayPicker();
-    syncSource();
+  // The replay picker: Season, Grand Prix, Session. Every completed session of the season is listed from the site's calendar;
+  // sessions this PC cannot play (no saved timing, and the Formula 1 archive needs an F1 TV sign-in) are shown greyed out
+  // with the reason, so a missing race is visible rather than absent. It opens on the newest playable session.
+  let replayChoice = '', replayCatalogue = [], replayArchive = '', pickYear = '', pickEvent = '';
+  const replayCalendars = {};
+  const plain = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function loadReplayCalendar(year) {
+    if (!year || year in replayCalendars) return;
+    replayCalendars[year] = null;
+    fetch(`assets/data/events/${Number(year)}.json`).then(r => r.ok ? r.json() : []).catch(() => [])
+      .then(events => { replayCalendars[year] = Array.isArray(events) ? events : []; renderReplayPicker(); });
   }
+  function seasonEvents(year) {
+    const now = Date.now(), byName = new Map();
+    for (const event of replayCalendars[year] || []) {
+      const done = (event.sessions || []).filter(name => Date.parse(event.session_dates?.[name] || '') <= now);
+      if (done.length) byName.set(plain(event.name), {name: event.name, date: event.date, sessions: done});
+    }
+    for (const entry of replayCatalogue.filter(item => String(item.year) === year)) {
+      const key = plain(entry.event);
+      if (!byName.has(key)) byName.set(key, {name: entry.event, date: entry.date, sessions: []});
+      const event = byName.get(key);
+      if (!event.sessions.some(name => plain(name) === plain(entry.session))) event.sessions.push(entry.session);
+    }
+    return [...byName.values()].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }
+  const replayEntry = (year, event, session) => replayCatalogue.find(item => String(item.year) === year
+    && plain(item.event) === plain(event) && plain(item.session) === plain(session));
 
   function renderReplayPicker() {
     const activePath = source?.kind === 'replay' && source.running ? source.path : '';
     const selected = replayCatalogue.find(entry => entry.path === replayChoice) ||
       replayCatalogue.find(entry => entry.path === activePath) || replayCatalogue[0];
-    const year = selected ? String(selected.year) : '';
-    const event = selected?.event || '';
-    const season = replayCatalogue.filter(entry => String(entry.year) === year);
-    const eventSessions = season.filter(entry => entry.event === event);
-    const distinct = values => [...new Set(values)].map(value => [value, value]);
-    const fields = [
-      ['replaySeason', distinct(replayCatalogue.map(entry => String(entry.year))), year, '—'],
-      ['replayEvent', distinct(season.map(entry => entry.event)), event, '—'],
-      ['replay', eventSessions.map(entry => [entry.path, entry.session + (entry.recorded ? ' · Saved recording' : '')]),
-        selected?.path || '', 'No replays available'],
-    ];
-    for (const [name, choices, value, empty] of fields) {
-      const select = $(page, name);
-      const options = choices.length ? choices : [['', empty]];
-      const disabled = !choices.length;
-      if (select.value === value && select.disabled === disabled && select.options.length === options.length &&
-          options.every(([key, label], i) => select.options[i].value === key && select.options[i].text === label)) continue;
-      select.disabled = disabled;
-      populate(select, options, option => option[0], option => option[1], value);
-    }
+    if (!pickYear) pickYear = selected ? String(selected.year) : String(new Date().getFullYear());
+    if (!pickEvent && selected && String(selected.year) === pickYear) pickEvent = selected.event;
+    loadReplayCalendar(pickYear);
+    const years = [...new Set([...replayCatalogue.map(entry => String(entry.year)), pickYear])].sort().reverse();
+    const events = seasonEvents(pickYear);
+    if (!events.some(event => plain(event.name) === plain(pickEvent))) pickEvent = events[0]?.name || '';
+    const event = events.find(item => plain(item.name) === plain(pickEvent));
+    const sessions = (event?.sessions || []).map(name => ({name, entry: replayEntry(pickYear, event.name, name)}));
+    if (!sessions.some(session => session.entry?.path === replayChoice)) replayChoice = sessions.find(session => session.entry)?.entry.path || '';
+    const fill = (name, options, value, empty) => {
+      const select = $(page, name), list = options.length ? options : [{value: '', label: empty, off: true}];
+      const same = select.options.length === list.length && list.every((option, i) => select.options[i].value === option.value
+        && select.options[i].text === option.label && select.options[i].disabled === !!option.off);
+      select.disabled = !options.length;
+      if (!same) {
+        if (typeof customSelectValues !== 'undefined') customSelectValues.delete(select);
+        select.replaceChildren(...list.map(option => { const node = new Option(option.label, option.value); node.disabled = !!option.off; return node; }));
+      }
+      if (select.value !== value) select.value = value;
+      window.syncSelectUI?.(select);
+    };
+    fill('replaySeason', years.map(year => ({value: year, label: year})), pickYear, '—');
+    fill('replayEvent', events.map(item => ({value: item.name, label: item.name})), event?.name || '', replayCalendars[pickYear] === null ? 'Loading…' : '—');
+    fill('replay', sessions.map(({name, entry}) => ({value: entry?.path || `unavailable:${name}`,
+      label: `${name}${entry?.recorded ? ' · Saved recording' : ''}${entry ? '' : ' · not available'}`, off: !entry})),
+      replayChoice || (sessions[0] ? `unavailable:${sessions[0].name}` : ''), 'No sessions');
+    const missing = sessions.filter(session => !session.entry).length;
+    const help = $(page, 'replayHelp');
+    const reason = !missing ? '' : replayArchive === 'sign-in-required'
+      ? `${missing === sessions.length ? 'This event is' : 'Greyed-out sessions are'} not saved on this PC. Sign in to F1 TV to replay them from the Formula 1 archive.`
+      : replayArchive === 'loading' ? 'Checking the Formula 1 archive for these sessions…'
+      : `${missing === sessions.length ? 'This event is' : 'Greyed-out sessions are'} not saved on this PC, and the Formula 1 archive does not have them yet.`;
+    help.hidden = !reason; help.textContent = reason;
   }
 
   function applyStatus(status) {
@@ -565,18 +598,9 @@
     if (Array.isArray(status.replays)) {
       replayCatalogue = status.replays.filter(entry => entry.year && entry.event && entry.session && entry.path);
     }
+    if (status.replay_archive) replayArchive = status.replay_archive;
     renderReplayPicker();
     syncRecording(status.recording);
-    if (status.replay_archive) {
-      const note = {
-        'sign-in-required': 'Sign in to F1 TV to load sessions from the Formula 1 archive.',
-        loading: 'Checking the Formula 1 archive for more sessions…',
-        unavailable: 'The Formula 1 archive did not load. Saved replays are still available.',
-      }[status.replay_archive];
-      const help = $(page, 'replayHelp');
-      help.textContent = note || '';
-      help.hidden = !note;
-    }
     syncSource(); syncDot();
   }
   // Sessions are recorded by this PC's compute service from their start (live_timing.SessionWatch), so laps from before
@@ -682,7 +706,9 @@
       running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Ready to connect';
     $(page, 'retry').hidden = !streamOffline && !connectionError;
     const help = $(page, 'help');
-    const message = connectionError || statusError || source?.error || (streamOffline
+    const outdated = window.APEX_COMPUTE_OUTDATED
+      ? 'Compute on this PC is a different version from this site. Close it and run start-local.cmd from the latest checkout.' : '';
+    const message = connectionError || statusError || source?.error || outdated || (streamOffline
       ? 'Connection to this PC was interrupted. Showing the last received timing while it reconnects.'
       : source?.waiting || (!running ? authHelp : ''));
     help.hidden = !message;
@@ -695,7 +721,7 @@
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
     $(page, 'connect').hidden = running && source.kind === 'live';
     $(page, 'connect').disabled = startBusy;
-    $(page, 'play').disabled = startBusy || !$(page, 'replay').value;
+    $(page, 'play').disabled = startBusy || !replayChoice;
     $(page, 'stop').disabled = startBusy || !!replayChange;
     if (running && source.kind === 'replay') {
       const speed = $(page, 'speed');

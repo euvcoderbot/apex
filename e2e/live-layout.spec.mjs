@@ -7,10 +7,11 @@ import {isolate} from './helpers.mjs';
 
 const race = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/live-race.json.gz', import.meta.url))));
 
-async function openLive(page, theme, requests = [], {state = race.state, status = {}} = {}) {
+async function openLive(page, theme, requests = [], {state = race.state, status = {}, calendar = null} = {}) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await isolate(page);
+  if (calendar) await page.route('**/assets/data/events/*.json', route => route.fulfill({json: calendar}));
   await page.addInitScript(colours => { localStorage.setItem('apex-theme', colours); window.APEX_LOCAL_MODE = true; }, theme);
   const source = {kind: 'replay', running: true, connected: true, path: '/static/' + race.state.session.path, speed: 10,
     position: 3120, duration: 7400, laps: [[1, 300], [2, 396]]};
@@ -150,5 +151,43 @@ test('Live warns when the F1 TV sign-in will end before the next session', async
   const note = page.locator('#liveTiming [data-live="recordingNote"]');
   await expect(note).toContainText('Your F1 TV sign-in ends before Abu Dhabi Grand Prix · Qualifying');
   await expect(note).toHaveAttribute('data-tone', 'warning');
+  expect(errors).toEqual([]);
+});
+
+test('compute on this PC from an older checkout is reported, not used silently', async ({page}) => {
+  await page.route('**/config.js*', route => route.fulfill({contentType: 'text/javascript', body:
+    'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;' +
+    'window.APEX_SOURCE_VERSION="2889b56fddfde3310811";window.APEX_BACKEND_VERSION="e1f462ee48f47237f1a5";' +
+    'window.APEX_MEASUREMENT_VERSION="4767ffc5bcf9cfe119a5";window.APEX_SNAPSHOT_COMPATIBILITY={sourceRevision:[],backendRevision:[],measurementRevision:[]};'}));
+  // What the PC ran until 11 December: a service from before the 2 December release.
+  await page.route('http://127.0.0.1:54123/api/local-status', route => route.fulfill({json: {mode: 'local',
+    sourceRevision: 'ee687c9caceb6bed2c0b', backendRevision: 'c18f75bc4ecbc34e05f2', measurementRevision: '267fe2622a3941ad629a'}}));
+  await page.route('http://127.0.0.1:54123/**', route => route.fallback());
+  await page.addInitScript(() => localStorage.setItem('apex-compute', 'local'));
+  await page.goto('/apex/session');
+  const trigger = page.locator('[popovertarget="computeSettings"]');
+  await expect(trigger).toHaveAttribute('data-compute', 'outdated');
+  await trigger.click();
+  await expect(page.locator('#computeSettings')).toContainText('Compute on this PC is a different version from this site.');
+});
+
+test('the replay picker lists every completed session and says why one cannot play', async ({page}) => {
+  const calendar = [
+    {round: 24, name: 'Abu Dhabi Grand Prix', date: '2026-12-06', sessions: ['Qualifying', 'Race'],
+      session_dates: {Qualifying: '2026-12-05T14:00:00+00:00', Race: '2026-12-06T13:00:00+00:00'}},
+    {round: 25, name: 'Future Grand Prix', date: '2099-01-01', sessions: ['Race'], session_dates: {Race: '2099-01-01T13:00:00+00:00'}},
+  ];
+  const errors = await openLive(page, 'dark', [], {calendar, status: {replay_archive: 'sign-in-required', replays: [
+    {year: 2026, event: 'Abu Dhabi Grand Prix', session: 'Qualifying', path: '/static/2026/ad/q/', date: '2026-12-05', recorded: true}]}});
+  const live = page.locator('#liveTiming');
+  await live.getByRole('button', {name: 'Replay', exact: true}).click();
+  const picker = live.getByRole('group', {name: 'Replay settings'});
+  await expect(picker.getByRole('combobox', {name: 'Grand Prix'})).toHaveText('Abu Dhabi Grand Prix');
+  await expect(picker.locator('#liveReplayEvent option')).toHaveText(['Abu Dhabi Grand Prix']);   // not sessions still to come
+  const sessions = picker.locator('#liveReplay option');
+  await expect(sessions).toHaveText(['Qualifying · Saved recording', 'Race · not available']);
+  await expect(sessions.nth(1)).toHaveJSProperty('disabled', true);
+  await expect(live.getByRole('button', {name: 'Play replay'})).toBeEnabled();
+  await expect(live.locator('[data-live="replayHelp"]')).toContainText('Greyed-out sessions are not saved on this PC. Sign in to F1 TV');
   expect(errors).toEqual([]);
 });

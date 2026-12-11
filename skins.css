@@ -2560,7 +2560,9 @@
 :root[data-skin="linear"] #computeSettings [data-compute-use], :root[data-skin="linear"] #computeSettings [data-compute-start] { background: var(--ui-action); box-shadow: none; color: #fff; }
 :root[data-skin="linear"] #computeSettings:is([data-state="checking"], [data-state="starting"]) [data-compute-status]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ui-tertiary); animation: lin-pulse 1s ease-in-out infinite alternate; }
 :root[data-skin="linear"] .site-header [popovertarget="computeSettings"] { position: relative; }
-:root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="local"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-positive); box-shadow: 0 0 0 2px var(--ui-panel); }
+:root[data-skin="linear"] .site-header [popovertarget="computeSettings"]:is([data-compute="local"], [data-compute="outdated"])::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-positive); box-shadow: 0 0 0 2px var(--ui-panel); }
+/* Compute on this PC is a different version from the site: the dot turns to the warning colour. */
+:root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="outdated"]::after { background: var(--ui-warning); }
 :root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="offline"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-tertiary); }
 @keyframes lin-pulse { from { opacity: .35; } to { opacity: 1; } }
 
