@@ -242,6 +242,13 @@ class CompletedLaps(unittest.TestCase):
         self.assertAlmostEqual(lap['distance'], expected, delta=expected * .03)
         self.assertEqual(lap['time'], '1:00.000')
 
+    def test_each_lap_keeps_the_gap_and_place_f1_showed_when_it_completed(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'1': {'Position': '3', 'GapToLeader': '+4.210'}}}, T0)
+        drive(state)
+        lap = state.lap_list()['1'][0]
+        self.assertEqual((lap['gap'], lap['position']), ('+4.210', 3))
+
     def test_fastest_and_last(self):
         state = lt.LiveState()
         drive(state)

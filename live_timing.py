@@ -445,7 +445,11 @@ class LiveState:
                 lap_number = count - self._lap_offset()
                 timing_lap = {'lap': lap_number, 'time': new_time, 'seconds': seconds,
                               'pit': self.lap_pit[number] or bool(line.get('InPit')) or bool(line.get('PitOut')),
-                              'sectors': self._sector_times(number), 'tyre': self._tyre(number)}
+                              'sectors': self._sector_times(number), 'tyre': self._tyre(number),
+                              # F1's own gap to the leader and place as the lap completes, for the race gap chart (summing
+                              # lap times would drift, and break on a lap missed before the connection started).
+                              'gap': line.get('GapToLeader') if isinstance(line.get('GapToLeader'), str) else None,
+                              'position': int(line['Position']) if str(line.get('Position') or '').isdigit() else None}
                 self.laps[number][lap_number] = timing_lap
                 self.lap_pending.append({'number': number, 'start': start, 'end': mark, **timing_lap})
                 if not new_time:
@@ -704,6 +708,7 @@ class LiveState:
                 timed = [l for l in laps.values() if l.get('seconds') and not l.get('pit')]
                 best = min(timed, key=lambda l: l['seconds'])['lap'] if timed else None
                 result[number] = [{'lap': l['lap'], 'time': l.get('time'), 'seconds': l.get('seconds'), 'pit': l.get('pit'), 'sectors': l.get('sectors'), 'tyre': l.get('tyre'),
+                                   'gap': l.get('gap'), 'position': l.get('position'),
                                    'distance': l.get('distance'), 'fastest': l['lap'] == best, 'push': self._is_push(l)}
                                   for l in sorted(laps.values(), key=lambda l: l['lap'])]
             return result

@@ -150,6 +150,11 @@
             <tbody data-live="engineerRows"></tbody>
           </table></div>
           <div class="live-session-body" data-live="sessionBody" hidden></div>
+          <div class="live-race-charts" data-live="raceCharts" hidden>
+            <section class="live-gap-chart" aria-label="Gap to the leader by lap"><h3>Gap to the leader</h3><div data-live="gapChart"></div>
+              <p class="visually-hidden" data-live="gapReadout" aria-live="polite"></p></section>
+            <section class="live-stints" aria-label="Tyre stints"><h3>Tyre stints</h3><div data-live="stints"></div></section>
+          </div>
           <p class="live-note explanation-only">Pace: mean of the last three clean laps. Gap per lap: seconds against the leader over the same laps (negative is catching). Rejoin: where the car would return, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>
         </section>
         <section class="dashboard-card live-compare" aria-label="Compare completed laps">
@@ -1045,6 +1050,108 @@
     body.replaceChildren(tableOf('Long runs', [['Driver'], ['Tyre'], ['Laps', 1], ['Median', 1], ['Gap', 1]], rows), note);
   }
 
+  // ---------- race charts: gaps lap by lap, and tyre stints ----------
+  // Gaps are F1's own gap to the leader as each lap completed (recorded with the lap), so a lap missed before the
+  // connection started leaves a hole instead of skewing every later lap. Lapped cars and gaps over a minute are off the
+  // scale. The top ten in running order are drawn, the compared drivers stronger. One tab stop: arrows, Home and End
+  // move a lap cursor whose values are read out exactly; Escape dismisses it.
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svgEl = (name, attrs = {}) => { const node = document.createElementNS(SVG, name); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); return node; };
+  let gapCursor = null;
+  function gapSeries(drivers) {
+    return drivers.slice(0, 10).map(d => ({d, points: (lapLists[d.number] || []).map(l => {
+      const gap = l.position === 1 ? 0 : /^\+?\d+(\.\d+)?$/.test(String(l.gap || '').trim()) ? Number(String(l.gap).replace('+', '')) : null;
+      return gap == null || gap > 60 ? null : {lap: l.lap, gap};
+    }).filter(Boolean)})).filter(series => series.points.length);
+  }
+  function renderGapChart(drivers) {
+    const box = $(page, 'gapChart'), series = gapSeries(drivers);
+    const laps = series.flatMap(item => item.points.map(p => p.lap));
+    if (laps.length < 2) { box.replaceChildren(el('p', 'live-empty', 'Gaps appear as laps complete.')); return; }
+    const first = Math.min(...laps), last = Math.max(...laps), top = Math.max(1, ...series.flatMap(item => item.points.map(p => p.gap)));
+    const ticks = globalThis.ApexChartKit.niceTicks(0, top, 4);
+    const width = Math.max(320, box.clientWidth || 640), height = 220, left = 44, right = 56, upper = 10, lower = 24;
+    const x = lap => left + (last === first ? 0 : (lap - first) / (last - first)) * (width - left - right);
+    const y = gap => upper + gap / ticks.at(-1) * (height - upper - lower);
+    const svg = svgEl('svg', {viewBox: `0 0 ${width} ${height}`, width, height, class: 'live-gap-svg', tabindex: '0', role: 'group',
+      'aria-label': `Gap to the leader, laps ${first} to ${last}. Use the arrow keys to read each lap.`});
+    for (const tick of ticks) {
+      svg.append(svgEl('line', {x1: left, x2: width - right, y1: y(tick), y2: y(tick), class: 'live-gap-grid'}));
+      const label = svgEl('text', {x: left - 6, y: y(tick) + 4, class: 'live-gap-axis', 'text-anchor': 'end'}); label.textContent = tick ? `+${tick}` : 'Leader'; svg.append(label);
+    }
+    const lapLabel = (lap, anchor) => { const t = svgEl('text', {x: x(lap), y: height - 6, class: 'live-gap-axis', 'text-anchor': anchor}); t.textContent = `Lap ${lap}`; return t; };
+    svg.append(lapLabel(first, 'start'), lapLabel(last, 'end'));
+    const compared = new Set(chosen);
+    // End labels at least 12 px apart, top to bottom, so close cars stay readable.
+    const tags = new Map(), placed = series.map(({d, points}) => ({d, y: y(points.at(-1).gap)})).sort((a, b) => a.y - b.y);
+    placed.forEach((tag, i) => { tags.set(tag.d.number, i ? Math.max(tag.y, tags.get(placed[i - 1].d.number) + 12) : tag.y); });
+    for (const {d, points} of [...series].sort((a, b) => compared.has(a.d.number) - compared.has(b.d.number))) {
+      const strong = compared.has(d.number) || !compared.size;
+      let path = '', previous = null;
+      for (const p of points) { path += `${previous && p.lap === previous + 1 ? 'L' : 'M'}${x(p.lap).toFixed(1)} ${y(p.gap).toFixed(1)}`; previous = p.lap; }
+      svg.append(svgEl('path', {d: path, class: `live-gap-line${strong ? ' is-strong' : ''}`, stroke: colour(d)}));
+      const end = points.at(-1), tag = svgEl('text', {x: x(end.lap) + 6, y: tags.get(d.number) + 4, class: `live-gap-tag${strong ? ' is-strong' : ''}`, fill: colour(d)});
+      tag.textContent = d.code; svg.append(tag);
+    }
+    const cursor = svgEl('line', {y1: upper, y2: height - lower, class: 'live-gap-cursor', visibility: 'hidden'});
+    svg.append(cursor);
+    const readout = $(page, 'gapReadout');
+    const show = lap => {
+      gapCursor = lap;
+      if (lap == null) { cursor.setAttribute('visibility', 'hidden'); readout.textContent = ''; svg.removeAttribute('aria-describedby'); return; }
+      cursor.setAttribute('x1', x(lap)); cursor.setAttribute('x2', x(lap)); cursor.setAttribute('visibility', 'visible');
+      const values = series.map(({d, points}) => { const p = points.find(q => q.lap === lap); return p ? `${d.code} ${p.gap ? `+${p.gap.toFixed(1)} s` : 'leader'}` : null; }).filter(Boolean);
+      readout.textContent = `Lap ${lap}: ${values.join(', ')}`;
+      svg.setAttribute('aria-describedby', readout.id || (readout.id = 'liveGapReadout'));
+    };
+    svg.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { show(null); return; }
+      if (!globalThis.ApexChartKit.NAV_KEYS.includes(event.key)) return;
+      event.preventDefault();
+      const step = ['ArrowRight', 'ArrowUp'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : 0;
+      show(event.key === 'Home' ? first : event.key === 'End' ? last : Math.max(first, Math.min(last, (gapCursor ?? (step > 0 ? first - 1 : last + 1)) + step)));
+    });
+    svg.addEventListener('pointermove', event => {
+      const box = svg.getBoundingClientRect(), fraction = (event.clientX - box.left) / box.width * width;
+      show(Math.max(first, Math.min(last, Math.round(first + (fraction - left) / (width - left - right) * (last - first)))));
+    });
+    svg.addEventListener('pointerleave', () => { if (document.activeElement !== svg) show(null); });
+    svg.addEventListener('blur', () => show(null));
+    box.replaceChildren(svg);
+    if (gapCursor != null) show(Math.max(first, Math.min(last, gapCursor)));
+  }
+  // Each driver's tyre stints across the race so far, in the site's compound colours, with the stops between them.
+  function renderStints(drivers) {
+    const box = $(page, 'stints');
+    const last = Math.max(0, ...drivers.flatMap(d => (lapLists[d.number] || []).map(l => l.lap)));
+    if (!last) { box.replaceChildren(el('p', 'live-empty', 'Stints appear as laps complete.')); return; }
+    const rows = drivers.map(d => {
+      const stints = [];
+      for (const lap of lapLists[d.number] || []) {
+        const compound = lap.tyre?.compound, key = lap.tyre?.stint ?? compound;
+        if (!compound) continue;
+        const current = stints.at(-1);
+        if (current && current.key === key) current.to = lap.lap;
+        else stints.push({key, compound, from: lap.lap, to: lap.lap});
+      }
+      const row = el('div', 'live-stint-row');
+      const name = el('span', 'live-stint-driver'); const bar = el('i'); bar.style.background = colour(d); name.append(bar, el('strong', null, d.code));
+      const track = el('div', 'live-stint-track');
+      for (const stint of stints) {
+        const block = el('span', 'live-stint');
+        block.style.left = `${(stint.from - 1) / last * 100}%`; block.style.width = `${(stint.to - stint.from + 1) / last * 100}%`;
+        block.style.setProperty('--tyre', globalThis.ApexChartKit.tyreColour(stint.compound));
+        block.title = `${stint.compound.toLowerCase()}, laps ${stint.from}–${stint.to}`;
+        track.append(block);
+      }
+      const words = stints.map(st => `${st.compound.toLowerCase()} laps ${st.from}–${st.to}`).join(', ');
+      row.setAttribute('role', 'img'); row.setAttribute('aria-label', `${d.code}: ${words || 'no tyre data yet'}`);
+      row.append(name, track);
+      return row;
+    });
+    box.replaceChildren(...rows);
+  }
+
   // ---------- race strategy (races): battles, pace trends and a pit call, from timing gaps and completed laps ----------
   // Pace: the mean of a driver's last three clean laps (no pit lap, within 107% of their best). Trend: that pace against the
   // leader's over the same laps, seconds per lap (negative = catching). Pit loss: measured from this race's stops so far,
@@ -1112,6 +1219,7 @@
     const kind = sessionKind();
     const other = $(page, 'sessionBody');
     other.hidden = kind !== 'qualifying' && kind !== 'practice';
+    $(page, 'raceCharts').hidden = kind !== 'race';
     $(page, 'engineerTiles').hidden = !other.hidden;
     if (!other.hidden) {
       for (const node of [card.querySelector(':scope > .live-table-wrap'), card.querySelector('.explanation-only'), $(page, 'strategyEmpty')]) node.hidden = true;
@@ -1129,8 +1237,10 @@
     if (!leader || !race) {
       $(page, 'engineerTiles').replaceChildren();
       $(page, 'engineerRows').replaceChildren();
+      $(page, 'raceCharts').hidden = true;
       return;
     }
+    renderGapChart(drivers); renderStints(drivers);
     const recent = number => { const laps = cleanLaps(number).slice(-3); return laps.length === 3 ? {pace: mean(laps.map(l => l.seconds)), laps: laps.map(l => l.lap)} : null; };
     const leaderPace = recent(leader.number);
     const loss = pitLoss();
@@ -1447,8 +1557,11 @@
     const missing = picks.filter((pick, i) => resolve(pick) && !compareTraces[i]).map(pick => driverFor(pick.driver).code);
     // Laps from before this PC started recording come from published session data, which appears a while after the lap.
     const published = picks.filter((pick, i) => compareTraces[i]?.origin === 'published').map(pick => driverFor(pick.driver).code);
-    const message = missing.length ? (compareRequest ? `Loading telemetry for ${missing.join(', ')}…` :
-      `Waiting for telemetry for ${missing.join(', ')}. Apex retries automatically.`)
+    // Without an F1 TV sign-in Formula 1 sends timing but no car data, so live laps have times and no telemetry.
+    const noCarData = source?.kind === 'live' && source.running && source.authenticated === false;
+    const message = missing.length ? (compareRequest ? `Loading telemetry for ${missing.join(', ')}…` : noCarData
+      ? `No car telemetry on this connection: Formula 1 sends it only with an F1 TV sign-in. Sign in from F1 TV account and Live reconnects with telemetry.`
+      : `Waiting for telemetry for ${missing.join(', ')}. Apex retries automatically.`)
       : published.length ? `${published.join(', ')}: from published session data (driven before this PC started recording).` : '';
     if (status.textContent !== message) status.textContent = message;
     status.hidden = !message;

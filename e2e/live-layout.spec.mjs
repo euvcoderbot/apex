@@ -191,3 +191,25 @@ test('the replay picker lists every completed session and says why one cannot pl
   await expect(live.locator('[data-live="replayHelp"]')).toContainText('Greyed-out sessions are not saved on this PC. Sign in to F1 TV');
   expect(errors).toEqual([]);
 });
+
+test('the Race view charts the gaps lap by lap and each driver\'s tyre stints, readable from the keyboard', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  const errors = await openLive(page, 'dark');
+  const live = page.locator('#liveTiming');
+  await live.getByRole('button', {name: 'Race', exact: true}).click();
+  const chart = live.getByRole('group', {name: /^Gap to the leader, laps 1 to 34\./});
+  await expect(chart).toBeVisible();
+  await expect(chart.locator('path.live-gap-line')).toHaveCount(6);
+  // One tab stop: End jumps to the last lap and reads every gap there exactly; Escape clears it.
+  await chart.focus();
+  await chart.press('End');
+  const readout = live.locator('[data-live="gapReadout"]');
+  await expect(readout).toHaveText(/^Lap 34: [A-Z]{3} (leader|\+\d+\.\d s)/);
+  await chart.press('ArrowLeft');
+  await expect(readout).toHaveText(/^Lap 33: /);
+  await chart.press('Escape');
+  await expect(readout).toHaveText('');
+  const stints = live.getByRole('region', {name: 'Tyre stints'});
+  await expect(stints.getByRole('img', {name: /^NOR: medium laps 1–17, hard laps 18–34$/})).toBeVisible();
+  expect(errors).toEqual([]);
+});
