@@ -195,7 +195,12 @@ def all_replays(available):
     """Prefer the local timing stream, then the official archive, then a saved recording."""
     bucket = int(time.monotonic() // 20)
     archive, state = archive_replays(available)
-    choices = {s['path']: s for s in (*recorded_replays(bucket), *archive, *replay_sessions(bucket))}
+    choices = {}
+    for candidate in (*recorded_replays(bucket), *archive, *replay_sessions(bucket)):
+        path = candidate['path']
+        previous = choices.get(path)
+        fallbacks = ((bool(previous.get('archive')), previous.get('recording')), *previous['fallbacks']) if previous else ()
+        choices[path] = {**candidate, 'fallbacks': fallbacks}
     ordered = sorted(choices.values(), key=lambda s: (s['date'], _SESSION_ORDER.get(s['session'], -1), s['path']), reverse=True)
     return ordered, state
 
@@ -209,7 +214,7 @@ def live_status(replays: bool = True):
     if not replays:
         return {**status, 'browser_signin': browser}
     replays, archive = all_replays(status['auth'].get('available'))
-    public = [{**{k: v for k, v in row.items() if k not in ('recording', 'size')}, 'recorded': 'recording' in row} for row in replays]
+    public = [{**{k: v for k, v in row.items() if k not in ('recording', 'size', 'fallbacks')}, 'recorded': 'recording' in row} for row in replays]
     return {**status, 'replays': public, 'replay_archive': archive, 'browser_signin': browser}
 
 
@@ -335,7 +340,7 @@ def live_start(body: dict = Body(...)):
             speed, start = float(body.get('speed', 1)), float(body.get('start', 0))
         except (TypeError, ValueError):
             raise HTTPException(422, 'Speed and start must be numbers.')
-        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')), recording=choice.get('recording'))
+        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')), recording=choice.get('recording'), fallbacks=choice['fallbacks'])
     raise HTTPException(422, 'mode must be live or replay')
 
 

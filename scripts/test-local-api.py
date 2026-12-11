@@ -48,6 +48,17 @@ class ReplayCatalogueTests(unittest.TestCase):
         self.assertEqual(state, 'ready')
         self.assertEqual([row['path'] for row in rows], ['/race', '/qualifying'])
 
+    def test_duplicate_replay_keeps_fallbacks_in_priority_order(self):
+        race = {'path': '/race', 'date': '2026-12-06', 'session': 'Race'}
+        recording = Path('live-race.txt')
+        with patch.object(local_api, 'recorded_replays', return_value=[{**race, 'recording': recording}]), \
+             patch.object(local_api, 'replay_sessions', return_value=[race]), \
+             patch.object(local_api, 'archive_replays', return_value=([{**race, 'archive': True}], 'ready')):
+            rows, _ = local_api.all_replays(True)
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0].get('archive', False))
+        self.assertEqual(rows[0]['fallbacks'], ((True, None), (False, recording)))
+
     def test_status_without_replays_skips_the_catalogue_scan(self):
         with patch.object(local_api, 'all_replays', side_effect=AssertionError('catalogue scanned')):
             status = local_api.live_status(replays=False)

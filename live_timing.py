@@ -23,6 +23,7 @@ import collections
 import copy
 import json
 import logging
+import sqlite3
 import threading
 import os
 import time
@@ -1126,21 +1127,83 @@ def cached_stream_reader(cache_dir: str | None) -> Callable[[str, str], list[str
     return read
 
 
+def _replay_packets(lines, *, strict=False):
+    for line in lines:
+        stamp, body = line[:12], line[12:].strip()
+        if not line.strip():
+            continue
+        try:
+            if not body or len(stamp) != 12 or stamp[2] != ':' or stamp[5] != ':' or stamp[8] != '.' or not stamp.replace(':', '').replace('.', '').isdigit():
+                raise ValueError('invalid stream record')
+            yield _offset(stamp), json.loads(body)
+        except ValueError:
+            if strict:
+                raise RuntimeError('Invalid Formula 1 timing stream record.') from None
+
+
+def _has_driver_timing(data):
+    return isinstance(data, dict) and bool(data.get('Lines'))
+
+
+def _timing_coverage(events, laps):
+    latest, completed = None, None
+    for offset, topic, data in events:
+        if topic != 'TimingData' or not _has_driver_timing(data):
+            continue
+        latest = offset
+        lines = data['Lines']
+        for row in lines.values() if isinstance(lines, dict) else ():
+            count = row.get('NumberOfLaps') if isinstance(row, dict) else None
+            if str(count).isdigit():
+                completed = max(completed or 0, int(count))
+    if latest is None:
+        return False, False
+    # Some shortened races report one fewer completed lap than the lap counter reached.
+    covers_laps = not laps or (latest >= laps[-1][1] - .05 and (completed is None or completed >= laps[-1][0] - 1))
+    return True, covers_laps
+
+
+def _archive_lines(session, path, topic):
+    import requests
+
+    url = 'https://livetiming.formula1.com' + path + topic + '.jsonStream'
+    for attempt in range(4):
+        try:
+            with session.get(url, headers={'Accept-Encoding': 'identity'}, timeout=(8, 20)) as response:
+                if response.status_code in (404, 410):
+                    if topic == 'TimingData' and response.status_code == 404:
+                        raise RuntimeError('Formula 1 has not returned the timing stream yet.')
+                    return None
+                if 400 <= response.status_code < 500 and response.status_code not in (408, 425, 429):
+                    raise PermissionError(f'Formula 1 archive returned HTTP {response.status_code}.')
+                response.raise_for_status()
+                lines = response.content.decode('utf-8-sig').splitlines()
+                if topic == 'TimingData':
+                    # Consume the whole feed before returning it. A broken final record must also trigger a retry.
+                    updates = sum(_has_driver_timing(data) for _, data in _replay_packets(lines, strict=True))
+                    if not updates:
+                        raise RuntimeError('Formula 1 returned no driver timing.')
+                elif not any(len(line) > 12 and line[2] == ':' and line[5] == ':' for line in lines):
+                    raise RuntimeError('Formula 1 returned no stream records.')
+                return lines
+        except (requests.RequestException, UnicodeError, RuntimeError) as error:
+            if attempt == 3:
+                raise RuntimeError(f'Formula 1 could not download {topic} after four attempts.') from error
+            time.sleep(.35 * 2 ** attempt)
+
+
 def archive_stream_reader() -> Callable[[str, str], list[str] | None]:
-    """Read a session's `.jsonStream` files from Formula 1's archive over the network, signed in with the F1 TV token
-    FastF1 stores on this PC (FastF1's own authenticating transport, mounted only for the livetiming host). F1 publishes
-    these files while a session runs, so they also hold what happened before the live connection started."""
+    """Read replay streams with FastF1's stored F1 TV sign-in."""
     import requests
     from fastf1.internals.f1account import token_manager
     from fastf1.internals.f1account.transport import LIVETIMING_URL, LivetimingAuthAdapter
+
     session = requests.Session()
     session.mount(LIVETIMING_URL, LivetimingAuthAdapter(token_manager))
 
     def read(path: str, topic: str) -> list[str] | None:
-        response = session.get('https://livetiming.formula1.com' + path + topic + '.jsonStream', timeout=90)
-        if response.status_code != 200:
-            return None
-        return response.content.decode('utf-8-sig').splitlines()
+        return _archive_lines(session, path, topic)
+
     return read
 
 
@@ -1175,7 +1238,8 @@ class ReplaySource(Source):
 
     def __init__(self, state: LiveState, path: str, speed: float = 1.0, start: float = 0.0,
                  cache_dir: str | None = None, fetch: Callable | None = None, recording: Path | None = None,
-                 hold: bool = False, cache: dict | None = None) -> None:
+                 hold: bool = False, cache: dict | None = None,
+                 fallbacks=()) -> None:
         super().__init__(state)
         self.path, self.speed, self.start_at = path, max(.1, float(speed)), max(0.0, float(start))
         self.cache_dir, self.fetch, self.recording = cache_dir, fetch, recording
@@ -1183,6 +1247,8 @@ class ReplaySource(Source):
         # hold: stay open (paused) at the end so the replay can still be sought; the service sets it, tests that call
         # run() directly do not. cache: the last loaded session's messages, kept by the service so playing it again is quick.
         self.hold, self.cache = hold, cache
+        self.fallbacks = fallbacks
+        self.download_failed = False
         # Playback clock: feed position `anchor` at monotonic time `anchor_wall`, advancing at `speed` unless paused.
         # Seeks, speed changes and pause act on this running replay; nothing is reloaded.
         self.control = threading.Condition()
@@ -1216,25 +1282,25 @@ class ReplaySource(Source):
             return self._prepare_events(events, list(dict.fromkeys(topic for _, topic, _ in events)))
         fetch = self.fetch or cached_stream_reader(self.cache_dir)
         events, found = [], []
-        for topic in topics or tuple(self.TOPICS.values()):
+        selected = topics or ('TimingData', 'LapCount', *(t for t in self.TOPICS.values() if t not in ('TimingData', 'LapCount')))
+        for topic in selected:
+            if self.stop_event.is_set():
+                return []
             try:
                 lines = fetch(self.path, topic)
-            except Exception:
-                lines = None
-            if not lines:
+            except (OSError, RuntimeError):
+                if topic == 'TimingData':
+                    raise
+                self.download_failed = True
                 continue
-            found.append(topic)
-            for line in lines:
-                stamp, body = line[:12], line[12:].strip()
-                if not body:
-                    continue
-                if body.startswith('"'):  # compressed telemetry/position: "base64"
-                    events.append((_offset(stamp), topic, body.strip('"')))
-                    continue
-                try:
-                    events.append((_offset(stamp), topic, json.loads(body)))
-                except ValueError:
-                    continue
+            if not lines:
+                if topic == 'TimingData' and topics is None:
+                    return []
+                continue
+            packets = list(_replay_packets(lines, strict=topic == 'TimingData'))
+            if packets:
+                found.append(topic)
+                events.extend((offset, topic, data) for offset, data in packets)
         events.sort(key=lambda e: e[0])
         self.base = self._utc_base(events)
         return self._prepare_events(events, found)
@@ -1312,16 +1378,50 @@ class ReplaySource(Source):
         return super().describe()
 
     def _loaded(self) -> list[tuple[float, str, Any]]:
-        key = (self.path, str(self.recording or ''), self.fetch is None and self.cache_dir)
-        if self.cache is not None and self.cache.get('key') == key:
-            self.base = self.cache['base']
-            self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'])
-            return self.cache['events']
-        events = self._load()
-        if self.cache is not None and events:
-            self.cache.clear()
-            self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=self.detail.get('laps'))
-        return events
+        sources = ((self.fetch, self.recording), *self.fallbacks)
+        error = 'The timing stream for this replay could not be loaded.'
+        for fetch, recording in sources:
+            if self.stop_event.is_set():
+                return []
+            self.fetch, self.recording = fetch, recording
+            key = (self.path, str(recording or ''), fetch is None and self.cache_dir)
+            if self.cache is not None and self.cache.get('key') == key:
+                self.base = self.cache['base']
+                self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'])
+                return self.cache['events']
+            self.download_failed = False
+            try:
+                events = self._load()
+            except (OSError, RuntimeError, sqlite3.Error) as exc:
+                error = str(exc)
+                continue
+            laps = self.detail.get('laps') or []
+            has_timing, covers_laps = _timing_coverage(events, laps)
+            if not has_timing:
+                continue
+            if not recording and not covers_laps:
+                error = 'The timing stream ends before the last available lap.'
+                if not fetch or self.stop_event.is_set():
+                    continue
+                # An apparently successful archive download may still end early. Ask for timing
+                # once more and reuse the streams that already covered the full race.
+                try:
+                    retry = [(offset, 'TimingData', data) for offset, data in
+                             _replay_packets(fetch(self.path, 'TimingData') or (), strict=True)]
+                except (OSError, RuntimeError) as exc:
+                    error = str(exc)
+                    continue
+                events = sorted([row for row in events if row[1] != 'TimingData'] + retry, key=lambda row: row[0])
+                if _timing_coverage(events, laps) != (True, True):
+                    continue
+            # A failed optional download or an ongoing/partial local recording must be read again next time.
+            if self.cache is not None and not self.download_failed and not recording:
+                self.cache.clear()
+                self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=laps)
+            return events
+        if not self.stop_event.is_set():
+            self.error = error
+        return []
 
     def _rebuild(self, target: float) -> bool:
         """Bring the state to `target`: onward from where it is, or from the start after a reset when going back.
@@ -1354,8 +1454,8 @@ class ReplaySource(Source):
         except Exception as exc:
             self.error = f'Replay unavailable: {exc}'
             return
-        if not any(topic == 'TimingData' for _, topic, _ in events):
-            self.error = 'The timing stream for this replay could not be loaded.'
+        if not events or self.stop_event.is_set():
+            self.detail['seeking'] = False
             return
         self.events = events
         duration = events[-1][0]
@@ -1599,12 +1699,13 @@ class LiveManager:
                 except ValueError:
                     pass
 
-    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False, recording: Path | None = None) -> dict[str, Any]:
+    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False, recording: Path | None = None, fallbacks=()) -> dict[str, Any]:
         with self.lock:
             self._stop()
             self.state.reset()
             self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None,
-                                       recording=recording, hold=True, cache=self.replay_cache)
+                                       recording=recording, hold=True, cache=self.replay_cache,
+                                       fallbacks=tuple((archive_stream_reader() if remote else None, file) for remote, file in fallbacks))
             self.source.start()
             return self.status()
 

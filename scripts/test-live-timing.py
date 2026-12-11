@@ -7,6 +7,7 @@ import math
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -443,7 +444,7 @@ class Replay(unittest.TestCase):
         car = z({'Entries': [{'Utc': iso(T0 + 1), 'Cars': {'1': {'Channels': {'2': 200}}}}]})
         streams = {
             'DriverList': ['00:00:00.000{"1": {"Tla": "NOR"}}'],
-            'TimingData': ['00:00:01.000{"Lines": {"1": {"Position": "1"}}}'],
+            'TimingData': ['00:00:01.600{"Lines": {"1": {"Position": "1"}}}'],
             'LapCount': ['00:00:01.500{"CurrentLap": 1, "TotalLaps": 50}'],
             'CarData.z': [f'00:00:01.200"{car}"'],
         }
@@ -551,6 +552,83 @@ class Replay(unittest.TestCase):
             source.run()
             self.assertEqual(source.detail['laps'][0], [1, 0.0])
         self.assertEqual(len(loads), len(lt.ReplaySource.TOPICS))
+
+    def test_archive_retries_interrupted_and_malformed_timing_downloads(self):
+        import requests
+
+        def response(body):
+            reply = requests.Response()
+            reply.status_code = 200
+            reply._content = body
+            reply._content_consumed = True
+            return reply
+
+        timing = b'00:00:01.000{"Lines":{"1":{"Position":"1"}}}'
+        session = Mock()
+        session.get.side_effect = [
+            requests.exceptions.ChunkedEncodingError(), response(timing + b'\n00:00:02.000{"Lines":'),
+            response(timing),
+        ]
+        with patch.object(lt.time, 'sleep') as wait:
+            self.assertEqual(lt._archive_lines(session, '/static/race/', 'TimingData'), [timing.decode()])
+        self.assertEqual(session.get.call_count, 3)
+        self.assertEqual(wait.call_count, 2)
+        self.assertEqual(session.get.call_args.kwargs['headers'], {'Accept-Encoding': 'identity'})
+
+    def test_incomplete_timing_is_not_cached_and_retry_loads_full_stream(self):
+        streams, cache = self._laps_stream(6), {}
+        timing = streams['TimingData']
+        for invalid in (None, timing[:2]):
+            streams['TimingData'] = invalid
+            source = lt.ReplaySource(lt.LiveState(), '/static/race/', fetch=lambda p, t: streams.get(t), cache=cache)
+            source.run()
+            self.assertTrue(source.error)
+            self.assertFalse(source.detail['seeking'])
+            self.assertEqual(cache, {})
+        streams['TimingData'] = timing
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=lambda p, t: streams.get(t), cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+
+    def test_short_archive_timing_is_retried_without_loading_the_other_topics_again(self):
+        streams, cache, requested = self._laps_stream(6), {}, []
+
+        def fetch(path, topic):
+            requested.append(topic)
+            if topic == 'TimingData' and requested.count(topic) == 1:
+                return streams[topic][:2]
+            return streams.get(topic)
+
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=fetch, cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+        self.assertEqual(requested.count('TimingData'), 2)
+        self.assertEqual(requested.count('LapCount'), 1)
+
+    def test_invalid_primary_timing_can_use_a_complete_fallback(self):
+        streams, cache = self._laps_stream(6), {}
+        archive = lambda path, topic: streams.get(topic)
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000,
+                                 fetch=lambda p, t: streams.get(t) if t != 'TimingData' else ['bad record'],
+                                 cache=cache, fallbacks=((archive, None),))
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+
+    def test_failed_optional_download_does_not_pin_missing_telemetry_in_memory(self):
+        streams, cache = self._laps_stream(4), {}
+
+        def fetch(path, topic):
+            if topic == 'Position.z':
+                raise RuntimeError('temporary archive failure')
+            return streams.get(topic)
+
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=fetch, cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(cache, {})
 
     def test_replay_without_cached_data_explains_itself(self):
         source = lt.ReplaySource(lt.LiveState(), '/static/x/', fetch=lambda path, topic: None)
