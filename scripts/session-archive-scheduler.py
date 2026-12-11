@@ -181,7 +181,7 @@ def sync_prepared():
 
 
 def publish_prepared(node=None, env=None, flags=None):
-    """Publish prepared data to the live Site's R2 (scripts/publish-data.mjs), when this PC holds the signing key.
+    """Merge validated session and derived data into R2 when this PC holds the signing key.
     Uploads only what the Site lacks; a failure is logged and the next run publishes again."""
     key = Path(os.environ.get('APEX_PUBLISH_KEY') or Path.home() / 'apex-data' / 'publish-key.json')
     if not key.is_file():
@@ -189,7 +189,7 @@ def publish_prepared(node=None, env=None, flags=None):
         return False
     node = node or shutil.which('node.exe') or shutil.which('node')
     try:
-        subprocess.run([node, str(ROOT / 'scripts' / 'publish-data.mjs')], cwd=ROOT, env=env or os.environ.copy(), check=True,
+        subprocess.run([node, str(ROOT / 'scripts' / 'publish-prepared-delta.mjs'), '--scheduled', '--publish'], cwd=ROOT, env=env or os.environ.copy(), check=True,
                        stdout=sys.stdout, stderr=sys.stderr, creationflags=flags if flags is not None else getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         print('Published prepared data to the live Site.', flush=True)
         return True
@@ -206,6 +206,11 @@ def prepare_session(session, final):
     if not node:
         raise RuntimeError('Node.js is unavailable')
     env = {**os.environ, 'APEX_LAUNCHER_NO_BROWSER': '1'}
+    # The scheduled job must not block on FastF1's interactive sign-in. The
+    # current-season OpenF1 pipeline still has its native saved streams.
+    from live_timing import stored_token_status
+    if not stored_token_status().get('available'):
+        env.setdefault('APEX_F1_ARCHIVE', 'off')
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     subprocess.run([node, str(ROOT / 'scripts' / 'launch-local.mjs'), 'apex-local://start'],
                    cwd=ROOT, env=env, check=True, stdout=sys.stdout, stderr=sys.stderr, creationflags=flags)
@@ -227,7 +232,8 @@ def prepare_session(session, final):
     try:
         if name in {'Qualifying', 'Race'}:
             command = [node, str(ROOT / 'scripts' / 'precompute-local.mjs'), '--year', str(year),
-                       '--gp', event['name'], '--capture', '--fresh', '--require-complete']
+                       '--gp', event['name'], '--capture', '--fresh', '--require-complete',
+                       '--confirmed-local-qualifying', '--confirmed-local-race']
             command += ['--race'] if name == 'Race' else ['--qualifying-only']
             subprocess.run(command, cwd=ROOT, env=env, check=True, stdout=sys.stdout, stderr=sys.stderr, creationflags=flags)
     finally:
@@ -361,7 +367,8 @@ def main():
         # Reconcile work prepared before this scheduler update, or after an
         # interrupted sync or publish. A failure must be visible to Task Scheduler.
         sync_prepared()
-        publish_prepared()
+        if not publish_prepared():
+            failures.append({'stage': 'publish', 'error': 'Automatic publication did not complete'})
         health = {'checked_at': now.isoformat(), 'failures': failures}
         from capture_storage import atomic_bytes
         atomic_bytes(server.RAW_ROOT / 'pipeline-health.json', json.dumps(health).encode())
