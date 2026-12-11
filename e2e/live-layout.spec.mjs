@@ -7,7 +7,7 @@ import {isolate} from './helpers.mjs';
 
 const race = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/live-race.json.gz', import.meta.url))));
 
-async function openLive(page, theme, requests = []) {
+async function openLive(page, theme, requests = [], {state = race.state, status = {}} = {}) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await isolate(page);
@@ -21,10 +21,10 @@ async function openLive(page, theme, requests = []) {
       close() { clearInterval(this.timer); }
       addEventListener() {}
     };
-  }, JSON.stringify({state: race.state, source, telemetry: race.telemetry, current: race.current}));
+  }, JSON.stringify({state, source, telemetry: race.telemetry, current: race.current}));
   await page.route('**/api/live/status*', route => {
     requests.push(new URL(route.request().url()).search);
-    return route.fulfill({json: {source, auth: {available: false}, replays: [], replay_archive: 'sign-in-required'}});
+    return route.fulfill({json: {source, auth: {available: false}, replays: [], replay_archive: 'sign-in-required', ...status}});
   });
   await page.route('**/api/live/laps', route => route.fulfill({json: race.laps}));
   await page.route('**/api/live/outline', route => route.fulfill({json: race.outline}));
@@ -59,7 +59,7 @@ for (const theme of ['dark', 'light']) test(`Live columns fit and line up at des
   await expect.poll(() => map.evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(400);
 
   // Strategy: tyres and stops beside the pace columns, every number aligned under its heading.
-  await live.getByRole('button', {name: 'Strategy', exact: true}).click();
+  await live.getByRole('button', {name: 'Race', exact: true}).click();
   const strategy = live.locator('.live-engineer-table');
   await expect(strategy.locator('thead th')).toHaveText(['P', 'Driver', 'Tyre', 'Stops', 'Recent pace', 'Gap per lap', 'Rejoin']);
   const misaligned = await strategy.evaluate(table => {
@@ -78,7 +78,7 @@ test('Live views share one row on a phone', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   const errors = await openLive(page, 'light');
   const views = page.locator('#liveTiming .live-workspace-nav > button');
-  await expect(views).toHaveText(['Timing', 'Strategy', 'Laps', 'Telemetry']);
+  await expect(views).toHaveText(['Timing', 'Compare', 'Race']);
   const tops = await views.evaluateAll(buttons => buttons.map(button => Math.round(button.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   const fits = await views.evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth + 1));
@@ -118,4 +118,37 @@ test('the compute pop-up keeps its actions apart', async ({page}) => {
     const [a, b] = [boxes[i], boxes[j]];
     expect(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1).toBe(true);
   }
+});
+
+test('qualifying shows the cut line and what a lap in progress would give', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  // Q2 of a 22-car field: six out, sixteen running, the top ten go through. P12 is on a lap: two sectors done, 0.4 s up.
+  const drivers = race.state.drivers.map((d, i) => ({...d, knocked_out: i >= 16, in_pit: false,
+    best: `1:${String(30 + Math.floor(i / 2)).padStart(2, '0')}.${String(100 + i * 37).slice(-3)}`,
+    best_sectors: ['30.000', '34.000', '31.000'],
+    sectors: i === 11 ? [{time: '29.800'}, {time: '33.900'}, {}] : d.sectors}));
+  const state = {...race.state, session: {...race.state.session, name: 'Qualifying', type: 'Qualifying'}, drivers};
+  const errors = await openLive(page, 'dark', [], {state});
+  const live = page.locator('#liveTiming');
+  // The tower draws the line under P10, the last car through.
+  await expect(live.locator('.live-tower tr.is-below-cut')).toHaveAttribute('data-number', drivers[10].number);
+  await live.getByRole('button', {name: 'Qualifying', exact: true}).click();
+  const table = live.getByRole('region', {name: 'Qualifying'});
+  await expect(table.locator('thead th')).toHaveText(['P', 'Driver', 'Best', 'Gap', 'Projected', 'Now']);
+  const projecting = table.locator('tbody tr').nth(11);
+  await expect(projecting.locator('td').nth(4)).toHaveText(/^1:34\.700 · P\d+$/);
+  await expect(projecting.locator('td').nth(5)).toHaveText('On a lap');
+  await expect(table.locator('tbody tr.is-out')).toHaveCount(6);
+  await expect(live.locator('.live-engineer-tile').first()).toContainText('Q2');
+  expect(errors).toEqual([]);
+});
+
+test('Live warns when the F1 TV sign-in will end before the next session', async ({page}) => {
+  const start = Date.UTC(2026, 11, 13, 13, 0) / 1000;
+  const errors = await openLive(page, 'light', [], {status: {recording: {enabled: true, signed_in: true, expires_before_next: true,
+    next: {event: 'Abu Dhabi Grand Prix', session: 'Qualifying', start, ends: start + 5400}, current: null}}});
+  const note = page.locator('#liveTiming [data-live="recordingNote"]');
+  await expect(note).toContainText('Your F1 TV sign-in ends before Abu Dhabi Grand Prix · Qualifying');
+  await expect(note).toHaveAttribute('data-tone', 'warning');
+  expect(errors).toEqual([]);
 });

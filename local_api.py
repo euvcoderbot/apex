@@ -249,7 +249,9 @@ def live_lap(driver: str = Query(..., pattern=r'^\d{1,3}$'), lap: str = Query('f
     trace = state.lap_trace(driver, recorded) if recorded is not None else None
     if official and (not trace or live_timing.lap_seconds(trace.get('time')) != live_timing.lap_seconds(official)):
         trace = None
-    trace = trace or _session_lap_trace(driver, lap, official)
+    # Where the samples came from: this PC's live recording, or published session data (OpenF1, FastF1) for a lap from
+    # before the recording started.
+    trace = {**trace, 'origin': 'live'} if trace else _session_lap_trace(driver, lap, official)
     if not trace:
         raise HTTPException(404, 'Telemetry for this lap is not available yet.')
     return trace
@@ -306,7 +308,7 @@ def _session_lap_trace(number: str, lap: str, official: str | None = None) -> di
     if len(samples) < 20:
         return None
     t0 = samples[0].get('ElapsedSeconds') or 0
-    return {'driver': number, 'lap': entry['lap'], 'time': entry.get('time'), 'seconds': entry.get('seconds'), 'pit': entry.get('pit'),
+    return {'driver': number, 'origin': 'published', 'lap': entry['lap'], 'time': entry.get('time'), 'seconds': entry.get('seconds'), 'pit': entry.get('pit'),
             'sectors': entry.get('sectors'), 'tyre': entry.get('tyre'),
             'x': [s['Distance'] for s in samples], 't': [(s.get('ElapsedSeconds') or 0) - t0 for s in samples],
             'speed': [s.get('Speed') for s in samples], 'throttle': [s.get('Throttle') for s in samples],

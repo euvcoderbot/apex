@@ -193,22 +193,17 @@
 :root[data-skin="linear"] #liveTiming .live-engineer-table :is(th, td):not(.num) { text-align: start; }
 :root[data-skin="linear"] #liveTiming .live-engineer-table td.is-gain { color: var(--ui-positive); }
 :root[data-skin="linear"] #liveTiming .live-engineer-table td.is-loss { color: var(--ui-negative); }
+/* Qualifying: a line under the last car through this part, in the tower and the qualifying table. */
+:root[data-skin="linear"] #liveTiming .live-table tr.is-below-cut td { box-shadow: inset 0 1px 0 var(--ui-negative); }
+:root[data-skin="linear"] #liveTiming .live-session-body[hidden],
+:root[data-skin="linear"] #liveTiming .live-engineer-tiles[hidden] { display: none; }
 :root[data-skin="linear"] body.is-descriptions-hidden #liveTiming .explanation-only { display: none; }
 
-/* Keep a single workspace visible. Timing and the track map share the wide layout. */
-.live-grid[data-workspace="timing"] :is(.live-compare, .live-engineer, .live-telemetry-card),
+/* One view at a time: Timing (tower, map, conditions), Compare (fastest laps), and the session's own view. */
+.live-grid[data-workspace="timing"] :is(.live-compare, .live-engineer),
 .live-grid[data-workspace="strategy"] :is(.live-tower, .live-compare, .live-col-side),
-.live-grid[data-workspace="laps"] :is(.live-tower, .live-engineer, .live-col-side),
-.live-grid[data-workspace="telemetry"] :is(.live-col-main, .live-side) { display: none; }
+.live-grid[data-workspace="laps"] :is(.live-tower, .live-engineer, .live-col-side) { display: none; }
 .live-grid:not([data-workspace="timing"]) { grid-template-columns: minmax(0, 1fr); }
-.live-grid[data-workspace="telemetry"] .live-col-side {
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
-  align-items: start;
-}
-.live-grid[data-workspace="telemetry"] .live-telemetry-card { order: -1; }
-@media (max-width: 1080px) {
-  .live-grid[data-workspace="telemetry"] .live-col-side { display: grid; grid-template-columns: minmax(0, 1fr); }
-}
 :root[data-skin="linear"] #liveTiming .live-account:not([hidden]) {
   margin-block-start: 12px; padding-block-start: 12px; border-top: 1px solid var(--lin-hairline);
 }
@@ -262,6 +257,7 @@
 :root[data-skin="linear"] #liveTiming .live-lap-history { margin-block-start: 12px; }
 :root[data-skin="linear"] #liveTiming .live-sector-table:empty { margin: 0; }
 :root[data-skin="linear"] #liveTiming .live-help { margin-block-start: 8px; }
+:root[data-skin="linear"] #liveTiming .live-recording[data-tone="warning"] { color: var(--ui-warning, #f5a524); }
 :root[data-skin="linear"] #liveTiming .live-meta { gap: 6px; }
 :root[data-skin="linear"] #liveTiming .live-table-wrap { scrollbar-width: thin; }
 :root[data-skin="linear"] #liveTiming .live-card-title small { overflow-wrap: anywhere; }

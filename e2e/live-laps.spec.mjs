@@ -113,44 +113,33 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     expect(pinned.distance).toBeGreaterThan(0);
     expect(Math.abs(pinned.shift)).toBeLessThanOrEqual(1);
   }
-  await expect(async () => {
-    const completedTab = page.getByRole('button', {name: 'Laps', exact: true});
-    await completedTab.click();
-    await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
-  }).toPass({timeout: 10000});
   await expect.poll(() => archiveRequests).toBe(1);
   await expect(page.getByRole('button', {name: 'Load earlier laps'})).toHaveCount(0);
-  await expect(page.locator('[data-live=lapCount]')).toHaveText('1 recorded');
-  await page.getByRole('button', {name: 'Strategy', exact: true}).click();
-  await expect(page.getByText('Race strategy is available during races and sprints.')).toBeVisible();
+  // Practice: the session's own view is long runs, which need five laps on one set.
+  await page.getByRole('button', {name: 'Long runs', exact: true}).click();
+  await expect(page.getByText('Long runs appear when a driver completes five or more laps on one set of tyres.')).toBeVisible();
   await expect(tower).toBeHidden();
-  await page.getByRole('button', {name: 'Laps', exact: true}).click();
+  // Compare opens with the two fastest drivers' fastest laps; each driver's chip adds or removes theirs.
+  await expect(async () => {
+    const compareTab = page.getByRole('button', {name: 'Compare', exact: true});
+    await compareTab.click();
+    await expect(compareTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
+  }).toPass({timeout: 10000});
   const compare = page.getByRole('region', {name: 'Compare completed laps'});
-  const drivers = compare.getByRole('group', {name: 'Drivers to compare'});
-  const compareFastest = compare.getByRole('button', {name: 'Compare selected fastest laps'});
+  const drivers = compare.getByRole('group', {name: 'Fastest laps to compare'});
   await expect(drivers.getByRole('button')).toHaveCount(3);
-  await expect(drivers.locator('button[aria-pressed="true"]')).toHaveCount(0);
-  await expect(compare.getByRole('listitem')).toHaveCount(0);
-  await expect(compareFastest).toBeDisabled();
-  for (const driver of ['VER', 'RUS', 'NOR']) await drivers.getByRole('button', {name: new RegExp(driver)}).click();
-  await expect(compare.getByRole('listitem')).toHaveCount(0);
-  await compareFastest.click();
+  await expect(drivers.locator('button[aria-pressed="true"]')).toHaveCount(2);
+  await expect(compare.getByRole('listitem')).toHaveCount(2);
+  await drivers.getByRole('button', {name: /NOR/}).click();
   await expect(compare.getByRole('listitem')).toHaveCount(3);
   await expect(compare.getByRole('list')).toContainText('NORTime only1:36.403');
+  await expect(page.locator('#liveTiming .live-tower tr[aria-selected="true"]')).toHaveCount(3);   // the tower shows the same drivers
   await drivers.getByRole('button', {name: /NOR/}).click();
-  await compareFastest.click();
   await expect(compare.getByRole('listitem')).toHaveCount(2);
   await expect(compare.getByRole('list', {name: 'Laps being compared'})).toContainText('VERTime only1:35.675');
   await expect(compare.getByRole('list', {name: 'Laps being compared'})).toContainText('RUSTime only1:36.000');
   await expect(compare.getByRole('table')).toContainText('+0.325');
   await expect(compare.locator('[data-live=traceStatus]')).toContainText('Waiting for telemetry for VER, RUS.');
-  await compare.locator('summary').click();
-  const slowLaps = compare.getByRole('button', {name: /(?:Show|Hide) slow laps/});
-  await slowLaps.click();
-  await expect(slowLaps).toHaveAttribute('aria-pressed', 'true');
-  await compare.getByRole('button', {name: 'Show lap list'}).click();
-  await expect(compare.locator('[data-live="lapList"]')).toBeVisible();
-  await compare.locator('summary').click();
   const changeSecond = compare.getByRole('button', {name: /Change lap 2/});
   await changeSecond.click();
   await page.locator('#liveLapPicker').getByRole('button', {name: 'Close'}).click();
@@ -173,7 +162,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(compare.getByRole('button', {name: /Change lap 3.*NOR/})).toBeFocused();
   await expect(compare.getByRole('table')).toContainText('1:36.403');
 
-  await expect(compare.locator('[data-live=traceStatus]')).toContainText('Apex will retry automatically.');
+  await expect(compare.locator('[data-live=traceStatus]')).toContainText('Apex retries automatically.');
   archiveTraceReady = true;
   await page.clock.fastForward(16_000);
   await expect(compare.getByRole('button', {name: /Change lap 1.*VER L7/})).toBeVisible();
@@ -232,26 +221,10 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   if (!process.env.CI && testInfo.project.name === 'chromium') {
     await charts.locator('.speed-chart').screenshot({path: testInfo.outputPath('speed.png')});
   }
-  await page.getByRole('button', {name: 'Telemetry', exact: true}).press('Enter');
-  const currentDrivers = page.getByRole('group', {name: 'Current telemetry drivers'});
-  await expect(currentDrivers.locator('button[aria-pressed="true"]')).toHaveCount(0);
-  for (const driver of ['VER', 'RUS', 'NOR']) {
-    const button = currentDrivers.getByRole('button', {name: driver});
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
-  }
-  await expect(currentDrivers.locator('button[aria-pressed="true"]')).toHaveCount(3);
-  const current = page.frameLocator('iframe[title="Current lap telemetry charts"]');
-  await expect(current.locator('canvas[data-chart="Gear"]')).toBeVisible();
-  await expect(current.locator('#alignmentCorrectionToggle')).toBeDisabled();
-  await expect(current.locator('#traceZoomReadout')).toHaveText('Full lap');
-  await current.getByText('Inspect telemetry values', {exact: true}).click();
-  await current.getByRole('slider', {name: 'Lap distance'}).press('End');
-  await expect(current.getByRole('row', {name: /^VER L30/}).getByRole('cell').first()).toHaveText('—');
   await expect(pageErrors.filter(message => !message.startsWith('ResizeObserver loop'))).toEqual([]);
 
   await expect(async () => {
-    const completedTab = page.getByRole('button', {name: 'Laps', exact: true});
+    const completedTab = page.getByRole('button', {name: 'Compare', exact: true});
     await completedTab.click();
     await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
   }).toPass({timeout: 10000});
@@ -307,7 +280,7 @@ test('replay seeks respect the timeline and a failed start leaves timing in plac
   await page.locator('#liveViewButton').click();
   const progress = page.getByRole('slider',{name:'Replay position'});
   await expect(progress).toHaveAttribute('aria-valuetext','2 min 5 s elapsed');
-  await page.getByRole('button',{name:'Strategy',exact:true}).click();
+  await page.getByRole('button',{name:'Race',exact:true}).click();
   const strategy = page.getByRole('region',{name:'Race strategy'});
   await expect(strategy.getByRole('columnheader',{name:'Rejoin',exact:true})).toBeVisible();
   // Tyre age sits beside the pit call it decides.

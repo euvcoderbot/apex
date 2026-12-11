@@ -48,9 +48,9 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: start; }
 .live-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .live-tower { padding: 12px 6px 6px; }
-.live-map-card, .live-telemetry-card, .live-side { padding: 12px 14px; }
+.live-map-card, .live-side { padding: 12px 14px; }
 .live-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 0 8px; }
-.live-map-card .live-card-head, .live-telemetry-card .live-card-head, .live-side .live-card-head { padding: 0; }
+.live-map-card .live-card-head, .live-side .live-card-head { padding: 0; }
 .live-card-head h2 { margin: 0; font-size: var(--text-md, 14px); font-weight: 600; color: var(--ui-label); }
 .live-card-head small { color: var(--ui-tertiary); font-size: var(--text-xs, 12px); }
 .live-card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
@@ -62,7 +62,6 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-comparison-tray { margin-block: 8px; padding-block: 6px; }
 .live-make-reference { background: transparent; color: var(--ui-secondary); border: 0; cursor: pointer; font: inherit; }
 .live-chart-driver[aria-disabled="true"] { opacity: .6; }
-.live-telemetry-card .live-chart-drivers { margin-bottom: 10px; }
 .live-side .live-card-head + .live-weather { margin-bottom: 14px; }
 
 .live-table-wrap { overflow-x: auto; }
@@ -127,7 +126,7 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 @media (max-width: 1080px) {
   .live-grid { grid-template-columns: minmax(0, 1fr); }
   .live-col { display: contents; }
-  .live-tower { order: 1; } .live-map-card { order: 2; } .live-telemetry-card { order: 3; } .live-compare { order: 4; } .live-side { order: 5; }
+  .live-tower { order: 1; } .live-map-card { order: 2; } .live-compare { order: 4; } .live-side { order: 5; }
   .live-map-card canvas { height: clamp(240px, 60vw, 380px); }
 }
 @media (max-width: 960px) {
