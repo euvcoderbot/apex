@@ -1085,11 +1085,14 @@
     // End labels at least 12 px apart, top to bottom, so close cars stay readable.
     const tags = new Map(), placed = series.map(({d, points}) => ({d, y: y(points.at(-1).gap)})).sort((a, b) => a.y - b.y);
     placed.forEach((tag, i) => { tags.set(tag.d.number, i ? Math.max(tag.y, tags.get(placed[i - 1].d.number) + 12) : tag.y); });
+    // Teammates share a colour: the second car of a team (by running order) is dashed.
+    const seen = new Set(), dashed = new Set();
+    for (const {d} of series) { const c = colour(d); if (seen.has(c)) dashed.add(d.number); seen.add(c); }
     for (const {d, points} of [...series].sort((a, b) => compared.has(a.d.number) - compared.has(b.d.number))) {
       const strong = compared.has(d.number) || !compared.size;
       let path = '', previous = null;
       for (const p of points) { path += `${previous && p.lap === previous + 1 ? 'L' : 'M'}${x(p.lap).toFixed(1)} ${y(p.gap).toFixed(1)}`; previous = p.lap; }
-      svg.append(svgEl('path', {d: path, class: `live-gap-line${strong ? ' is-strong' : ''}`, stroke: colour(d)}));
+      svg.append(svgEl('path', {d: path, class: `live-gap-line${strong ? ' is-strong' : ''}${dashed.has(d.number) ? ' is-second' : ''}`, stroke: colour(d)}));
       const end = points.at(-1), tag = svgEl('text', {x: x(end.lap) + 6, y: tags.get(d.number) + 4, class: `live-gap-tag${strong ? ' is-strong' : ''}`, fill: colour(d)});
       tag.textContent = d.code; svg.append(tag);
     }
@@ -1134,6 +1137,7 @@
         if (current && current.key === key) current.to = lap.lap;
         else stints.push({key, compound, from: lap.lap, to: lap.lap});
       }
+      if (!stints.length) return null;
       const row = el('div', 'live-stint-row');
       const name = el('span', 'live-stint-driver'); const bar = el('i'); bar.style.background = colour(d); name.append(bar, el('strong', null, d.code));
       const track = el('div', 'live-stint-track');
@@ -1149,7 +1153,7 @@
       row.append(name, track);
       return row;
     });
-    box.replaceChildren(...rows);
+    box.replaceChildren(...rows.filter(Boolean));
   }
 
   // ---------- race strategy (races): battles, pace trends and a pit call, from timing gaps and completed laps ----------
