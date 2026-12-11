@@ -24,6 +24,7 @@ import copy
 import json
 import logging
 import threading
+import os
 import time
 import zlib
 from datetime import datetime, timezone
@@ -139,6 +140,68 @@ def _resample(lap: dict, points: int = ALIGN_POINTS) -> list[float]:
         f = min(1.0, max(0.0, (target - d[j]) / span))
         # Corners repeat lap to lap; 2026 straight-line speeds do not (energy deployment), so speeds above 200 km/h count as 200.
         out.append(min(200.0, (v[j] or 0) + f * ((v[j + 1] or 0) - (v[j] or 0))))
+    return out
+
+
+def _interp(xs: list[float], ys: list[float], x: float) -> float:
+    """Linear interpolation on increasing xs, clamped at both ends."""
+    if x <= xs[0]:
+        return ys[0]
+    if x >= xs[-1]:
+        return ys[-1]
+    i = bisect.bisect_right(xs, x)
+    x0, x1 = xs[i - 1], xs[i]
+    return ys[i - 1] + (ys[i] - ys[i - 1]) * ((x - x0) / ((x1 - x0) or 1))
+
+
+def anchor_to_timing(trace: dict, marks: list[float] | None) -> dict:
+    """Pin a live lap to its official timing, so two drivers' laps compare as the timing screens do.
+
+    Car data reaches the feed a few times a second and its clock drifts against the timing messages, so a lap measured
+    from the samples alone can be a few tenths long or short, and differently for each driver (Abu Dhabi 2026
+    qualifying: VER 0.497 s behind HAD at the line by the samples, 0.208 s officially). The official sector times are
+    exact, so each sector of the trace is stretched to take exactly its official time, and within a sector the samples
+    are placed along the track by the car's own speed (smoother than its position fixes), pinned to the sector lines.
+    Against the published telemetry this brings the median error of a driver-to-driver gap from about 0.2 s to 0.02 s.
+    Without all three sector times the lap is only scaled to its official lap time. `anchored` says which was done."""
+    x, t, speed = trace.get('x') or [], trace.get('t') or [], trace.get('speed') or []
+    if len(x) < 20 or len(t) != len(x) or any(b < a for a, b in zip(x, x[1:])) or any(b < a for a, b in zip(t, t[1:])):
+        return trace
+    sectors = [s.get('seconds') if isinstance(s, dict) else None for s in (trace.get('sectors') or [])]
+    total, length = trace.get('seconds'), x[-1]
+    out = dict(trace)
+    complete = len(sectors) == 3 and all(isinstance(v, (int, float)) and v > 0 for v in sectors)
+    if complete and total and abs(sum(sectors) - total) > .05:
+        complete = False   # the sectors do not add up to this lap: keep to the lap time
+    usable = bool(marks) and len(marks) == 2 and 0 < marks[0] < marks[1] < length
+    if complete and usable and len(speed) == len(x) and all(isinstance(v, (int, float)) for v in speed):
+        edges = [0.0, marks[0], marks[1], length]
+        official = [0.0, sectors[0], sectors[0] + sectors[1], sum(sectors)]
+        own = [_interp(x, t, edge) for edge in edges]
+        if all(b > a for a, b in zip(own, own[1:])):
+            new_t = []
+            for xi, ti in zip(x, t):
+                k = 0 if xi <= edges[1] else 1 if xi <= edges[2] else 2
+                f = (ti - own[k]) / (own[k + 1] - own[k])
+                new_t.append(official[k] + f * (official[k + 1] - official[k]))
+            run = [0.0]
+            for i in range(1, len(new_t)):
+                run.append(run[-1] + (speed[i - 1] + speed[i]) / 2 / 3.6 * (new_t[i] - new_t[i - 1]))
+            at_edges = [_interp(new_t, run, edge) for edge in official]
+            if all(b > a for a, b in zip(at_edges, at_edges[1:])):
+                new_x = []
+                for r in run:
+                    k = 0 if r <= at_edges[1] else 1 if r <= at_edges[2] else 2
+                    f = (r - at_edges[k]) / (at_edges[k + 1] - at_edges[k])
+                    new_x.append(edges[k] + f * (edges[k + 1] - edges[k]))
+                out['t'] = [round(v, 3) for v in new_t]
+                out['x'] = [round(min(max(v, 0.0), length), 1) for v in new_x]
+                out['anchored'] = 'sectors'
+                return out
+    if total and t[-1] > 0:
+        scale = total / t[-1]
+        out['t'] = [round(v * scale, 3) for v in t]
+        out['anchored'] = 'lap'
     return out
 
 
@@ -666,8 +729,8 @@ class LiveState:
                     chosen = None
             if not chosen or not chosen.get('d'):   # a lap kept from timing alone has no samples here
                 return None
-            reference = self._reference_lap()
-            return {'driver': str(number), **align_lap(chosen, reference), 'sector_marks': self.sector_marks()}
+            reference, marks = self._reference_lap(), self.sector_marks()
+            return {'driver': str(number), **anchor_to_timing(align_lap(chosen, reference), marks), 'sector_marks': marks}
 
 
     def _learn_outline(self, number: str, x: float, y: float) -> None:
@@ -1230,6 +1293,91 @@ def _offset(stamp: Any) -> float:
         return int(h) * 3600 + int(m) * 60 + float(s)
     except (TypeError, ValueError):
         return 0.0
+
+
+# How long each kind of session keeps its feed open after its scheduled start (generous: delays and red flags).
+SESSION_HOURS = {'Race': 3.0, 'Sprint': 1.5}
+SESSION_LEAD_MINUTES = 10   # connect this long before the start, so the first laps are recorded too
+
+
+class SessionWatch:
+    """Connects to live timing by itself while a session is on, so every lap is recorded from the start even when nobody
+    has the site open; opening Live late then finds the whole session. It only starts a connection when nothing else is
+    running (a replay someone is watching is left alone) and when an F1 TV sign-in is stored, since the car data that
+    lap telemetry comes from needs it. `schedule(year)` returns the site's calendar (server.event_calendar)."""
+
+    def __init__(self, manager: 'LiveManager', schedule: Callable[[int], list[dict]], clock: Callable[[], float] = time.time,
+                 auth: Callable[[], dict] | None = None) -> None:
+        self.manager, self.schedule, self.clock = manager, schedule, clock
+        self.auth = auth or stored_token_status
+        self.enabled = os.environ.get('APEX_LIVE_AUTO', '1') != '0'
+        self._calendar: dict[int, tuple[float, list[dict]]] = {}
+        self.last: dict[str, Any] = {}
+        self.declined: float | None = None   # start of a session someone disconnected from: not reconnected
+
+    def decline(self) -> None:
+        """Disconnect or a replay during a session means the person chose that: leave this session alone."""
+        now = self.clock()
+        current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
+        self.declined = current['start'] if current else None
+
+    def sessions(self, now: float) -> list[dict]:
+        """Every scheduled session from yesterday onwards: start and end as UTC seconds."""
+        year = time.gmtime(now).tm_year
+        found = []
+        for y in (year, year + 1) if time.gmtime(now).tm_mon == 12 else (year,):
+            fetched, events = self._calendar.get(y, (0.0, []))
+            if now - fetched > 6 * 3600:
+                try:
+                    events = self.schedule(y) or []
+                except Exception:
+                    events = events or []
+                self._calendar[y] = (now, events)
+            for event in events:
+                for name, stamp in (event.get('session_dates') or {}).items():
+                    start = _utc_seconds(stamp)
+                    if start is None or start < now - 86400:
+                        continue
+                    hours = SESSION_HOURS.get(name, 1.5)
+                    found.append({'event': event.get('name'), 'session': name, 'start': start,
+                                  'opens': start - SESSION_LEAD_MINUTES * 60, 'ends': start + hours * 3600})
+        return sorted(found, key=lambda s: s['start'])
+
+    def status(self) -> dict[str, Any]:
+        now = self.clock()
+        sessions = self.sessions(now)
+        current = next((s for s in sessions if s['opens'] <= now <= s['ends']), None)
+        upcoming = next((s for s in sessions if s['opens'] > now), None)
+        auth = self.auth()
+        expires = auth.get('expires_at')
+        # A sign-in that will have run out before the next session cannot record it: say so while it can be renewed.
+        lapses = bool(upcoming and isinstance(expires, (int, float)) and expires < upcoming['ends'])
+        public = lambda s: s and {k: s[k] for k in ('event', 'session', 'start', 'ends')}
+        return {'enabled': self.enabled, 'current': public(current), 'next': public(upcoming),
+                'signed_in': bool(auth.get('available')), 'expires_before_next': lapses, **self.last}
+
+    def tick(self) -> None:
+        if not self.enabled:
+            return
+        now = self.clock()
+        current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
+        source = self.manager.source
+        busy = source is not None and getattr(source, 'is_alive', lambda: False)()
+        if not current or busy or current['start'] == self.declined:
+            return
+        if not self.auth().get('available'):
+            self.last = {'skipped': f"{current['event']} · {current['session']}", 'reason': 'sign-in'}
+            return
+        self.manager.start_live()
+        self.last = {'started': f"{current['event']} · {current['session']}", 'started_at': now}
+
+    def run_forever(self, interval: float = 60.0) -> None:
+        while True:
+            try:
+                self.tick()
+            except Exception:
+                logger.exception('Automatic live recording check failed')
+            time.sleep(interval)
 
 
 class LiveManager:

@@ -317,6 +317,119 @@ class CompletedLaps(unittest.TestCase):
         self.assertEqual(lt.align_lap(reference, reference)['shift'], 0)
 
 
+class AnchorToTiming(unittest.TestCase):
+    """Live laps are pinned to their official sector times, so a gap between two drivers reads as on the timing screens."""
+
+    @staticmethod
+    def _recorded(code, lap):
+        import gzip, json
+        data = json.load(gzip.open(Path(__file__).resolve().parent.parent / 'e2e' / 'fixtures' / 'qualifying-comparison.json.gz'))
+        samples = data['telemetry'][code][lap]['samples']
+        t0 = samples[0]['ElapsedSeconds']
+        return [p['Distance'] for p in samples], [p['ElapsedSeconds'] - t0 for p in samples], [p['Speed'] for p in samples]
+
+    def _as_live(self, code, lap, drift, warp, phase):
+        """A real lap as the live feed delivers it: about 3.7 samples a second from a drifting clock, positions off by up to
+        about 11 m along the track."""
+        import math
+        x, t, v = self._recorded(code, lap)
+        length, total = x[-1], t[-1]
+        marks = [length * .31, length * .67]
+        at = [lt._interp(x, t, m) for m in marks]
+        sectors = [at[0], at[1] - at[0], total - at[1]]
+        trace = {'x': [], 't': [], 'speed': [], 'seconds': round(total, 3), 'sectors': [{'seconds': round(s, 3)} for s in sectors]}
+        moment = phase
+        while moment < total:
+            distance = lt._interp(t, x, moment)
+            trace['t'].append(moment * (1 + drift))
+            trace['x'].append(distance + warp * math.sin(2 * math.pi * distance / length) * length / 100)
+            trace['speed'].append(lt._interp(t, v, moment))
+            moment += .27
+        trace['t'].append(total * (1 + drift)); trace['x'].append(length); trace['speed'].append(v[-1])
+        return trace, marks, (x, t)
+
+    @staticmethod
+    def _gap_errors(a, b, truth_a, truth_b, length):
+        errors = sorted(abs((lt._interp(a['x'], a['t'], f) - lt._interp(b['x'], b['t'], f)) -
+                            (lt._interp(truth_a[0], truth_a[1], f) - lt._interp(truth_b[0], truth_b[1], f)))
+                        for f in (i / 100 * length for i in range(2, 98)))
+        return errors[len(errors) // 2]
+
+    def test_sector_times_pin_a_drifting_lap_and_the_gap_between_drivers(self):
+        a, marks_a, truth_a = self._as_live('VER', '8', .004, .2, .05)
+        b, marks_b, truth_b = self._as_live('ANT', '14', -.003, -.2, .17)
+        length = min(a['x'][-1], b['x'][-1])
+        raw = self._gap_errors(a, b, truth_a, truth_b, length)
+        pinned_a, pinned_b = lt.anchor_to_timing(a, marks_a), lt.anchor_to_timing(b, marks_b)
+        self.assertEqual((pinned_a['anchored'], pinned_b['anchored']), ('sectors', 'sectors'))
+        # Each sector ends exactly on its official time, so the lap does too.
+        for lap, marks in ((pinned_a, marks_a), (pinned_b, marks_b)):
+            ends = [lt._interp(lap['x'], lap['t'], m) for m in marks]
+            official = [lap['sectors'][0]['seconds'], lap['sectors'][0]['seconds'] + lap['sectors'][1]['seconds']]
+            for got, want in zip(ends, official):
+                self.assertAlmostEqual(got, want, delta=.01)
+            self.assertAlmostEqual(lap['t'][-1], lap['seconds'], delta=.002)
+        pinned = self._gap_errors(pinned_a, pinned_b, truth_a, truth_b, length)
+        self.assertLess(pinned, .08)
+        self.assertLess(pinned, raw / 4)
+
+    def test_without_every_sector_time_the_lap_is_scaled_to_its_lap_time(self):
+        a, marks, _ = self._as_live('VER', '8', .004, .2, .05)
+        a['sectors'][2] = {'seconds': None}
+        pinned = lt.anchor_to_timing(a, marks)
+        self.assertEqual(pinned['anchored'], 'lap')
+        self.assertAlmostEqual(pinned['t'][-1], a['seconds'], delta=.002)
+        self.assertEqual(pinned['x'], a['x'])
+
+
+class AutomaticRecording(unittest.TestCase):
+    """The PC service connects by itself while a session is on, so a late visitor still finds every lap."""
+
+    class Manager:
+        def __init__(self):
+            self.source, self.started = None, 0
+
+        def start_live(self):
+            self.started += 1
+            self.source = type('Live', (), {'kind': 'live', 'is_alive': lambda self: True})()
+
+    calendar = [{'name': 'Qatar Grand Prix', 'session_dates': {'Qualifying': '2026-11-28T18:00:00+00:00', 'Race': '2026-11-29T16:00:00+00:00'}}]
+
+    def watch(self, now, signed_in=True, expires=None):
+        manager = self.Manager()
+        auth = {'available': signed_in, **({'expires_at': expires} if expires else {})}
+        return manager, lt.SessionWatch(manager, lambda year: self.calendar, clock=lambda: now, auth=lambda: auth)
+
+    def test_connects_from_ten_minutes_before_a_session_until_it_ends(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        for offset, expected in ((-11 * 60, 0), (-9 * 60, 1), (80 * 60, 1), (100 * 60, 0)):
+            manager, watch = self.watch(start + offset)
+            watch.tick()
+            self.assertEqual(manager.started, expected, offset)
+
+    def test_leaves_a_running_source_and_a_declined_session_alone(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        manager, watch = self.watch(start + 60)
+        manager.source = type('Replay', (), {'is_alive': lambda self: True})()
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+        manager.source = None
+        watch.decline()
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+
+    def test_without_a_sign_in_it_says_why_and_warns_before_the_next_session(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        manager, watch = self.watch(start + 60, signed_in=False)
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+        self.assertEqual(watch.status()['reason'], 'sign-in')
+        _, watch = self.watch(start - 86400, expires=start + 3600)
+        status = watch.status()
+        self.assertEqual(status['next']['session'], 'Qualifying')
+        self.assertTrue(status['expires_before_next'])
+
+
 class Replay(unittest.TestCase):
     def test_replay_feeds_the_same_state_from_archived_lines(self):
         car = z({'Entries': [{'Utc': iso(T0 + 1), 'Cars': {'1': {'Channels': {'2': 200}}}}]})

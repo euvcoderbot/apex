@@ -82,6 +82,9 @@ import live_timing
 
 REPLAY_CACHE = Path(os.environ.get('APEX_REPLAY_CACHE') or server.CACHE)
 LIVE = live_timing.LiveManager(Path(os.environ.get('APEX_LIVE_DIR') or Path.home() / 'apex-data' / 'live'), str(REPLAY_CACHE))
+# Records every session from its start while this service runs (see live_timing.SessionWatch); APEX_LIVE_AUTO=0 turns it off.
+WATCH = live_timing.SessionWatch(LIVE, server.event_calendar)
+threading.Thread(target=WATCH.run_forever, daemon=True, name='live-session-watch').start()
 _SESSION_DIR = re.compile(r'^\d{4}-\d{2}-\d{2}_(.+)$')
 
 
@@ -202,7 +205,7 @@ def live_status(replays: bool = True):
     """replays=0 skips the replay catalogue (a scan of the FastF1 cache and recordings): the site polls with it from
     other pages only to keep the Live dot current."""
     browser = {'waiting': _BROWSER_SIGNIN['server'] is not None, 'url': _BROWSER_SIGNIN['url'], 'error': _BROWSER_SIGNIN['error']}
-    status = LIVE.status()
+    status = {**LIVE.status(), 'recording': WATCH.status()}
     if not replays:
         return {**status, 'browser_signin': browser}
     replays, archive = all_replays(status['auth'].get('available'))
@@ -320,6 +323,7 @@ def live_start(body: dict = Body(...)):
     if mode == 'live':
         return LIVE.start_live()
     if mode == 'replay':
+        WATCH.decline()   # someone watching a replay during a session keeps it
         path = str(body.get('path') or '')
         replays, _ = all_replays(live_timing.stored_token_status().get('available'))
         choice = next((s for s in replays if s['path'] == path), None)
@@ -427,6 +431,8 @@ def live_backfill():
 
 @app.post('/api/live/stop')
 def live_stop():
+    if LIVE.source is not None and getattr(LIVE.source, 'kind', None) == 'live':
+        WATCH.decline()   # a deliberate disconnect during a session is not undone a minute later
     return LIVE.stop()
 
 
