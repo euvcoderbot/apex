@@ -31,7 +31,7 @@
   let streamOffline = false, startBusy = false, feedVersion = 0;
   let connectionError = '', authHelp = '', outlineRequest = null, statusError = '';
   let backfillRequest = null, archiveTimer = null;
-  let replayChange = null, replayPending = null, replayPreview = null, replayTarget = null;
+  let replayChange = null, replayQueued = null, replayPreview = null, replayTarget = null;
   let state = null, source = null, outline = null, telemetry = {}, bounds = null;
   const chosen = [];
   let lapLists = {}, compareTraces = [], lapsFetchedAt = 0, compareKey = '', currentLaps = null;
@@ -43,7 +43,7 @@
 
   const api = (path, options = {}) => fetch(base + '/api/live/' + path, {cache: 'no-store', signal: AbortSignal.timeout(15000), ...options}).then(async r => {
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.detail || `Live service error ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(body.detail || `Live service error ${r.status}`), {status: r.status});
     return body;
   });
   const post = (path, body) => api(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
@@ -74,7 +74,7 @@
             <button type="button" class="live-button" data-live="account" aria-expanded="false" aria-controls="liveAccount">F1 TV account</button>
           </div>
           <div class="live-source-group live-source-actions">
-            <button type="button" class="live-button" data-live="stop" hidden>Stop replay</button>
+            <button type="button" class="live-button" data-live="stop" hidden>Close replay</button>
             <button type="button" class="live-button" data-live="replaySettings" aria-expanded="false" aria-controls="liveReplaySettings">Replay</button>
           </div>
         </div>
@@ -119,6 +119,7 @@
         <p class="live-help" data-live="help" role="status" hidden></p>
         <p class="live-help live-recording" data-live="recordingNote" role="status" hidden></p>
         <div class="live-seek" data-live="seek" hidden>
+          <button type="button" class="live-button" data-live="pause">Pause</button>
           <button type="button" class="live-button" data-live="rewind" aria-label="Back 30 seconds">−30 s</button>
           <input class="live-progress" data-live="progress" type="range" min="0" max="0" step="any" value="0" aria-label="Replay position">
           <button type="button" class="live-button" data-live="forward" aria-label="Forward 30 seconds">+30 s</button>
@@ -249,9 +250,11 @@
       finally { startBusy = false; syncSource(); }
     });
     $(page, 'speed').value = '10';
-    const cursor = () => replayPending?.start ?? replayTarget?.start ?? source?.position ?? 0;
-    const seekTo = seconds => changeReplay(seconds, Number(speed.value));
+    const cursor = () => replayQueued?.position ?? replayTarget?.start ?? source?.position ?? 0;
+    const seekTo = seconds => controlReplay({position: seconds});
     const progress = $(page, 'progress');
+    // While the thumb is held the bar shows where it is, not the playing position underneath it.
+    progress.addEventListener('pointerdown', () => { replayPreview = Number(progress.value); });
     progress.addEventListener('input', () => {
       replayPreview = Number(progress.value);
       syncSource();
@@ -261,8 +264,11 @@
       replayPreview = null;
       seekTo(position);
     });
-    progress.addEventListener('pointercancel', () => { replayPreview = null; syncSource(); });
-    speed.addEventListener('change', () => changeReplay(cursor(), Number(speed.value)));
+    const release = () => setTimeout(() => { if (replayPreview != null) { replayPreview = null; syncSource(); } }, 60);
+    progress.addEventListener('pointerup', release);
+    progress.addEventListener('pointercancel', release);
+    speed.addEventListener('change', () => controlReplay({speed: Number(speed.value)}));
+    $(page, 'pause').addEventListener('click', () => controlReplay({paused: !(replayQueued?.paused ?? source?.paused)}));
     $(page, 'rewind').addEventListener('click', () => seekTo(cursor() - 30));
     $(page, 'forward').addEventListener('click', () => seekTo(cursor() + 30));
     $(page, 'progress').addEventListener('keydown', event => {
@@ -393,14 +399,12 @@
       if (stream !== connection) return;
       let payload; try { payload = JSON.parse(event.data); } catch { return; }
       if (!payload?.state || typeof payload.state !== 'object') return;
-      if (replayTarget) {
-        if (!replayTarget.confirmed) return;
-        const next = payload.source;
-        if (next?.path !== replayTarget.path || next.speed !== replayTarget.speed || !next.duration) return;
-        if (next.running && (next.position || 0) + .1 < replayTarget.start) return;
-        replayTarget = null;
-        clearTimeout(replayReadyTimer);
+      // While the PC rebuilds a replay at a new position, keep showing the last timing and move only the position.
+      if (payload.source?.kind === 'replay' && payload.source.seeking) {
+        source = payload.source; streamOffline = false;
+        syncSource(); syncDot(); return;
       }
+      if (replayTarget && !replayChange) replayTarget = null;
       if (state?.session?.path && payload.state?.session?.path && state.session.path !== payload.state.session.path) {
         clearTimeout(archiveTimer); archiveTimer = null;
         $(page, 'lapsNote').textContent = '';
@@ -640,8 +644,7 @@
   }
   async function start(body) {
     if (startBusy || replayChange) return;
-    replayTarget = null;
-    clearTimeout(replayReadyTimer);
+    replayTarget = null; replayQueued = null;
     startBusy = true;
     connectionError = '';
     syncSource();
@@ -655,39 +658,35 @@
     } catch (error) { showError(error); }
     finally { startBusy = false; syncSource(); }
   }
-  let replayReadyTimer;
-  async function changeReplay(seconds, speed) {
-    if (startBusy || source?.kind !== 'replay' || !source.path || !source.duration ||
-        !Number.isFinite(seconds) || !SPEEDS.includes(speed)) return;
-    const start = Math.max(0, Math.min(seconds, source.duration));
-    const request = {mode: 'replay', path: source.path, speed, start};
-    replayPending = request;
-    if (replayChange) { syncSource(); return; }
-    replayChange = request;
+  // Seek ({position}), speed or pause the replay playing on the PC. It keeps playing while it moves; requests made while
+  // one is on its way are merged and sent next, so dragging or pressing +30 s repeatedly ends at the last position asked.
+  async function controlReplay(change) {
+    if (startBusy || source?.kind !== 'replay' || !source.running) return;
+    const request = {...change};
+    if ('position' in request) {
+      if (!Number.isFinite(request.position) || !source.duration) return;
+      request.position = Math.max(0, Math.min(request.position, source.duration));
+      replayTarget = {start: request.position};
+    }
+    if ('speed' in request && !SPEEDS.includes(request.speed)) return;
+    replayQueued = {...replayQueued, ...request};
     connectionError = '';
-    while (replayPending) {
-      const pending = replayPending;
-      replayPending = null;
-      replayTarget = pending;
-      clearTimeout(replayReadyTimer);
-      syncSource();
+    syncSource();
+    if (replayChange) return;
+    replayChange = true;
+    while (replayQueued) {
+      const next = replayQueued; replayQueued = null;
       try {
-        const status = await post('start', pending);
-        // Retain the previous cursor and dashboard until the newly positioned stream has usable timing.
-        if (status.source?.error) throw new Error(status.source.error);
-        pending.confirmed = true;
-        if (active) connect();
-        replayReadyTimer = setTimeout(() => {
-          if (replayTarget !== pending) return;
-          replayTarget = null;
-          showError(new Error('Replay position is taking longer than expected. You can try seeking again.'));
-        }, 20000);
+        const status = await post('replay', next);
+        if (status.source) source = status.source;
       } catch (error) {
         replayTarget = null;
-        showError(error);
+        showError(error.status === 404 || error.status === 405
+          ? new Error('Seeking needs the newer compute on this PC. Close it and run start-local.cmd from the latest checkout.') : error);
       }
     }
     replayChange = null;
+    if (!source?.seeking) replayTarget = null;
     syncSource();
   }
   function showError(error) {
@@ -707,8 +706,11 @@
     const running = !!source?.running, badge = $(page, 'badge');
     const reconnecting = streamOffline || (running && source.kind === 'live' && source.connected === false);
     badge.dataset.kind = running && !reconnecting ? source.kind : 'idle';
-    const badgeText = startBusy ? 'Connecting…' : replayTarget ? 'Positioning replay…' : reconnecting ? 'Reconnecting…' :
-      running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Stopped' : 'Ready to connect';
+    const replaying = running && source.kind === 'replay';
+    const badgeText = startBusy ? 'Connecting…' : replaying && source.seeking && !source.duration ? 'Loading replay…'
+      : replayTarget || (replaying && source.seeking) ? 'Positioning replay…' : reconnecting ? 'Reconnecting…'
+      : replaying && source.ended ? 'Replay finished' : replaying && source.paused ? 'Replay paused'
+      : running ? (source.kind === 'live' ? 'Live' : `Replay ${source.speed}×`) : source?.error ? 'Replay error' : 'Ready to connect';
     $(page, 'retry').hidden = !streamOffline && !connectionError;
     const help = $(page, 'help');
     const outdated = window.APEX_COMPUTE_OUTDATED
@@ -722,15 +724,20 @@
     $(page, 'account').textContent = accountAvailable ? 'F1 TV · Signed in' : 'F1 TV account';
     $(page, 'stop').hidden = !running;
     if (active) { const crumb = document.getElementById('windowTitle'); if (crumb) crumb.textContent = source?.kind === 'replay' && running ? 'Replay' : 'Timing'; }
-    $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Stop replay';
+    $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Close replay';
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
     $(page, 'connect').hidden = running && source.kind === 'live';
     $(page, 'connect').disabled = startBusy;
     $(page, 'play').disabled = startBusy || !replayChoice;
     $(page, 'stop').disabled = startBusy || !!replayChange;
-    if (running && source.kind === 'replay') {
+    if (replaying) {
+      const paused = replayQueued?.paused ?? source.paused;
+      const pause = $(page, 'pause');
+      const label = source.ended && !('paused' in (replayQueued || {})) ? 'Play again' : paused ? 'Play' : 'Pause';
+      if (pause.textContent !== label) pause.textContent = label;
+      pause.disabled = !source.duration;
       const speed = $(page, 'speed');
-      const playbackSpeed = replayPending?.speed ?? replayTarget?.speed ?? source.speed;
+      const playbackSpeed = replayQueued?.speed ?? source.speed;
       if (SPEEDS.includes(playbackSpeed) && Number(speed.value) !== playbackSpeed) {
         speed.value = String(playbackSpeed);
         window.syncSelectUI?.(speed);
@@ -739,7 +746,7 @@
     const progress = $(page, 'progress'), seek = $(page, 'seek');
     seek.hidden = !(source?.kind === 'replay' && source.duration);
     if (!seek.hidden) {
-      const position = Math.max(0, Math.min(source.duration, replayPreview ?? replayPending?.start ?? replayTarget?.start ?? source.position ?? 0));
+      const position = Math.max(0, Math.min(source.duration, replayPreview ?? replayQueued?.position ?? replayTarget?.start ?? source.position ?? 0));
       const elapsed = Math.round(position);
       progress.max = String(source.duration);
       progress.value = String(position);

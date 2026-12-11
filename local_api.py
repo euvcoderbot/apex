@@ -339,6 +339,23 @@ def live_start(body: dict = Body(...)):
     raise HTTPException(422, 'mode must be live or replay')
 
 
+@app.post('/api/live/replay')
+def live_replay(body: dict = Body(...)):
+    """Seek ({position}), change speed ({speed}) or pause ({paused}) the replay that is playing, without reloading it."""
+    try:
+        position = None if body.get('position') is None else float(body['position'])
+        speed = None if body.get('speed') is None else min(max(float(body['speed']), .1), 200)
+    except (TypeError, ValueError):
+        raise HTTPException(422, 'Position and speed must be numbers.')
+    paused = body.get('paused')
+    if paused is not None and not isinstance(paused, bool):
+        raise HTTPException(422, 'paused must be true or false.')
+    try:
+        return LIVE.control_replay(position, speed, paused)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
 @app.post('/api/live/signin')
 def live_signin(body: dict = Body(...)):
     """Sign in to the F1 TV account with FastF1's own sign-in. The email and password are used for this one request,

@@ -254,10 +254,10 @@ test('published Live entry explains setup without probing this PC', async ({page
 });
 
 
-test('replay seeks respect the timeline and a failed start leaves timing in place', async ({page}) => {
+test('replay controls act on the playing replay: seek, speed and pause keep timing and never restart it', async ({page}) => {
   await isolate(page);
   await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
-  const source = {kind:'replay', running:true, path:'fixture', speed:10, duration:360, position:125, laps:[[3,125]]};
+  const source = {kind:'replay', running:true, path:'fixture', speed:10, duration:360, position:125, laps:[[3,125]], paused:false, seeking:false};
   const state = {session:{meeting:'Fixture Grand Prix',name:'Race',type:'Race'},drivers:[{number:'63',code:'RUS',position:1,best:'1:35.500'}]};
   await page.route('**/api/live/status', route => route.fulfill({json:{
     source, auth:{available:true}, replays:[{year:2026,event:'Fixture Grand Prix',session:'Race',path:'fixture'}],
@@ -265,16 +265,16 @@ test('replay seeks respect the timeline and a failed start leaves timing in plac
   await page.route('**/api/live/stream*', route => route.fulfill({
     contentType:'text/event-stream', body:'data: ' + JSON.stringify({state,source}) + '\n\n',
   }));
-  const starts = [];
-  await page.route('**/api/live/start', async route => {
-    const requested = route.request().postDataJSON();
-    starts.push(requested);
-    if (requested.speed === 5) {
-      source.speed = requested.speed;
-      source.position = requested.start;
-      return route.fulfill({json:{source}});
-    }
-    await route.fulfill({status:503,json:{detail:'Replay unavailable in this fixture'}});
+  const starts = [], controls = [];
+  await page.route('**/api/live/start', route => { starts.push(route.request().postDataJSON()); return route.fulfill({json:{source}}); });
+  await page.route('**/api/live/replay', async route => {
+    const request = route.request().postDataJSON();
+    controls.push(request);
+    if (request.position === 360) return route.fulfill({status:409, json:{detail:'No replay is playing.'}});
+    if ('position' in request) source.position = request.position;
+    if ('speed' in request) source.speed = request.speed;
+    if ('paused' in request) source.paused = request.paused;
+    return route.fulfill({json:{source}});
   });
   await page.goto('/apex/');
   await page.locator('#liveViewButton').click();
@@ -283,33 +283,52 @@ test('replay seeks respect the timeline and a failed start leaves timing in plac
   await page.getByRole('button',{name:'Race',exact:true}).click();
   const strategy = page.getByRole('region',{name:'Race strategy'});
   await expect(strategy.getByRole('columnheader',{name:'Rejoin',exact:true})).toBeVisible();
-  // Tyre age sits beside the pit call it decides.
   await expect(strategy.getByRole('columnheader',{name:'Tyre',exact:true})).toHaveCount(1);
   await page.getByRole('button',{name:'Timing',exact:true}).click();
+  // A refused seek says why and leaves the timing in place.
   await progress.press('End');
-  await expect(page.getByText('Replay unavailable in this fixture')).toBeVisible();
+  await expect(page.getByText('No replay is playing.')).toBeVisible();
   await expect(page.getByRole('region',{name:'Timing tower'})).toContainText('1:35.500');
   await progress.press('Home');
-  await expect.poll(() => starts.map(item => item.start)).toEqual([360, 0]);
-  await page.locator('#liveSpeed').evaluate(el => {
-    el.value = '5';
-    el.dispatchEvent(new Event('change', {bubbles:true}));
-  });
-  await expect.poll(() => starts.at(-1)).toMatchObject({start:125, speed:5});
+  await expect.poll(() => controls.map(item => item.position)).toEqual([360, 0]);
+  await page.locator('#liveSpeed').evaluate(el => { el.value = '5'; el.dispatchEvent(new Event('change', {bubbles:true})); });
+  await expect.poll(() => controls.at(-1)).toEqual({speed:5});
   await expect(page.locator('#liveSpeed')).toHaveValue('5');
-  await expect(page.getByRole('region',{name:'Timing tower'})).toContainText('1:35.500');
   await page.getByRole('button',{name:'Forward 30 seconds'}).click();
-  await expect.poll(() => starts.at(-1)).toMatchObject({start:155, speed:5});
-  await expect(progress).toHaveAttribute('aria-valuetext','2 min 35 s elapsed');
+  await expect.poll(() => controls.at(-1)).toEqual({position:30});
+  await expect(progress).toHaveAttribute('aria-valuetext','0 min 30 s elapsed');
   await page.getByRole('button', {name: 'Back 30 seconds'}).click();
-  await expect.poll(() => starts.at(-1)).toMatchObject({start:125, speed:5});
-  await page.locator('[data-live="jumpLap"]').evaluate(select => {
-    select.value = '125';
-    select.dispatchEvent(new Event('change', {bubbles:true}));
-  });
-  await expect.poll(() => starts.at(-1)).toMatchObject({start:120, speed:5});
+  await expect.poll(() => controls.at(-1)).toEqual({position:0});
+  await page.locator('[data-live="jumpLap"]').evaluate(select => { select.value = '125'; select.dispatchEvent(new Event('change', {bubbles:true})); });
+  await expect.poll(() => controls.at(-1)).toEqual({position:120});
   await progress.click({position: {x: 25, y: 8}});
-  await expect.poll(() => starts.at(-1).start).toBeLessThan(120);
+  await expect.poll(() => controls.at(-1).position).toBeLessThan(120);
+  // Pause and play.
+  await page.getByRole('button', {name:'Pause', exact:true}).click();
+  await expect.poll(() => controls.at(-1)).toEqual({paused:true});
+  await expect(page.getByRole('button', {name:'Play', exact:true})).toBeVisible();
+  await page.getByRole('button', {name:'Play', exact:true}).click();
+  await expect.poll(() => controls.at(-1)).toEqual({paused:false});
+  expect(starts).toEqual([]);
+});
+
+test('while the PC repositions a replay the last timing stays and the badge says so', async ({page}) => {
+  await isolate(page);
+  await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
+  const source = {kind:'replay', running:true, path:'fixture', speed:10, duration:360, position:200, laps:[], seeking:true};
+  const state = {session:{meeting:'Fixture Grand Prix',name:'Race',type:'Race'},drivers:[{number:'63',code:'RUS',position:1,best:'1:35.500'}]};
+  await page.addInitScript(([first, second]) => {
+    window.EventSource = class {
+      constructor() { setTimeout(() => this.onmessage?.({data: first}), 20); setTimeout(() => this.onmessage?.({data: second}), 400); }
+      close() {} addEventListener() {}
+    };
+  }, [JSON.stringify({state, source: {...source, seeking:false, position:100}}), JSON.stringify({state: {session: state.session, drivers: []}, source})]);
+  await page.route('**/api/live/status*', route => route.fulfill({json:{source:{...source, seeking:false}, auth:{available:true}, replays:[]}}));
+  await page.goto('/apex/');
+  await page.locator('#liveViewButton').click();
+  await expect(page.locator('[data-live="badge"]')).toHaveText('Positioning replay…');
+  await expect(page.getByRole('slider',{name:'Replay position'})).toHaveAttribute('aria-valuetext','3 min 20 s elapsed');
+  await expect(page.getByRole('region',{name:'Timing tower'})).toContainText('1:35.500');
 });
 
 
@@ -394,7 +413,7 @@ test('Live setup connects, disconnects, opens browser sign-in and starts a selec
   await page.getByRole('button', {name:'Play replay'}).click();
   await expect.poll(() => starts.at(-1)).toEqual({mode:'replay', path:'bahrain', start:120, speed:5});
   await expect(page.getByRole('slider', {name:'Replay position'})).toHaveAttribute('aria-valuetext', '2 min 0 s elapsed');
-  await page.getByRole('button', {name:'Stop replay'}).click();
+  await page.getByRole('button', {name:'Close replay'}).click();
   await expect(page.getByRole('slider', {name:'Replay position'})).toBeHidden();
   await expect(page.locator('#liveReplay')).toHaveValue('fixture');
 });

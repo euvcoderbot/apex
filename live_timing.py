@@ -1174,12 +1174,23 @@ class ReplaySource(Source):
               'lap_count': 'LapCount', 'extrapolated_clock': 'ExtrapolatedClock', 'car_data': 'CarData.z', 'position': 'Position.z'}
 
     def __init__(self, state: LiveState, path: str, speed: float = 1.0, start: float = 0.0,
-                 cache_dir: str | None = None, fetch: Callable | None = None, recording: Path | None = None) -> None:
+                 cache_dir: str | None = None, fetch: Callable | None = None, recording: Path | None = None,
+                 hold: bool = False, cache: dict | None = None) -> None:
         super().__init__(state)
         self.path, self.speed, self.start_at = path, max(.1, float(speed)), max(0.0, float(start))
         self.cache_dir, self.fetch, self.recording = cache_dir, fetch, recording
         self.base: float | None = None
-        self.detail = {'path': path, 'speed': self.speed, 'position': 0.0, 'duration': None, 'topics': []}
+        # hold: stay open (paused) at the end so the replay can still be sought; the service sets it, tests that call
+        # run() directly do not. cache: the last loaded session's messages, kept by the service so playing it again is quick.
+        self.hold, self.cache = hold, cache
+        # Playback clock: feed position `anchor` at monotonic time `anchor_wall`, advancing at `speed` unless paused.
+        # Seeks, speed changes and pause act on this running replay; nothing is reloaded.
+        self.control = threading.Condition()
+        self.paused, self.anchor, self.anchor_wall = False, self.start_at, time.monotonic()
+        self.seek_to: float | None = self.start_at
+        self.index, self.events = 0, []
+        self.detail = {'path': path, 'speed': self.speed, 'position': self.start_at, 'duration': None, 'topics': [],
+                       'paused': False, 'seeking': True, 'ended': False}
 
     def _load(self, topics: tuple[str, ...] | None = None) -> list[tuple[float, str, Any]]:
         if self.recording:
@@ -1260,33 +1271,129 @@ class ReplaySource(Source):
         the timing topics alone still needs one consistent clock to measure laps)."""
         return self.base + offset if self.base else offset
 
+    def _now(self) -> float:
+        """The playback position now (call with `control` held)."""
+        if self.paused or self.seek_to is not None:
+            return self.seek_to if self.seek_to is not None else self.anchor
+        return self.anchor + (time.monotonic() - self.anchor_wall) * self.speed
+
+    def command(self, position: float | None = None, speed: float | None = None, paused: bool | None = None) -> dict[str, Any]:
+        """Seek, change speed or pause the running replay. The clock is re-anchored at the current position first, so a
+        speed change or pause never jumps. Playing again from the end starts from the beginning."""
+        with self.control:
+            duration = self.detail.get('duration')
+            now = self._now()
+            if duration is not None:
+                now = min(now, duration)
+            if self.seek_to is None:
+                self.anchor, self.anchor_wall = now, time.monotonic()
+            if speed is not None:
+                self.speed = max(.1, float(speed))
+                self.detail['speed'] = self.speed
+            if paused is not None:
+                if not paused and self.detail.get('ended') and position is None:
+                    position = 0.0
+                self.paused = bool(paused)
+                self.detail['paused'] = self.paused
+            if position is not None:
+                target = max(0.0, float(position))
+                self.seek_to = min(target, duration) if duration is not None else target
+                self.detail.update(position=self.seek_to, seeking=True, ended=False)
+            self.control.notify_all()
+        return self.describe()
+
+    def describe(self) -> dict[str, Any]:
+        with self.control:
+            duration = self.detail.get('duration')
+            position = self._now()
+            if duration is not None:
+                position = min(position, duration)
+            self.detail['position'] = round(position, 2)
+        return super().describe()
+
+    def _loaded(self) -> list[tuple[float, str, Any]]:
+        key = (self.path, str(self.recording or ''), self.fetch is None and self.cache_dir)
+        if self.cache is not None and self.cache.get('key') == key:
+            self.base = self.cache['base']
+            self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'])
+            return self.cache['events']
+        events = self._load()
+        if self.cache is not None and events:
+            self.cache.clear()
+            self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=self.detail.get('laps'))
+        return events
+
+    def _rebuild(self, target: float) -> bool:
+        """Bring the state to `target`: onward from where it is, or from the start after a reset when going back.
+        Returns False when stopped or when another seek arrived (the caller then handles that one)."""
+        events = self.events
+        if self.index and events[self.index - 1][0] >= target:
+            self.state.reset()
+            self.index = 0
+        while self.index < len(events) and events[self.index][0] < target:
+            if self.index % 2000 == 0:
+                if self.stop_event.is_set():
+                    return False
+                with self.control:
+                    if self.seek_to != target:
+                        return False
+            offset, topic, data = events[self.index]
+            self.state.apply(topic, data, self._clock(offset))
+            self.index += 1
+        with self.control:
+            if self.seek_to != target:
+                return False
+            self.seek_to = None
+            self.anchor, self.anchor_wall = target, time.monotonic()
+            self.detail.update(seeking=False, ended=False)
+        return True
+
     def run(self) -> None:
         try:
-            events = self._load()
+            events = self._loaded()
         except Exception as exc:
             self.error = f'Replay unavailable: {exc}'
             return
         if not any(topic == 'TimingData' for _, topic, _ in events):
             self.error = 'The timing stream for this replay could not be loaded.'
             return
-        self.detail['duration'] = events[-1][0]
-        feed0 = min(self.start_at, self.detail['duration'])
-        wall0 = None
-        for offset, topic, data in events:
-            if self.stop_event.is_set():
-                return
-            if offset < feed0:
-                self.state.apply(topic, data, self._clock(offset))
+        self.events = events
+        duration = events[-1][0]
+        with self.control:
+            self.detail['duration'] = duration
+            if self.seek_to is not None:
+                self.seek_to = min(self.seek_to, duration)
+        while not self.stop_event.is_set():
+            with self.control:
+                target = self.seek_to
+            if target is not None:
+                self._rebuild(target)
                 continue
-            if wall0 is None:
-                # Reconstruct the requested position before starting the playback clock.
-                wall0 = time.monotonic()
-                self.detail['position'] = feed0
-            wait = (offset - feed0) / self.speed - (time.monotonic() - wall0)
-            if wait > 0 and self.stop_event.wait(wait):
-                return
+            with self.control:
+                if self.index >= len(events):
+                    if not self.detail['ended']:
+                        self.anchor, self.paused = duration, True
+                        self.detail.update(ended=True, paused=True)
+                    if not self.hold:
+                        return
+                    self.control.wait(.5)
+                    continue
+                if self.paused:
+                    self.control.wait(.5)
+                    continue
+                offset = events[self.index][0]
+                ahead = offset - self._now()
+                if ahead > 0:
+                    self.control.wait(min(.5, ahead / self.speed))
+                    continue
+            topic, data = events[self.index][1], events[self.index][2]
             self.state.apply(topic, data, self._clock(offset))
-            self.detail['position'] = offset
+            self.index += 1
+
+    def stop(self) -> None:
+        super().stop()
+        with self.control:
+            self.control.notify_all()
 
 
 def _offset(stamp: Any) -> float:
@@ -1393,6 +1500,7 @@ class LiveManager:
         self.source: Source | None = None
         self.recording_dir, self.cache_dir = recording_dir, cache_dir
         self.lock = threading.Lock()
+        self.replay_cache: dict[str, Any] = {}   # the last replayed session's messages, so playing it again skips the load
         self.backfill_status: dict[str, Any] = {'running': False, 'laps': 0, 'error': None, 'finished_at': None, 'path': None}
 
     BACKFILL_TOPICS = ('DriverList', 'TimingData', 'TimingAppData', 'CarData.z', 'Position.z')
@@ -1495,8 +1603,17 @@ class LiveManager:
         with self.lock:
             self._stop()
             self.state.reset()
-            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None, recording=recording)
+            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None,
+                                       recording=recording, hold=True, cache=self.replay_cache)
             self.source.start()
+            return self.status()
+
+    def control_replay(self, position: float | None = None, speed: float | None = None, paused: bool | None = None) -> dict[str, Any]:
+        """Seek, change speed or pause the replay that is playing, without reloading it."""
+        with self.lock:
+            if not isinstance(self.source, ReplaySource) or not self.source.is_alive():
+                raise ValueError('No replay is playing.')
+            self.source.command(position, speed, paused)
             return self.status()
 
     def stop(self) -> dict[str, Any]:

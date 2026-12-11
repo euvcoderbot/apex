@@ -139,14 +139,14 @@
 }
 /* Playback controls use the same height and spacing as the Live view bar. */
 :root[data-skin="linear"] #liveTiming .live-seek {
-  display: grid; grid-template-columns: auto minmax(64px, 1fr) auto auto auto auto;
+  display: grid; grid-template-columns: auto auto minmax(64px, 1fr) auto auto auto auto;
   align-items: center; gap: 8px; margin-block-start: 8px;
 }
 :root[data-skin="linear"] #liveTiming .live-seek[hidden] { display: none; }
 :root[data-skin="linear"] #liveTiming .live-seek .live-progress {
   --played: 0%;
   width: 100%; height: 28px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none;
-  background: transparent; box-shadow: none; cursor: pointer;
+  background: transparent; border: 0; box-shadow: none; cursor: pointer;
 }
 :root[data-skin="linear"] #liveTiming .live-seek .live-progress::-webkit-slider-runnable-track {
   height: 4px; border-radius: 2px;
@@ -163,6 +163,7 @@
 }
 :root[data-skin="linear"] #liveTiming .live-seek .live-progress:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 :root[data-skin="linear"] #liveTiming .live-seek select { min-height: 28px; }
+:root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 88px; }
 :root[data-skin="linear"] #liveTiming .live-seek .select-shell { min-width: 0; }
 :root[data-skin="linear"] #liveTiming .live-replay:not([hidden]) { display: grid; gap: 10px; padding-block-start: 10px; }
 :root[data-skin="linear"] #liveTiming .live-replay-fields {
@@ -178,7 +179,9 @@
   :root[data-skin="linear"] #liveTiming .live-replay-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  :root[data-skin="linear"] #liveTiming .live-seek { grid-template-columns: auto minmax(0, 1fr) auto; }
+  :root[data-skin="linear"] #liveTiming .live-seek { display: flex; flex-wrap: wrap; }
+  :root[data-skin="linear"] #liveTiming .live-seek .live-progress { flex: 1 0 100%; order: -1; }
+  :root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 72px; }
   :root[data-skin="linear"] #liveTiming .live-elapsed { justify-self: start; white-space: nowrap; }
   :root[data-skin="linear"] #liveTiming .live-seek .select-shell { max-width: 100%; }
 }

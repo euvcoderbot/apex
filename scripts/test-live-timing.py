@@ -2,6 +2,7 @@
 from pathlib import Path
 import base64
 import json
+import time
 import math
 import sys
 import tempfile
@@ -469,20 +470,87 @@ class Replay(unittest.TestCase):
         self.assertEqual(sectors[2]['previous_time'], '23.956')
         self.assertEqual(sectors[2]['segments'], [2049])
 
-    def test_replay_clock_excludes_time_spent_rebuilding_history(self):
-        from unittest.mock import patch
+    @staticmethod
+    def _laps_stream(count=40):
+        """A session of `count` one-minute laps for one car: lap-count and lap-time lines once a minute."""
+        def stamp(seconds):
+            return f'{int(seconds // 3600):02d}:{int(seconds % 3600 // 60):02d}:{seconds % 60:06.3f}'
+        timing = ['00:00:00.500{"Lines": {"1": {"Position": "1"}}}'] + [
+            stamp(lap * 60) + json.dumps({'Lines': {'1': {'NumberOfLaps': lap, 'LastLapTime': {'Value': '1:00.000'}}}})
+            for lap in range(1, count + 1)]
+        laps = [stamp(lap * 60) + json.dumps({'CurrentLap': lap + 1, 'TotalLaps': count}) for lap in range(count)]
+        return {'DriverList': ['00:00:00.000{"1": {"Tla": "NOR"}}'], 'TimingData': timing, 'LapCount': laps}
 
-        clock = [0.0]
+    def _wait(self, source, test, seconds=5):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if test(source.describe()):
+                return source.describe()
+            time.sleep(.01)
+        self.fail(f'replay never reached the expected state: {source.describe()}')
+
+    def test_seeking_a_playing_replay_moves_it_without_reloading_and_back_rebuilds_exactly(self):
+        streams, loads = self._laps_stream(), []
+        def fetch(path, topic):
+            loads.append(topic); return streams.get(topic)
         state = lt.LiveState()
-        source = lt.ReplaySource(state, '/static/x/', speed=2, start=10)
-        with patch.object(source, '_load', return_value=[
-            (0, 'TimingData', {}), (10, 'SessionStatus', {}), (12, 'SessionStatus', {})
-        ]), patch.object(lt.time, 'monotonic', side_effect=lambda: clock[0]), patch.object(
-            state, 'apply', side_effect=lambda topic, data, timestamp: clock.__setitem__(0, 8) if timestamp == 0 else None
-        ), patch.object(source.stop_event, 'wait', return_value=False) as wait:
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=630, fetch=fetch, hold=True)
+        source.start()
+        try:
+            self._wait(source, lambda d: not d['seeking'] and d['duration'])
+            self.assertEqual(state.snapshot()['lap']['current'], 11)
+            loaded = len(loads)
+            source.command(position=1830)                    # forward: continues from where it is
+            self._wait(source, lambda d: not d['seeking'] and d['position'] >= 1830)
+            self.assertEqual(state.snapshot()['lap']['current'], 31)
+            source.command(position=330)                     # back: rebuilt from the start, nothing from later kept
+            self._wait(source, lambda d: not d['seeking'] and d['position'] < 400)
+            self.assertEqual(state.snapshot()['lap']['current'], 6)
+            self.assertEqual(sorted(state.lap_counts.values()), [5])
+            self.assertTrue(source.is_alive(), 'seeking must not end playback')
+            self.assertEqual(len(loads), loaded, 'a seek must not reload the session')
+        finally:
+            source.stop(); source.join(2)
+
+    def test_pause_holds_the_position_and_speed_changes_do_not_jump(self):
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=100, fetch=lambda p, t: self._laps_stream().get(t), hold=True)
+        source.start()
+        try:
+            self._wait(source, lambda d: not d['seeking'] and d['duration'])
+            paused = source.command(paused=True)['position']
+            time.sleep(.3)
+            self.assertAlmostEqual(source.describe()['position'], paused, places=1)
+            self.assertTrue(source.describe()['paused'])
+            source.command(paused=False, speed=50)
+            time.sleep(.2)
+            moved = source.describe()['position'] - paused
+            self.assertTrue(5 < moved < 20, f'50x for 0.2 s moves about 10 s, not {moved}')
+        finally:
+            source.stop(); source.join(2)
+
+    def test_a_finished_replay_stays_open_at_the_end_and_play_starts_it_again(self):
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=99999, fetch=lambda p, t: self._laps_stream(3).get(t), hold=True)
+        source.start()
+        try:
+            end = self._wait(source, lambda d: d['ended'])
+            self.assertTrue(end['running'] and end['paused'])
+            self.assertEqual(end['position'], end['duration'])
+            source.command(paused=False)
+            self._wait(source, lambda d: not d['ended'] and d['position'] < 5)
+        finally:
+            source.stop(); source.join(2)
+
+    def test_playing_the_same_session_again_reuses_the_loaded_messages(self):
+        streams, loads, cache = self._laps_stream(), [], {}
+        def fetch(path, topic):
+            loads.append(topic); return streams.get(topic)
+        for _ in range(2):
+            source = lt.ReplaySource(lt.LiveState(), '/static/x/', speed=1000, fetch=fetch, cache=cache)
             source.run()
-        wait.assert_called_once_with(1)
-        self.assertEqual(source.detail['position'], 12)
+            self.assertEqual(source.detail['laps'][0], [1, 0.0])
+        self.assertEqual(len(loads), len(lt.ReplaySource.TOPICS))
 
     def test_replay_without_cached_data_explains_itself(self):
         source = lt.ReplaySource(lt.LiveState(), '/static/x/', fetch=lambda path, topic: None)
