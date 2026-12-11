@@ -988,6 +988,17 @@ def allow_unauthenticated_connection() -> None:
     client.HubConnectionBuilder = Builder
 
 
+def recording_lines(file: Path):
+    """Lines of a live recording as text. FastF1's client writes them in the system's default encoding (cp1252 on
+    Windows), so a name such as São Paulo is not UTF-8 there; each line is read as UTF-8 when it is, otherwise as cp1252."""
+    with file.open('rb') as handle:
+        for raw in handle:
+            try:
+                yield raw.decode('utf-8')
+            except UnicodeDecodeError:
+                yield raw.decode('cp1252', errors='replace')
+
+
 def restore_recordings(state: LiveState, folder: Path, exclude: Path | None = None, hours: float = 4.0) -> int:
     """Replay today's recent recordings into the state before connecting, so a reconnect (or restarting the app)
     keeps the laps already captured. A recording of an earlier session is replaced as soon as the newer session's
@@ -997,16 +1008,15 @@ def restore_recordings(state: LiveState, folder: Path, exclude: Path | None = No
     for path in sorted(folder.glob('live-*.txt')):
         if path == exclude or path.stat().st_mtime < cutoff or not path.stat().st_size:
             continue
-        with open(path, encoding='utf-8', errors='replace') as handle:
-            for line in handle:
-                try:
-                    topic, data, stamp = ast.literal_eval(line)
-                    if isinstance(data, str) and not topic.endswith('.z'):
-                        data = json.loads(data)   # snapshot lines store the topic as JSON
-                    state.apply(str(topic), data, stamp or None)
-                    count += 1
-                except (ValueError, SyntaxError, TypeError):
-                    continue
+        for line in recording_lines(path):
+            try:
+                topic, data, stamp = ast.literal_eval(line)
+                if isinstance(data, str) and not topic.endswith('.z'):
+                    data = json.loads(data)   # snapshot lines store the topic as JSON
+                state.apply(str(topic), data, stamp or None)
+                count += 1
+            except (ValueError, SyntaxError, TypeError):
+                continue
     state._flush_laps(force=True)
     return count
 
@@ -1016,19 +1026,18 @@ def recording_messages(file: Path, topics: tuple[str, ...] = ()):
     import ast
     prefixes = tuple(f'{start}{topic}{quote}' for topic in topics for start, quote in (
         ("['", "'"), ("('", "'"), ('["', '"'), ('("', '"')))
-    with file.open(encoding='utf-8', errors='replace') as handle:
-        for line in handle:
-            if prefixes and not line.startswith(prefixes):
-                continue
-            try:
-                topic, data, stamp = ast.literal_eval(line)
-                at = _utc_seconds(stamp)
-                if isinstance(data, str) and not topic.endswith('.z'):
-                    data = json.loads(data)
-                if at is not None:
-                    yield at, topic, data
-            except (AttributeError, ValueError, SyntaxError, TypeError):
-                continue
+    for line in recording_lines(file):
+        if prefixes and not line.startswith(prefixes):
+            continue
+        try:
+            topic, data, stamp = ast.literal_eval(line)
+            at = _utc_seconds(stamp)
+            if isinstance(data, str) and not topic.endswith('.z'):
+                data = json.loads(data)
+            if at is not None:
+                yield at, topic, data
+        except (AttributeError, ValueError, SyntaxError, TypeError):
+            continue
 
 
 def cached_stream_reader(cache_dir: str | None) -> Callable[[str, str], list[str] | None]:

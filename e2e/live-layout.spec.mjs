@@ -1,0 +1,121 @@
+// Live laid out with a 22-car race (e2e/fixtures/live-race.json.gz): every column fits and lines up, primary actions
+// look like the rest of the site, and the page asks the PC for the replay list only where it shows it.
+import {test, expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {isolate} from './helpers.mjs';
+
+const race = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/live-race.json.gz', import.meta.url))));
+
+async function openLive(page, theme, requests = []) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await isolate(page);
+  await page.addInitScript(colours => { localStorage.setItem('apex-theme', colours); window.APEX_LOCAL_MODE = true; }, theme);
+  const source = {kind: 'replay', running: true, connected: true, path: '/static/' + race.state.session.path, speed: 10,
+    position: 3120, duration: 7400, laps: [[1, 300], [2, 396]]};
+  // The PC service keeps its stream open; one that closed would show the page reconnecting.
+  await page.addInitScript(payload => {
+    window.EventSource = class {
+      constructor() { this.timer = setInterval(() => this.onmessage?.({data: payload}), 1000); setTimeout(() => this.onmessage?.({data: payload}), 20); }
+      close() { clearInterval(this.timer); }
+      addEventListener() {}
+    };
+  }, JSON.stringify({state: race.state, source, telemetry: race.telemetry, current: race.current}));
+  await page.route('**/api/live/status*', route => {
+    requests.push(new URL(route.request().url()).search);
+    return route.fulfill({json: {source, auth: {available: false}, replays: [], replay_archive: 'sign-in-required'}});
+  });
+  await page.route('**/api/live/laps', route => route.fulfill({json: race.laps}));
+  await page.route('**/api/live/outline', route => route.fulfill({json: race.outline}));
+  await page.route('**/api/live/backfill', route => route.fulfill({json: {running: false}}));
+  await page.goto('/apex/');
+  await page.locator('#liveViewButton').click();
+  await expect(page.locator('#liveTiming tr[data-number="1"]')).toBeVisible();
+  return errors;
+}
+
+for (const theme of ['dark', 'light']) test(`Live columns fit and line up at desktop width (${theme})`, async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  const errors = await openLive(page, theme);
+  const live = page.locator('#liveTiming');
+
+  // Connect is the site's primary button, filled with the action colour as Load session is, in both appearances.
+  const connect = live.getByRole('button', {name: 'Connect', exact: true});
+  await expect(connect).toHaveAttribute('data-ui-kind', 'primary');
+  const fill = await connect.evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]);
+  expect(fill[0]).not.toBe('rgba(0, 0, 0, 0)');
+  expect(fill[0]).not.toBe(fill[1]);
+
+  // The timing tower fits its card: no column, the pit states included, is cut off.
+  const tower = live.locator('.live-tower .live-table-wrap');
+  const overflow = await tower.evaluate(node => node.scrollWidth - node.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await expect(tower.locator('tr[data-number="18"] .live-pit')).toHaveText('Retired');
+  await expect(tower.locator('tr[data-number="31"] .live-pit')).toHaveText('In pit');
+
+  // The map is as tall as the circuit needs, and the wind arrow sits above the track.
+  const map = live.locator('canvas[data-live="map"]');
+  await expect.poll(() => map.evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(400);
+
+  // Strategy: tyres and stops beside the pace columns, every number aligned under its heading.
+  await live.getByRole('button', {name: 'Strategy', exact: true}).click();
+  const strategy = live.locator('.live-engineer-table');
+  await expect(strategy.locator('thead th')).toHaveText(['P', 'Driver', 'Tyre', 'Stops', 'Recent pace', 'Gap per lap', 'Rejoin']);
+  const misaligned = await strategy.evaluate(table => {
+    const heads = [...table.tHead.rows[0].cells], row = table.tBodies[0].rows[0];
+    return heads.map((th, i) => {
+      const cell = row.cells[i], text = range => { const r = document.createRange(); r.selectNodeContents(range); return r.getBoundingClientRect(); };
+      const [a, b] = [text(th), text(cell)];
+      return th.classList.contains('num') ? Math.abs(a.right - b.right) : Math.abs(a.left - b.left);
+    }).map((gap, i) => [i, Math.round(gap)]).filter(([i, gap]) => i > 1 && gap > 2);
+  });
+  expect(misaligned).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('Live views share one row on a phone', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  const errors = await openLive(page, 'light');
+  const views = page.locator('#liveTiming .live-workspace-nav > button');
+  await expect(views).toHaveText(['Timing', 'Strategy', 'Laps', 'Telemetry']);
+  const tops = await views.evaluateAll(buttons => buttons.map(button => Math.round(button.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  const fits = await views.evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth + 1));
+  expect(fits).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('other pages poll the PC for the Live dot without the replay catalogue', async ({page}) => {
+  test.setTimeout(60_000);
+  await page.clock.install();
+  const requests = [];
+  await openLive(page, 'dark', requests);
+  expect(requests.some(search => !search.includes('replays=0'))).toBe(true);
+  await page.locator('[data-analysis-view]').first().click();
+  requests.length = 0;
+  await page.clock.runFor(31_000);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.every(search => search.includes('replays=0'))).toBe(true);
+});
+
+test('the compute pop-up keeps its actions apart', async ({page}) => {
+  await page.setViewportSize({width: 1024, height: 700});
+  await page.route('**/config.js*', route => route.fulfill({contentType: 'text/javascript',
+    body: 'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;'}));
+  await page.route('http://127.0.0.1:54123/**', route => route.abort());
+  await page.goto('/apex/session');
+  await page.locator('#liveSetupButton').click();
+  await page.locator('[data-compute-use]').click();
+  const actions = page.locator('#computeSettings .compute-actions > :is(button, a):visible');
+  await expect.poll(() => actions.count()).toBeGreaterThan(1);
+  const boxes = await actions.evaluateAll(nodes => nodes.map(node => {
+    const r = node.getBoundingClientRect();
+    return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, clipped: node.scrollWidth > node.clientWidth + 1};
+  }));
+  expect(boxes.filter(box => box.clipped)).toEqual([]);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [a, b] = [boxes[i], boxes[j]];
+    expect(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1).toBe(true);
+  }
+});

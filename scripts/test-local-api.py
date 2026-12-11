@@ -48,6 +48,12 @@ class ReplayCatalogueTests(unittest.TestCase):
         self.assertEqual(state, 'ready')
         self.assertEqual([row['path'] for row in rows], ['/race', '/qualifying'])
 
+    def test_status_without_replays_skips_the_catalogue_scan(self):
+        with patch.object(local_api, 'all_replays', side_effect=AssertionError('catalogue scanned')):
+            status = local_api.live_status(replays=False)
+        self.assertNotIn('replays', status)
+        self.assertIn('source', status)
+
 
 class LocalPracticeTests(unittest.TestCase):
     def setUp(self):

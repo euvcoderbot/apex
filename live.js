@@ -69,7 +69,7 @@
       <section class="live-source" aria-label="Data source">
         <div class="live-source-row">
           <div class="live-source-group live-connect" role="group" aria-label="Live">
-            <button type="button" class="live-button live-primary" data-live="connect">Connect</button>
+            <button type="button" class="live-button live-primary" data-live="connect" data-ui-primary>Connect</button>
             <button type="button" class="live-button" data-live="retry" hidden>Retry connection</button>
             <button type="button" class="live-button" data-live="account" aria-expanded="false" aria-controls="liveAccount">F1 TV account</button>
           </div>
@@ -101,7 +101,7 @@
           <div class="live-replay-actions">
             <label class="live-from">Start at <input data-live="from" type="number" min="0" step="5" value="0" inputmode="numeric" aria-label="Start minutes into the session"> min</label>
             <select id="liveStartSpeed" data-live="startSpeed" aria-label="Starting replay speed"></select>
-            <button type="button" class="live-button" data-live="play" disabled>Play replay</button>
+            <button type="button" class="live-button" data-live="play" data-ui-primary disabled>Play replay</button>
           </div>
           <small class="live-help" data-live="replayHelp" role="status" hidden></small>
         </div>
@@ -129,8 +129,8 @@
       <nav class="live-tower-mode live-workspace-nav" aria-label="Live workspace" data-ui-group="segments">
         <button type="button" data-live-workspace="timing" aria-pressed="true">Timing</button>
         <button type="button" data-live-workspace="strategy" aria-pressed="false">Strategy</button>
-        <button type="button" data-live-workspace="laps" aria-pressed="false">Completed laps</button>
-        <button type="button" data-live-workspace="telemetry" aria-pressed="false">Current telemetry</button>
+        <button type="button" data-live-workspace="laps" aria-pressed="false">Laps</button>
+        <button type="button" data-live-workspace="telemetry" aria-pressed="false">Telemetry</button>
       </nav>
       <div class="live-grid" data-workspace="timing">
         <div class="live-col live-col-main">
@@ -146,10 +146,10 @@
           <p class="live-empty" data-live="strategyEmpty">Strategy becomes available once race timing arrives.</p>
           <div class="live-engineer-tiles" data-live="engineerTiles"></div>
           <div class="live-table-wrap" tabindex="0" role="region" aria-label="Strategy columns" hidden><table class="live-table live-engineer-table">
-            <thead><tr><th scope="col" class="num">P</th><th scope="col">Driver</th><th scope="col" class="num">Recent pace</th><th scope="col" class="num">Gap per lap</th><th scope="col" class="num">Estimated rejoin</th></tr></thead>
+            <thead><tr><th scope="col" class="num">P</th><th scope="col">Driver</th><th scope="col">Tyre</th><th scope="col" class="num">Stops</th><th scope="col" class="num">Recent pace</th><th scope="col" class="num">Gap per lap</th><th scope="col" class="num">Rejoin</th></tr></thead>
             <tbody data-live="engineerRows"></tbody>
           </table></div>
-          <p class="live-note explanation-only">Pace: mean of the last three clean laps. Gap per lap: seconds against the leader over the same laps (negative is catching). Estimated rejoin: where the car would return, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>
+          <p class="live-note explanation-only">Pace: mean of the last three clean laps. Gap per lap: seconds against the leader over the same laps (negative is catching). Rejoin: where the car would return, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>
         </section>
         <section class="dashboard-card live-compare" aria-label="Compare completed laps">
           <div class="live-card-head">
@@ -434,6 +434,13 @@
     };
   }
   function disconnect() { stream?.close(); stream = null; }
+  // The track card's caption and whether its map shows, from the outline and the latest car positions.
+  function syncMapNote() {
+    const hasPositions = Object.values(state?.positions || {}).some(position => position?.x || position?.y);
+    $(page, 'map').hidden = !hasPositions && !outline?.points?.length;
+    $(page, 'mapnote').textContent = outline?.complete ? (state?.session?.circuit || 'Circuit') :
+      hasPositions ? 'Building the track outline' : 'Waiting for car positions';
+  }
   async function refreshOutline() {
     if (outlineRequest) return;
     const session = state?.session?.path;
@@ -444,6 +451,7 @@
       if (session !== state?.session?.path) return;
       outline = {...result, fetchedAt: Date.now()};
       bounds = null;
+      syncMapNote();
       queueDraw();
     } catch { /* the next update retries */ }
     finally { if (outlineRequest === pending) outlineRequest = null; }
@@ -700,6 +708,7 @@
       const elapsed = Math.round(position);
       progress.max = String(source.duration);
       progress.value = String(position);
+      progress.style.setProperty('--played', `${(100 * position / source.duration).toFixed(2)}%`);
       $(page, 'rewind').disabled = position <= 0;
       $(page, 'forward').disabled = position >= source.duration;
       progress.setAttribute('aria-valuemax', String(Math.ceil(source.duration)));
@@ -733,7 +742,6 @@
       syncSource(); syncDot(); return;
     }
     const s = state.session || {};
-    const hasPositions = Object.values(state.positions || {}).some(position => position?.x || position?.y);
     const title = $(page, 'title'), titleText = s.meeting ? `${s.meeting} · ${s.name || ''}` : 'Waiting for session data';
     if (title.dataset.text !== titleText) {
     title.dataset.text = titleText; title.textContent = titleText;
@@ -755,9 +763,7 @@
     if (!flag.hidden) { flag.dataset.flag = FLAGS[code] || 'yellow'; flag.textContent = state.track_status.label || 'Track status'; }
     if (state.outline === 'complete' && !outline?.complete) refreshOutline();
     else if (!outline && Object.keys(state.positions || {}).length) refreshOutline();
-    $(page, 'map').hidden = !hasPositions && !outline?.points?.length;
-    $(page, 'mapnote').textContent = outline?.complete ? (s.circuit || 'Circuit') :
-      hasPositions ? 'Building the track outline' : 'Waiting for car positions';
+    syncMapNote();
     if (outline?.complete && !outline.sectors?.every(Boolean) && Date.now() - (outline.fetchedAt || 0) > 10000) refreshOutline();
     syncSource(); syncDot();
     const workspace = page.querySelector('.live-grid').dataset.workspace;
@@ -775,6 +781,24 @@
     const cell = el('td', 'live-time', value || '');
     if (flags.overall) cell.classList.add('is-overall'); else if (flags.personal) cell.classList.add('is-personal');
     row.append(cell);
+  }
+  // The current tyre (the main page's ringed compound badge, from a fixed list of names) and its age in laps.
+  function tyreCell(d) {
+    const tyre = el('td', 'live-tyre');
+    if (!d.stint?.compound) return tyre;
+    const label = `${String(d.stint.compound).toLowerCase()}, ${d.stint.new ? 'new' : 'used'}, ${d.stint.laps ?? 0} laps`;
+    const badge = el('span', 'live-tyre-badge'); badge.title = label;
+    if (typeof window.compoundBadgeMarkup === 'function' && /^(soft|medium|hard|intermediate|inter|wet)$/i.test(d.stint.compound)) badge.innerHTML = window.compoundBadgeMarkup(d.stint.compound);
+    else { const [letter, hue] = TYRES[d.stint.compound] || ['?', '#8e8e93']; const b = el('b', null, letter); b.style.setProperty('--tyre', hue); badge.append(b); }
+    const group = el('span', 'live-tyre-group'); group.append(badge, el('span', null, d.stint.laps ?? '')); tyre.append(group);
+    return tyre;
+  }
+  // Stops so far, or what the car is doing now (sentence case, as everywhere on the site).
+  function pitCell(d) {
+    const pit = d.retired ? 'Retired' : d.stopped ? 'Stopped' : d.in_pit ? 'In pit' : d.pit_out ? 'Out lap' : d.pits ? String(d.pits) : '';
+    const cell = el('td', 'live-pit', pit);
+    if (d.in_pit || d.pit_out) cell.classList.add('is-active');
+    return cell;
   }
   function renderTower() {
     if (!state) return;
@@ -823,18 +847,7 @@
           row.lastChild.append(bars);
         }
       }
-      const tyre = el('td', 'live-tyre');
-      if (d.stint?.compound) {
-        // The main page's compound badge (session-state.js compoundBadgeMarkup: the ringed S/M/H/I/W), from a fixed list of names.
-        const label = String(d.stint.compound).toLowerCase() + (d.stint.new ? ', new' : ', used');
-        const badge = el('span', 'live-tyre-badge'); badge.title = label;
-        if (typeof window.compoundBadgeMarkup === 'function' && /^(soft|medium|hard|intermediate|inter|wet)$/i.test(d.stint.compound)) badge.innerHTML = window.compoundBadgeMarkup(d.stint.compound);
-        else { const [letter, hue] = TYRES[d.stint.compound] || ['?', '#8e8e93']; const b = el('b', null, letter); b.style.setProperty('--tyre', hue); badge.append(b); }
-        const group = el('span', 'live-tyre-group'); group.append(badge, el('span', null, d.stint.laps ?? '')); tyre.append(group);
-      }
-      row.append(tyre);
-      const pit = d.retired ? 'OUT' : d.stopped ? 'STOP' : d.in_pit ? 'PIT' : d.pit_out ? 'OUT LAP' : d.pits ? String(d.pits) : '';
-      const pitCell = el('td', 'live-pit', pit); if (d.in_pit || d.pit_out) pitCell.classList.add('is-active'); row.append(pitCell);
+      row.append(tyreCell(d), pitCell(d));
       rows.push(row);
     }
     if (!rows.length) { const row = el('tr'); const cell = el('td', 'live-empty', 'Waiting for timing data.'); cell.colSpan = 11; row.append(cell); rows.push(row); }
@@ -1004,7 +1017,8 @@
       label.append(bar, el('strong', null, d.code)); who.append(label);
       const trendCell = el('td', `num${trend == null ? '' : trend < -.05 ? ' is-gain' : trend > .05 ? ' is-loss' : ''}`, trend == null ? '—' : `${trend > 0 ? '+' : '−'}${Math.abs(trend).toFixed(2)}`);
       const rejoinCell = el('td', 'num', rejoin == null ? '—' : `P${rejoin}${rejoin > d.position ? ` (−${rejoin - d.position})` : ''}`);
-      tr.append(el('td', 'num', String(d.position)), who, el('td', 'num', mine ? lapClock(mine.pace) : '—'), trendCell, rejoinCell);
+      tr.append(el('td', 'num', String(d.position)), who, tyreCell(d), el('td', 'num', d.pits ? String(d.pits) : '0'),
+        el('td', 'num', mine ? lapClock(mine.pace) : '—'), trendCell, rejoinCell);
       return tr;
     }));
   }
@@ -1663,15 +1677,23 @@
     }
   }
   function drawMap() {
-    const canvas = $(page, 'map'), frame = sized(canvas); if (!frame) return;
-    const {ctx, w, h} = frame, points = outline?.points || [], cars = Object.entries(state?.positions || {}).filter(([, p]) => p.x || p.y);
+    const canvas = $(page, 'map'), points = outline?.points || [], cars = Object.entries(state?.positions || {}).filter(([, p]) => p.x || p.y);
     if (!bounds || !outline?.complete) {
       const xs = [...points.map(p => p[0]), ...cars.map(([, p]) => p.x)], ys = [...points.map(p => p[1]), ...cars.map(([, p]) => p.y)];
-      if (!xs.length) { ctx.fillStyle = css('--ui-tertiary') || '#888'; ctx.font = canvasFont(12); ctx.textAlign = 'center'; ctx.fillText('No car positions yet', w / 2, h / 2); return; }
-      bounds = {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)};
+      bounds = xs.length ? {x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)} : null;
     }
-    const pad = 22, scale = Math.min((w - pad * 2) / Math.max(1, bounds.x1 - bounds.x0), (h - pad * 2) / Math.max(1, bounds.y1 - bounds.y0));
-    const ox = (w - (bounds.x1 - bounds.x0) * scale) / 2, oy = (h - (bounds.y1 - bounds.y0) * scale) / 2;
+    // The wind arrow takes the top-right corner, so the track starts below it.
+    const pad = 22, top = Number.isFinite(Number(state?.weather?.wind_direction)) && Number.isFinite(Number(state?.weather?.wind_speed)) ? 64 : pad;
+    if (bounds && canvas.clientWidth) {
+      const shape = (bounds.y1 - bounds.y0) / Math.max(1, bounds.x1 - bounds.x0);
+      const height = `${Math.round(Math.min(460, Math.max(200, (canvas.clientWidth - pad * 2) * shape + pad + top)))}px`;
+      if (canvas.style.height !== height) canvas.style.height = height;
+    }
+    const frame = sized(canvas); if (!frame) return;
+    const {ctx, w, h} = frame;
+    if (!bounds) { ctx.fillStyle = css('--ui-tertiary') || '#888'; ctx.font = canvasFont(12); ctx.textAlign = 'center'; ctx.fillText('No car positions yet', w / 2, h / 2); return; }
+    const scale = Math.min((w - pad * 2) / Math.max(1, bounds.x1 - bounds.x0), (h - pad - top) / Math.max(1, bounds.y1 - bounds.y0));
+    const ox = (w - (bounds.x1 - bounds.x0) * scale) / 2, oy = pad + (h - pad - top - (bounds.y1 - bounds.y0) * scale) / 2;
     const px = x => ox + (x - bounds.x0) * scale, py = y => h - (oy + (y - bounds.y0) * scale);
     if (points.length > 2) drawRoad(ctx, points.map(([x, y]) => ({x: px(x), y: py(y)})), {w, h, px, py});
     const order = new Map((state?.drivers || []).map(d => [d.number, d]));
@@ -1741,7 +1763,7 @@
     statusTimer = setInterval(() => {
       if (document.hidden) return;
       if (active && !page.querySelector('#liveReplaySettings').hidden) void refreshStatus();
-      else if (!active) api('status').then(status => { source = status.source; syncDot(); }).catch(() => {});
+      else if (!active) api('status?replays=0').then(status => { source = status.source; syncDot(); }).catch(() => {});
     }, 15000);
   }
   const boot = () => {

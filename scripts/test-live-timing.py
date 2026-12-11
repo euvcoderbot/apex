@@ -58,6 +58,21 @@ class ReplayCatalogueTiming(unittest.TestCase):
             self.assertEqual(replay.detail['duration'], 5)
             self.assertEqual(state.snapshot()['drivers'][0]['position'], 2)
 
+    def test_recordings_written_in_the_windows_encoding_keep_accented_names(self):
+        # FastF1 writes recordings in the system encoding: cp1252 on Windows, where "São Paulo" is not valid UTF-8.
+        path = '2026/2026-11-08_São_Paulo_Grand_Prix/2026-11-07_Qualifying/'
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / 'live-test.txt'
+            rows = [('SessionInfo', {'Path': path, 'Name': 'Qualifying', 'Meeting': {'Name': 'São Paulo Grand Prix'}}, iso(T0)),
+                    ('TimingData', {'Lines': {'1': {'Position': '1'}}}, iso(T0 + 1))]
+            record.write_bytes(''.join(repr(row) + '\n' for row in rows).encode('cp1252'))
+            messages = list(lt.recording_messages(record))
+            self.assertEqual(messages[0][2]['Meeting']['Name'], 'São Paulo Grand Prix')
+            self.assertEqual(messages[0][2]['Path'], path)
+            state = lt.LiveState()
+            lt.ReplaySource(state, '/static/' + path, speed=1000, recording=record).run()
+            self.assertEqual(state.snapshot()['session']['meeting'], 'São Paulo Grand Prix')
+
 
 class Decoding(unittest.TestCase):
     def test_compressed_payload_round_trips(self):

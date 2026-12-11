@@ -114,7 +114,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     expect(Math.abs(pinned.shift)).toBeLessThanOrEqual(1);
   }
   await expect(async () => {
-    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    const completedTab = page.getByRole('button', {name: 'Laps', exact: true});
     await completedTab.click();
     await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
   }).toPass({timeout: 10000});
@@ -124,7 +124,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await page.getByRole('button', {name: 'Strategy', exact: true}).click();
   await expect(page.getByText('Race strategy is available during races and sprints.')).toBeVisible();
   await expect(tower).toBeHidden();
-  await page.getByRole('button', {name: 'Completed laps', exact: true}).click();
+  await page.getByRole('button', {name: 'Laps', exact: true}).click();
   const compare = page.getByRole('region', {name: 'Compare completed laps'});
   const drivers = compare.getByRole('group', {name: 'Drivers to compare'});
   const compareFastest = compare.getByRole('button', {name: 'Compare selected fastest laps'});
@@ -232,7 +232,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   if (!process.env.CI && testInfo.project.name === 'chromium') {
     await charts.locator('.speed-chart').screenshot({path: testInfo.outputPath('speed.png')});
   }
-  await page.getByRole('button', {name: 'Current telemetry'}).press('Enter');
+  await page.getByRole('button', {name: 'Telemetry', exact: true}).press('Enter');
   const currentDrivers = page.getByRole('group', {name: 'Current telemetry drivers'});
   await expect(currentDrivers.locator('button[aria-pressed="true"]')).toHaveCount(0);
   for (const driver of ['VER', 'RUS', 'NOR']) {
@@ -251,7 +251,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(pageErrors.filter(message => !message.startsWith('ResizeObserver loop'))).toEqual([]);
 
   await expect(async () => {
-    const completedTab = page.getByRole('button', {name: 'Completed laps', exact: true});
+    const completedTab = page.getByRole('button', {name: 'Laps', exact: true});
     await completedTab.click();
     await expect(completedTab).toHaveAttribute('aria-pressed', 'true', {timeout: 1500});
   }).toPass({timeout: 10000});
@@ -309,8 +309,9 @@ test('replay seeks respect the timeline and a failed start leaves timing in plac
   await expect(progress).toHaveAttribute('aria-valuetext','2 min 5 s elapsed');
   await page.getByRole('button',{name:'Strategy',exact:true}).click();
   const strategy = page.getByRole('region',{name:'Race strategy'});
-  await expect(strategy.getByRole('columnheader',{name:'Estimated rejoin'})).toBeVisible();
-  await expect(strategy.getByRole('columnheader',{name:'Tyre',exact:true})).toHaveCount(0);
+  await expect(strategy.getByRole('columnheader',{name:'Rejoin',exact:true})).toBeVisible();
+  // Tyre age sits beside the pit call it decides.
+  await expect(strategy.getByRole('columnheader',{name:'Tyre',exact:true})).toHaveCount(1);
   await page.getByRole('button',{name:'Timing',exact:true}).click();
   await progress.press('End');
   await expect(page.getByText('Replay unavailable in this fixture')).toBeVisible();

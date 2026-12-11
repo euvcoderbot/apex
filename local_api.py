@@ -198,9 +198,13 @@ def all_replays(available):
 
 
 @app.get('/api/live/status')
-def live_status():
+def live_status(replays: bool = True):
+    """replays=0 skips the replay catalogue (a scan of the FastF1 cache and recordings): the site polls with it from
+    other pages only to keep the Live dot current."""
     browser = {'waiting': _BROWSER_SIGNIN['server'] is not None, 'url': _BROWSER_SIGNIN['url'], 'error': _BROWSER_SIGNIN['error']}
     status = LIVE.status()
+    if not replays:
+        return {**status, 'browser_signin': browser}
     replays, archive = all_replays(status['auth'].get('available'))
     public = [{**{k: v for k, v in row.items() if k not in ('recording', 'size')}, 'recorded': 'recording' in row} for row in replays]
     return {**status, 'replays': public, 'replay_archive': archive, 'browser_signin': browser}
