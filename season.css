@@ -677,7 +677,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #linearWorkspace > .season-tabs:not([hidden]) { display: grid; align-content: start; gap: 2px; padding: 12px 0; margin: 8px 0; border-top: 1px solid var(--lin-hairline); }
 .season-tabs button svg { display: none; }
 #linearWorkspace > .season-tabs button svg { display: block; flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-#linearWorkspace > .season-tabs button { display: flex; align-items: center; gap: 8px; text-align: left; justify-content: flex-start; padding-inline: 8px; background: transparent; box-shadow: none; color: var(--lin-nav-text); border-radius: 6px; }
+#linearWorkspace > .season-tabs button { display: flex; align-items: center; gap: 8px; text-align: left; justify-content: flex-start; padding-inline: 8px; background: transparent; box-shadow: none; color: var(--lin-nav-text); border-radius: 8px; }
 #linearWorkspace > .season-tabs button[aria-pressed="true"] { color: var(--ui-accent); background: var(--lin-nav-active); box-shadow: inset 3px 0 var(--ui-accent); }
 #linearWorkspace > .season-tabs button:hover { color: var(--ui-label); }
 :root[data-skin="linear"] #linearWorkspace:has(> .season-tabs:not([hidden])) .linear-navigation > #seasonViewButton[aria-pressed="true"] {

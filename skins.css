@@ -2156,9 +2156,13 @@
   transition: width var(--lin-collapsible) var(--lin-ease-out-cubic), opacity var(--lin-hover-out) var(--lin-ease-out-quad);
 }
 :root[data-skin="linear"] .performance-table { border-color: transparent; }
-:root[data-skin="linear"] .performance-table thead th { height: 32px; background: transparent; color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Data tables, one size everywhere (spec: 32 px header, no band, 450 12 tertiary; 36 px rows; numbers 450 12; names 500 13).
+   Heights include padding (border-box), so a row is 36 px whatever its padding; two-line cells still grow. Cells are
+   indented 10 px, as Season's tables are. */
+:root[data-skin="linear"] .performance-table thead th { box-sizing: border-box; height: 32px; padding: 0 10px; background: transparent; color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root[data-skin="linear"] .performance-table tbody th { background: transparent; color: var(--ui-label); font: 500 13px/1.3 var(--ui-font); text-align: left; }
-:root[data-skin="linear"] .performance-table tbody :is(td, th) { height: 36px; padding-block: 2px; border-color: transparent; }  /* Season's table density: 36 px rows, two-line cells grow */
+:root[data-skin="linear"] .performance-table tbody :is(td, th) { box-sizing: border-box; height: 36px; padding: 2px 10px; border: 0; vertical-align: middle; }   /* no row separators (spec) */
+:root[data-skin="linear"] .performance-table tbody td { color: var(--ui-label); font: 450 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .performance-table tbody tr:hover { background: var(--lin-nav-hover); }
 
 /* Empty states: centred, quiet. */
@@ -2470,8 +2474,6 @@
 :root[data-skin="linear"] #carPerformance .results-overview .perf-chart-title-group { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 :root[data-skin="linear"] #carPerformance .results-overview .perf-chart-heading { white-space: nowrap; font-size: 12px; }
 :root[data-skin="linear"] #carPerformance .results-overview .perf-chart-sub { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
-:root[data-skin="linear"] #carPerformance .results-overview .performance-table thead th { height: 32px; box-sizing: border-box; }
-:root[data-skin="linear"] #carPerformance .results-overview .performance-table tbody :is(td, th) { height: 36px; box-sizing: border-box; }
 :root[data-skin="linear"] #carPerformance .results-overview :is(.performance-bar-row, .performance-tyre-age-row) { height: 36px; min-height: 36px; margin-top: 0; }
 
 /* Filter chips: the whole chip opens its menu, not only the value. */
@@ -2812,7 +2814,6 @@
 :root[data-skin="linear"] #carPerformance .entrant-comparison tbody th { text-align: left; background: transparent; color: var(--ui-secondary); font: 500 13px/1.4 var(--ui-font); }
 /* The two entrants' values sit in equal right-aligned columns under their names; labels sit above their pickers. */
 :root[data-skin="linear"] #carPerformance .entrant-comparison table :is(thead th, tbody td):not(:first-child) { width: 22%; text-align: right; font-variant-numeric: tabular-nums; }
-:root[data-skin="linear"] #carPerformance .entrant-comparison table :is(th, td):first-child { padding-inline-start: 12px; }
 :root[data-skin="linear"] #carPerformance .entrant-comparison .performance-actions label { display: grid; gap: 6px; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] .car-category-picker { display: none; }
 @media (max-width: 760px) {
@@ -3028,7 +3029,8 @@
   /* Out of the list's grid (columns replace it), each row keeps its own: name, bar, value on one line. */
   :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-long :is(.performance-bar-row, .performance-tyre-age-row) { display: grid; grid-column: auto; grid-template-columns: minmax(40px, max-content) minmax(36px, 1fr) max-content; align-items: center; gap: 10px; min-height: 28px; padding-block: 0; break-inside: avoid; }
 }
-:root[data-skin="linear"] #performanceMetricPanel .subject-pair { align-items: start; }
+/* Teams and drivers side by side end on one line (the shorter card's space stays inside it, not as a gap below). */
+:root[data-skin="linear"] #performanceMetricPanel .subject-pair { align-items: stretch; }
 /* Charts start below a floated action (Refresh missing timing): beside the float a grid is squeezed to the space left,
    which on a phone was half the card. */
 :root[data-skin="linear"] #performanceMetricPanel :is(.subject-pair, .subject-bands, .performance-card-body > .performance-chart-card) { clear: both; }
