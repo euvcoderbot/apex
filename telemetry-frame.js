@@ -29,7 +29,7 @@
   window.addEventListener('pointerup', finishZoomDrag);
   window.addEventListener('resize', () => { if (loaded.length) paintReadyTelemetry(); });
 
-  function update({key, year, mode, theme, title, event, distance, sectors, laps}) {
+  function update({key, year, mode, theme, title, event, distance, sectors, laps, corners}) {
     const nextKey = key + ':' + mode + ':' + year;
     const newSession = nextKey !== sessionKey;
     const previous = loaded.map(telemetryKey).join('|');
@@ -49,7 +49,8 @@
     const next = new Map();
     loaded = laps.filter(entry => /^[A-Z0-9]{2,4}$/.test(entry.code) && Number.isInteger(entry.lap)).map(entry => {
       const {code, lap, trace} = entry;
-      const item = {code, lap, time: number(entry.seconds), cornerMarkers: trace?.corners || [], real: {
+      // Laps recorded live carry no corners: the circuit guide's (placed on each lap by its position track) stand in.
+      const item = {code, lap, time: number(entry.seconds), cornerMarkers: trace?.corners?.length ? trace.corners : (Array.isArray(corners) ? corners : []), real: {
         s1: number(entry.sectors?.[0]?.seconds), s2: number(entry.sectors?.[1]?.seconds), s3: number(entry.sectors?.[2]?.seconds),
       }};
       const id = telemetryKey(item);
@@ -94,6 +95,8 @@
       }
     } else if (previous !== loaded.map(telemetryKey).join('|')) renderTraceVisibilityControls();
     paintReadyTelemetry();
+    // Where the time went, as on Session analysis (completed laps only).
+    if (!partial) window.ApexSessionOverview?.renderTimeSummary();
     updateZoomReadout(); updateTimingDeltaZoomReadout();
     resize();
   }

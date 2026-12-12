@@ -561,8 +561,7 @@
       const action = event.target.closest('[data-inspect-zone]');
       if (!action) return;
       const index = Number(action.dataset.inspectZone);
-      const selector = `#cornerPickerRow [data-corner-index="${index}"]`;
-      if (!document.querySelector(selector)) return;
+      if (!zones[index]) return;
       selectedCornerIndices = new Set([index]);
       automaticStraightIndices.clear();
       const disclosure = document.getElementById('cornerAnalysisToggle');
@@ -572,7 +571,8 @@
       // Zoom the traces to the section with some track either side; Full lap returns to the whole lap.
       const zone = zones[index], pad = Math.max(.01, (zone.end - zone.start) * .35);
       if (!(typeof setTraceZoom === 'function' && setTraceZoom(zone.start - pad, zone.end + pad))) drawAll();
-      document.getElementById('cornerPickerRow').open = true;
+      const picker = document.getElementById('cornerPickerRow');   // not in Live's telemetry frame
+      if (picker) picker.open = true;
     };
     root.hidden = !cards.length;
     const gapNotes = loaded.flatMap(lap => (gapsOf.get(lap) || []).map(gap => {

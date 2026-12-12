@@ -294,3 +294,11 @@
 }
 :root[data-skin="linear"] #liveTiming .live-sector-table:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 :root[data-skin="linear"] #liveTiming .live-sectors-row :is(.live-sectors-who, .live-sectors-cell) { min-height: 32px; box-sizing: border-box; }
+
+/* A new fastest lap by someone not being compared: one line, a button to compare it, a dismiss. */
+:root[data-skin="linear"] #liveTiming .live-new-best { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--lin-nav-hover); color: var(--ui-label); font: 450 13px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-new-best[hidden] { display: none; }
+:root[data-skin="linear"] #liveTiming .live-new-best > span { flex: 1 1 auto; min-width: 0; }
+:root[data-skin="linear"] #liveTiming .live-new-best-close { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-tertiary); cursor: pointer; }
+:root[data-skin="linear"] #liveTiming .live-new-best-close:is(:hover, :focus-visible) { background: var(--lin-nav-hover); color: var(--ui-label); }
+:root[data-skin="linear"] #liveTiming [data-live="followTop"][aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ui-action); color: var(--ui-label); }
