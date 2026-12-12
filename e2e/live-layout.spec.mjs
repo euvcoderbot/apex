@@ -187,14 +187,15 @@ test('the replay picker lists every completed session and says why one cannot pl
   const errors = await openLive(page, 'dark', [], {calendar, status: {replay_archive: 'sign-in-required', replays: [
     {year: 2026, event: 'Abu Dhabi Grand Prix', session: 'Qualifying', path: '/static/2026/ad/q/', date: '2026-12-05', recorded: true}]}});
   const live = page.locator('#liveTiming');
-  await live.getByRole('button', {name: 'Replay', exact: true}).click();
+  // "Replay" when nothing plays, "Change recording" while a replay does (as in this fixture).
+  await live.locator('[data-live="replaySettings"]').click();
   const picker = live.getByRole('group', {name: 'Replay settings'});
   await expect(picker.getByRole('combobox', {name: 'Grand Prix'})).toHaveText('Abu Dhabi Grand Prix');
   await expect(picker.locator('#liveReplayEvent option')).toHaveText(['Abu Dhabi Grand Prix']);   // not sessions still to come
   const sessions = picker.locator('#liveReplay option');
   await expect(sessions).toHaveText(['Qualifying · Saved recording', 'Race · not available']);
   await expect(sessions.nth(1)).toHaveJSProperty('disabled', true);
-  await expect(live.getByRole('button', {name: 'Play replay'})).toBeEnabled();
+  await expect(live.locator('[data-live="play"]')).toBeEnabled();   // "Play this recording" while another replay plays
   await expect(live.locator('[data-live="replayHelp"]')).toContainText('Greyed-out sessions are not saved on this PC. Sign in to F1 TV');
   expect(errors).toEqual([]);
 });

@@ -109,17 +109,16 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
           const whisker = ranges.get(r);
           const badge = r.evidenceBadge ?? (r.evidenceLabel !== evidence.common ? r.evidenceLabel : '');
           const seconds = perLapSeconds && unit === '%' && signedValue && !preserveSignedValues && value > 0.00001 ? value / 100 * perLapSeconds : null;
-          // The accessible name is the row's visible text in order (name, evidence badge, value), so voice control and
-          // screen readers match what is shown; the estimate, range and notes follow as its description.
-          const shownName = String(r.displayName || r.team || r.name || label);
-          const name = [shownName, badge, display].filter(Boolean).join(' ');
+          // The row is named by its own visible content (name, any evidence badge shown, value), so voice control and
+          // screen readers always match what is on screen, with or without explanations; the estimate, range and notes
+          // follow as its description.
           const details = [seconds != null ? `About ${seconds.toFixed(2)} s per lap` : '', whisker ? `90% ${signedValue ? 'GP-resample range' : 'interval'} ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : '',
             plotted === 0 && value !== 0 ? `Exact change ${value}${unit}; below displayed precision` : '', explanations && r.traceProvisional ? 'Provisional: source gaps over 0.6 s; inspect corner evidence' : '',
             explanations && r.evidenceLabel && r.evidenceLabel !== badge ? r.evidenceLabel : ''].filter(Boolean).join(' · ');
           const summary = `${label}: ${display}${seconds != null ? ` (about ${seconds.toFixed(2)} s per lap)` : ''}${whisker ? ` · 90% ${signedValue ? 'GP-resample range' : 'interval'} ${fmt(whisker[0], digits, unit)} to ${fmt(whisker[1], digits, unit)}` : ''}${plotted === 0 && value !== 0 ? ` · Exact change ${value}${unit}; below displayed precision` : ''}${r.evidenceBadge ? ' · ' + r.evidenceBadge : ''}${explanations && r.traceProvisional ? ' · Provisional: source gaps over 0.6 s; inspect corner evidence' : ''}${explanations && r.evidenceLabel ? ' · ' + r.evidenceLabel : ''}`;
           return (
             <div key={label + i} className="performance-bar-row"
-              title={summary + " · Select to pin across charts"} aria-label={name} role="button" aria-pressed="false" aria-description={`${details ? details + '. ' : ''}Select to pin across charts. Select again or press Escape to clear.`} data-chart-value={`${title}:${label}`} data-entrant={label} tabIndex={i === 0 ? 0 : -1}>
+              title={summary + " · Select to pin across charts"} role="button" aria-pressed="false" aria-description={`${details ? details + '. ' : ''}Select to pin across charts. Select again or press Escape to clear.`} data-chart-value={`${title}:${label}`} data-entrant={label} tabIndex={i === 0 ? 0 : -1}>
               <div className="performance-bar-label rank-label"><TeamLabel team={r} />{badge ? <small className={r.evidenceWarning ? 'rank-evidence is-warning' : 'rank-evidence'}>{badge}</small> : null}</div>
               <div className="performance-bar-track">
                 {preserveSignedValues ? <i className="performance-zero" style={{left: `${zero.toFixed(2)}%`}} /> : null}

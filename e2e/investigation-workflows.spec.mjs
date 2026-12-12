@@ -168,7 +168,7 @@ test('entrant comparison copies measurements from the selected field and keeps d
   await expect(box.locator('thead th').nth(1)).toHaveText(second);
   const firstChart = page.locator('.performance-chart-card').filter({has: page.locator('.performance-bar-row')}).first();
   await expect(firstChart.locator('.performance-quality-status')).toHaveText(/\d+ shared GPs/);
-  await expect(firstChart.locator('.performance-bar-row').first()).toHaveAttribute('aria-label', /shared GP.*provisional/);
+  await expect(firstChart.locator('.performance-bar-row').first()).toHaveAttribute('title', /shared GP.*provisional/);
   const fieldRow = firstChart.locator('.performance-bar-row').filter({has: page.getByText(second, {exact:true})}).first();
   await expect(box.locator('tbody tr').first().locator('td').first()).toHaveText(await fieldRow.locator('.performance-bar-val').innerText());
   await box.scrollIntoViewIfNeeded();

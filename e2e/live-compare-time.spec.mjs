@@ -42,6 +42,7 @@ test('Live Compare explains where the time went between the compared laps', asyn
   await page.goto('/apex/');
   await page.locator('#liveViewButton').click();
   await page.getByRole('button', {name: 'Compare', exact: true}).click();
+  for (const code of ['NOR', 'PIA']) await page.locator('[data-live="chartDrivers"] button', {hasText: code}).click();
   const frame = page.frameLocator('iframe.live-telemetry-frame');
   const summary = frame.locator('#timeSummary');
   await expect(summary.locator('summary')).toHaveText('Where the time went', {timeout: 20000});
@@ -75,7 +76,8 @@ test('a new fastest lap is offered for comparison, and Follow top two keeps the 
   await page.getByRole('button', {name: 'Compare', exact: true}).click();
   const chips = page.locator('[data-live="chartDrivers"] [aria-pressed="true"]');
   const compared = () => chips.locator('strong').allTextContents().then(names => names.sort());
-  await expect(chips).toHaveCount(2);
+  await expect(chips).toHaveCount(0);   // nothing picked by itself
+  for (const code of ['NOR', 'PIA']) await page.locator('[data-live="chartDrivers"] button', {hasText: code}).click();
   await expect.poll(compared).toEqual(['NOR', 'PIA']);
   // VER goes fastest: offered, not forced.
   laps = {...laps, 3: [{...lap(95.1), fastest: false}, lap(93.9, 21)]};

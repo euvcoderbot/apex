@@ -119,7 +119,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await page.getByRole('button', {name: 'Long runs', exact: true}).click();
   await expect(page.getByText('Long runs appear when a driver completes five or more laps on one set of tyres.')).toBeVisible();
   await expect(tower).toBeHidden();
-  // Compare opens with the two fastest drivers' fastest laps; each driver's chip adds or removes theirs.
+  // Compare opens empty (nothing is picked for you unless Follow top two is on); each driver's chip adds or removes theirs.
   await expect(async () => {
     const compareTab = page.getByRole('button', {name: 'Compare', exact: true});
     await compareTab.click();
@@ -128,6 +128,10 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   const compare = page.getByRole('region', {name: 'Compare completed laps'});
   const drivers = compare.getByRole('group', {name: 'Fastest laps to compare'});
   await expect(drivers.getByRole('button')).toHaveCount(3);
+  await expect(drivers.locator('button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(compare.getByRole('listitem')).toHaveCount(0);
+  await drivers.getByRole('button', {name: /VER/}).click();
+  await drivers.getByRole('button', {name: /RUS/}).click();
   await expect(drivers.locator('button[aria-pressed="true"]')).toHaveCount(2);
   await expect(compare.getByRole('listitem')).toHaveCount(2);
   await drivers.getByRole('button', {name: /NOR/}).click();
@@ -300,9 +304,9 @@ test('replay controls act on the playing replay: seek, speed and pause keep timi
   await page.getByRole('button', {name: 'Back 30 seconds'}).click();
   await expect.poll(() => controls.at(-1)).toEqual({position:0});
   await page.locator('[data-live="jumpLap"]').evaluate(select => { select.value = '125'; select.dispatchEvent(new Event('change', {bubbles:true})); });
-  await expect.poll(() => controls.at(-1)).toEqual({position:120});
+  await expect.poll(() => controls.at(-1)).toEqual({position:125});
   await progress.click({position: {x: 25, y: 8}});
-  await expect.poll(() => controls.at(-1).position).toBeLessThan(120);
+  await expect.poll(() => controls.at(-1).position).toBeLessThan(125);
   // Pause and play.
   await page.getByRole('button', {name:'Pause', exact:true}).click();
   await expect.poll(() => controls.at(-1)).toEqual({paused:true});
