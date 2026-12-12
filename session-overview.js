@@ -48,7 +48,7 @@
   // Session summary: every driver in one table. Representative laps are timed, not in/out laps and within 107% of that
   // driver's best (a lap behind a safety car or in traffic is not their pace). Consistency is the spread of the middle half
   // of those laps (interquartile range): smaller is steadier.
-  let summaryOpen = false;
+
   let timeSummaryOpen = false;   // Time gained and lost starts folded; the choice holds while laps change.
   const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h', median: 'Median', clean: 'Clean', laps: 'Laps', stints: 'Stints'};
   let summarySort = {key: 'best', descending: false};
@@ -61,7 +61,7 @@
       const bestLap = laps.find(lap => timed(lap) && lap.time === base.best);
       return {...base, bestLap: bestLap?.lap, median: q(.5), spread: rep.length >= 4 ? q(.75) - q(.25) : null, clean: laps.length ? rep.length / laps.length : null, laps: laps.length, stints};
     }).filter(r => Number.isFinite(r.best)).sort((a, b) => a.best - b.best);
-    if (rows.length < 2) return '';
+    if (!rows.length) return '<p class="section-empty">No timed laps recorded yet.</p>';
     // A session without speed-trap readings drops the column rather than showing a column of dashes.
     const hasTrap = rows.some(r => Number.isFinite(r.trap));
     const lead = rows[0].best, best = key => Math.min(...rows.map(r => r[key]).filter(Number.isFinite));
@@ -76,7 +76,7 @@
     const sortable = (key, tip = '') => {
       const active = summarySort.key === key;
       const direction = summarySort.descending ? 'descending' : 'ascending';
-      return `<th scope="col" class="num"${active ? ` aria-sort="${direction}"` : ''}${tip ? ` title="${tip}"` : ''}><button type="button" class="session-summary-sort" data-summary-sort="${key}">${summarySortLabels[key]}${active ? ` <span aria-hidden="true">${summarySort.descending ? '↓' : '↑'}</span>` : ''}</button></th>`;
+      return `<th scope="col" class="num"${active ? ` aria-sort="${direction}"` : ''}${tip ? ` title="${tip}"` : ''}><button type="button" class="session-summary-sort" data-summary-sort="${key}">${summarySortLabels[key]}<span class="sort-mark" aria-hidden="true">${active ? (summarySort.descending ? '↓' : '↑') : '↕'}</span></button></th>`;
     };
     const mark = (v, b, digits = 3) => (Number.isFinite(v) ? `<td class="num${Math.abs(v - b) < 1e-6 ? ' is-best' : ''}">${typeof digits === 'function' ? digits(v) : v.toFixed(digits)}</td>` : '<td class="num">—</td>');
     const compareBest = row => {
@@ -90,14 +90,14 @@
       + mark(r.ideal, top.ideal, fmtLap) + mark(r.median, top.median, fmtLap) + mark(r.spread, top.spread)
       + `<td class="num summary-meter is-clean" style="--fraction:${r.clean ?? 0}">${Number.isFinite(r.clean) ? Math.round(r.clean * 100) + '%' : '—'}</td>`
       + (hasTrap ? mark(r.trap, trapTop, v => String(Math.round(v))) : '') + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
-    return `<details class="session-summary" ${summaryOpen ? 'open' : ''}><summary>Best lap, ultimate lap and consistency</summary>
+    return `<section class="session-summary" aria-label="Best lap, ultimate lap and consistency">
       <div class="session-summary-wrap" tabindex="0" role="region" aria-label="Session summary"><table class="session-summary-table">
       <thead><tr><th scope="col" class="num" aria-label="Fastest lap rank">#</th><th scope="col">Driver</th>${sortable('best')}<th scope="col" class="num">Gap</th>
       ${sortable('ideal', 'Sum of the driver’s best sectors')}${sortable('median', 'Median representative lap')}
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
       ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="session-summary-note">Select a best time to add or remove that lap from your comparison. Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).</p></details>`;
+      <p class="session-summary-note">Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).</span></p></section>`;
   }
 
   function readout(rows) {
@@ -297,10 +297,11 @@
     const span = Math.max(0.5, tHi - tLo), step = [0.25, 0.5, 1, 2, 5, 10].find(st => span / st <= 6) || 20;
     const yLo = Math.floor(tLo / step) * step, yHi = Math.ceil(tHi / step) * step;
     // Laps slower than the scale get their own band above it (T), apart from the violins, rather than sitting on their tips.
-    const anyBeyond = times.at(-1) > tHi;
-    // On a phone the field gets 28 px a driver and the chart scrolls sideways (22 columns in 340 px ran the codes together).
-    const narrow = innerWidth <= 600, minW = narrow ? 52 + 8 + distRows.length * 28 : 0;
-    const W = Math.max(chartWidth(), minW), H = 360, L = 52, R = 8, T = anyBeyond ? 30 : 10, B = 8, n = distRows.length, col = (W - L - R) / n, half = Math.min(18, col * .46);
+    const anyBeyond = times.at(-1) > yHi;
+    // On narrow layouts the field gets 30 px a driver and the chart scrolls sideways (22 columns in 340 px ran the codes together).
+    const plotWidth = chartWidth(), required = 60 + distRows.length * 30;
+    const minW = required > plotWidth ? required : 0;
+    const W = Math.max(plotWidth, minW), H = 360, L = 52, R = 8, T = anyBeyond ? 30 : 10, B = 8, n = distRows.length, col = (W - L - R) / n, half = Math.min(18, col * .46);
     const y = t => T + (yHi - Math.min(t, yHi)) / ((yHi - yLo) || 1) * (H - T - B);
     const cx = i => L + col * (i + .5);
     distGeometry = {W, L, col};
@@ -317,9 +318,9 @@
       const bw = Math.max(.06, 1.06 * sd * v.length ** -.2), from = Math.max(yLo, Math.min(...v) - bw), to = Math.min(yHi, Math.max(...v) + bw), N = 40;
       const density = t => v.reduce((s, u) => s + Math.exp(-(((t - u) / bw) ** 2) / 2), 0);
       const dens = Array.from({length: N + 1}, (_, k) => { const t = from + (to - from) * k / N; return [t, density(t)]; });
-      const top = Math.max(...dens.map(d => d[1])), w = val => val / top * half;
+      const top = Math.max(...dens.map(d => d[1])), w = val => top ? val / top * half : 0;
       svg += `<g class="dist-col${faint ? ' is-faint' : ''}">`;
-      svg += `<path class="dist-violin" style="--c:${esc(r.colour)}" d="M${dens.map(d => `${f(x0 - w(d[1]))} ${f(y(d[0]))}`).join('L')}L${[...dens].reverse().map(d => `${f(x0 + w(d[1]))} ${f(y(d[0]))}`).join('L')}Z"/>`;
+      if (v.length > 1 && from < to) svg += `<path class="dist-violin" style="--c:${esc(r.colour)}" d="M${dens.map(d => `${f(x0 - w(d[1]))} ${f(y(d[0]))}`).join('L')}L${[...dens].reverse().map(d => `${f(x0 + w(d[1]))} ${f(y(d[0]))}`).join('L')}Z"/>`;
       // Dots spread across the violin's width at their height, evenly by rank among laps of a similar time.
       const order = r.laps.map((l, k) => [l, k]).sort((a, b) => a[0].time - b[0].time);
       // Laps beyond the scale sit in the Slower band centred on their column, 6 units apart (one lap: on the centre line).
@@ -327,7 +328,7 @@
       order.forEach(([l], k) => {
         const spread = Math.min(5, w(density(l.time)) * .45), slot = ((k * 0.618034) % 1) * 2 - 1;
         const b = beyond.findIndex(([x]) => x === l), bx = x0 + (b - (beyond.length - 1) / 2) * gap;
-        svg += `<circle class="dist-dot${b >= 0 ? ' is-beyond' : ''}" cx="${f(b >= 0 ? bx : x0 + slot * spread)}" cy="${f(b >= 0 ? beyondY : y(l.time))}" r="${b >= 0 ? 2.5 : 1.5}" style="--c:${esc(tyreColour(l.compound))}"/>`;
+        svg += `<circle class="dist-dot${b >= 0 ? ' is-beyond' : ''}" cx="${f(b >= 0 ? bx : x0 + slot * spread)}" cy="${f(b >= 0 ? beyondY : y(l.time))}" r="${b >= 0 ? 2.5 : 2}" style="--c:${esc(tyreColour(l.compound))}"/>`;
       });
       svg += '</g>';
     });
@@ -337,15 +338,15 @@
     svg += `<path class="dist-median-line" d="${distRows.map((r, i) => `${i ? 'L' : 'M'}${f(cx(i))} ${f(y(r.median))}`).join('')}"/>`;
     distRows.forEach((r, i) => { const mx = cx(i), my = y(r.median); svg += `<path class="dist-median-mark${chosen.size && !chosen.has(r.code) ? ' is-faint' : ''}" d="M${f(mx)} ${f(my - 4.5)}L${f(mx + 4.5)} ${f(my)}L${f(mx)} ${f(my + 4.5)}L${f(mx - 4.5)} ${f(my)}Z"/>`; });
     svg += '</svg>';
-    const used = [...new Set(distRows.flatMap(r => r.laps.map(l => String(l.compound || '').toUpperCase())))].filter(c => TYRE[c]);
-    const legend = used.map(c => `<span class="overview-legend-item"><span class="overview-swatch is-static" style="--c:${TYRE[c]}"></span>${esc(c.charAt(0) + c.slice(1).toLowerCase())}</span>`).join('');
+    const used = [...new Set(distRows.flatMap(r => r.laps.map(l => String(l.compound || '').trim().toUpperCase().replace(/^INTER$/, 'INTERMEDIATE'))))].filter(c => kit.tyreColour(c));
+    const legend = used.map(c => `<span class="overview-legend-item"><span class="overview-swatch is-static" style="--c:${kit.tyreColour(c)}"></span>${esc(c.charAt(0) + c.slice(1).toLowerCase())}</span>`).join('');
     // Under each column the driver's photo on the team colour (the code when there is no photo) and the code.
     const faces = distRows.map(r => {
       const photo = window.apexDriverFaces?.img(realDrivers.get(r.code)?.name) || `<b>${esc(r.code)}</b>`;
-      return `<span class="dist-face"><span class="dist-avatar" style="--team:${esc(r.colour)}">${photo}</span><small>${esc(r.code)}</small></span>`;
+      return `<span class="dist-face${chosen.has(r.code) ? ' is-compared' : ''}" tabindex="${r === distRows[0] ? 0 : -1}" role="img" aria-label="${esc(r.code)} median ${fmtLap(r.median)}, best ${fmtLap(r.best)}"><span class="dist-avatar" style="--team:${esc(r.colour)}">${photo}</span><small>${esc(r.code)}</small></span>`;
     }).join('');
     const body = `${svg}<div class="dist-faces" style="padding:0 ${R}px 0 ${L}px;grid-template-columns:repeat(${n},minmax(0,1fr))">${faces}</div>`;
-    return `<div class="overview-legend">${legend}</div>${minW ? `<div class="dist-scroll" style="overflow-x:auto"><div style="width:${W}px">${body}</div></div>` : body}<p class="overview-note">Each driver’s representative laps, in classification order: the shape is how their laps spread (wider where more laps fell), each dot a lap in its tyre’s colour, the cyan diamond the median (the dotted line joins them) and the dashed line the session’s fastest representative lap. Laps slower than the scale sit in the Slower band above it as hollow dots. The lap chart’s slow-lap rule applies; safety car and pit laps are left out. Hover a column for the stint averages.</p>`;
+    return `<div class="overview-legend dist-key">${legend}<span class="dist-key-median">Median</span><span class="dist-key-best">Fastest</span></div>${minW ? `<div class="dist-scroll" tabindex="0" role="region" aria-label="Driver distributions" style="overflow-x:auto"><div style="width:${W}px">${body}</div></div>` : body}<p class="overview-note">Each driver’s representative laps, in classification order: the shape is how their laps spread (wider where more laps fell), each dot a lap in its tyre’s colour, the cyan diamond the median (the dotted line joins them) and the dashed line the session’s fastest representative lap. Laps slower than the scale sit in the Slower band above it as hollow dots. The lap chart’s slow-lap rule applies; safety car and pit laps are left out. Hover a column for the stint averages.</p>`;
   }
   function distTip(svg, event) {
     const box = svg.getBoundingClientRect(), g = distGeometry;
@@ -455,16 +456,31 @@
       ${content}`;
     if (renderedOverview !== html || !root.firstChild) {
       root.innerHTML = html; renderedOverview = html;
+      const faces = [...root.querySelectorAll('.dist-face')];
+      faces.forEach((face, i) => {
+        face.addEventListener('focus', () => {
+          face.scrollIntoView({block: 'nearest', inline: 'nearest'});
+          const box = face.getBoundingClientRect();
+          const svg = root.querySelector('svg[data-dist]');
+          showHover({target: svg, clientX: box.left + box.width / 2, clientY: box.top});
+        });
+        face.addEventListener('blur', hideHover);
+        face.addEventListener('keydown', event => {
+          if (event.key === 'Escape') { hideHover(); return; }
+          if (!kit.NAV_KEYS.includes(event.key)) return;
+          event.preventDefault();
+          const last = faces.length - 1;
+          const index = event.key === 'Home' ? 0 : event.key === 'End' ? last : i + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1);
+          const next = faces[Math.max(0, Math.min(last, index))];
+          kit.rovingTabStop(faces, next);
+          next.focus();
+        });
+      });
       // One tab stop per plot (a loaded lap if there is one); arrow keys, Home and End step through the points.
       for (const svg of root.querySelectorAll('svg.overview-lap-chart')) {
         const points = [...svg.querySelectorAll('.point[data-lap]')];
         if (points.length) kit.rovingTabStop(points, points.find(p => p.classList.contains('is-loaded')) || points[0]);
       }
-      root.querySelector('.session-summary')?.addEventListener('toggle', event => {
-        if (!event.target.isConnected) return;
-        summaryOpen = event.target.open;
-        renderedOverview = '';
-      });
     }
     drawnWidth = chartWidth();
   }
@@ -554,7 +570,7 @@
     const view = event.target.closest?.('[data-overview-view]');
     if (view) {
       overviewView = view.dataset.overviewView;
-      if (overviewView === 'field') summaryOpen = true;
+
       renderSessionOverview();
       host.querySelector(`[data-overview-view="${overviewView}"]`)?.focus({preventScroll: true});
       return;
@@ -609,7 +625,7 @@
       tip.hidden = false;
       const w = tip.offsetWidth, h = tip.offsetHeight;
       tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, event.clientX + 14 + w > innerWidth - 8 ? event.clientX - 14 - w : event.clientX + 14))}px`;
-      tip.style.top = `${Math.min(innerHeight - h - 8, Math.max(8, event.clientY - h / 2))}px`;
+      tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, event.clientY - h / 2))}px`;
       return;
     }
     const svg = event.target.closest?.('#sessionOverview svg[data-hover]'), spec = svg && hoverCharts.get(svg.dataset.hover);
@@ -628,7 +644,7 @@
     tip.hidden = false;
     const w = tip.offsetWidth, h = tip.offsetHeight, px = box.left + gx * box.width / spec.W;
     tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, px + 14 + w > innerWidth - 8 ? px - 14 - w : px + 14))}px`;
-    tip.style.top = `${Math.min(innerHeight - h - 8, Math.max(8, event.clientY - h / 2))}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, event.clientY - h / 2))}px`;
   };
   host.addEventListener('pointermove', showHover);
   host.addEventListener('focusin', event => {

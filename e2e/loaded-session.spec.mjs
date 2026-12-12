@@ -73,6 +73,21 @@ test('lap-card export fits wider charts and draws both speed traces at the refer
   expect(Math.abs(result.seam)).toBeLessThan(2);
 });
 
+test('distribution renders compound laps and supports keyboard inspection', async ({page}) => {
+  const errors = await loaded(page);
+  await page.getByRole('button', {name: 'Distribution', exact: true}).click();
+  await expect(page.locator('.dist-dot').first()).toBeVisible();
+  await expect(page.locator('.dist-key')).toContainText('Median');
+  const faces = page.locator('.dist-face');
+  await faces.first().focus();
+  await faces.first().press('End');
+  await expect(faces.last()).toBeFocused();
+  await expect(page.locator('.overview-tip')).toContainText('median');
+  await faces.last().press('Escape');
+  await expect(page.locator('.overview-tip')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('driver summary sorts the same field and toggles a fastest lap', async ({page}, info) => {
   const errors = await loaded(page);
   await page.getByRole('button', {name: 'Driver summary', exact: true}).click();
@@ -83,6 +98,8 @@ test('driver summary sorts the same field and toggles a fastest lap', async ({pa
     await expect(table.locator('th[aria-sort]')).toContainText(title);
   }
   await expect(table.locator('.summary-meter.is-clean').first()).toBeVisible();
+  expect(await table.locator('button').evaluateAll(nodes => nodes.every(node =>
+    getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'))).toBe(true);
   const best = table.getByRole('button', {name: /VER fastest lap, lap 8/});
   await expect(best).toHaveAttribute('aria-pressed', 'true');
   expect(await table.evaluate(region => {

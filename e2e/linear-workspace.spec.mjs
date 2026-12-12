@@ -118,6 +118,16 @@ test('both themes fit desktop and mobile', async ({page}) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}px ${theme}`).toBeLessThanOrEqual(1);
       await expect(page.locator('#loadSession')).toBeVisible();
       await expect(page.locator('#themeToggle')).toBeVisible();
+      if (width === 1440 || width === 390) {
+        const labels = await page.locator('.linear-navigation button:visible').evaluateAll(buttons =>
+          buttons.map(button => {
+            const label = [...button.querySelectorAll('span')].find(s => s.offsetWidth && s.innerText.trim());
+            const box = label.getBoundingClientRect();
+            return innerWidth === 390 ? box.top : box.left;
+          }));
+        expect(labels.length).toBeGreaterThanOrEqual(5);
+        expect(Math.max(...labels) - Math.min(...labels)).toBeLessThan(1);
+      }
     }
   }
 });

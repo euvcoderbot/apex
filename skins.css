@@ -1791,7 +1791,17 @@
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button:hover::before,
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button[aria-selected="true"]::before { opacity: 1; }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button { display: flex; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; height: 28px; min-height: 28px; margin: 0; padding: 0 9px 0 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font: 500 13px/1 var(--ui-font); }   /* Live as a rail row, not a pill */
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button .live-dot { flex: 0 0 8px; width: 8px; height: 8px; margin: 0 3px; }   /* 8 px dot in the 14 px icon column */
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button .live-dot {
+  position: relative; width: 4px; height: 4px; flex: none; margin: 5px 6px; border-radius: 50%; opacity: 1;
+}
+:root[data-skin="linear"] #linearWorkspace .live-dot::before,
+:root[data-skin="linear"] #linearWorkspace .live-dot::after {
+  content: ""; position: absolute; inset: -3px; border: 1px solid currentColor;
+  border-block-color: transparent; border-radius: 50%;
+}
+:root[data-skin="linear"] #linearWorkspace .live-dot::after { inset: -5px; }
+:root[data-skin="linear"] #linearWorkspace .live-view-button[data-state="live"] .live-dot { color: var(--ui-negative); }
+:root[data-skin="linear"] #linearWorkspace .live-view-button[data-state="replay"] .live-dot { color: var(--ui-accent); }
 :root[data-skin="linear"] #liveSetupButton .live-dot { height: 8px; width: 8px; border-radius: 50%; background: var(--ui-tertiary); }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button[aria-pressed="true"] { background: var(--lin-nav-active); color: var(--ui-accent); box-shadow: inset 3px 0 var(--ui-accent); }
@@ -2841,13 +2851,18 @@
 :root[data-skin="linear"] .session-summary > summary { flex-wrap: wrap; row-gap: 4px; height: auto; min-height: 24px; padding-block: 4px; box-sizing: border-box; line-height: 16px; }
 :root[data-skin="linear"] .time-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; margin-top: 8px; }
 :root[data-skin="linear"] .time-summary-cards > .time-summary-card:only-child { grid-column: 1 / -1; }
-:root[data-skin="linear"] .session-summary-table { width: 100%; border-collapse: collapse; font: 500 12px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] .session-summary-table { width: 100%; border-collapse: separate; border-spacing: 0; font: 500 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .session-summary-table th { height: 32px; padding: 0 8px; color: var(--ui-tertiary); font-weight: 450; text-align: left; white-space: nowrap; }
 :root[data-skin="linear"] .session-summary-table :is(th, td).num { text-align: center; }
-:root[data-skin="linear"] .session-summary-table td { height: 30px; padding: 2px 8px; color: var(--ui-secondary); background-clip: content-box; }
+:root[data-skin="linear"] .session-summary-table td { height: 36px; box-sizing: border-box; padding: 0 6px; white-space: nowrap; color: var(--ui-secondary); }
+:root[data-skin="linear"] .session-summary-table thead th { padding-inline: 6px; border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] .session-summary-table tbody tr:nth-child(5n):not(:last-child) > * { border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] .session-summary-table tbody tr:is(:hover,:focus-within) > :not(.is-best) { background: color-mix(in srgb, var(--ui-label) 6%, var(--ui-panel)); }
+:root[data-skin="linear"] .session-summary-table .sort-mark { margin-inline-start: 3px; color: var(--ui-accent); }
+:root[data-skin="linear"] .session-summary-table th:not([aria-sort]) .sort-mark { color: var(--ui-tertiary); opacity: .65; }
 :root[data-skin="linear"] .session-summary-table tbody th { color: var(--ui-label); font-weight: 500; }
 :root[data-skin="linear"] .session-summary-table tr > :is(th,td):nth-child(-n+2) {
-  position: sticky; z-index: 1; background: var(--lin-card);
+  position: sticky; z-index: 1; background: var(--ui-panel);
 }
 :root[data-skin="linear"] .session-summary-table tr > :first-child {
   inset-inline-start: 0; box-sizing: border-box; width: 32px; min-width: 32px; padding-inline: 0;
@@ -2855,9 +2870,9 @@
 :root[data-skin="linear"] .session-summary-table tr > :nth-child(2) {
   inset-inline-start: 32px; box-shadow: inset -1px 0 var(--lin-hairline);
 }
-:root[data-skin="linear"] .session-summary-table td.is-best { color: var(--ui-label); font-weight: 600; background: color-mix(in oklch, var(--ui-accent) 24%, transparent); border-radius: 6px; }
+:root[data-skin="linear"] .session-summary-table td.is-best { border: 3px solid transparent; color: var(--ui-label); font-weight: 600; background: color-mix(in oklch, var(--ui-accent) 24%, transparent) padding-box; border-radius: 8px; }
 :root[data-skin="linear"] .session-summary-table :is(.session-best-lap, .session-summary-sort) {
-  min-height: 24px; padding: 0 6px; border: 0; border-radius: 6px; color: inherit; background: transparent;
+  min-height: 24px; padding: 0 2px; border: 0; border-radius: 4px; color: inherit; background: transparent;
   font: inherit; font-variant-numeric: inherit; white-space: nowrap; cursor: pointer;
 }
 :root[data-skin="linear"] .session-summary-table :is(.session-best-lap, .session-summary-sort):hover { background: var(--lin-nav-hover); color: var(--ui-label); }
@@ -2867,19 +2882,17 @@
   width: max(0px, calc((100% - 16px) * var(--fraction, 0))); background: var(--ui-tertiary);
 }
 :root[data-skin="linear"] .session-summary-table .summary-meter.is-clean::after { background: var(--ui-accent); }
-:root[data-skin="linear"] .session-summary-table .session-best-lap[aria-pressed="true"] { color: var(--ui-label); background: var(--lin-pill-on); }
-/* The table follows the table recipe: sort titles and best-lap times are text (the scanner tags them as push buttons, whose
-   fill must not apply here); the best value in a column fills its cell, with nothing boxed inside it; a lap in the
-   comparison is marked by weight (and its pill outside a filled cell). */
-:root[data-skin="linear"] #sessionOverview .session-summary-table :is(.session-best-lap, .session-summary-sort)[data-ui-kind]:not(#loadSession):not(#performanceLoad) { background: transparent; box-shadow: none; }
-:root[data-skin="linear"] #sessionOverview .session-summary-table :is(.session-best-lap, .session-summary-sort)[data-ui-kind]:not(#loadSession):not(#performanceLoad):hover { background: var(--lin-nav-hover); }
-:root[data-skin="linear"] #sessionOverview .session-summary-table .session-best-lap[data-ui-kind][aria-pressed="true"]:not(#loadSession):not(#performanceLoad) { background: var(--lin-pill-on); color: var(--ui-label); font-weight: 600; }
-:root[data-skin="linear"] #sessionOverview .session-summary-table th[aria-sort] .session-summary-sort { color: var(--ui-label); }
-:root[data-skin="linear"] #sessionOverview .session-summary-table td.is-best .session-best-lap[data-ui-kind]:not(#loadSession):not(#performanceLoad) { background: transparent; }
-/* Inside the filled best cell the comparison mark is a ring, so the fastest lap shows its selected state like every other row. */
-:root[data-skin="linear"] #sessionOverview .session-summary-table td.is-best .session-best-lap[data-ui-kind][aria-pressed="true"]:not(#loadSession):not(#performanceLoad) { background: color-mix(in oklch, var(--ui-accent) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-accent) 75%, transparent); }
+:root[data-skin="linear"] #sessionOverview .session-summary-table button {
+  display: inline-flex; align-items: center; justify-content: center; padding-inline: 2px;
+  border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit;
+}
+:root[data-skin="linear"] #sessionOverview .session-summary-table button:hover { color: var(--ui-accent); }
+:root[data-skin="linear"] #sessionOverview .session-summary-table th[aria-sort] { color: var(--ui-label); font-weight: 500; }
+:root[data-skin="linear"] #sessionOverview .session-summary-table button[aria-pressed="true"] {
+  text-decoration: underline 2px var(--ui-accent); text-underline-offset: 4px;
+}
 :root[data-skin="linear"] .session-summary-driver { display: inline-flex; align-items: center; gap: 8px; }
-:root[data-skin="linear"] .session-summary-note { margin: 8px 0 0; color: var(--ui-tertiary); font: 450 11px/1.4 var(--ui-font); }
+:root[data-skin="linear"] .session-summary-note { margin: 8px 0 0; color: var(--ui-tertiary); font: 450 12px/1.5 var(--ui-font); }
 /* Head-to-head: the pair being compared, marked in the list of every teammate battle. */
 :root[data-skin="linear"] #seasonHub .season-battle-row[aria-current="true"] td { background: var(--lin-nav-active); }
 :root[data-skin="linear"] #seasonHub .season-battle-row[aria-current="true"] td :is(.season-muted, b:not(.is-better)) { color: var(--ui-secondary); }  /* readable on the marked row */
@@ -2900,8 +2913,12 @@
 :root[data-skin="linear"] #seasonHub .home-tile { background: none; box-shadow: inset 0 0 0 1px var(--lin-card-border); }
 :root[data-skin="linear"] #seasonHub .home-tile:hover { background: var(--lin-nav-hover); }
 /* Session overview: lap distribution */
-:root[data-skin="linear"] #sessionOverview .overview-dist .dist-dot { fill: var(--c); fill-opacity: .6; stroke: none; }
-:root[data-skin="linear"] #sessionOverview .overview-dist .is-faint { opacity: .3; }
+:root[data-skin="linear"] #sessionOverview .overview-dist .dist-dot { fill: var(--c); fill-opacity: .95; stroke: none; }
+:root[data-skin="linear"] #sessionOverview .overview-dist .is-faint { opacity: .62; }
+:root[data-skin="linear"] #sessionOverview .overview-dist .dist-col:hover { opacity: 1; }
+:root[data-skin="linear"] #sessionOverview .dist-key { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--ui-secondary); font: 500 12px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #sessionOverview .dist-key-median::before { content: "◆"; margin-right: 5px; color: #22c7e0; }
+:root[data-skin="linear"] #sessionOverview .dist-key-best::before { content: ""; display: inline-block; width: 12px; margin: 0 5px 3px 0; border-top: 2px dashed #c9a227; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .grid { stroke-dasharray: none; }
 /* Tracks table: the track name is a plain button; the chosen one in full colour with a short bar to its left. */
 :root[data-skin="linear"] #seasonHub .season-track-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; border: 0; background: none; padding: 0; color: var(--ui-secondary); font: 500 13px/1 var(--ui-font); cursor: pointer; white-space: nowrap; box-shadow: none; }
@@ -2920,7 +2937,11 @@
 :root[data-skin="linear"] #sessionOverview .dist-avatar { position: relative; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: color-mix(in oklch, var(--team) 30%, var(--ui-well)); }
 :root[data-skin="linear"] #sessionOverview .dist-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 :root[data-skin="linear"] #sessionOverview .dist-avatar b { color: var(--ui-label); font: 600 10px/1 var(--ui-font); }
-:root[data-skin="linear"] #sessionOverview .dist-face small { color: var(--ui-secondary); font: 600 10px/1 var(--ui-font); }
+:root[data-skin="linear"] #sessionOverview .dist-face:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; border-radius: 6px; }
+:root[data-skin="linear"] #sessionOverview .dist-face.is-compared small { color: var(--ui-accent); }
+:root[data-skin="linear"] #sessionOverview .dist-scroll { padding-bottom: 6px; overscroll-behavior-x: contain; }
+:root[data-skin="linear"] #sessionOverview .dist-key .overview-swatch { box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+:root[data-skin="linear"] #sessionOverview .dist-face small { color: var(--ui-secondary); font: 600 11px/1 var(--ui-font); }
 :root[data-skin="linear"] #seasonHub .season-field-open { display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: none; color: var(--ui-label); font: 500 13px/1 var(--ui-font); cursor: pointer; white-space: nowrap; box-shadow: none; }
 :root[data-skin="linear"] #seasonHub .season-field-open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 /* Driver photos in place of colour dots (session views): the photo on the series or team colour, the colour picker kept. */
