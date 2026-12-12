@@ -132,6 +132,7 @@
         <button type="button" class="live-button" data-live="priorEvent">Previous event</button>
         <div data-live="markers" class="replay-marks"></div>
         <button type="button" class="live-button" data-live="nextEvent">Next event</button>
+        <select data-live="eventList" aria-label="Go to an event"></select>
       </div>
       <nav class="live-tower-mode live-workspace-nav" aria-label="Live workspace" data-ui-group="segments">
         <button type="button" data-live-workspace="timing" aria-pressed="true">Timing</button>
@@ -220,11 +221,12 @@
     $(page, 'signinBrowser').addEventListener('click', signInWithBrowser);
     $(page, 'signinForm').addEventListener('submit', submitSignin);
     $(page, 'signout').addEventListener('click', signOut);
-    $(page, 'replaySettings').addEventListener('click', event => {
-      const settings = page.querySelector('#liveReplaySettings');
-      settings.hidden = !settings.hidden;
-      event.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
-      if (!settings.hidden) void refreshStatus();
+    $(page, 'replaySettings').addEventListener('click', () => setReplaySettings(page.querySelector('#liveReplaySettings').hidden));
+    // The event list: every event, readable, for keyboards and for markers too close together to pick on the strip.
+    $(page, 'eventList').addEventListener('change', event => {
+      const at = Number(event.target.value);
+      if (Number.isFinite(at)) seekTo(at);
+      event.target.value = 'none'; window.syncSelectUI?.(event.target);
     });
     $(page, 'replaySeason').addEventListener('change', event => {
       pickYear = event.target.value; pickEvent = ''; replayChoice = ''; renderReplayPicker(); syncSource();
@@ -238,7 +240,8 @@
     $(page, 'play').addEventListener('click', () => {
       const path = replayChoice; if (!path) return;
       replayChoice = path;
-      start({mode: 'replay', path, speed: Number($(page, 'startSpeed').value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
+      const playing = source?.kind === 'replay' && source.running;
+      start({mode: 'replay', path, speed: playing ? Number(source.speed) || 10 : Number($(page, 'startSpeed').value), start: Math.max(0, Number($(page, 'from').value) || 0) * 60});
     });
     $(page, 'stop').addEventListener('click', async () => {
       if (startBusy || replayChange) return;
@@ -289,10 +292,11 @@
         seekTo(event.key === 'Home' ? 0 : event.key === 'End' ? source?.duration : cursor() + step);
       }
     });
-    $(page, 'jumpLap').addEventListener('change', event => { const at = Number(event.target.value); if (Number.isFinite(at)) seekTo(at - 5); event.target.value = 'none'; window.syncSelectUI?.(event.target); });
+    $(page, 'jumpLap').addEventListener('change', event => { const at = Number(event.target.value); if (Number.isFinite(at)) seekTo(at); event.target.value = 'none'; window.syncSelectUI?.(event.target); });
     $(page, 'tower').addEventListener('click', event => {
       const row = event.target.closest('tr[data-number]'); if (!row) return;
-      if (event.target.closest('[data-compare-best]')) { compareBest(row.dataset.number); return; }
+      const best = event.target.closest('[data-compare-best]');
+      if (best) { if (best.getAttribute('aria-disabled') !== 'true') compareBest(row.dataset.number); return; }
       toggleDriver(row.dataset.number);
     });
     $(page, 'tower').addEventListener('keydown', event => {
@@ -657,6 +661,13 @@
       replayHelp.textContent = `Playing a replay stops recording ${name(recording.current)}.`;
     }
   }
+  // Replay setup opens to choose a recording and folds away once one plays, so the player and the comparison come first.
+  function setReplaySettings(open) {
+    const settings = page.querySelector('#liveReplaySettings');
+    settings.hidden = !open;
+    $(page, 'replaySettings').setAttribute('aria-expanded', String(open));
+    if (open) void refreshStatus();
+  }
   async function start(body) {
     if (startBusy || replayChange) return;
     replayTarget = null; replayQueued = null;
@@ -668,6 +679,7 @@
       resetLapComparison();
       state = null; outline = null; telemetry = {}; bounds = null; currentLaps = null;
       applyStatus({...status, replays: null});
+      setReplaySettings(false);
       if (active) connect();
       render();
     } catch (error) { showError(error); }
@@ -740,6 +752,12 @@
     $(page, 'stop').hidden = !running;
     if (active) { const crumb = document.getElementById('windowTitle'); if (crumb) crumb.textContent = source?.kind === 'replay' && running ? 'Replay' : 'Timing'; }
     $(page, 'stop').textContent = source?.kind === 'live' ? 'Disconnect' : 'Close replay';
+    // While a replay plays: one speed (the player's), and setup is for changing the recording.
+    const replayPlaying = running && source.kind === 'replay';
+    const setupLabel = replayPlaying ? 'Change recording' : 'Replay';
+    if ($(page, 'replaySettings').textContent !== setupLabel) $(page, 'replaySettings').textContent = setupLabel;
+    $(page, 'startSpeed').hidden = replayPlaying;
+    $(page, 'play').textContent = replayPlaying ? 'Play this recording' : 'Play replay';
     $(page, 'connect').textContent = running && source.kind === 'live' ? (source.connected === false ? 'Reconnecting…' : 'Connected') : 'Connect';
     $(page, 'connect').hidden = running && source.kind === 'live';
     $(page, 'connect').disabled = startBusy;
@@ -773,13 +791,18 @@
           strip.dataset.key=key;
           strip.replaceChildren(...marks.map(([at,label,number])=>{
             const b=el('button','replay-mark');
-            b.type='button'; b.dataset.at=String(Math.max(0,at-5));
+            b.type='button'; b.tabIndex=-1; b.dataset.at=String(Math.max(0,at-5));
             b.style.left=(100*at/source.duration)+'%';
             b.title=Math.floor(at/60)+':'+String(Math.floor(at%60)).padStart(2,'0')+' · '+label+(number?' #'+number:'');
             b.setAttribute('aria-label',b.title);
             if(number)b.classList.add('is-pit');
             return b;
           }));
+          const list=$(page,'eventList');
+          const clock=at=>Math.floor(at/60)+':'+String(Math.floor(at%60)).padStart(2,'0');
+          list.replaceChildren(new Option(`Events (${marks.length})`,'none',true,true),...marks.map(([at,label,number])=>
+            new Option(`${clock(at)} · ${label}${number?` · ${driverFor(number)?.code||'#'+number}`:''}`,String(Math.max(0,at-5)))));
+          window.syncSelectUI?.(list);
         }
         for(const [name,mark] of [['priorEvent',marks.findLast(([t])=>t<position-0.2)],['nextEvent',marks.find(([t])=>t>position+5.2)]]){
           const btn=$(page,name);
@@ -905,13 +928,17 @@
       }
       name.append(label); row.append(name);
       const bestCell = el('td', 'live-time');
-      if (d.best && source?.kind === 'live') {
+      // The best time compares that lap, live or in a replay; in a replay it needs the lap recorded in the archive.
+      const recordedBest = d.best && source?.kind !== 'live' ? resolve({driver: d.number, lap: 'fastest'}) : null;
+      if (d.best && (source?.kind === 'live' || source?.kind === 'replay')) {
         const compare = el('button', 'live-best-time', d.best);
         compare.type = 'button'; compare.dataset.compareBest = '';
+        const missing = source.kind === 'replay' && recordedBest?.lap == null;
         compare.setAttribute('aria-label', `${d.best}, compare ${d.code}'s best lap`);
         const full = picks.length >= MAX_PICKS && !picks.some(p => p.driver === d.number && p.lap === 'fastest');
-        compare.setAttribute('aria-disabled', String(full));
-        compare.title = full ? 'Remove a lap from the comparison first' : `Compare ${d.code}'s best lap`;
+        compare.setAttribute('aria-disabled', String(full || missing));
+        compare.title = missing ? 'This lap is not in the recording yet, so it has no telemetry'
+          : full ? 'Remove a lap from the comparison first' : `Compare ${d.code}'s best lap`;
         bestCell.append(compare);
       } else bestCell.textContent = d.best || '';
       row.append(bestCell);
@@ -1412,17 +1439,9 @@
   }
   // Opening Compare with nothing chosen starts with the two fastest drivers so far.
   let autoPicked = false;
+  // Compare starts empty and stays as chosen; only Follow top two picks laps by itself.
   function autoPick() {
-    if (followTop) { watchFastest(); return; }
-    if (autoPicked || picks.length) return;
-    // Laps recorded here (with telemetry) first, quickest first; a best time F1 reports without a recorded lap after them.
-    const ranked = pickerDrivers().map(d => { const lap = resolve({driver: d.number, lap: 'fastest'}); return {d, seconds: lap?.seconds, recorded: lap?.lap != null}; })
-      .filter(entry => Number.isFinite(entry.seconds))
-      .sort((a, b) => (b.recorded - a.recorded) || a.seconds - b.seconds).slice(0, 2);
-    if (ranked.length < 2) return;
-    autoPicked = true;
-    picks = ranked.map(({d}) => ({driver: d.number, lap: 'fastest'}));
-    renderChips(); loadCompare(); renderLapChart(); renderTower();
+    if (followTop) watchFastest();
   }
   // The driver chips, in running order; pressed while their fastest lap is compared.
   function renderLapChart() {
@@ -1487,6 +1506,7 @@
     } finally { button.disabled = false; }
   }
   function compareBest(driver) {
+    setFollowTop(false);
     let index = picks.findIndex(p => p.driver === driver && p.lap === 'fastest');
     if (index < 0) {
       if (picks.length >= MAX_PICKS) return;
@@ -1792,14 +1812,47 @@
     view.frame.contentWindow?.ApexTelemetryFrame?.update(view.payload);
   }
 
-  // The circuit guide's corners as track positions, for laps recorded here (they carry none of their own); the telemetry
-  // frame places each on the lap by its position trace. One array per guide, so an unchanged guide does not redraw.
+  // The circuit guide's corners for laps recorded here (they carry none of their own). Once the outline is learned each
+  // corner is placed as a distance from the timing line along it, the same measure the PC gives those laps' distance
+  // (outline in decimetres, origin at the line's projection), so corners need no position track on the lap. Before
+  // that, the corners go as track positions. One array per guide and outline, so an unchanged pair does not redraw.
   const cornerRows = new WeakMap();
+  function placeOnOutline(rows, shape) {
+    const points = shape?.points, line = shape?.line;
+    if (!shape?.complete || !Array.isArray(points) || points.length < 10 || !Array.isArray(line)) return null;
+    const ring = [...points, points[0]], along = [0];
+    for (let i = 1; i < ring.length; i++) along.push(along[i - 1] + Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]));
+    const length = along.at(-1);
+    if (!(length > 0)) return null;
+    const project = (x, y) => {
+      let best = {at: 0, gap: Infinity};
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [x0, y0] = ring[i], [x1, y1] = ring[i + 1], dx = x1 - x0, dy = y1 - y0, span = dx * dx + dy * dy;
+        const f = span ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / span)) : 0;
+        const gap = Math.hypot(x0 + f * dx - x, y0 + f * dy - y);
+        if (gap < best.gap) best = {at: along[i] + f * Math.sqrt(span), gap};
+      }
+      return best;
+    };
+    const origin = project(Number(line[0]), Number(line[1])).at;
+    const placed = rows.flatMap(row => {
+      const spot = project(row.x, row.y);
+      // As a fraction of the lap: right for laps measured on this outline and for laps scaled from integrated speed.
+      return spot.gap < 600 ? [{number: row.number, letter: row.letter, fraction: +((((spot.at - origin) % length + length) % length) / length).toFixed(5), source: 'outline'}] : [];
+    });
+    return placed.length >= rows.length * .8 ? placed : null;   // most corners on the outline, or it is not this circuit
+  }
   function guideCorners(guide) {
     if (!guide?.corners?.length) return null;
-    if (!cornerRows.has(guide)) cornerRows.set(guide, guide.corners.filter(c => Number.isFinite(Number(c.trackPosition?.x)) && Number.isFinite(Number(c.trackPosition?.y)))
-      .map(c => ({number: c.number, letter: c.letter || '', x: Number(c.trackPosition.x), y: Number(c.trackPosition.y)})));
-    return cornerRows.get(guide);
+    const shape = outline?.complete ? outline : null;
+    const id = shape ? `${shape.points?.length}:${shape.points?.[0]}:${shape.line}` : '';
+    const memo = cornerRows.get(guide);
+    if (memo && memo.id === id) return memo.rows;
+    const rows = guide.corners.filter(c => Number.isFinite(Number(c.trackPosition?.x)) && Number.isFinite(Number(c.trackPosition?.y)))
+      .map(c => ({number: c.number, letter: c.letter || '', x: Number(c.trackPosition.x), y: Number(c.trackPosition.y)}));
+    const result = placeOnOutline(rows, shape) || rows;
+    cornerRows.set(guide, {id, rows: result});
+    return result;
   }
   function drawCompare() {
     const colours = pickColours();

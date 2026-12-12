@@ -513,6 +513,29 @@ class Replay(unittest.TestCase):
         finally:
             source.stop(); source.join(2)
 
+    def test_a_paused_jump_to_a_lap_mark_shows_that_lap_forward_and_back(self):
+        streams = self._laps_stream()
+        # A lap starting at an offset with milliseconds (the mark must not round below it), and a second message at the
+        # very same moment (both are part of the moment jumped to).
+        streams['LapCount'].append('00:41:00.073{"CurrentLap": 42, "TotalLaps": 40}')
+        streams['TimingData'].append('00:41:00.073' + json.dumps({'Lines': {'1': {'NumberOfLaps': 41}}}))
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=0, fetch=lambda p, t: streams.get(t), hold=True)
+        source.start()
+        try:
+            ready = self._wait(source, lambda d: not d['seeking'] and d['duration'])
+            marks = dict(ready['laps'])
+            self.assertEqual(marks[42], 2460.073)
+            source.command(paused=True)
+            for lap in (42, 30, 40, 5, 42):                 # forward, back, forward, back, forward: each lands on its lap
+                source.command(position=marks[lap])
+                self._wait(source, lambda d, at=marks[lap]: not d['seeking'] and abs(d['position'] - at) < .01)
+                self.assertEqual(state.snapshot()['lap']['current'], lap, f'jump to lap {lap}')
+                self.assertTrue(source.describe()['paused'])
+            self.assertEqual(state.lap_counts.get('1'), 41, 'the message at the same moment is applied too')
+        finally:
+            source.stop(); source.join(2)
+
     def test_pause_holds_the_position_and_speed_changes_do_not_jump(self):
         state = lt.LiveState()
         source = lt.ReplaySource(state, '/static/x/', speed=1, start=100, fetch=lambda p, t: self._laps_stream().get(t), hold=True)

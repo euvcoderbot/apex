@@ -99,3 +99,39 @@ test('a new fastest lap is offered for comparison, and Follow top two keeps the 
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   expect(errors).toEqual([]);
 });
+
+test('laps recorded live get their corners from the circuit guide, placed along the learned outline', async ({page}) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({width: 1440, height: 1000});
+  await isolate(page);
+  await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
+  // The recorded trace as the PC sends it: distance along the outline, no corners and no position track.
+  const {corners, posX, posY, ...bare} = race.trace;
+  const lap = (s, n) => ({lap: n, seconds: s, time: `1:${(s - 60).toFixed(3).padStart(6, '0')}`, push: true, fastest: true, distance: 5450, sectors: [{seconds: s / 3}, {seconds: s / 3}, {seconds: s / 3}]});
+  const laps = {1: [lap(94.2, 20)], 81: [lap(94.5, 21)]};
+  const source = {kind: 'replay', running: true, connected: true, path: '/static/x/', speed: 1, position: 3000, duration: 7000, laps: [[20, 2900]]};
+  // Guide corners at outline points (a few metres off the line, as real corner positions are).
+  const points = race.outline.points;
+  const guide = {corners: [20, 45, 70, 100, 130, 160].map((index, k) => ({number: k + 1, trackPosition: {x: points[index][0] + 30, y: points[index][1] - 20}}))};
+  await page.addInitScript(p => { window.EventSource = class { constructor() { this.timer = setInterval(() => this.onmessage?.({data: p}), 400); } close() { clearInterval(this.timer); } addEventListener() {} }; },
+    JSON.stringify({state: race.state, source}));
+  await page.route('**/api/live/status*', r => r.fulfill({json: {source, auth: {available: true}, replays: []}}));
+  await page.route('**/api/live/laps', r => r.fulfill({json: laps}));
+  await page.route('**/api/live/outline', r => r.fulfill({json: race.outline}));
+  await page.route('**/api/live/backfill', r => r.fulfill({json: {running: false}}));
+  await page.route('**/api/circuit-guide*', r => r.fulfill({json: guide}));
+  await page.route('**/api/live/lap?*', r => r.fulfill({json: {...bare, driver: new URL(r.request().url()).searchParams.get('driver')}}));
+  await page.goto('/apex/');
+  await page.locator('#liveViewButton').click();
+  await page.getByRole('button', {name: 'Compare', exact: true}).click();
+  await page.locator('[data-live="chartDrivers"] button', {hasText: 'NOR'}).click();
+  await page.locator('[data-live="chartDrivers"] button', {hasText: 'PIA'}).click();
+  const frame = page.frameLocator('iframe.live-telemetry-frame');
+  await expect(frame.locator('canvas[data-chart="Speed trace"]')).toBeVisible({timeout: 20000});
+  await expect.poll(() => frame.locator('body').evaluate(() => {
+    const lap = loaded[0];
+    return (lap?.cornerMarkers || []).filter(marker => Number.isFinite(marker.fraction)).length;
+  }), {timeout: 15000}).toBe(6);
+  await expect(frame.locator('body')).not.toContainText('Corner coordinates are unavailable');
+  expect(errors).toEqual([]);
+});

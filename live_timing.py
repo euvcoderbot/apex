@@ -22,6 +22,7 @@ import bisect
 import collections
 import copy
 import json
+import math
 import logging
 import sqlite3
 import threading
@@ -1342,7 +1343,8 @@ class ReplaySource(Source):
         laps, seen = [], 0
         for offset, topic, data in events:
             if topic == 'LapCount' and isinstance(data, dict) and isinstance(data.get('CurrentLap'), int) and data['CurrentLap'] > seen:
-                seen = data['CurrentLap']; laps.append([seen, round(offset, 1)])
+                # Kept to the millisecond and rounded up, so seeking to a mark always includes the lap's first message.
+                seen = data['CurrentLap']; laps.append([seen, math.ceil(offset * 1000) / 1000])
         self.detail['laps'] = laps
         self.detail['markers'] = _replay_markers(events)
         return events
@@ -1459,10 +1461,12 @@ class ReplaySource(Source):
         """Bring the state to `target`: onward from where it is, or from the start after a reset when going back.
         Returns False when stopped or when another seek arrived (the caller then handles that one)."""
         events = self.events
-        if self.index and events[self.index - 1][0] >= target:
+        # Messages at the target itself are applied (a lap mark is the offset of that lap's first message), so a paused
+        # seek shows the moment asked for; going back past an applied message rebuilds from the start.
+        if self.index and events[self.index - 1][0] > target:
             self.state.reset()
             self.index = 0
-        while self.index < len(events) and events[self.index][0] < target:
+        while self.index < len(events) and events[self.index][0] <= target:
             if self.index % 2000 == 0:
                 if self.stop_event.is_set():
                     return False

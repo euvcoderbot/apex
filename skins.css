@@ -2970,6 +2970,8 @@
 }
 
 /* Car performance in the Season look: shaded values as filled, centred chips (deeper = better), no shaded first column. */
+/* Starts: each measurement column's header sits over its values (both centred); the driver or team column stays left. */
+:root[data-skin="linear"] .start-table .performance-table :is(thead th, tbody td):not(:first-child) { text-align: center; }
 :root[data-skin="linear"] .performance-table td.perf-heat-cell { padding: 2px; text-align: center; vertical-align: middle; }
 /* Heat tables centre every value under its heading (the spread column included), not only the shaded ones. */
 :root[data-skin="linear"] .performance-table:has(th.perf-heat-head) :is(th, td):not(:first-child):not(:has(> .performance-team)) { text-align: center; }
