@@ -46,7 +46,7 @@ export function DivergingBarChart({title, subtitle, rows, unit, extent, seriesKe
           const left = r.value < 0 ? zero-width : zero;
           const ciText = r.ci90 && finite(r.ci90[0]) && finite(r.ci90[1]) ? ` · 90% CI ${signed(r.ci90[0], 3, unit)} to ${signed(r.ci90[1], 3, unit)}${r.significant === false ? ' (crosses zero; within GP noise)' : ''}` : '';
           return (
-            <div key={i} className="performance-tyre-age-row" data-trend-series={seriesKey?.(r)} role="img" data-chart-value={`${title}:${seriesKey?.(r) || r.displayName || r.team || r.name || i}`} tabIndex={i === 0 ? 0 : -1} aria-label={`${r.displayName || r.team || r.name || ''}: ${signed(r.value, 3, unit)}${ciText}${explanations && r.evidenceLabel ? ` · ${r.evidenceLabel}` : ''}`}>
+            <div key={i} className="performance-tyre-age-row" data-trend-series={seriesKey?.(r)} data-entrant={String(r.team || r.displayName || r.name || '') || undefined} role="img" data-chart-value={`${title}:${seriesKey?.(r) || r.displayName || r.team || r.name || i}`} tabIndex={i === 0 ? 0 : -1} aria-label={`${r.displayName || r.team || r.name || ''}: ${signed(r.value, 3, unit)}${ciText}${explanations && r.evidenceLabel ? ` · ${r.evidenceLabel}` : ''}`}>
               {/* In a long list (two columns) a driver is named by code alone; the dot carries the team. */}
               <div className="performance-tyre-age-name rank-label"><TeamLabel team={rows.length > 14 && r.displayName ? {...r, displayName: String(r.displayName).split(' · ')[0]} : r} />{r.evidenceLabel && r.evidenceLabel !== evidence.common ? <small className="rank-evidence">{r.evidenceLabel}</small> : null}</div>
               <div className="performance-tyre-age-track">

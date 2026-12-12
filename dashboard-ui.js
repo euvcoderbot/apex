@@ -143,10 +143,12 @@
     if(!mark){dismissedChartKey=null;hideChartValue();return;}
     globalThis.ApexChartKit.rovingTabStop(mark.closest('svg,.performance-bars,.performance-tyre-age-chart').querySelectorAll('[data-chart-value]'),mark);
     focusedChartMark=mark;
+    // The value tip is for keyboard focus; a click (which also focuses the mark, e.g. to pin it) leaves no tip behind.
+    if(!mark.matches(':focus-visible')){if(chartTip)chartTip.hidden=true;return;}
     if(dismissedChartKey===mark.dataset.chartValue){if(chartTip)chartTip.hidden=true;return;}
     dismissedChartKey=null;
     if(!chartTip){chartTip=document.createElement('div');chartTip.className='tooltip chart-value-tip';chartTip.setAttribute('role','tooltip');document.body.append(chartTip);}
-    chartTip.textContent=mark.getAttribute('aria-label')||mark.textContent;chartTip.hidden=false;
+    chartTip.textContent=mark.dataset.tip||mark.getAttribute('aria-label')||mark.textContent;chartTip.hidden=false;
     const box=mark.getBoundingClientRect(),w=chartTip.offsetWidth,h=chartTip.offsetHeight;
     chartTip.style.left=Math.max(8,Math.min(innerWidth-w-8,box.left+box.width/2))+'px';
     chartTip.style.top=Math.max(8,Math.min(innerHeight-h-8,box.top-h-8))+'px';

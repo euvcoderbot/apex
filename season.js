@@ -2934,6 +2934,13 @@
       if (pinned.has(id)) pinned.delete(id); else pinned.add(id);
       current = null; highlight(id);
     });
+    // Escape clears the pins, as it does on Car performance (the listener goes with the layout it belongs to).
+    const clearPins = event => {
+      if (!scope.isConnected) { document.removeEventListener('keydown', clearPins); return; }
+      if (event.key !== 'Escape' || !pinned.size || event.defaultPrevented || event.target.closest?.('dialog, [popover], input, select, textarea')) return;
+      pinned.clear(); current = null; highlight();
+    };
+    document.addEventListener('keydown', clearPins);
     scope.addEventListener('pointerover', event => highlight(idOf(event.target)));
     scope.addEventListener('pointerleave', () => highlight(scope.contains(document.activeElement) ? idOf(document.activeElement) : ''));
     scope.addEventListener('focusin', event => highlight(idOf(event.target)));

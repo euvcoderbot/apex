@@ -3036,8 +3036,19 @@
 :root[data-skin="linear"] #performanceMetricPanel :is(.subject-pair, .subject-bands, .performance-card-body > .performance-chart-card) { clear: both; }
 /* An empty chart is an outline card (spec: empty / add): it reads as a note, not as a chart that failed to draw. */
 :root[data-skin="linear"] #performanceMetricPanel .subject-bands { align-items: start; }
-:root[data-skin="linear"] #performanceMetricPanel.has-linked-entrant .performance-bar-row:not(.is-linked) { opacity: .82; transition: opacity var(--lin-hover-out) ease; }
-:root[data-skin="linear"] #performanceMetricPanel .performance-bar-row.is-linked { border-radius: 6px; background: var(--lin-nav-hover); }
+/* One entrant followed across the view: its chart rows, table rows and trend line are marked, the rest step back a
+   little on hover and more once it is pinned (click, Enter or Space; Escape or a second click clears). */
+:root[data-skin="linear"] #performanceMetricPanel.has-linked-entrant .performance-bar-row:not(.is-linked) { opacity: .72; transition: opacity var(--lin-hover-out) ease; }
+:root[data-skin="linear"] #performanceMetricPanel.has-pinned-entrant .performance-bar-row:not(.is-linked) { opacity: .5; }
+:root[data-skin="linear"] #performanceMetricPanel :is(.performance-bar-row, .performance-tyre-age-row).is-linked { border-radius: 6px; background: var(--lin-nav-hover); }
+:root[data-skin="linear"] #performanceMetricPanel.has-linked-entrant .performance-tyre-age-row:not(.is-linked) { opacity: .72; }
+:root[data-skin="linear"] #performanceMetricPanel.has-pinned-entrant .performance-tyre-age-row:not(.is-linked) { opacity: .5; }
+:root[data-skin="linear"] #performanceMetricPanel tbody tr.is-linked > :is(th, td) { background-color: var(--lin-nav-hover); }
+:root[data-skin="linear"] #performanceMetricPanel.has-pinned-entrant tbody tr.is-linked > :first-child { box-shadow: inset 3px 0 var(--ui-accent); }
+:root[data-skin="linear"] #performanceMetricPanel tbody tr { cursor: pointer; }
+:root[data-skin="linear"] #performanceMetricPanel [data-lazy-evidence] tbody tr { cursor: auto; }
+:root[data-skin="linear"] #performanceMetricPanel.has-linked-entrant .trend-series:not(.is-linked) { opacity: .3; transition: opacity var(--lin-hover-out) ease; }
+:root[data-skin="linear"] #performanceMetricPanel .trend-series.is-linked [data-trend-segment] { stroke-width: 3; }
 :root[data-skin="linear"] #performanceMetricPanel .performance-bar-row[data-entrant] { cursor: pointer; }
 :root[data-skin="linear"] #performanceMetricPanel .corner-scatter-pt.is-linked circle { stroke: var(--ui-label); stroke-width: 2; }
 :root[data-skin="linear"] #performanceMetricPanel .corner-scatter-pt.is-linked text { fill: var(--ui-label); font-weight: 600; }

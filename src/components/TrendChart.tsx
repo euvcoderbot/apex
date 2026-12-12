@@ -46,7 +46,7 @@ export function TrendChart({series, lo, hi, ceiling, selectedRound}: {series: Tr
         {series.map((line, seriesIndex) => {
           const stroke = `var(--series-stroke, ${color(line.teamColor)})`;
           return (
-            <g key={line.key} data-trend-series={line.key} className="trend-series">
+            <g key={line.key} data-trend-series={line.key} data-entrant={line.label} className="trend-series">
               {line.fit?.length === 2 ? <line data-trend-fit="" x1={x(line.fit[0].round)} y1={y(line.fit[0].pace)} x2={x(line.fit[1].round)} y2={y(line.fit[1].pace)} stroke={stroke} strokeOpacity=".55" strokeWidth="1.5" strokeDasharray="4 3"><title>{`${line.label} · robust fitted trend`}</title></line> : null}
               {line.points.map((point, index) => index && point.round - line.points[index - 1].round === 1
                 ? <line key={`segment-${point.round}`} data-trend-segment="" x1={x(line.points[index - 1].round)} y1={y(line.points[index - 1].pace)} x2={x(point.round)} y2={y(point.pace)} stroke={stroke} strokeWidth="2" strokeLinecap="round" />

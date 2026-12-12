@@ -2170,20 +2170,37 @@ root.addEventListener('toggle',event=>{if(event.target.matches('details')&&event
 // pace, teams beside a band), so one team can be followed across the cards without reading each list again.
 let linkedEntrant='', pinnedEntrant='';
 const rankSelector = '#performanceMetricPanel .performance-bar-row[data-entrant]';
+// Every place an entrant appears on the view takes part: chart rows, scatter points and trend lines carry data-entrant;
+// a table row is the entrant its first cell names (team or driver), so a table beside a chart follows it too.
+const rowEntrant = tr => (tr.querySelector('.team-name') || tr.querySelector(':scope > :is(th, td)'))?.textContent.trim() || '';
+const entrantAt = target => {
+  if (!target?.closest?.('#performanceMetricPanel')) return '';
+  const tagged = target.closest('[data-entrant]');
+  if (tagged) return tagged.dataset.entrant;
+  const tr = target.closest('tbody tr');
+  return tr && !tr.closest('[data-lazy-evidence]') ? rowEntrant(tr) : '';
+};
+const appearances = (panel, name) => name ? [
+  ...[...panel.querySelectorAll('[data-entrant]')].filter(el => el.dataset.entrant === name),
+  ...[...panel.querySelectorAll('tbody tr')].filter(tr => !tr.closest('[data-lazy-evidence]') && rowEntrant(tr) === name),
+] : [];
 function pinRanking(name) {
   pinnedEntrant = name === pinnedEntrant ? '' : name;
   refreshPin();
 }
 function refreshPin() {
-  const rows = [...root.querySelectorAll(rankSelector)];
-  if (!rows.some(row => row.dataset.entrant === pinnedEntrant)) pinnedEntrant = '';
-  for (const row of rows) row.setAttribute('aria-pressed', String(!!pinnedEntrant && row.dataset.entrant === pinnedEntrant));
+  const panel = root.querySelector('#performanceMetricPanel');
+  if (pinnedEntrant && (!panel || !appearances(panel, pinnedEntrant).length)) pinnedEntrant = '';   // not on this view
+  for (const row of root.querySelectorAll(rankSelector)) row.setAttribute('aria-pressed', String(!!pinnedEntrant && row.dataset.entrant === pinnedEntrant));
+  panel?.classList.toggle('has-pinned-entrant', !!pinnedEntrant);
   linkedEntrant = null;
   linkEntrant(pinnedEntrant);
 }
 root.addEventListener('click', event => {
-  const row = event.target.closest(rankSelector);
-  if (row) pinRanking(row.dataset.entrant);
+  // A chart row, trend line or table row pins its entrant (not when the click is on a control inside the row).
+  if (event.target.closest('a, input, select, summary, button:not(.performance-bar-row), [data-corner-sort], .perf-sort-btn')) return;
+  const name = entrantAt(event.target);
+  if (name) pinRanking(name);
 });
 root.addEventListener('keydown', event => {
   if (event.key === 'Escape' && pinnedEntrant) { pinRanking(''); return; }
@@ -2192,21 +2209,20 @@ root.addEventListener('keydown', event => {
   if (!event.repeat) pinRanking(event.target.dataset.entrant);
 });
 new MutationObserver(records => {
-  if (pinnedEntrant && records.some(record => [...record.addedNodes, ...record.removedNodes].some(node =>
-    node.matches?.('.performance-bar-row') || node.querySelector?.('.performance-bar-row')))) refreshPin();
+  if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1 && (node.matches?.('#performanceMetricPanel, .performance-bar-row, tr, [data-entrant]')
+    || node.querySelector?.('.performance-bar-row, tbody tr, [data-entrant]'))))) refreshPin();
 }).observe(root, {childList: true, subtree: true});
 const linkEntrant=name=>{
   if(pinnedEntrant)name=pinnedEntrant;
   if(name===linkedEntrant)return;linkedEntrant=name;
   const panel=root.querySelector('#performanceMetricPanel');if(!panel)return;
   panel.classList.toggle('has-linked-entrant',!!name);
-  panel.querySelectorAll('.performance-bar-row.is-linked').forEach(row=>row.classList.remove('is-linked'));
-  panel.querySelectorAll('.corner-scatter-pt').forEach(point=>point.classList.toggle('is-linked',!!name && point.dataset.entrant===name));
-  if(name)panel.querySelectorAll('.performance-bar-row[data-entrant]').forEach(row=>{if(row.dataset.entrant===name)row.classList.add('is-linked');});
+  panel.querySelectorAll('.is-linked').forEach(el=>el.classList.remove('is-linked'));
+  for(const el of appearances(panel,name))el.classList.add('is-linked');
 };
-root.addEventListener('pointerover',event=>{const row=event.target.closest?.('#performanceMetricPanel [data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
+root.addEventListener('pointerover',event=>linkEntrant(entrantAt(event.target)));
 root.addEventListener('pointerleave',()=>linkEntrant(''));
-root.addEventListener('focusin',event=>{const row=event.target.closest?.('#performanceMetricPanel [data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
+root.addEventListener('focusin',event=>linkEntrant(entrantAt(event.target)));
 root.addEventListener('input',event=>{
   if(!event.target.matches('[data-evidence-search]'))return;
   const query=event.target.value.trim().toLowerCase();

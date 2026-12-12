@@ -39,12 +39,13 @@ for (const metric of ['pace', 'trend', 'tyres']) {
     const mark = page.locator(`[data-chart-value=${JSON.stringify(initialKey)}]`).first();
     await mark.focus();
     const tip = page.locator('.chart-value-tip');
-    await expect(tip).toHaveText(await mark.getAttribute('aria-label'));
+    // The tip shows the mark's full summary (rows named by their visible content carry it as data-tip).
+    await expect(tip).toHaveText(await mark.getAttribute('data-tip') ?? await mark.getAttribute('aria-label'));
     await expect(tip).toBeVisible();
     await mark.press('ArrowRight');
     await expect(mark).not.toBeFocused();
     const focused = page.locator('[data-chart-value]:focus');
-    await expect(tip).toHaveText(await focused.getAttribute('aria-label'));
+    await expect(tip).toHaveText(await focused.getAttribute('data-tip') ?? await focused.getAttribute('aria-label'));
     const key = await focused.getAttribute('data-chart-value');
     await page.evaluate(() => window.dispatchEvent(new Event('apex-theme')));
     await expect(page.locator('[data-chart-value]:focus')).toHaveAttribute('data-chart-value', key);
@@ -73,7 +74,8 @@ test('straight-versus-corner scatter points expose their measured values to the 
     }
   }
   const point = page.locator('.trade-off-plot [data-chart-value]').first();
-  await expect(point).toBeVisible({timeout: 15000}); await point.focus();
+  // Keyboard use (the value tip is for keyboard focus; the earlier click was a pointer interaction).
+  await expect(point).toBeVisible({timeout: 15000}); await page.keyboard.press('Shift'); await point.focus();
   await expect(page.locator('.chart-value-tip')).toHaveText(await point.getAttribute('aria-label'));
   await point.press('ArrowRight'); await expect(point).not.toBeFocused();
   await page.keyboard.press('Escape'); await expect(page.locator('.chart-value-tip')).toBeHidden();
