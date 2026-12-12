@@ -249,8 +249,8 @@ button[data-ui-kind="push"],button[data-ui-kind="primary"],button[data-ui-kind="
 .summary-ideal { display: block; margin-top: 2px; text-align: right; }
 
 /* ---------- Session overview (session-overview.js), in the Linear widget language ---------- */
-.session-overview { margin: 0 0 32px; padding: 0; }
-.session-overview .section-heading { margin: 0 0 16px; }
+.session-overview { margin: 0 0 16px; padding: 0; }
+.session-overview .section-heading { margin: 0 0 10px; }
 .session-overview .section-heading h2 { margin: 0; }
 /* Readout: Linear's insight cards. Label above, the figure in 590, who set it below. */
 .overview-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 0 0 12px; }

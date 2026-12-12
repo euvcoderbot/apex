@@ -6,34 +6,46 @@
 }
 /* The view's own title lives in the header breadcrumb, as on the other views; the page keeps a quieter heading. */
 /* Spacing as the main views: 24 / content pad / 32 around, 12 px between cards (8 compact). */
-:root[data-skin="linear"][data-skin] #liveTiming { padding: 24px var(--linear-content-pad) 32px; gap: 12px; }
+:root[data-skin="linear"][data-skin] #liveTiming { padding: 12px var(--linear-content-pad) 28px; gap: 10px; }
 :root[data-skin="linear"][data-skin] #liveTiming :is(.live-grid, .live-col) { gap: 12px; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-title .workspace-eyebrow { display: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-title h1 { font: 600 24px/32px var(--ui-font); letter-spacing: -.16px; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-title p { font: 450 13px/1.5 var(--ui-font); color: var(--ui-tertiary); }
-:root[data-skin="linear"][data-skin] #liveTiming .live-card-head h2 { color: var(--ui-label); font: 500 13px/1.4 var(--ui-font); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-card-head h2 { color: var(--ui-label); font: 600 14px/1.3 var(--ui-font); }
 /* Cards: the spec's card (§8). */
 :root[data-skin="linear"][data-skin] #liveTiming .dashboard-card {
-  position: relative; border: 0; border-radius: var(--lin-card-radius); padding: 16px;
+  position: relative; border: 0; border-radius: var(--lin-card-radius); padding: 12px;
   background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow);
 }
-:root[data-skin="linear"][data-skin] #liveTiming .live-card-head { padding: 0; margin-bottom: 12px; }
+:root[data-skin="linear"][data-skin] #liveTiming .live-card-head { padding: 0; margin-bottom: 8px; }
 /* Controls: the spec's pills (28 px, 500 12). */
 :root[data-skin="linear"][data-skin] #liveTiming :is(.live-button:not([data-ui-kind="primary"]), .live-source input:not([type="range"]), .live-chip, .live-badge) {
-  height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring);
+  height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring);
   color: var(--ui-secondary); font: 500 12px/1 var(--ui-font);
 }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button:not([data-ui-kind="primary"]):hover:not(:disabled) { background: var(--lin-pill-hover); color: var(--ui-label); }
 /* Connect and Play replay are primary buttons (data-ui-primary): skins.css gives them the Load session look. */
 :root[data-skin="linear"][data-skin] #liveTiming .live-button[data-ui-kind="primary"] { height: 28px; min-height: 28px; padding: 0 12px; }
-:root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
-:root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):hover { background: var(--lin-pill-hover); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary, [data-live="pause"]):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary, [data-live="pause"]):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):hover { background: var(--lin-pill-hover); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary-compare:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):not(:disabled) { background: var(--ui-action); color: white; box-shadow: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary-compare:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):not(:disabled):hover { background: color-mix(in srgb, var(--ui-action) 90%, black); }
 /* Choosing comparison laps belongs to Session analysis. */
 :root[data-skin="linear"][data-skin] body.live-view #linearWorkspace #lapWorkspaceToggle { display: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-badge[data-kind="live"] { background: var(--ui-action); box-shadow: none; color: #fff; }
-:root[data-skin="linear"][data-skin] #liveTiming .live-badge[data-kind="replay"] { background: var(--lin-pill-on); color: var(--ui-label); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-meta .live-badge[data-kind="replay"] { background: var(--ui-selection-tint); color: var(--ui-accent); }
+:root[data-skin="linear"] body.live-view #linearWorkspace .linear-rail-section[data-section="drivers"] { display: none; }
+:root[data-skin="linear"] #liveTiming .live-meta { font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] #liveTiming .live-meta [data-live="lap"] { position: relative; overflow: hidden; }
+:root[data-skin="linear"] #liveTiming .live-meta [data-live="lap"]::after { content: ""; position: absolute; inset: auto auto 0 0; height: 2px; width: var(--lap-progress, 0%); background: var(--ui-accent); }
+:root[data-skin="linear"] #liveTiming .live-tower .live-table tbody tr:nth-child(5n):not(:last-child) td { border-bottom: 1px solid var(--lin-hairline); }
+@media (max-width: 760px) {
+  :root[data-skin="linear"] #liveTiming .live-head { gap: 6px; }
+  :root[data-skin="linear"] #liveTiming .live-head .live-title h1 { font: 600 18px/1.3 var(--ui-font); }
+  :root[data-skin="linear"] #liveTiming .live-source .live-source-row { gap: 6px; }
+  :root[data-skin="linear"] #liveTiming .live-source-row .live-source-group { gap: 4px; }
+  :root[data-skin="linear"] #liveTiming .live-source-row .live-source-group button.live-button { padding-inline: 7px; }
+}
 :root[data-skin="linear"][data-skin] #liveTiming .select-shell .select-trigger:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { box-sizing: border-box; height: 28px; min-height: 28px; border: 0; border-radius: 9999px; background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"][data-skin] #liveTiming :is(.live-source label, .live-compare-pick label) { font: 500 12px/1 var(--ui-font); color: var(--ui-tertiary); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-flag { border-radius: 9999px; padding: 6px 14px; font: 600 13px/1.2 var(--ui-font); }
@@ -131,6 +143,7 @@
 :root[data-skin="linear"] #liveTiming .live-moved.is-up { color: var(--ui-positive); }
 :root[data-skin="linear"] #liveTiming .live-moved.is-down { color: var(--ui-negative); }
 :root[data-skin="linear"] #liveTiming .live-tower-mode { margin-left: auto; }
+:root[data-skin="linear"] #liveTiming .live-tower-mode[data-ui-group] > button[aria-pressed="true"] { color: var(--ui-label); background: var(--lin-pill-selected); box-shadow: inset 0 0 0 1px var(--lin-pill-selected-ring); }
 :root[data-skin="linear"] #liveTiming > nav.live-tower-mode { width: 100%; max-width: 100%; flex-wrap: nowrap; }
 /* Phones: the four views share one row equally. */
 @media (max-width: 760px) {
@@ -179,7 +192,9 @@
   :root[data-skin="linear"] #liveTiming .live-replay-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  :root[data-skin="linear"] #liveTiming .live-seek { display: flex; flex-wrap: wrap; }
+  :root[data-skin="linear"] #liveTiming .live-seek { display: flex; flex-wrap: wrap; gap: 6px; }
+  :root[data-skin="linear"] #liveTiming .live-seek .live-elapsed { margin-inline-start: auto; }
+  :root[data-skin="linear"] #liveTiming .live-seek .select-shell:not(:has(#liveSpeed)) { flex: 1 0 128px; }
   :root[data-skin="linear"] #liveTiming .live-seek .live-progress { flex: 1 0 100%; order: -1; }
   :root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 72px; }
   :root[data-skin="linear"] #liveTiming .live-elapsed { justify-self: start; white-space: nowrap; }
@@ -246,6 +261,12 @@
 /* Live uses the same view bar, quiet lists and property readouts as the other workspaces. */
 :root[data-skin="linear"] #liveTiming .live-source {
   padding: 8px 0; border-block: 1px solid var(--lin-hairline);
+}
+:root[data-skin="linear"] #liveTiming .live-seek:not([hidden]) {
+  padding: 6px; background: var(--lin-card); border-radius: var(--lin-card-radius); font-variant-numeric: tabular-nums;
+}
+:root[data-skin="linear"] #liveTiming .live-source .live-seek .live-button[data-live="pause"] {
+  color: var(--ui-accent); background: var(--ui-selection-tint); box-shadow: inset 0 0 0 1px var(--lin-pill-selected-ring);
 }
 :root[data-skin="linear"] #liveTiming .live-elapsed {
   color: var(--ui-secondary); font: 450 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums;

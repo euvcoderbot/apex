@@ -64,7 +64,7 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-chart-driver[aria-disabled="true"] { opacity: .6; }
 .live-side .live-card-head + .live-weather { margin-bottom: 14px; }
 
-.live-table-wrap { overflow-x: auto; }
+.live-table-wrap { position: relative; overflow-x: auto; }
 .live-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm, 13px); font-variant-numeric: tabular-nums; }
 .live-table th { padding: 6px 5px; color: var(--ui-tertiary); font-weight: 500; font-size: var(--text-xs, 12px); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--ui-border); }
 .live-table td { padding: 5px 5px; color: var(--ui-label); white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent); }

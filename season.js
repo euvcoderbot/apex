@@ -413,6 +413,26 @@
     (document.getElementById('liveTiming') || document.getElementById('carPerformance') || document.querySelector('main#top')).after(page);
   }
 
+  function decorateSeasonPages() {
+    const seasonIcons = {
+      schedule: 'M2 4h12v10H2zM5 2v4m6-4v4M2 8h12',
+      tracks: 'M2 9 6 3q1-2 3 0l5 7q1 3-2 3H9l-2-3-3 2q-3 1-2-3Z',
+      results: 'M3 14V2m0 1q3-2 5 0t5 0v7q-3 2-5 0t-5 0',
+      standings: 'M2 14V8h4v6m0 0V3h4v11m0 0v-4h4v4H2',
+      drivers: 'M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM2 14c0-6 12-6 12 0',
+      h2h: 'M2 5h12l-3-3m3 9H2l3 3',
+      upgrades: 'M2 12 6 8l3 2 5-7m-5 0h5v5',
+      units: 'M8 2 2 4v4q0 4 6 6 6-2 6-6V4ZM5 8l2 2 4-4',
+    };
+    for (const b of tabsNav.querySelectorAll('[data-season-tab]')) {
+      const id = b.dataset.seasonTab;
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 16 16'); icon.setAttribute('aria-hidden', 'true');
+      const glyph = document.createElementNS(icon.namespaceURI, 'path');
+      glyph.setAttribute('d', seasonIcons[id]); icon.append(glyph); b.prepend(icon);
+    }
+  }
+
   function placeSeasonPages() {
     if (!tabsNav) return;
     const rail = document.getElementById('linearWorkspace');
@@ -420,7 +440,8 @@
       !document.body.classList.contains('is-sidebar-hidden') && document.documentElement.dataset.sidebar !== 'hidden';
     const parent = dock ? rail : page.querySelector('.season-head');
     if (tabsNav.parentElement !== parent) parent.append(tabsNav);
-    tabsNav.hidden = !active || state.tab === 'home';
+    if (dock && active && !tabsNav.querySelector('svg')) decorateSeasonPages();
+    tabsNav.hidden = !active || (!dock && state.tab === 'home');
   }
   matchMedia('(min-width: 1024px)').addEventListener('change', placeSeasonPages);
   new MutationObserver(placeSeasonPages).observe(document.documentElement, {attributes: true, attributeFilter: ['data-sidebar']});
@@ -551,7 +572,7 @@
     page.querySelector('.season-title h1').textContent = label;
     const crumb = document.getElementById('windowTitle'), sub = document.getElementById('windowSubtitle');
     if (crumb) crumb.textContent = label;
-    if (sub) sub.textContent = state.tab === 'home' ? 'F1 Apex Data' : state.tab === 'tracks' ? `Tracks · ${state.year}` : `Season ${state.year}`;
+    if (sub) sub.textContent = state.tab === 'home' ? 'F1 Apex Data' : `Season ${state.year}`;
     if (!fromHistory || aliased) window.ApexUrl?.write('season', urlParams());
     else document.title = window.ApexUrl?.titleFor('season', urlParams()) || document.title;
     const loading = render();
@@ -860,8 +881,10 @@
     const draw = r => {
       picker.value = String(r.round);
       previous.disabled = r === rounds[0]; next.disabled = r === rounds.at(-1);
-      // The picker beside it names the race; the title says which one this is rather than repeating the name.
-      title.replaceChildren(...[flag(r), el('span', null, String(r.round) === String(rounds.at(-1)?.round) ? 'Latest Grand Prix' : 'Weekend review')].filter(Boolean));
+      const location = el('span', 'weekend-place');
+      location.append(el('small', null, r === rounds.at(-1) ? 'Latest Grand Prix' : 'Weekend review'),
+        el('strong', null, r.name));
+      title.replaceChildren(...[flag(r), location, circuitOutline(r, 'season-track weekend-outline')].filter(Boolean));
       const race = r.race.filter(x => x.position > 0).sort((a, b) => a.position - b.position).slice(0, 3);
       const quali = (r.qualifying || []).filter(q => q.position > 0).sort((a, b) => a.position - b.position).slice(0, 3);
       const best = q => { const k = ['q3', 'q2', 'q1'].find(k => Number.isFinite(q[k]) && q[k] > 0); return k ? lapTime(q[k]) : '—'; };
@@ -890,6 +913,18 @@
       homeRoundByYear.set(data.year, r.round); draw(r);
     });
     return section;
+  }
+
+  // Redundant encoding of the adjacent points total. Scale each championship
+  // independently and leave the exact number visible at narrow widths.
+  function pointsGauge(points, maximum, colour) {
+    const track = el('span', 'season-points-gauge');
+    track.setAttribute('aria-hidden', 'true');
+    const fill = el('i');
+    fill.style.width = (maximum > 0 ? Math.max(0, points / maximum * 100) : 0) + '%';
+    fill.style.backgroundColor = colour;
+    track.append(fill);
+    return track;
   }
 
   function renderHome(data) {
@@ -942,14 +977,20 @@
       open.addEventListener('click', () => (typeof tab === 'function' ? tab() : Array.isArray(tab) ? show(tab[0], {part: tab[1]}) : show(tab)));
       head.append(open, el('span', 'season-muted', note || '')); box.append(head);
       const ol = el('ol', 'home-glance-list');
-      for (const [left, right, sub] of rows) { const li = el('li'); li.append(left, el('b', null, right)); if (sub) li.append(el('small', 'season-muted', sub)); ol.append(li); }
+      const scale = Math.max(0, ...rows.map(row => Number(row[1])));
+      for (const [left, right, colour] of rows) {
+        const li = el('li');
+        li.append(left);
+        if (scale > 0) li.append(pointsGauge(Number(right), scale, colour));
+        li.append(el('b', null, right)); ol.append(li);
+      }
       box.append(ol); glance.append(box); return box;
     };
     const table = data.standings.drivers.at(-1)?.table || [];
-    list('Standings', table.slice(0, 5).map(e => [who(data, e.id, {team: false, family: true}), String(e.points)]), 'standings', 'points');
+    list('Standings', table.slice(0, 5).map(e => [who(data, e.id, {team: false, family: true}), String(e.points), teamColour(data.drivers[e.id]?.team)]), 'standings', 'points');
     // Both championships use the same season snapshot.
     const teamsNow = data.standings.teams.at(-1)?.table || [];
-    if (teamsNow.length) list('Constructors', teamsNow.slice(0, 5).map(e => [teamTag(data, e.id), String(e.points)]), () => { state.standings = 'teams'; show('standings'); }, 'points');
+    if (teamsNow.length) list('Constructors', teamsNow.slice(0, 5).map(e => [teamTag(data, e.id), String(e.points), teamColour(e.id)]), () => { state.standings = 'teams'; show('standings'); }, 'points');
     const formBox = list('Rolling race pace', [], ['drivers', 'field'], 'gap to the quickest');
     formBox.querySelector('ol').append(el('li', 'season-muted', 'Loading race pace…'));
     loadForm(data.year, data).then(form => {
@@ -1482,7 +1523,10 @@
     if (t.compounds?.length) tile('Pirelli compounds', t.compounds.join(' · '), 'hard · medium · soft');
     if (t.conditions) tile('Conditions', `${Math.round(t.conditions.track)}° track`, `${Math.round(t.conditions.air)}° air${t.conditions.rain ? ' · rain' : ''}, at the lap`);
     tiles.style.setProperty('--tile-cols', tiles.childElementCount % 3 === 0 ? '3' : '4');
-    head.append(tiles);
+    // Keep the selected circuit and its reference lap above the map. Stack the
+    // numeric profile with the sector readings in the adjacent column.
+    tiles.setAttribute('role', 'group');
+    tiles.setAttribute('aria-label', 'Circuit figures');
     // Map with Speed / Sectors pills.
     const o = t.official, hasZones = (o?.zones || []).some(z => (z.normal || z).i != null && z.i_to != null)
       || [o?.overtake?.detection, o?.overtake?.activation, ...(o?.detection || [])].some(p => p?.i != null);
@@ -1540,6 +1584,7 @@
       sr.append(tb);
       sideStack.append(card('Full-throttle sections', wrap(sr), el('p', 'season-footnote', 'Our own measure, not the FIA\'s: stretches of the fastest qualifying lap flat out (throttle 98% or more) for at least 250 m, longest first; named by the corners either side.')));
     }
+    sideStack.prepend(tiles);
     const two = el('div', 'season-two season-track-two'); two.append(mapCard, sideStack);
     // Corners: the table in two halves side by side (first half of the lap, second half), so a long list stays short.
     const vs = t.corners.list.map(c => c.speed), cLo = Math.min(...vs), cHi = Math.max(...vs);
@@ -1994,7 +2039,8 @@
     }
     const note = el('span', null, 'Times in your time zone.');
     const foot = el('p', 'season-footnote'); foot.append(note, ' Circuit outline and facts: f1-circuits (MIT); history: Jolpica; forecast: Open-Meteo.');
-    hero.append(top, ...(zoneToggle ? [zoneToggle] : []), list, body, foot);
+    if (zoneToggle) top.insertBefore(zoneToggle, count);
+    hero.append(top, list, body, foot);
     return hero;
   }
 
@@ -2537,7 +2583,9 @@
         cell.append(bar); cell.title = parts.map(([d, v]) => `${driverCode(data, d)} ${v}`).join(' · ');
         tr.append(cell);
       }
-      tr.append(el('td', 'num season-strong season-points', String(e.points)), el('td', 'num season-muted', e.position === 1 ? 'Leader' : `−${(leaderPoints - e.points).toFixed(0)}`));
+      const pointsCell = el('td', 'num season-strong season-points', String(e.points));
+      if (leaderPoints > 0) pointsCell.append(pointsGauge(e.points, leaderPoints, colour(e.id)));
+      tr.append(pointsCell, el('td', 'num season-muted', e.position === 1 ? 'Leader' : `−${(leaderPoints - e.points).toFixed(0)}`));
       tb.append(tr);
     }
     table.append(tb);

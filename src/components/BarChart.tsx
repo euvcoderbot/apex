@@ -116,7 +116,7 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
               <div className="performance-bar-label rank-label"><TeamLabel team={r} />{badge ? <small className={r.evidenceWarning ? 'rank-evidence is-warning' : 'rank-evidence'}>{badge}</small> : null}</div>
               <div className="performance-bar-track">
                 {preserveSignedValues ? <i className="performance-zero" style={{left: `${zero.toFixed(2)}%`}} /> : null}
-                <i className="performance-bar" style={{'--bar-color': color(r[colorKey] as string), left: `${left.toFixed(2)}%`, width: `${width.toFixed(2)}%`} as React.CSSProperties} />
+                <i className="performance-bar" data-dir={preserveSignedValues && plotted < 0 ? 'neg' : 'pos'} style={{'--bar-color': color(r[colorKey] as string), left: `${left.toFixed(2)}%`, width: `${width.toFixed(2)}%`} as React.CSSProperties} />
                 {whisker ? (() => { const from = Math.max(lo, whisker[0]), to = Math.min(hi, whisker[1]);
                   return <i className="performance-bar-range" aria-hidden="true" style={{left: `${((from - lo) / span * 100).toFixed(2)}%`, width: `${(Math.max(0, to - from) / span * 100).toFixed(2)}%`}} />; })() : null}
               </div>

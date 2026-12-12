@@ -85,6 +85,22 @@ test('animated calendar menu stays within a short viewport', async ({page}) => {
   await expect(page.locator('#gpOptions')).toBeHidden();
 });
 
+test('report navigation wraps chart names, transfers focus and clears when leaving Cars', async ({page}) => {
+  await isolate(page);
+  await replayFixture(page);
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+  const index = page.getByRole('navigation', {name: 'Charts on this page'});
+  const links = index.getByRole('button');
+  await expect(links.nth(2)).toBeVisible();
+  expect(await links.evaluateAll(nodes => nodes.every(n =>
+    n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1))).toBe(true);
+  await links.nth(2).press('Enter');
+  await expect(page.locator('#performanceResults .perf-chart-heading:visible').nth(2)).toBeFocused();
+  await page.locator('[data-analysis-view="session"]:visible').first().click();
+  await expect(index).toBeHidden();
+});
+
 test('both themes fit desktop and mobile', async ({page}) => {
   await open(page);
   for (const width of [1440, 1024, 760, 390]) {

@@ -1,33 +1,23 @@
-// Generates the colour tokens of an alternative look ("skin") from that design system's own colour tokens, so the look uses the
-// system's real values and variants rather than approximations. The Linear palette below is Linear's published token set, read from
-// linear.app's stylesheet on 2026-11-05 (the --color-* custom properties under [data-theme="dark"] / [data-theme="light"]), plus the
-// brand colours on linear.app/brand. See docs/linear-look.md. The accent is the site's own turquoise (black and turquoise are
-// the house colours, 2026-11-14), in place of Linear's indigo; contrast is met the same way.
-//
-// Each of the app's tokens maps to one Linear token. Only two kinds of change are made, and both are listed in ADJUSTED:
-//   - a colour that fails WCAG AA where the app uses it as text, or behind white text, keeps its hue and chroma and moves in OKLCH
-//     lightness just far enough to pass (Linear's light-theme indigo #7070ff is 3.85:1 with white; the app needs 4.5:1);
-//   - the high-contrast theme (prefers-contrast: more) pulls the dimmer text tiers toward the label colour and strengthens borders.
-//
-//   node scripts/generate-skin.mjs            rewrites the generated block in skins.css
-//   node scripts/generate-skin.mjs --check    fails if skins.css is out of date
+// Apex workspace palette. The Linear surface roles are preserved in both themes.
+// The graphite canvas separates team colours from the cool neutral controls.
+// Run node scripts/generate-skin.mjs after changing either palette.
 import {readFileSync, writeFileSync} from 'node:fs';
 
 export const SKINS = {
   linear: {
-    // Dark: verified in the signed-in Linear app (2026-11-10; docs/linear-design-spec.md §1). Light: Linear's published tokens.
+    // Linear role names keep the same contrast and high-contrast checks.
     dark: {
-      'bg-level-0': '#09090a', 'bg-panel': '#121213', 'bg-level-2': '#191a1b', 'bg-secondary': '#1b1c1d', 'bg-tertiary': '#232325',
-      'bg-quaternary': '#29292b', 'bg-translucent': '#ffffff0d', 'border-secondary': '#28282b', 'border-translucent': '#ffffff0d',
-      'border-translucent-strong': '#ffffff14', 'text-primary': '#ffffff', 'text-secondary': '#e3e4e6', 'text-tertiary': '#959597',
-      'text-quaternary': '#565759', 'brand-bg': '#14b8a6', accent: '#2dd4bf', 'accent-tint': '#0f2624', 'link-primary': '#5eead4',
+      'bg-level-0': '#0a0e13', 'bg-panel': '#10151c', 'bg-level-2': '#171e27', 'bg-secondary': '#1e2732', 'bg-tertiary': '#242f3d',
+      'bg-quaternary': '#2b3847', 'bg-translucent': '#ffffff0d', 'border-secondary': '#344150', 'border-translucent': '#ffffff0d',
+      'border-translucent-strong': '#ffffff14', 'text-primary': '#ffffff', 'text-secondary': '#e2e9f2', 'text-tertiary': '#a3b0c0',
+      'text-quaternary': '#68798e', 'brand-bg': '#14b8a6', accent: '#2dd4bf', 'accent-tint': '#102c2c', 'link-primary': '#5eead4',
       green: '#27a644', red: '#eb5757', yellow: '#f0bf00', 'overlay-primary': '#000000d9',
     },
     light: {
-      'bg-level-0': '#ffffff', 'bg-panel': '#ffffff', 'bg-secondary': '#f9f8f9', 'bg-tertiary': '#f4f2f4', 'bg-quaternary': '#eeedef',
+      'bg-level-0': '#ffffff', 'bg-panel': '#ffffff', 'bg-secondary': '#f0f4f8', 'bg-tertiary': '#eaf0f6', 'bg-quaternary': '#eeedef',
       'bg-quinary': '#e9e8ea', 'bg-translucent': '#00000005', 'border-tertiary': '#dcdbdd', 'border-translucent': '#0000000d',
-      'border-translucent-strong': '#00000014', 'text-primary': '#282a30', 'text-secondary': '#3c4149', 'text-tertiary': '#6f6e77',
-      'text-quaternary': '#86848d', 'brand-bg': '#14b8a6', accent: '#14b8a6', 'accent-tint': '#e8faf7', 'link-primary': '#0d9488',
+      'border-translucent-strong': '#00000014', 'text-primary': '#121e2d', 'text-secondary': '#304157', 'text-tertiary': '#53657c',
+      'text-quaternary': '#738297', 'brand-bg': '#14b8a6', accent: '#006457', 'accent-tint': '#e8faf7', 'link-primary': '#006457',
       green: '#27a644', red: '#eb5757', yellow: '#f0bf00', 'overlay-primary': '#ffffffa6',
     },
   },

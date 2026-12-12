@@ -84,6 +84,13 @@ test('Live views share one row on a phone', async ({page}) => {
   expect(new Set(tops).size).toBe(1);
   const fits = await views.evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth + 1));
   expect(fits).toBe(true);
+  const tower = page.locator('.live-tower .live-table-wrap');
+  const driver = tower.locator('tr[data-number="1"] td:nth-child(2)');
+  const start = await driver.boundingBox();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await tower.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await expect.poll(() => tower.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  expect((await driver.boundingBox()).x).toBeCloseTo(start.x, 0);
   expect(errors).toEqual([]);
 });
 

@@ -1,5 +1,16 @@
 # Linear design specification for F1 Apex Data
 
+## Apex workspace adaptations
+
+The product uses the same surface roles with an Apex palette. The measurements below document the reference. The generated values in `scripts/generate-skin.mjs` and the component rules in `skins.css` define the product.
+
+- Graphite surfaces use #0a0e13 for the rail, #10151c for the panel and #171e27 for cards. Light uses #f0f4f8 around white content. The Black appearance remains available. Turquoise identifies selection and position. Team and timing colours retain their data meanings.
+- Desktop content uses 20 px gutters and 14 px between Season groups. Phones use 12 px gutters. Cards use 8 px corners, segmented buttons 6 px. Table rows stay at 36 px. A five-row guide helps readers follow long results lists.
+- Driver and team points rails scale independently to each table leader. The adjacent numbers remain authoritative. Signed comparisons put their markers at the value end of the bar. The dashed vertical guide on the lap chart follows compared laps.
+- Keep the full set of measurements, race details and controls on narrow screens. Allow horizontal movement within data tables. Compare populated views at 390 and 1440 px in both themes when changing these rules.
+
+## Measured reference
+
 The single specification every visible element of this site follows. Every value says where it comes from:
 
 - **[A] Verified in the app:** measured in the signed-in Linear web app on 2026-11-10 (Chrome, dark theme, 1043×959 viewport):

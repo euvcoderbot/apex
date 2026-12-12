@@ -796,7 +796,11 @@
     $(page, 'subtitle').textContent = [s.circuit, s.status].filter(Boolean).join(' · ') || ((state.drivers || []).length ? 'Session timing' : 'Waiting for timing data.');
     const lap = $(page, 'lap');
     lap.hidden = !state.lap?.current;
-    if (!lap.hidden) lap.textContent = `Lap ${state.lap.current}${state.lap.total ? ' / ' + state.lap.total : ''}`;
+    if (!lap.hidden) {
+      lap.textContent = `Lap ${state.lap.current}${state.lap.total ? ' / ' + state.lap.total : ''}`;
+      if (state.lap.total > 0) lap.style.setProperty('--lap-progress', Math.min(100, 100 * state.lap.current / state.lap.total) + '%');
+      else lap.style.removeProperty('--lap-progress');
+    }
     const clock = $(page, 'clock');
     clock.hidden = !state.clock?.remaining;
     if (!clock.hidden) clock.textContent = state.clock.remaining + ' left';
@@ -1127,8 +1131,11 @@
     });
     svg.addEventListener('pointerleave', () => { if (document.activeElement !== svg) show(null); });
     svg.addEventListener('blur', () => show(null));
+    // A replay tick can replace the focused chart between two arrow presses.
+    const focused = box.contains(document.activeElement), lap = gapCursor;
     box.replaceChildren(svg);
-    if (gapCursor != null) show(Math.max(first, Math.min(last, gapCursor)));
+    if (focused) svg.focus({preventScroll: true});
+    if (lap != null) show(Math.max(first, Math.min(last, lap)));
   }
   // Each driver's tyre stints across the race so far, in the site's compound colours, with the stops between them.
   function renderStints(drivers) {

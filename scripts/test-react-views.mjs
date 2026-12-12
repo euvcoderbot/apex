@@ -68,6 +68,13 @@ test('results overview table follows the chart measure, independent of detailed-
   assert.ok(table.indexOf('Ferrari') < table.indexOf('Cadillac'));
 });
 
+test('signed bar end markers follow the value on either side of zero', () => {
+  const html = render(views.BarChart, {rows: [{team: 'A', value: -2}, {team: 'B', value: 1}],
+    options: {preserveSignedValues: true}});
+  assert.match(html, /data-dir="neg"[^>]+left:0.00%;width:66.67%/);
+  assert.match(html, /data-dir="pos"[^>]+left:66.67%;width:33.33%/);
+});
+
 test('bar chart rebases to the best entrant and marks provisional values', () => {
   const html = render(views.BarChart, {rows: [{team: 'A', value: 1.5, color: '#00ff00'}, {team: 'B', value: 1.0, traceProvisional: true}], options: {unit: '%'}});
   assert.ok(html.indexOf('>B<') < html.indexOf('>A<'), 'best first');

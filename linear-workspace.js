@@ -108,11 +108,53 @@
     const performance = document.querySelector('[data-analysis-view="performance"]')?.getAttribute('aria-selected') === 'true';
     rail.dataset.view = performance ? 'performance' : 'session';
   }
+  // The report is replaced as the selected events arrive. Observe only its
+  // headings, without rebuilding the links on hover, focus or chart animation.
+  function reportIndex() {
+    const report = document.getElementById('performanceResults');
+    if (!report) return;
+    let frame, headings = [];
+    const index = document.createElement('nav');
+    index.className = 'report-index';
+    index.setAttribute('aria-label', 'Charts on this page');
+    const refresh = () => {
+      frame = 0;
+      const charts = report.offsetWidth && !rail.hidden && innerWidth > 760
+        ? [...report.querySelectorAll('.perf-chart-heading')].filter(h => h.offsetHeight && h.textContent.trim()) : [];
+      if (charts.length === headings.length && charts.every((h, i) =>
+        h === headings[i] && h.textContent.trim() === index.children[i + 1]?.textContent)) return;
+      headings = charts;
+      if (charts.length < 2) { index.remove(); return; }
+      const title = document.createElement('strong');
+      title.textContent = 'On this page';
+      index.replaceChildren(title);
+      charts.forEach((heading, i) => {
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.dataset.index = String(i + 1).padStart(2, '0');
+        link.textContent = heading.textContent.trim();
+        link.addEventListener('click', () => {
+          heading.tabIndex = -1;
+          heading.focus({preventScroll: true});
+          heading.scrollIntoView({block: 'start'});
+        });
+        index.append(link);
+      });
+      if (!index.isConnected) rail.append(index);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
+    new ResizeObserver(schedule).observe(report);
+    new MutationObserver(records => {
+      if (records.some(record => (record.target.parentElement?.closest('.perf-chart-heading') ||
+        record.target.matches?.('.perf-chart-heading')) || [...record.addedNodes, ...record.removedNodes].some(node =>
+        node.matches?.('.perf-chart-heading') || node.querySelector?.('.perf-chart-heading')))) schedule();
+    }).observe(report, {childList: true, characterData: true, subtree: true});
+  }
   function mount() {
     rail = document.createElement('aside'); rail.id = 'linearWorkspace'; rail.setAttribute('aria-label', 'Apex workspace'); rail.hidden = true;
     // Static authored markup only; labels from data always use textContent.
     // Linear's sidebar: a workspace row with a compact search trigger + shortcut hint, 28 px rows, and collapsible section headings.
-    rail.innerHTML = '<div class="linear-workspace-top"><div class="linear-workspace-brand"><img src="assets/f1apex-icon-32.png" alt="" width="18" height="18"><strong>Apex Data</strong></div>'
+    rail.innerHTML = '<div class="linear-workspace-top"><div class="linear-workspace-brand"><span class="apex-mark" aria-hidden="true"></span><strong>Apex Data</strong></div>'
       + `<button type="button" class="linear-search" aria-haspopup="dialog" aria-label="Search commands · ${modKey}" title="Search commands · ${modKey}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><kbd class="linear-kbd">${modKey}</kbd></button></div>`
       // The sections (Home, Session analysis, Car performance, Season, Tracks): a plain list, no heading over it.
       + '<div class="linear-rail-section is-plain" data-section="analysis"><div id="linearSection-analysis" class="linear-section-body"><div class="linear-navigation"></div></div></div>'
@@ -126,6 +168,7 @@
       document.getElementById(heading.getAttribute('aria-controls')).hidden = !open;
     });
     document.querySelector('.site-header').before(rail);
+    reportIndex();
     rail.querySelector('.linear-search').addEventListener('click', openCommands);
     // The whole filter chip opens its menu ("Season 2026 ⌄"), not only the value part.
     document.addEventListener('click', event => {

@@ -109,7 +109,7 @@
     const execution = quick.sort((a, b) => a.left - b.left)[0];
     const leftOver = rows.filter(r => Number.isFinite(r.left)).sort((a, b) => b.left - a.left)[0];
     const trap = pick('trap', (a, b) => b - a);
-    const tile = (label, row, value, note) => row ? `<div class="overview-tile"><small>${label}</small><b>${esc(value)}</b><span>${teamLogoMarkup(row.team, row.number)}${esc(row.code)}${note ? `<em>${esc(note)}</em>` : ''}</span></div>` : '';
+    const tile = (label, row, value, note) => row ? `<div class="overview-tile" style="--entrant:${esc(colourOf(row.code))}"><small>${label}</small><b>${esc(value)}</b><span>${teamLogoMarkup(row.team, row.number)}${esc(row.code)}${note ? `<em>${esc(note)}</em>` : ''}</span></div>` : '';
     return [
       tile('Fastest lap', fastest, fastest && fmtLap(fastest.best)),
       tile('Best ideal lap', ideal, ideal && fmtLap(ideal.ideal), 'sum of best sectors'),
@@ -208,6 +208,16 @@
     const decimals = step >= 1 ? 0 : step >= .5 ? 1 : 2;
     const tick = t => kit.lapClock(t, decimals);
     for (let t = yLo; t <= yHi + 1e-9; t += step) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="axis" x="${L - 8}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${esc(tick(t))}</text>`;
+    // One guide per selected lap, even when two drivers share the lap number.
+    // Keep the hit regions and the underlying distance/time scales intact.
+    const selectedLaps = new Set();
+    for (const item of loaded) {
+      if (series.some(s => s.code === item.code && s.laps.some(l => l.lap === item.lap))) selectedLaps.add(item.lap);
+    }
+    for (const lap of selectedLaps) {
+      const px = x(lap).toFixed(1);
+      svg += `<line class="compared-guide" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}" aria-hidden="true"/>`;
+    }
     const lapStep = lapAxisStep(lapHi - lapLo, W - L - R, 10);
     for (let lap = lapLo; lap <= lapHi; lap += lapStep) svg += `<text class="axis" x="${x(lap).toFixed(1)}" y="${H - 8}" text-anchor="middle">${lap}</text>`;
     for (const s of series) {
@@ -437,7 +447,7 @@
     if (overviewView === 'spread') content = `<div class="overview-chart"><h3>Lap time distribution</h3>${lapDistribution()}</div>`;
     else if (overviewView === 'race') content = raceCharts() || '<p class="section-empty">Race order needs at least two recorded laps.</p>';
     else if (overviewView === 'field') content = sessionSummary();
-    else content = `<div class="overview-chart"><h3>Lap times</h3>${lapChart()}</div>`;
+    else content = `<div class="overview-chart overview-laps"><h3>Lap times</h3>${lapChart()}</div>`;
     const html = `<div class="section-heading analysis-heading overview-heading"><h2 id="sessionOverviewTitle">Session overview</h2>
       <div class="performance-scope-toggle" role="group" aria-label="Session evidence">${buttons}</div></div>
       <div class="overview-readout">${readout(rows)}</div>
