@@ -49,7 +49,7 @@
   // driver's best (a lap behind a safety car or in traffic is not their pace). Consistency is the spread of the middle half
   // of those laps (interquartile range): smaller is steadier.
   let summaryOpen = false;
-  let timeSummaryOpen = false;   // Time gained and lost starts folded; the choice holds while laps change.
+  let timeSummaryOpen = true;    // Where the time went starts open; folding it holds while laps change.
   const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h'};
   let summarySort = {key: 'best', descending: false};
   function sessionSummary() {
@@ -467,15 +467,54 @@
     }).filter(Boolean);
   }
 
+  // Why a section changed hands, read from both laps over the same stretch of track: where the brakes go on, the
+  // minimum speed and where full throttle returns for a corner; top speed for a straight. Car data comes about four times
+  // a second (some 20 m apart at 300 km/h), so brake and throttle points count only from 10 m and read "about"; the
+  // traces are interpolated the same way for both laps. Only reasons that point the same way as the time are given.
+  function sectionReasons(reference, samples, zone, totalDistance) {
+    if (!(zone.end > zone.start) || !(totalDistance > 0)) return [];
+    const value = (lap, fraction, field) => traceTelemetryValue(lap, fraction, field);
+    const step = 2 / totalDistance, metres = fraction => fraction * totalDistance;
+    const first = (lap, from, to, test) => {
+      for (let f = from; f <= to; f += step) { const v = value(lap, f, test.field); if (Number.isFinite(v) && test.ok(v)) return f; }
+      return null;
+    };
+    const reasons = [];
+    if (zone.kind === 'corner') {
+      const own = cornerSpeedMinimum(samples, zone), ref = cornerSpeedMinimum(reference, zone);
+      if (!own || !ref) return [];
+      const brake = {field: 'Brake', ok: v => v >= 50}, full = {field: 'Throttle', ok: v => v >= 95};
+      const ownBrake = first(samples, zone.start, own.fraction, brake), refBrake = first(reference, zone.start, ref.fraction, brake);
+      if (ownBrake != null && refBrake != null) {
+        const later = metres(ownBrake - refBrake);
+        if (Math.abs(later) >= 10) reasons.push({good: later > 0, text: `brakes about ${Math.round(Math.abs(later))} m ${later > 0 ? 'later' : 'earlier'}`});
+      }
+      const faster = own.speed - ref.speed;
+      if (Math.abs(faster) >= 2) reasons.push({good: faster > 0, text: `${Math.round(Math.abs(faster))} km/h ${faster > 0 ? 'faster' : 'slower'} at the slowest point`});
+      const ownPower = first(samples, own.fraction, zone.end, full), refPower = first(reference, ref.fraction, zone.end, full);
+      if (ownPower != null && refPower != null) {
+        const sooner = metres(refPower - ownPower);
+        if (Math.abs(sooner) >= 10) reasons.push({good: sooner > 0, text: `full throttle about ${Math.round(Math.abs(sooner))} m ${sooner > 0 ? 'sooner' : 'later'}`});
+      }
+    } else {
+      const top = lap => { let best = -Infinity; for (let f = zone.start; f <= zone.end; f += step) best = Math.max(best, value(lap, f, 'Speed') ?? -Infinity); return best; };
+      const quicker = top(samples) - top(reference);
+      if (Number.isFinite(quicker) && Math.abs(quicker) >= 2) reasons.push({good: quicker > 0, text: `${Math.round(Math.abs(quicker))} km/h ${quicker > 0 ? 'higher' : 'lower'} top speed`});
+    }
+    return reasons;
+  }
+
   function renderTimeSummary() {
-    const minimums = document.querySelector('#cornerMetricGrid > .corner-every');
-    if (!minimums) return;
+    const content = document.querySelector('#telemetryContent > .telemetry-analysis-grid');
+    if (!content) return;
     let root = document.getElementById('timeSummary');
-    if (!root) {
-      root = document.createElement('div');
+    if (!root || root.nextElementSibling !== content) {
+      root?.remove();
+      root = document.createElement('section');
       root.id = 'timeSummary';
       root.className = 'time-summary';
-      minimums.after(root);
+      root.setAttribute('aria-label', 'Where the time went');
+      content.before(root);
     }
     const reference = loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
     if (loaded.length < 2 || !reference?.length || typeof adaptiveCornerZones !== 'function') { root.hidden = true; root.innerHTML = ''; return; }
@@ -487,8 +526,10 @@
       if (!samples?.length || lap.real?.out_lap || loaded[0].real?.out_lap) return [];
       const parts = timeBreakdown(reference, samples, zones);
       if (!parts.length) return [];
-      const losses = parts.filter(p => p.delta > 0.005).sort((a, b) => b.delta - a.delta).slice(0, 3);
-      const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3);
+      const explain = part => ({...part, why: sectionReasons(reference, samples, zones[part.index], totalDistance)
+        .filter(reason => reason.good === part.delta < 0).slice(0, 2).map(reason => reason.text)});
+      const losses = parts.filter(p => p.delta > 0.005).sort((a, b) => b.delta - a.delta).slice(0, 3).map(explain);
+      const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3).map(explain);
       const corners = parts.filter(p => p.kind === 'corner').reduce((a, p) => a + p.delta, 0);
       const straights = parts.filter(p => p.kind === 'straight').reduce((a, p) => a + p.delta, 0);
       return [{lap, losses, gains, corners, straights}];
@@ -496,7 +537,8 @@
     const largestShown = Math.max(0, ...readouts.flatMap(({losses, gains}) => [...losses, ...gains].map(part => Math.abs(part.delta))));
     const list = (items, tone) => items.length ? items.map(part => {
       const share = (100 * Math.abs(part.delta) / largestShown).toFixed(2);
-      return `<li class="${tone}"><button type="button" data-inspect-zone="${part.index}"><b>${esc(part.label)}</b><span class="time-summary-meter" aria-hidden="true"><i style="width:${share}%"></i></span><span>${signedS(part.delta)}</span><span class="visually-hidden">: show on the map</span></button></li>`;
+      const why = part.why.length ? `<small class="time-summary-why">${esc(part.why.join(' · '))}</small>` : '';
+      return `<li class="${tone}"><button type="button" data-inspect-zone="${part.index}"><b>${esc(part.label)}</b><span class="time-summary-meter" aria-hidden="true"><i style="width:${share}%"></i></span><span>${signedS(part.delta)}</span><span class="visually-hidden">: show it on the charts and the map</span></button>${why}</li>`;
     }).join('') : '<li class="is-none">None over 0.005 s</li>';
     const cards = readouts.map(({lap, losses, gains, corners, straights}) => {
       return `<article class="time-summary-card" style="--team:${esc(getLapColor(lap))}">
@@ -515,17 +557,17 @@
       if (!document.querySelector(selector)) return;
       selectedCornerIndices = new Set([index]);
       automaticStraightIndices.clear();
-      document.querySelector('[data-inspector-tab="track"]')?.click();
       const disclosure = document.getElementById('cornerAnalysisToggle');
       if (disclosure?.getAttribute('aria-expanded') === 'false') disclosure.click();
       renderCornerAnalysis();
       renderMiniSectorMap();
-      drawAll();
+      // Zoom the traces to the section with some track either side; Full lap returns to the whole lap.
+      const zone = zones[index], pad = Math.max(.01, (zone.end - zone.start) * .35);
+      if (!(typeof setTraceZoom === 'function' && setTraceZoom(zone.start - pad, zone.end + pad))) drawAll();
       document.getElementById('cornerPickerRow').open = true;
-      document.querySelector(selector)?.focus();
     };
     root.hidden = !cards.length;
-    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Time gained and lost</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
     if (root.dataset.summaryHtml !== html) {
       root.dataset.summaryHtml = html;
       root.innerHTML = html;

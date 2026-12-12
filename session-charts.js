@@ -1474,6 +1474,20 @@ function drawRealChart(name) {
     ctx.stroke();
   });
 
+  // The selected corners or straights, shaded across every trace (the map shows the same stretch).
+  if (selectedCornerIndices.size && typeof currentCornerZones === 'function') {
+    const current = currentCornerZones();
+    ctx.save();
+    ctx.fillStyle = theme.gridStrong;
+    ctx.globalAlpha = .32;
+    for (const window of current ? selectedCornerWindows(current.zones) : []) {
+      const from = Math.max(window.start, viewStart), to = Math.min(window.end, viewEnd);
+      if (to <= from) continue;
+      ctx.fillRect(xForFraction(from), bounds.top, xForFraction(to) - xForFraction(from), rect.height - bounds.bottom - bounds.top);
+    }
+    ctx.restore();
+  }
+
   if (name === 'Speed trace' && sectorBoundaries.length === 2) {
     const ranges = [[0, sectorBoundaries[0], 'Sector 1'], [sectorBoundaries[0], sectorBoundaries[1], 'Sector 2'], [sectorBoundaries[1], 1, 'Sector 3']];
     ctx.fillStyle = theme.text;

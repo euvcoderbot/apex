@@ -367,9 +367,10 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(13);
   }
-  await expect(page.locator('#cornerMetricGrid > .corner-every + #timeSummary summary')).toHaveText('Time gained and lost');
-  await expect(page.locator('#timeSummary details.time-summary-disclosure')).not.toHaveAttribute('open', '');
-  await page.locator('#timeSummary summary').click();
+  // Where the time went sits above the traces, open, with each line's reason from the two laps.
+  await expect(page.locator('#telemetryContent > #timeSummary + .telemetry-analysis-grid')).toHaveCount(1);
+  await expect(page.locator('#timeSummary summary')).toHaveText('Where the time went');
+  await expect(page.locator('#timeSummary details.time-summary-disclosure')).toHaveAttribute('open', '');
   await expect(action).toBeVisible();
   const summary = page.locator('#timeSummary');
   const bars = await summary.locator('.time-summary-meter i').evaluateAll(nodes=>nodes.map(node=>parseFloat(node.style.width)));
@@ -392,7 +393,9 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   await action.press('Enter');
   const picked = page.locator(`#cornerPickerRow [data-corner-index="${index}"]`);
   await expect(picked).toHaveAttribute('aria-pressed', 'true');
-  await expect(picked).toBeFocused();
+  // The traces zoom to that section; focus stays on the line that was chosen.
+  await expect(page.locator('#traceZoomReadout')).not.toHaveText('Full lap');
+  await expect(action).toBeFocused();
   expect(errors).toEqual([]);
 });
 

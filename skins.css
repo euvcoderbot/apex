@@ -751,13 +751,15 @@
 }
 :root[data-skin="linear"] .time-summary-card { container: time-gaps / inline-size; }
 :root[data-skin="linear"] .time-summary-card > header { margin-bottom: 8px; }
-@container time-gaps (width < 310px) {
+@container time-gaps (width < 420px) {
   :root[data-skin="linear"] .time-summary-lists { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 :root[data-skin="linear"] .time-summary-lists button[data-inspect-zone] > b { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 :root[data-skin="linear"] .time-summary-meter { display: block; height: 4px; border-radius: 2px; background: var(--lin-hairline); }
 :root[data-skin="linear"] .time-summary-meter > i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
 :root[data-skin="linear"] .time-summary-meter + span { text-align: end; }
+:root[data-skin="linear"] .time-summary-lists li:has(> .time-summary-why) { flex-direction: column; align-items: stretch; }
+:root[data-skin="linear"] .time-summary-why { display: block; margin: -4px 0 4px; padding-inline: 4px; font: 450 11px/1.35 var(--ui-font); color: var(--ui-tertiary); }
 :root[data-skin="linear"] .time-summary-pair::before { border-radius: 50%; background: var(--team, var(--ui-accent)); }
 :root[data-skin="linear"] .time-summary-totals dd { color: var(--ui-secondary); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .time-summary-lists button[data-inspect-zone] > span { white-space: nowrap; }
