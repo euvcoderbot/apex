@@ -331,7 +331,10 @@ function renderCornerAnalysis() {
       const offset = every.querySelector('.corner-every-wrap').scrollLeft;
       renderCornerAnalysis();
       renderMiniSectorMap();
-      drawAll();
+      // One corner chosen: zoom the traces to it with some track either side. Clearing it returns to the whole lap.
+      const only = selectedCornerIndices.size === 1 ? zones[[...selectedCornerIndices][0]] : null;
+      const pad = only ? Math.max(.01, (only.end - only.start) * .35) : 0;
+      if (!(only ? setTraceZoom(only.start - pad, only.end + pad) : !selectedCornerIndices.size && setTraceZoom(0, 1))) drawAll();
       const next = root.querySelector('.corner-every-wrap');
       if (next) {
         next.scrollLeft = offset;

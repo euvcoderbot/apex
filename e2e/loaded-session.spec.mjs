@@ -437,3 +437,16 @@ test('loaded charts remain contained at a narrow viewport',async({page})=>{
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
   expect(overflow).toBe(false);expect(errors).toEqual([]);
 });
+
+test('choosing one corner in the minimum-speed table zooms the traces to it, and clearing it shows the whole lap', async ({page}) => {
+  const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
+  await page.locator('#cornerMetricGrid .corner-every').evaluate(details => { details.open = true; });
+  const pick = page.locator('[data-corner-every]').nth(1);
+  await pick.scrollIntoViewIfNeeded();
+  await pick.click();
+  await expect(page.locator('[data-corner-every]').nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#traceZoomReadout')).not.toHaveText('Full lap');
+  await page.locator('[data-corner-every]').nth(1).click();
+  await expect(page.locator('#traceZoomReadout')).toHaveText('Full lap');
+  expect(errors).toEqual([]);
+});
