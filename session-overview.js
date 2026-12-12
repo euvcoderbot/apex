@@ -521,13 +521,21 @@
     const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
     const totalDistance = circuit ? referenceDistance() : reference[reference.length - 1].Distance || 1;
     const zones = sessionPerformanceZones(adaptiveCornerZones(resolveCornerMarkers(circuit?.samples || reference, totalDistance, circuitCornerMarkers?.() || loaded[0].cornerMarkers)), totalDistance);
+    // Gaps of a second or more in a lap's car data: the trace is drawn straight (dashed) across them, so a brake point or
+    // the slowest point inside one can be missed. Named on the panel, and a section that holds one says so.
+    const zoneAt = fraction => zones.find(z => z.end > z.start && fraction >= z.start && fraction < z.end);
+    const zoneName = z => !z ? '' : z.kind === 'corner' ? cornerLabel(z) : (z.label || '').replace(/^Straight /, '');
+    const longGaps = lap => (typeof telemetrySourceGapRanges === 'function' ? telemetrySourceGapRanges(telemetryCache.get(telemetryKey(lap)) || []) : [])
+      .filter(gap => gap.interval >= 1);
+    const gapsOf = new Map(loaded.map(lap => [lap, longGaps(lap)]));
+    const gapIn = (zone, laps) => laps.some(lap => (gapsOf.get(lap) || []).some(gap => gap.end > zone.start && gap.start < zone.end));
     const readouts = loaded.slice(1).flatMap(lap => {
       const samples = telemetryCache.get(telemetryKey(lap));
       if (!samples?.length || lap.real?.out_lap || loaded[0].real?.out_lap) return [];
       const parts = timeBreakdown(reference, samples, zones);
       if (!parts.length) return [];
-      const explain = part => ({...part, why: sectionReasons(reference, samples, zones[part.index], totalDistance)
-        .filter(reason => reason.good === part.delta < 0).slice(0, 2).map(reason => reason.text)});
+      const explain = part => ({...part, why: gapIn(zones[part.index], [loaded[0], lap]) ? ['gap in the car data here: read with care']
+        : sectionReasons(reference, samples, zones[part.index], totalDistance).filter(reason => reason.good === part.delta < 0).slice(0, 2).map(reason => reason.text)});
       const losses = parts.filter(p => p.delta > 0.005).sort((a, b) => b.delta - a.delta).slice(0, 3).map(explain);
       const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3).map(explain);
       const corners = parts.filter(p => p.kind === 'corner').reduce((a, p) => a + p.delta, 0);
@@ -567,7 +575,13 @@
       document.getElementById('cornerPickerRow').open = true;
     };
     root.hidden = !cards.length;
-    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    const gapNotes = loaded.flatMap(lap => (gapsOf.get(lap) || []).map(gap => {
+      const place = zoneName(zoneAt((gap.start + gap.end) / 2));
+      const where = !place ? '' : /^(before|after) /.test(place) ? ` ${place}` : place.includes('–') ? ` on ${place}` : ` at ${place}`;
+      return `${lapName(lap)} L${lap.lap} ${gap.interval.toFixed(1)} s${where}`;
+    }));
+    const trust = gapNotes.length ? `<p class="data-trust-note" role="note"><b>Gaps in the car data</b> ${esc(gapNotes.join(' · '))}. Traces are dashed across them; a brake point or slowest point inside may be missed.</p>` : '';
+    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
     if (root.dataset.summaryHtml !== html) {
       root.dataset.summaryHtml = html;
       root.innerHTML = html;

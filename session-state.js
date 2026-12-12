@@ -765,11 +765,22 @@ async function readApiResponse(response) {
 // A lap kept from another year at the same circuit (session-loader.js, carriedLaps) has an `origin`: its year, session,
 // driver and sector bests, frozen when it was loaded. Its key names the year, so VER lap 12 of 2024 and of 2025 are two laps.
 function telemetryKey(lap) {
-  return `${lap.origin ? lap.origin.year + '/' : ''}${lap.code}:${lap.lap}`;
+  return `${lap.origin ? `${lap.origin.year}${lap.origin.session ? ' ' + lap.origin.session : ''}/` : ''}${lap.code}:${lap.lap}`;
 }
-// How a lap's driver is written wherever laps from two years can meet: "VER" in its own session, "VER 2024" when kept.
+// Short session names for kept laps: "Practice 2" → FP2, "Sprint Qualifying" → SQ.
+function shortSessionName(name) {
+  const text = String(name || '');
+  const practice = /^Practice (\d)$/i.exec(text);
+  return practice ? 'FP' + practice[1] : ({'Qualifying': 'Q', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SQ'})[text] || text;
+}
+// How a lap's driver is written wherever laps from two sessions can meet: "VER" in its own session, "VER 2024" when kept
+// from another year, "VER FP2" from another session of this year, "VER 2024 Q" when both differ.
 function lapName(lap) {
-  return lap.origin ? `${lap.code} ${lap.origin.year}` : lap.code;
+  if (!lap.origin) return lap.code;
+  const parts = [lap.code];
+  if (lap.origin.year !== sessionYear) parts.push(lap.origin.year);
+  if (lap.origin.session && lap.origin.session !== loadedSessionName) parts.push(shortSessionName(lap.origin.session));
+  return parts.length > 1 ? parts.join(' ') : `${lap.code} ${lap.origin.year}`;
 }
 // The driver as entered in the lap's own session (a kept lap's team can differ from this year's).
 function lapDriver(lap) {
