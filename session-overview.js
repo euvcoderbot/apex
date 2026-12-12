@@ -50,7 +50,7 @@
   // of those laps (interquartile range): smaller is steadier.
   let summaryOpen = false;
   let timeSummaryOpen = false;   // Time gained and lost starts folded; the choice holds while laps change.
-  const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h'};
+  const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h', median: 'Median', clean: 'Clean', laps: 'Laps', stints: 'Stints'};
   let summarySort = {key: 'best', descending: false};
   function sessionSummary() {
     const rows = [...realDrivers.values()].map(d => {
@@ -66,6 +66,7 @@
     const hasTrap = rows.some(r => Number.isFinite(r.trap));
     const lead = rows[0].best, best = key => Math.min(...rows.map(r => r[key]).filter(Number.isFinite));
     const top = {ideal: best('ideal'), median: best('median'), spread: best('spread')}, trapTop = Math.max(...rows.map(r => r.trap).filter(Number.isFinite));
+    const maxGap = rows.at(-1).best - lead;
     const ranked = rows.map((row, i) => ({...row, rank: i + 1})).sort((a, b) => {
       const x = a[summarySort.key], y = b[summarySort.key];
       if (!Number.isFinite(x)) return Number.isFinite(y) ? 1 : 0;
@@ -85,16 +86,16 @@
       return `<button type="button" class="session-best-lap" data-best-driver="${esc(row.code)}" data-best-lap="${row.bestLap}" aria-pressed="${pressed}" aria-label="${value}, ${esc(row.code)} fastest lap, lap ${row.bestLap}">${value}</button>`;
     };
     const body = ranked.map(r => `<tr><td class="num season-muted">${r.rank}</td><th scope="row"><span class="session-summary-driver">${teamLogoMarkup(r.team, r.number)}${esc(r.code)}</span></th>`
-      + `<td class="num${r.rank === 1 ? ' is-best' : ''}">${compareBest(r)}</td><td class="num">${r.rank === 1 ? '—' : signedS(r.best - lead).replace(' s', '')}</td>`
+      + `<td class="num${r.rank === 1 ? ' is-best' : ''}">${compareBest(r)}</td><td class="num summary-meter" style="--fraction:${maxGap ? (r.best - lead) / maxGap : 0}">${r.rank === 1 ? '—' : signedS(r.best - lead).replace(' s', '')}</td>`
       + mark(r.ideal, top.ideal, fmtLap) + mark(r.median, top.median, fmtLap) + mark(r.spread, top.spread)
-      + `<td class="num">${Number.isFinite(r.clean) ? Math.round(r.clean * 100) + '%' : '—'}</td>`
+      + `<td class="num summary-meter is-clean" style="--fraction:${r.clean ?? 0}">${Number.isFinite(r.clean) ? Math.round(r.clean * 100) + '%' : '—'}</td>`
       + (hasTrap ? mark(r.trap, trapTop, v => String(Math.round(v))) : '') + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
     return `<details class="session-summary" ${summaryOpen ? 'open' : ''}><summary>Best lap, ultimate lap and consistency</summary>
       <div class="session-summary-wrap" tabindex="0" role="region" aria-label="Session summary"><table class="session-summary-table">
       <thead><tr><th scope="col" class="num" aria-label="Fastest lap rank">#</th><th scope="col">Driver</th>${sortable('best')}<th scope="col" class="num">Gap</th>
-      ${sortable('ideal', 'Sum of the driver’s best sectors')}<th scope="col" class="num" title="Median representative lap">Median</th>
+      ${sortable('ideal', 'Sum of the driver’s best sectors')}${sortable('median', 'Median representative lap')}
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
-      <th scope="col" class="num" title="Share of laps that were representative">Clean</th>${hasTrap ? sortable('trap') : ''}<th scope="col" class="num">Laps</th><th scope="col" class="num">Stints</th></tr></thead>
+      ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}</tr></thead>
       <tbody>${body}</tbody></table></div>
       <p class="session-summary-note">Select a best time to add or remove that lap from your comparison. Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).</p></details>`;
   }
@@ -563,7 +564,7 @@
     const sort = event.target.closest?.('[data-summary-sort]');
     if (sort) {
       const key = sort.dataset.summarySort;
-      summarySort = {key, descending: summarySort.key === key ? !summarySort.descending : key === 'trap'};
+      summarySort = {key, descending: summarySort.key === key ? !summarySort.descending : ['trap', 'clean', 'laps', 'stints'].includes(key)};
       const left = sort.closest('.session-summary-wrap').scrollLeft;
       renderSessionOverview();
       const replacement = host.querySelector(`[data-summary-sort="${CSS.escape(key)}"]`);

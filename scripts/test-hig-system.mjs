@@ -62,10 +62,10 @@ test('motion is brief, never replays on re-render and honours Reduce Motion, Tra
   ].sort());
   // Every translucent fill has an opaque fallback for Reduce Transparency, Increase Contrast and no backdrop-filter.
   for (const fallback of ['@media (prefers-reduced-transparency: reduce), (prefers-contrast: more)', '@supports not (backdrop-filter: blur(1px))']) assert.ok(css.includes(fallback), fallback);
-  // Keep the frame, cards and selected controls on the reviewed graphite and paper palettes.
+  // Keep the frame, cards and selected controls on the reviewed neutral black and paper palettes.
   const tokens = JSON.parse(readFileSync('e2e/__tokens__/tokens.json', 'utf8'));
   const surfaces = theme => ['canvas', 'panel', 'well', 'sidebar', 'toolbar', 'control', 'selected'].map(name => tokens[theme]['--ui-' + name]);
-  assert.deepEqual(surfaces('dark'), ['#0a0e13', '#10151c', '#171e27', '#0a0e13', '#0a0e13', '#1e2732', '#2b3847']);
+  assert.deepEqual(surfaces('dark'), ['#09090a', '#121213', '#191a1b', '#09090a', '#09090a', '#1b1c1d', '#29292b']);
   assert.deepEqual(surfaces('light'), ['#f0f4f8', '#ffffff', '#f0f4f8', '#f0f4f8', '#f0f4f8', '#eaf0f6', '#e9e8ea']);
 });
 

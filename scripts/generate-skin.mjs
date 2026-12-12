@@ -1,5 +1,5 @@
 // Apex workspace palette. The Linear surface roles are preserved in both themes.
-// The graphite canvas separates team colours from the cool neutral controls.
+// The neutral black canvas separates team colours from the neutral controls.
 // Run node scripts/generate-skin.mjs after changing either palette.
 import {readFileSync, writeFileSync} from 'node:fs';
 
@@ -7,10 +7,10 @@ export const SKINS = {
   linear: {
     // Linear role names keep the same contrast and high-contrast checks.
     dark: {
-      'bg-level-0': '#0a0e13', 'bg-panel': '#10151c', 'bg-level-2': '#171e27', 'bg-secondary': '#1e2732', 'bg-tertiary': '#242f3d',
-      'bg-quaternary': '#2b3847', 'bg-translucent': '#ffffff0d', 'border-secondary': '#344150', 'border-translucent': '#ffffff0d',
-      'border-translucent-strong': '#ffffff14', 'text-primary': '#ffffff', 'text-secondary': '#e2e9f2', 'text-tertiary': '#a3b0c0',
-      'text-quaternary': '#68798e', 'brand-bg': '#14b8a6', accent: '#2dd4bf', 'accent-tint': '#102c2c', 'link-primary': '#5eead4',
+      'bg-level-0': '#09090a', 'bg-panel': '#121213', 'bg-level-2': '#191a1b', 'bg-secondary': '#1b1c1d', 'bg-tertiary': '#232325',
+      'bg-quaternary': '#29292b', 'bg-translucent': '#ffffff0d', 'border-secondary': '#28282b', 'border-translucent': '#ffffff0d',
+      'border-translucent-strong': '#ffffff14', 'text-primary': '#ffffff', 'text-secondary': '#e3e4e6', 'text-tertiary': '#959597',
+      'text-quaternary': '#565759', 'brand-bg': '#14b8a6', accent: '#2dd4bf', 'accent-tint': '#0f2624', 'link-primary': '#5eead4',
       green: '#27a644', red: '#eb5757', yellow: '#f0bf00', 'overlay-primary': '#000000d9',
     },
     light: {

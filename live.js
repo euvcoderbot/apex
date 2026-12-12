@@ -153,7 +153,7 @@
           <div class="live-session-body" data-live="sessionBody" hidden></div>
           <div class="live-race-charts" data-live="raceCharts" hidden>
             <section class="live-gap-chart" aria-label="Gap to the leader by lap"><h3>Gap to the leader</h3><div data-live="gapChart"></div>
-              <p class="visually-hidden" data-live="gapReadout" aria-live="polite"></p></section>
+              <p class="live-gap-readout" data-live="gapReadout" aria-live="polite"></p></section>
             <section class="live-stints" aria-label="Tyre stints"><h3>Tyre stints</h3><div data-live="stints"></div></section>
           </div>
           <p class="live-note explanation-only">Pace: mean of the last three clean laps. Gap per lap: seconds against the leader over the same laps (negative is catching). Rejoin: where the car would return, from the pit loss measured at this race's stops (in-lap plus out-lap minus two clean laps).</p>

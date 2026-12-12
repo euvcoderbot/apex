@@ -2148,17 +2148,45 @@ function hydratePerformanceEvidence(detail) {
 root.addEventListener('toggle',event=>{if(event.target.matches('details')&&event.target.open)hydratePerformanceEvidence(event.target);},true);
 // Pointing at an entrant in one ranking marks the same entrant in every other ranking on the view (qualifying beside race
 // pace, teams beside a band), so one team can be followed across the cards without reading each list again.
-let linkedEntrant='';
+let linkedEntrant='', pinnedEntrant='';
+const rankSelector = '#performanceMetricPanel .performance-bar-row[data-entrant]';
+function pinRanking(name) {
+  pinnedEntrant = name === pinnedEntrant ? '' : name;
+  refreshPin();
+}
+function refreshPin() {
+  const rows = [...root.querySelectorAll(rankSelector)];
+  if (!rows.some(row => row.dataset.entrant === pinnedEntrant)) pinnedEntrant = '';
+  for (const row of rows) row.setAttribute('aria-pressed', String(!!pinnedEntrant && row.dataset.entrant === pinnedEntrant));
+  linkedEntrant = null;
+  linkEntrant(pinnedEntrant);
+}
+root.addEventListener('click', event => {
+  const row = event.target.closest(rankSelector);
+  if (row) pinRanking(row.dataset.entrant);
+});
+root.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && pinnedEntrant) { pinRanking(''); return; }
+  if (!event.target.matches(rankSelector) || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  if (!event.repeat) pinRanking(event.target.dataset.entrant);
+});
+new MutationObserver(records => {
+  if (pinnedEntrant && records.some(record => [...record.addedNodes, ...record.removedNodes].some(node =>
+    node.matches?.('.performance-bar-row') || node.querySelector?.('.performance-bar-row')))) refreshPin();
+}).observe(root, {childList: true, subtree: true});
 const linkEntrant=name=>{
+  if(pinnedEntrant)name=pinnedEntrant;
   if(name===linkedEntrant)return;linkedEntrant=name;
   const panel=root.querySelector('#performanceMetricPanel');if(!panel)return;
   panel.classList.toggle('has-linked-entrant',!!name);
   panel.querySelectorAll('.performance-bar-row.is-linked').forEach(row=>row.classList.remove('is-linked'));
+  panel.querySelectorAll('.corner-scatter-pt').forEach(point=>point.classList.toggle('is-linked',!!name && point.dataset.entrant===name));
   if(name)panel.querySelectorAll('.performance-bar-row[data-entrant]').forEach(row=>{if(row.dataset.entrant===name)row.classList.add('is-linked');});
 };
-root.addEventListener('pointerover',event=>{const row=event.target.closest?.('#performanceMetricPanel .performance-bar-row[data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
+root.addEventListener('pointerover',event=>{const row=event.target.closest?.('#performanceMetricPanel [data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
 root.addEventListener('pointerleave',()=>linkEntrant(''));
-root.addEventListener('focusin',event=>{const row=event.target.closest?.('#performanceMetricPanel .performance-bar-row[data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
+root.addEventListener('focusin',event=>{const row=event.target.closest?.('#performanceMetricPanel [data-entrant]');linkEntrant(row?row.dataset.entrant:'');});
 root.addEventListener('input',event=>{
   if(!event.target.matches('[data-evidence-search]'))return;
   const query=event.target.value.trim().toLowerCase();

@@ -77,6 +77,12 @@ test('driver summary sorts the same field and toggles a fastest lap', async ({pa
   const errors = await loaded(page);
   await page.getByRole('button', {name: 'Driver summary', exact: true}).click();
   const table = page.getByRole('region', {name: 'Session summary'});
+  for (const title of ['Median', 'Clean', 'Laps', 'Stints']) {
+    const sort = table.getByRole('button', {name: new RegExp('^' + title)});
+    await sort.click();
+    await expect(table.locator('th[aria-sort]')).toContainText(title);
+  }
+  await expect(table.locator('.summary-meter.is-clean').first()).toBeVisible();
   const best = table.getByRole('button', {name: /VER fastest lap, lap 8/});
   await expect(best).toHaveAttribute('aria-pressed', 'true');
   expect(await table.evaluate(region => {

@@ -214,6 +214,11 @@
 /* Race charts: gap to the leader by lap and tyre stints, under the strategy table. */
 :root[data-skin="linear"] #liveTiming .live-race-charts:not([hidden]) { display: grid; gap: 16px; margin-block-start: 16px; padding-block-start: 12px; border-top: 1px solid var(--lin-hairline); }
 :root[data-skin="linear"] #liveTiming .live-race-charts h3 { margin: 0 0 8px; color: var(--ui-label); font: 500 13px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-gap-readout {
+  margin: 4px 0 0; min-height: 18px; color: var(--ui-secondary); font: 500 12px/18px var(--ui-font);
+  font-variant-numeric: tabular-nums; text-wrap: balance;
+}
+:root[data-skin="linear"] #liveTiming .live-gap-readout:empty::before { content: "Point to a lap or use the arrow keys to inspect gaps"; color: var(--ui-tertiary); }
 :root[data-skin="linear"] #liveTiming .live-gap-svg { display: block; width: 100%; height: auto; overflow: visible; }
 :root[data-skin="linear"] #liveTiming .live-gap-svg:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 6px; }
 :root[data-skin="linear"] #liveTiming .live-gap-grid { stroke: var(--lin-hairline); stroke-width: 1; }

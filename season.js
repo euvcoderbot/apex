@@ -353,15 +353,28 @@
       delete state.views.drivers; show('drivers', {driver: id});
       page.scrollIntoView?.({block: 'start'});
     }, true);
-    // Grids: hovering a cell lights its column's header (the round), so a value in the middle of 24 columns reads at once.
-    let litHead = null;
-    page.addEventListener('pointerover', event => {
-      const cell = event.target.closest?.('.season-grid tbody :is(td, th)');
-      const head = cell && cell.cellIndex > 0 ? cell.closest('table')?.tHead?.rows.at?.(-1)?.cells[cell.cellIndex] || cell.closest('table')?.tHead?.rows[cell.closest('table').tHead.rows.length - 1]?.cells[cell.cellIndex] : null;
-      if (head === litHead) return;
-      litHead?.classList.remove('is-col-lit'); litHead = head || null; litHead?.classList.add('is-col-lit');
-    });
-    page.addEventListener('pointerleave', () => { litHead?.classList.remove('is-col-lit'); litHead = null; });
+    // Follow a round through the grid without recolouring its result cells.
+    let column = [];
+    function traceColumn(target) {
+      const cell = target?.closest?.('.season-grid :is(td,th)');
+      const table = cell?.closest('table');
+      const index = cell?.cellIndex;
+      const head = table?.tHead?.rows[0]?.cells[index];
+      if (head && head === column[0]) return;
+      for (const item of column) item.classList.remove('is-col-lit');
+      column = [];
+      if (!head || !index || cell.colSpan !== 1) return;
+      for (const row of table.rows) {
+        const item = row.cells[index];
+        if (!item || item.colSpan !== 1) continue;
+        column.push(item);
+        item.classList.add('is-col-lit');
+      }
+    }
+    page.addEventListener('pointerover', event => traceColumn(event.target));
+    page.addEventListener('pointerleave', () => traceColumn(null));
+    page.addEventListener('focusin', event => traceColumn(event.target));
+    page.addEventListener('focusout', event => traceColumn(event.relatedTarget));
     page.addEventListener('keydown', event => {
       if (event.key === 'Enter' && event.target.matches?.('.season-who > strong[role="link"]')) { event.preventDefault(); event.target.click(); return; }
       if (event.key !== 'Escape' || state.tab !== 'results' || state.expanded == null || !collapseOpenRow) return;
@@ -999,7 +1012,15 @@
         .filter(([, v]) => v != null).sort((x, y) => x[1] - y[1]).slice(0, 5);
       const best = rows[0]?.[1] ?? 0, ol = formBox.querySelector('ol');
       ol.replaceChildren();
-      for (const [id, v] of rows) { const li = el('li'); li.append(who(data, id, {team: false, family: true}), el('b', null, v - best < 0.0005 ? 'quickest' : `+${(v - best).toFixed(3)} s`)); ol.append(li); }
+      const widest = (rows.at(-1)?.[1] ?? best) - best;
+      for (const [id, v] of rows) {
+        const li = el('li');
+        const gap = v - best;
+        li.append(who(data, id, {team: false, family: true}),
+          pointsGauge(gap < 0.0005 ? 0 : gap, widest, teamColour(data.drivers[id]?.team)),
+          el('b', null, gap < 0.0005 ? 'quickest' : `+${gap.toFixed(3)} s`));
+        ol.append(li);
+      }
       if (!rows.length) ol.append(el('li', 'season-muted', 'Race analysis not available yet.'));
     }).catch(() => { formBox.querySelector('ol').replaceChildren(el('li', 'season-muted', 'Race pace could not be loaded.')); });
     out.push(glance);

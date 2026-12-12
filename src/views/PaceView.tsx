@@ -51,7 +51,7 @@ function PaceComparison({qualy, race}: {qualy: PaceViewProps['qualyChart']; race
           const label = name(x.team), shift = (qRank.get(x) || 0) - (i + 1);
           const summary = `${label}: qualifying ${show(x.q)}, race ${show(x.r)}${shift ? `; ${Math.abs(shift)} place${Math.abs(shift) === 1 ? '' : 's'} ${shift > 0 ? 'higher' : 'lower'} on race pace than in qualifying` : ''}`;
           return (
-            <div key={label} className="performance-bar-row pace-compare-row" role="img" aria-label={summary} title={summary}
+            <div key={label} className="performance-bar-row pace-compare-row" role="button" aria-pressed="false" aria-description="Select to pin across charts. Select again or press Escape to clear." aria-label={summary} title={summary + " · Select to pin across charts"}
               data-chart-value={`Qualifying against race pace:${label}`} data-entrant={label} tabIndex={i === 0 ? 0 : -1}
               style={{'--bar-color': color(x.team.color as string)} as React.CSSProperties}>
               <div className="performance-bar-label rank-label"><TeamLabel team={x.team} />

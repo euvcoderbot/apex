@@ -95,6 +95,14 @@ test('report navigation wraps chart names, transfers focus and clears when leavi
   await expect(links.nth(2)).toBeVisible();
   expect(await links.evaluateAll(nodes => nodes.every(n =>
     n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1))).toBe(true);
+  const bars = page.locator('#performanceMetricPanel .performance-bar-row[data-entrant]');
+  await bars.first().click();
+  const selected = page.locator('.performance-bar-row[aria-pressed="true"]');
+  await expect(selected).toHaveCount(3);
+  await bars.nth(1).hover();
+  expect(await selected.evaluateAll(rows => new Set(rows.map(row => row.dataset.entrant)).size)).toBe(1);
+  await bars.first().press('Escape');
+  await expect(selected).toHaveCount(0);
   await links.nth(2).press('Enter');
   await expect(page.locator('#performanceResults .perf-chart-heading:visible').nth(2)).toBeFocused();
   await page.locator('[data-analysis-view="session"]:visible').first().click();

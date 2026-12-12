@@ -1239,6 +1239,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #seasonHub .season-standings td.season-points .season-points-gauge { margin: 3px auto 0; height: 3px; width: 38px; }
 #seasonHub .home-glance-list .season-points-gauge { flex: 1; margin-inline: 6px; }
 #seasonHub .home-glance-list .season-points-gauge + b { text-align: right; min-width: 32px; }
+#seasonHub .home-glance-card:last-child .home-glance-list .season-points-gauge + b { min-width: 60px; }
 #seasonHub .home-glance-list li:has(.season-points-gauge) > :first-child { width: 47%; }
 #seasonHub .home-glance-list { display: grid; margin: 0; padding: 0; list-style: none; }
 #seasonHub .home-glance-list > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
@@ -1692,6 +1693,7 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 @media (max-width: 640px) { #seasonHub .season-next-links { flex-basis: 100%; margin: 6px 0 0; } }
 /* The hovered cell's column header (the round) in the label colour, with a soft pill behind it. */
 #seasonHub .season-grid thead th.is-col-lit { color: var(--ui-label); }
+#seasonHub .season-grid tbody td.is-col-lit { outline: 1px solid color-mix(in srgb, var(--ui-accent) 58%, transparent); outline-offset: -2px; }
 #seasonHub .season-grid thead th.is-col-lit > :is(.season-round-link, .season-round-mark, span) { background: var(--lin-nav-hover, color-mix(in oklch, var(--ui-label) 8%, transparent)); border-radius: 6px; }
 /* Tracks > Corners: the map (sticky on a wide screen) beside one table of every corner; a hovered corner lit in both. */
 #seasonHub .season-corners-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }

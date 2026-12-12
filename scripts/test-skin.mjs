@@ -12,14 +12,14 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 test('the Apex palette maps to the shared surface roles and skins.css is current', () => {
   const out = execFileSync(process.execPath, [new URL('./generate-skin.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), '--check'], {encoding: 'utf8'});
   assert.match(out, /up to date/);
-  // Both palettes use the same surface order. Red is lifted for readable text on graphite.
+  // Both palettes use the same surface order. Red is lifted for readable text on neutral black.
   const dark = generate(SKINS.linear.dark, {theme: 'dark'}), light = generate(SKINS.linear.light, {theme: 'light'});
   assert.deepEqual([dark['--ui-canvas'], dark['--ui-panel'], dark['--ui-well'], dark['--ui-control'], dark['--ui-control-hover'], dark['--ui-selected']],
-    ['#0a0e13', '#10151c', '#171e27', '#1e2732', '#242f3d', '#2b3847']);
-  assert.deepEqual([dark['--ui-label'], dark['--ui-secondary'], dark['--ui-tertiary'], dark['--ui-quaternary']], ['#ffffff', '#e2e9f2', '#a3b0c0', '#68798e']);
+    ['#09090a', '#121213', '#191a1b', '#1b1c1d', '#232325', '#29292b']);
+  assert.deepEqual([dark['--ui-label'], dark['--ui-secondary'], dark['--ui-tertiary'], dark['--ui-quaternary']], ['#ffffff', '#e3e4e6', '#959597', '#565759']);
   // The accent is the site's turquoise (black and turquoise are the house colours), not Linear's indigo.
-  assert.deepEqual([dark['--ui-accent'], dark['--ui-selection-tint'], dark['--ui-positive'], dark['--ui-negative']], ['#2dd4bf', '#102c2c', '#27a644', '#ef5a5a']);
-  assert.deepEqual([dark['--ui-border'], dark['--ui-separator'], dark['--ui-border-strong']], ['#ffffff14', '#ffffff0d', '#344150']);
+  assert.deepEqual([dark['--ui-accent'], dark['--ui-selection-tint'], dark['--ui-positive'], dark['--ui-negative']], ['#2dd4bf', '#0f2624', '#27a644', '#eb5757']);
+  assert.deepEqual([dark['--ui-border'], dark['--ui-separator'], dark['--ui-border-strong']], ['#ffffff14', '#ffffff0d', '#28282b']);
   // Light: cool frame, white content and dark ink.
   assert.deepEqual([light['--ui-canvas'], light['--ui-panel'], light['--ui-control']], ['#f0f4f8', '#ffffff', '#eaf0f6']);
   assert.deepEqual([light['--ui-label'], light['--ui-secondary'], light['--ui-tertiary'], light['--ui-quaternary']], ['#121e2d', '#304157', '#53657c', '#738297']);
