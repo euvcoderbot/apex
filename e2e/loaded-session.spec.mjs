@@ -390,9 +390,10 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(13);
   }
-  await expect(page.locator('#cornerMetricGrid > .corner-every + #timeSummary summary')).toHaveText('Time gained and lost');
-  await expect(page.locator('#timeSummary details.time-summary-disclosure')).not.toHaveAttribute('open', '');
-  await page.locator('#timeSummary summary').click();
+  // Where the time went sits above the traces, open, with each line's reason from the two laps.
+  await expect(page.locator('#telemetryContent > #timeSummary + .telemetry-analysis-grid')).toHaveCount(1);
+  await expect(page.locator('#timeSummary summary')).toHaveText('Where the time went');
+  await expect(page.locator('#timeSummary details.time-summary-disclosure')).toHaveAttribute('open', '');
   await expect(action).toBeVisible();
   const summary = page.locator('#timeSummary');
   const bars = await summary.locator('.time-summary-meter i').evaluateAll(nodes=>nodes.map(node=>parseFloat(node.style.width)));
@@ -415,7 +416,9 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   await action.press('Enter');
   const picked = page.locator(`#cornerPickerRow [data-corner-index="${index}"]`);
   await expect(picked).toHaveAttribute('aria-pressed', 'true');
-  await expect(picked).toBeFocused();
+  // The traces zoom to that section; focus stays on the line that was chosen.
+  await expect(page.locator('#traceZoomReadout')).not.toHaveText('Full lap');
+  await expect(action).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -456,4 +459,17 @@ test('loaded charts remain contained at a narrow viewport',async({page})=>{
   await expect(page.locator('canvas[data-chart="Speed trace"]')).toBeVisible();
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
   expect(overflow).toBe(false);expect(errors).toEqual([]);
+});
+
+test('choosing one corner in the minimum-speed table zooms the traces to it, and clearing it shows the whole lap', async ({page}) => {
+  const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
+  await page.locator('#cornerMetricGrid .corner-every').evaluate(details => { details.open = true; });
+  const pick = page.locator('[data-corner-every]').nth(1);
+  await pick.scrollIntoViewIfNeeded();
+  await pick.click();
+  await expect(page.locator('[data-corner-every]').nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#traceZoomReadout')).not.toHaveText('Full lap');
+  await page.locator('[data-corner-every]').nth(1).click();
+  await expect(page.locator('#traceZoomReadout')).toHaveText('Full lap');
+  expect(errors).toEqual([]);
 });

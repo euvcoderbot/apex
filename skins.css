@@ -751,13 +751,17 @@
 }
 :root[data-skin="linear"] .time-summary-card { container: time-gaps / inline-size; }
 :root[data-skin="linear"] .time-summary-card > header { margin-bottom: 8px; }
-@container time-gaps (width < 310px) {
+@container time-gaps (width < 420px) {
   :root[data-skin="linear"] .time-summary-lists { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 :root[data-skin="linear"] .time-summary-lists button[data-inspect-zone] > b { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 :root[data-skin="linear"] .time-summary-meter { display: block; height: 4px; border-radius: 2px; background: var(--lin-hairline); }
 :root[data-skin="linear"] .time-summary-meter > i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
 :root[data-skin="linear"] .time-summary-meter + span { text-align: end; }
+:root[data-skin="linear"] .data-trust-note { margin: 0 0 8px; color: var(--ui-secondary); font: 450 12px/1.45 var(--ui-font); }
+:root[data-skin="linear"] .data-trust-note > b { margin-inline-end: 6px; color: var(--ui-warning); font-weight: 500; }
+:root[data-skin="linear"] .time-summary-lists li:has(> .time-summary-why) { flex-direction: column; align-items: stretch; }
+:root[data-skin="linear"] .time-summary-why { display: block; margin: -4px 0 4px; padding-inline: 4px; font: 450 11px/1.35 var(--ui-font); color: var(--ui-tertiary); }
 :root[data-skin="linear"] .time-summary-pair::before { border-radius: 50%; background: var(--team, var(--ui-accent)); }
 :root[data-skin="linear"] .time-summary-totals dd { color: var(--ui-secondary); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .time-summary-lists button[data-inspect-zone] > span { white-space: nowrap; }
@@ -2042,6 +2046,9 @@
 :root[data-skin="linear"] :is(#charts canvas[data-chart], #dominanceCanvas):focus-visible {
   outline: 2px solid var(--ui-accent); outline-offset: 2px; border-radius: 6px;
 }
+:root[data-skin="linear"] #charts .trace-channel-choice { display: contents; }
+:root[data-skin="linear"] #charts .trace-channel-choice > legend { padding: 4px 8px 2px; color: var(--ui-tertiary); font: 500 11px/16px var(--ui-font); }
+:root[data-skin="linear"] #charts .trace-channel-choice + .trace-setting { margin-top: 6px; box-shadow: inset 0 1px 0 var(--lin-hairline); }
 :root[data-skin="linear"] #charts .trace-display-menu[open] > .trace-settings {
   animation: lin-menu-in var(--lin-menu-open) var(--lin-ease-out-quad); transform-origin: top right;
 }
@@ -3237,3 +3244,44 @@
 :root[data-skin="linear"] :is(.trace-pill-group, .overview-legend > .overview-legend-item):has(:is(.trace-swatch[data-face], .overview-swatch.has-face)) { height: 26px; padding: 0 10px 0 3px; gap: 7px; color: var(--ui-label); }
 :root[data-skin="linear"] :is(.trace-pill-group .trace-swatch[data-face], .overview-swatch.has-face) { box-shadow: 0 0 0 1.5px var(--c, var(--team)); }
 :root[data-skin="linear"] .circuit-section-group > .circuit-section-title { margin: 0 0 8px; }
+
+:root[data-skin="linear"] #seasonHub .season-chart .hit.is-inspected-round { fill:var(--ui-accent); fill-opacity:.12; }
+:root[data-skin="linear"] .standings-swing { display:block; font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; color:var(--ui-secondary); }
+:root[data-skin="linear"] .weekend-availability { min-width:0; max-width:100%; overflow:auto; padding-block:8px; grid-column:1/-1; }
+:root[data-skin="linear"] .weekend-availability summary { width:fit-content; cursor:pointer; font-size:12px; font-weight:500; }
+:root[data-skin="linear"] .weekend-availability .season-table { width:100%; font-variant-numeric:tabular-nums; margin-top:8px; }
+:root[data-skin="linear"] .weekend-availability :is(td,th) { white-space:nowrap; text-align:right; padding:6px 8px; }
+:root[data-skin="linear"] .weekend-availability tr>:first-child { text-align:left; position:sticky; left:0; background:var(--ui-panel); }
+:root[data-skin="linear"] .weekend-availability th { position:sticky; top:0; background:var(--ui-panel); }
+:root[data-skin="linear"] .weekend-availability[open] { max-height:380px; }
+/* Detail controls share the surrounding panel surface. */
+:root[data-skin="linear"] .replay-events:not([hidden]) { display:flex; gap:10px; align-items:center; width:100%; flex-wrap:wrap; }
+:root[data-skin="linear"] .replay-marks { flex:1; position:relative; min-width:90px; height:24px; }
+:root[data-skin="linear"] .replay-marks::before { content:""; position:absolute; inset:11px 0; background:var(--ui-selected); }
+:root[data-skin="linear"] .replay-marks .replay-mark { position:absolute; transform:translateX(-50%); width:8px; min-width:0; height:22px; min-height:0; padding:0; border:0; background:transparent; }
+:root[data-skin="linear"] .replay-mark::after { content:""; display:block; width:4px; margin:auto; height:13px; border-radius:3px; background:var(--f1-yellow); }
+:root[data-skin="linear"] .replay-mark.is-pit::after { background:var(--ui-accent); }
+:root[data-skin="linear"] .live-stint-row.is-picked { background:var(--ui-selected); }
+:root[data-skin="linear"] .season-track-map .track-zone.is-overlay { stroke:var(--ui-label); stroke-width:2; stroke-dasharray:4 3; }
+:root[data-skin="linear"] .season-corners-layout [data-corner] { cursor:pointer; }
+:root[data-skin="linear"] .season-turn-reading:not(:empty) { display:block; padding:8px 12px; background:var(--ui-control); border-radius:8px; font-variant-numeric:tabular-nums; }
+:root[data-skin="linear"] .team-profile-table [data-profile-sort] { color:inherit; background:transparent; border:0; white-space:nowrap; padding:4px; }
+:root[data-skin="linear"] .team-profile-table .perf-heat-value { white-space:nowrap; font-variant-numeric:tabular-nums; }
+:root[data-skin="linear"] .team-profile-card details { margin-block:10px; overflow:auto; }
+/* Interval inspector */
+:root[data-skin="linear"] .trace-range { width:100%; min-width:0; color:var(--ui-secondary); font-size:12px; }
+:root[data-skin="linear"] .trace-range summary { cursor:pointer; width:fit-content; }
+:root[data-skin="linear"] .trace-overview { display:block; width:100%; height:44px; cursor:ew-resize; touch-action:none; }
+:root[data-skin="linear"] .trace-presets { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+:root[data-skin="linear"] .trace-presets label { display:flex; flex:1; align-items:center; gap:6px; min-width:110px; }
+:root[data-skin="linear"] .trace-presets input { width:100%; min-width:0; accent-color:var(--ui-accent); }
+:root[data-skin="linear"] .trace-presets button { color:inherit; background:var(--ui-control); padding:5px 10px; border:0; border-radius:20px; }
+:root[data-skin="linear"] .trace-interval { overflow:auto; font-variant-numeric:tabular-nums; }
+:root[data-skin="linear"] .trace-interval p { margin:8px 0; color:var(--ui-tertiary); line-height:1.45; font-weight:450; }
+:root[data-skin="linear"] .interval-values { border-collapse:collapse; width:100%; font-size:12px; }
+:root[data-skin="linear"] .interval-values :is(td,th) { text-align:right; white-space:nowrap; padding:5px 2px; font-weight:500; }
+:root[data-skin="linear"] .interval-values th:first-child { text-align:left; }
+:root[data-skin="linear"] .interval-values thead th { color:var(--ui-tertiary); font-weight:450; }
+:root[data-skin="linear"] .trace-range[open] { padding-block:6px; }
+:root[data-skin="linear"] .trace-overview { margin-block:6px; }
+:root[data-skin="linear"] body.chart-capturing .trace-range { display:none; }

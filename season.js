@@ -858,6 +858,26 @@
       if (cut < -0.5 && strip.scrollLeft < strip.scrollWidth - strip.clientWidth - 1) strip.scrollLeft += cut;
     });
   }
+  function availability(data,round){
+    const panel=el('details','weekend-availability');
+    panel.append(el('summary',null,'Published data'));
+    panel.ontoggle=async()=>{
+      if(!panel.open||panel.children.length>1)return;
+      const note=el('p','season-footnote','Checking published indexes…'); panel.append(note);
+      try{
+        const rows=await window.apexWeekendAvailability(data.year,round.name,round.sessions);
+        const table=el('table','season-table');
+        for(const [i,values] of [['Session','Laps','Traces','Analysis'],...rows].entries()){
+          const tr=el('tr');
+          for(const value of values)tr.append(el(i?'td':'th',null,value));
+          table.append(tr);
+        }
+        note.before(table);
+        note.textContent='Listed means at least one matching published entry. Unknown means an index could not be checked.';
+      }catch{note.textContent='Could not check publication status.';}
+    };
+    return panel;
+  }
   function weekendReview(data, rounds) {
     const section = el('section', 'season-card weekend-review');
     const picker = el('select');
@@ -892,6 +912,8 @@
       return box;
     };
     const draw = r => {
+      section.querySelector('.weekend-availability')?.remove();
+      section.append(availability(data,r));
       picker.value = String(r.round);
       previous.disabled = r === rounds[0]; next.disabled = r === rounds.at(-1);
       const location = el('span', 'weekend-place');
@@ -1142,7 +1164,7 @@
         const standings = el('button', 'season-link', 'Standings after this race'); standings.type = 'button';
         standings.addEventListener('click', () => show('standings', {round: r.round, part: 'drivers'}));
         actions.append(result, standings, link);
-        detail.append(facts, actions); item.append(detail);
+        detail.append(facts, actions, availability(data,r)); item.append(detail);
       } else {
         const race = new Date(r.start);
         item.append(el('p', 'season-round-when', `Race ${race.toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}`));
@@ -1239,7 +1261,9 @@
     // The FIA's drawing keeps every lap point in order (same index, same speed), so zones, sectors and corners stay put.
     const fia = t.map?.fia, pts = fia ? fia.outline.map((q, i) => [q[0], q[1], t.map.outline[i]?.[2] ?? 0]) : t.map?.outline || [];
     if (pts.length < 10) return el('p', 'season-muted', 'No map for this track.');
-    const W = 620, H = 440, pad = 34;
+    const W = 620, pad = 36;
+    const extent=axis=>Math.max(...pts.map(p=>p[axis]))-Math.min(...pts.map(p=>p[axis]));
+    const H=Math.max(320,Math.min(510,Math.round(2*pad+(W-2*pad)*extent(1)/(extent(0)||1))));
     const xs = pts.map(p => p[0]), ys = pts.map(p => -p[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const k = Math.min((W - pad * 2) / (x1 - x0 || 1), (H - pad * 2) / (y1 - y0 || 1));
@@ -1282,7 +1306,7 @@
     // The FIA's zones: each from its activation point to the first lift once flat out on the lap (or the next zone), with the
     // activation point and the Overtake (or DRS) detection and activation points as round markers.
     const zoneMarks = [];
-    if (mode === 'zones') {
+    if (mode === 'zones' || (state.zoneOverlay && ['speed','pedals'].includes(mode))) {
       const o = t.official;
       for (const z of o?.zones || []) {
         const from = (z.normal || z).i;
@@ -1293,7 +1317,7 @@
         let d = `M${f(c0[0])} ${f(c0[1])}${secondHalf(from)}`;
         for (let i = (from + 1) % n, k = 0; k <= n; i = (i + 1) % n, k++) { if (i === z.i_to) { d += firstHalf(i); break; } d += piece(i); }
         const name = z.zone || `DRS ${z.number ?? ''}`.trim();
-        svg += `<path class="track-zone" d="${d}"/>`;
+        svg += `<path class="track-zone${mode==='zones'?'':' is-overlay'}" d="${d}"/>`;
         zoneMarks.push({i: from, cls: 'track-zone-start', tip: `${o.kind === 'drs' ? 'DRS activation' : `Straight mode ${name}`}\n${(z.normal || z).text}${z.length ? `\n${z.ends === 'data gap' ? 'at least ' : ''}${z.length} m flat out · top ${z.top_speed} km/h` : ''}`});
       }
       const points = o?.kind === 'drs' ? (o.detection || []).map(p => ['DRS detection', p]) : o?.overtake ? [['Overtake detection', o.overtake.detection], ['Overtake activation', o.overtake.activation]] : [];
@@ -1534,7 +1558,8 @@
     }
     const tiles = el('div', 'season-tiles season-track-tiles');
     const tile = (label, value, note) => { const x = el('div', 'season-tile'); x.append(el('span', 'season-muted', label), el('b', null, value)); if (note) x.append(el('small', 'season-muted', note)); tiles.append(x); };
-    tile('Length', `${(t.length / 1000).toFixed(3)} km`);
+    // Measured along the fastest qualifying lap's line, so it differs a little from the official circuit length on Home.
+    tile('Lap distance', `${(t.length / 1000).toFixed(3)} km`, 'on the fastest qualifying lap');
     tile('Corners', String(t.corners.total), `${t.corners.slow} slow · ${t.corners.medium} medium · ${t.corners.fast} fast${t.corners.approximate ? ' (approx.)' : ''}`);
     tile('Average speed', `${Math.round(t.average_speed)} km/h`, `top ${t.top_speed} · lowest ${t.minimum_speed}`);
     tile('Full throttle', `${Math.round(t.full_throttle * 100)}%`, 'of the lap time');
@@ -1565,6 +1590,12 @@
         body.querySelector(`button[data-track-map="${id}"]`)?.focus({preventScroll: true});
       });
       mapPills.append(b);
+    }
+    if(hasZones && ['speed','pedals'].includes(mode)){
+      const toggle=el('button',null,'Overlay zones');
+      toggle.type='button'; toggle.setAttribute('aria-pressed',String(!!state.zoneOverlay));
+      toggle.onclick=()=>{state.zoneOverlay=!state.zoneOverlay;paint(()=>renderTracks(data,profiles));};
+      mapPills.append(toggle);
     }
     const mapCard = card('Track map', mapPills, trackMap(t, mode), el('p', 'season-footnote', `${t.map?.fia ? 'The track as the FIA\u2019s circuit map draws it, fitted to the fastest qualifying lap' : 'The fastest qualifying lap\u2019s own path, north up'}; corner numbers ${t.corners.approximate ? 'are approximate (FIA map estimates)' : 'from the official circuit data'}, hover one for its apex speed.`));
     mapCard.classList.add('season-track-map-card');
@@ -1637,8 +1668,28 @@
       const list = card('Corners', cornerTable(t.corners.list), cornersCard.querySelector('.season-footnote')?.cloneNode(true) || '');
       const layout = el('div', 'season-corners-layout'); layout.append(map, list);
       const light = n => layout.querySelectorAll('[data-corner]').forEach(x => x.classList.toggle('is-corner-lit', n != null && x.dataset.corner === n));
-      layout.addEventListener('pointerover', event => light(event.target.closest?.('[data-corner]')?.dataset.corner ?? null));
-      layout.addEventListener('pointerleave', () => light(null));
+      let locked=null;
+      const readout=el('output','season-turn-reading');
+      map.append(readout);
+      const inspect=n=>{
+        locked=locked===n?null:n;
+        const c=t.corners.list.find(item=>String(item.number)===locked);
+        readout.textContent=c?['T'+c.number,CORNER_TYPE[c.type],Number.isFinite(c.speed)?c.speed+' km/h':'Speed unavailable',c.gear?'Gear '+c.gear:''].filter(Boolean).join(' · '):'';
+        light(locked);
+        layout.querySelectorAll('[data-corner]').forEach(x=>x.setAttribute('aria-current',String(x.dataset.corner===locked)));
+      };
+      for(const item of layout.querySelectorAll('[data-corner]')){
+        item.tabIndex=0;
+        item.addEventListener('focus',()=>light(item.dataset.corner));
+        item.addEventListener('blur',()=>light(locked));
+        item.onclick=()=>inspect(item.dataset.corner);
+        item.onkeydown=e=>{
+          if(e.key==='Escape')inspect(null);
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect(item.dataset.corner);}
+        };
+      }
+      layout.addEventListener('pointerover', event => light(event.target.closest?.('[data-corner]')?.dataset.corner ?? locked));
+      layout.addEventListener('pointerleave', () => light(locked));
       return [bar, picker, ...(previewNote ? [previewNote] : []), layout];
     }
     if (!previewing && round?.qualifying?.length) {
@@ -2630,7 +2681,37 @@
     if (index === evo.length - 1) { const fight = titleFight(data, drivers); if (fight) standingsColumn.append(fight); }
     layout.append(standingsColumn, el('div', 'season-stack'));
     layout.lastChild.append(card('Championship progression', points), card('Championship position', ranks));
-    linkHover(layout, entrant);
+    const pins=linkHover(layout, entrant);
+    const swing=el('output','standings-swing');
+    let chosenRound=through;
+    const updateSwing=()=>{
+      const n=history.findIndex(s=>s.round===chosenRound);
+      const round=rounds.find(r=>r.round===chosenRound);
+      if(n<0||!round)return;
+      const pair=[...new Set([...pins,entrant.value,...ids].filter(Boolean))].slice(0,2);
+      if(pair.length!==2)return;
+      const scores=entries=>pair.map(id=>entries.filter(x=>x[drivers?'driver':'team']===id).reduce((sum,x)=>sum+x.points,0));
+      const gap=pair=>pair[0]-pair[1];
+      const race=gap(scores(round.race)), sprint=gap(scores(round.sprint));
+      const standing=i=>pair.map(id=>i<0?0:history[i].table.find(row=>row.id===id)?.points);
+      const before=standing(n-1), after=standing(n);
+      const valid=[...before,...after].every(Number.isFinite);
+      const change=valid?gap(after)-gap(before):race+sprint;
+      const parts=['R'+chosenRound+' · '+pair.map(id=>drivers?driverCode(data,id):teamName(data,id)).join(' − '),
+        'Race '+signed(race,1)];
+      if(round.sprint.length)parts.push('Sprint '+signed(sprint,1));
+      if(valid&&Math.abs(change-race-sprint)>.001)parts.push('Other '+signed(change-race-sprint,1));
+      parts.push((valid?'Swing ':'Scored ')+signed(change,1)+' pts');
+      swing.textContent=parts.join('  ·  ');
+    };
+    layout.lastChild.prepend(swing);
+    updateSwing();
+    for(const type of ['pointerover','pointerdown','focusin','click'])layout.addEventListener(type,e=>{
+      const hit=e.target.closest?.('[data-synced-round]');
+      if(hit)chosenRound=Number(hit.dataset.syncedRound);
+      if(hit||type==='click')updateSwing();
+    });
+    entrant.addEventListener('change',updateSwing);
     return [controls, layout];
   }
   // Who can still win: points scored (sprints included) against the most still available.
@@ -2859,6 +2940,7 @@
     scope.addEventListener('focusout', event => highlight(idOf(event.relatedTarget)));
     picker.addEventListener('change', () => highlight());
     highlight();
+    return pinned;
   }
 
   // ---------- derived data ----------
@@ -3081,6 +3163,18 @@
     return card('Upgrades by team and race', toggle, body, note);
   }
   // area: a soft fill between each line and the zero line (as the season battle log), for a few series only.
+  let inspectedRound=null;
+  function inspectRound(key){
+    if(key===inspectedRound&&document.querySelector('.is-inspected-round'))return;
+    inspectedRound=key;
+    document.querySelectorAll('#seasonHub [data-synced-round]').forEach(node=>node.classList.toggle('is-inspected-round',key!=null&&node.dataset.syncedRound===key));
+  }
+  for(const type of ['pointerover','pointerdown','focusin'])document.addEventListener(type,event=>{
+    const hit=event.target.closest?.('[data-synced-round]');
+    if(hit)inspectRound(hit.dataset.syncedRound);
+    else if(inspectedRound)inspectRound(null);
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')inspectRound(null);});
   function lineChart(rounds, series, {title = '', invert = false, height = 260, width = 640, min = null, max = null, format = v => String(v), endLabels = 0, area = false} = {}) {
     // Every series is drawn in its team colour and named at its end (teammates dashed); with many series the chart grows so
     // the names, 13 px apart, never collide, and the points shrink so the lines stay readable.
@@ -3109,7 +3203,7 @@
     rounds.forEach((r, i) => {
       const at = series.map(s => [s, s.values[i]]).filter(([, v]) => v != null).sort((p, q) => (invert ? p[1] - q[1] : q[1] - p[1]));
       const lines = at.slice(0, 8).map(([s, v]) => `${s.label}  ${invert ? 'P' + v : format(v)}`).join('\n');
-      svg += `<rect class="hit" x="${(x(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(`${roundTip(r)}\n${lines}`)}"/>`;
+      svg += `<rect class="hit" data-synced-round="${r}" x="${(x(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(`${roundTip(r)}\n${lines}`)}"/>`;
     });
     // Close each measured run against zero. Closing a compound path draws a diagonal across gaps.
     if (area && series.length <= 3) {
@@ -3201,7 +3295,7 @@
     let svg = `<svg class="season-chart${n > 8 ? ' is-dense' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Championship position after each round">`;
     rounds.forEach((r, i) => {
       const order = series.map(s => [s, s.values[i]]).filter(([, v]) => v != null).sort((p, q) => p[1] - q[1]).slice(0, 5).map(([s, v]) => `P${v}  ${s.label}`).join('\n');
-      svg += `<rect class="hit" x="${(x(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(`${roundTip(r)}\n${order}`)}"/>`;
+      svg += `<rect class="hit" data-synced-round="${r}" x="${(x(i) - slot / 2).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(`${roundTip(r)}\n${order}`)}"/>`;
     });
     // Hairline rows with the position on the left (P1, P5, P10, ...), as the other charts' value axes.
     for (const p of [1, 5, 10, 15, 20].filter(p => p <= n)) svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(p).toFixed(1)}" y2="${y(p).toFixed(1)}"/><text class="axis" x="${L - 8}" y="${(y(p) + 3.5).toFixed(1)}" text-anchor="end">P${p}</text>`;
@@ -4260,6 +4354,30 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       const btn = el('button', null, label); btn.type = 'button'; btn.setAttribute('aria-pressed', String(pointsView === id));
       btn.addEventListener('click', () => { if (pointsView === id) return; state.pointsGapView = id; const next = h2hExtras(data, a, b, ca, cb); pointsCard.closest('.season-h2h-extras')?.replaceWith(next); markTips(next); });
       gapPills.append(btn);
+    }
+    if(rounds.length){
+      const panel=el('details','weekend-availability');
+      panel.append(el('summary',null,'Grid to finish and points swing'));
+      const table=el('table','season-table');
+      const head=el('tr');
+      for(const title of ['Round',driverCode(data,a),driverCode(data,b),'Race Δ','Sprint Δ','Total Δ'])head.append(el('th',null,title));
+      table.append(head);
+      for(const r of rounds){
+        const tr=el('tr');
+        const result=id=>{
+          const row=r.race.find(d=>d.driver===id);
+          if(!row)return '—';
+          const grid=row.grid===0?'Pit lane':row.grid>0?'P'+row.grid:'—';
+          const finish=row.dnf?'DNF':row.position?'P'+row.position:'—';
+          return grid+' → '+finish+(row.status && !/^(Finished|\+.*Lap)/i.test(row.status)?' · '+row.status:'');
+        };
+        const diff=rows=>[a,b].map(id=>rows.find(x=>x.driver===id)?.points).reduce((x,y)=>Number.isFinite(x)&&Number.isFinite(y)?x-y:null);
+        const format=v=>v==null?'—':(v>0?'+':'')+v;
+        for(const value of [code(r.round),result(a),result(b),format(diff(r.race)),format(diff(r.sprint)),format(roundPoints(r,'driver',a)-roundPoints(r,'driver',b))])tr.append(el('td',null,value));
+        table.append(tr);
+      }
+      panel.append(table,el('p','season-footnote','Positive points favour '+driverCode(data,a)+'. Classified points only. — indicates no paired result.'));
+      pointsCard.append(panel);
     }
     const q = data.rounds.filter(r => r.qualifying.length).map(r => ({round: r.round, name: r.name, gap: qualiGap(r, a, b)}));
     const values = q.map(g => (g.gap ? -g.gap.percent : null));

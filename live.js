@@ -128,6 +128,11 @@
           <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
         </div>
       </section>
+      <div class="replay-events" data-live="events" hidden>
+        <button type="button" class="live-button" data-live="priorEvent">Previous event</button>
+        <div data-live="markers" class="replay-marks"></div>
+        <button type="button" class="live-button" data-live="nextEvent">Next event</button>
+      </div>
       <nav class="live-tower-mode live-workspace-nav" aria-label="Live workspace" data-ui-group="segments">
         <button type="button" data-live-workspace="timing" aria-pressed="true">Timing</button>
         <button type="button" data-live-workspace="laps" aria-pressed="false">Compare</button>
@@ -162,6 +167,7 @@
           <div class="live-card-head">
             <div class="live-card-title"><h2>Lap comparison</h2><small data-live="lapsNote" role="status"></small></div>
             <div class="live-card-actions">
+              <button type="button" class="live-button" data-live="followTop" aria-pressed="false" title="Always compare the two fastest laps of the session">Follow top two</button>
               <button type="button" class="live-button" data-live="sessionAnalysis" hidden>Open in Session analysis</button>
             </div>
           </div>
@@ -173,6 +179,7 @@
           </div>
           <div class="live-sector-table" data-live="sectorTable"></div>
           <p class="live-note" data-live="traceStatus" role="status" hidden></p>
+          <div class="live-new-best" data-live="newBest" role="status" hidden><span data-live="newBestText"></span><button type="button" class="live-button" data-live="newBestCompare">Compare</button><button type="button" class="live-new-best-close" data-live="newBestClose" aria-label="Dismiss">×</button></div>
           <div class="live-lap-picker" id="liveLapPicker" data-live="lapPicker" popover="auto" aria-label="Choose a lap">
             <div class="live-picker-head"><strong data-live="pickerTitle">Add a lap</strong><button type="button" class="live-picker-close" data-live="pickerClose" aria-label="Close">×</button></div>
             <div class="live-picker-drivers" data-live="pickerDrivers" role="group" aria-label="Driver"></div>
@@ -252,6 +259,10 @@
     $(page, 'speed').value = '10';
     const cursor = () => replayQueued?.position ?? replayTarget?.start ?? source?.position ?? 0;
     const seekTo = seconds => controlReplay({position: seconds});
+    $(page,'events').onclick=e=>{
+      const target=e.target.closest('button[data-at]');
+      if(target)seekTo(+target.dataset.at);
+    };
     const progress = $(page, 'progress');
     // While the thumb is held the bar shows where it is, not the playing position underneath it.
     progress.addEventListener('pointerdown', () => { replayPreview = Number(progress.value); });
@@ -292,6 +303,10 @@
     });
     new ResizeObserver(() => queueDraw()).observe(page);
     $(page, 'sessionAnalysis').addEventListener('click', openSessionAnalysis);
+    $(page, 'followTop').setAttribute('aria-pressed', String(followTop));
+    $(page, 'followTop').addEventListener('click', () => setFollowTop(!followTop));
+    $(page, 'newBestCompare').addEventListener('click', compareNewBest);
+    $(page, 'newBestClose').addEventListener('click', () => { newBest = null; renderNewBest(); });
     // Sector columns: the current lap's sectors (with mini-sectors), or each driver's best sectors of the session.
     for (const [name, best] of [['towerLive', false], ['towerBest', true]]) $(page, name).addEventListener('click', () => {
       towerBest = best; $(page, 'towerLive').setAttribute('aria-pressed', String(!best)); $(page, 'towerBest').setAttribute('aria-pressed', String(best)); renderTower();
@@ -745,9 +760,34 @@
     }
     const progress = $(page, 'progress'), seek = $(page, 'seek');
     seek.hidden = !(source?.kind === 'replay' && source.duration);
+    $(page,'events').hidden=true;
     if (!seek.hidden) {
       const position = Math.max(0, Math.min(source.duration, replayPreview ?? replayQueued?.position ?? replayTarget?.start ?? source.position ?? 0));
       const elapsed = Math.round(position);
+      const marks=(source.markers||[]).filter(([, ,number])=>!number||chosen.includes(number));
+      if(marks.length){
+        const strip=$(page,'markers');
+        $(page,'events').hidden=false;
+        const key=JSON.stringify([source.duration,marks]);
+        if(strip.dataset.key!==key){
+          strip.dataset.key=key;
+          strip.replaceChildren(...marks.map(([at,label,number])=>{
+            const b=el('button','replay-mark');
+            b.type='button'; b.dataset.at=String(Math.max(0,at-5));
+            b.style.left=(100*at/source.duration)+'%';
+            b.title=Math.floor(at/60)+':'+String(Math.floor(at%60)).padStart(2,'0')+' · '+label+(number?' #'+number:'');
+            b.setAttribute('aria-label',b.title);
+            if(number)b.classList.add('is-pit');
+            return b;
+          }));
+        }
+        for(const [name,mark] of [['priorEvent',marks.findLast(([t])=>t<position-0.2)],['nextEvent',marks.find(([t])=>t>position+5.2)]]){
+          const btn=$(page,name);
+          btn.disabled=!mark;
+          btn.dataset.at=String(mark?Math.max(0,mark[0]-5):0);
+          btn.title=mark?mark[1]:'';
+        }
+      }
       progress.max = String(source.duration);
       progress.value = String(position);
       progress.style.setProperty('--played', `${(100 * position / source.duration).toFixed(2)}%`);
@@ -901,6 +941,10 @@
     if (!rows.length) { const row = el('tr'); const cell = el('td', 'live-empty', 'Waiting for timing data.'); cell.colSpan = 11; row.append(cell); rows.push(row); }
     const focused = body.contains(document.activeElement) ? document.activeElement : null;
     const number = focused?.closest('tr')?.dataset.number;
+    if(number || body.matches(':hover')){
+      const order=new Map([...body.rows].map((row,i)=>[row.dataset.number,i]));
+      rows.sort((a,b)=>(order.get(a.dataset.number)??Infinity)-(order.get(b.dataset.number)??Infinity));
+    }
     body.replaceChildren(...rows);
     if (number) {
       const row = rows.find(row => row.dataset.number === number);
@@ -1152,7 +1196,7 @@
         else stints.push({key, compound, from: lap.lap, to: lap.lap});
       }
       if (!stints.length) return null;
-      const row = el('div', 'live-stint-row');
+      const row = el('div', 'live-stint-row'); row.classList.toggle('is-picked',chosen.includes(d.number));
       const name = el('span', 'live-stint-driver'); const bar = el('i'); bar.style.background = colour(d); name.append(bar, el('strong', null, d.code));
       const track = el('div', 'live-stint-track');
       for (const stint of stints) {
@@ -1301,7 +1345,7 @@
   function resetLapComparison() {
     clearTimeout(compareRetryTimer);
     lapLists = {}; compareTraces = []; compareKey = ''; compareRequest = null; compareRetryAt = 0; picks = [];
-    lapsFetchedAt = 0; autoPicked = false;
+    lapsFetchedAt = 0; autoPicked = false; seenBest = null; newBest = null;
     syncChosen();
   }
   function syncChosen() {
@@ -1309,6 +1353,7 @@
   }
   const hasFastest = number => picks.some(pick => pick.driver === number && pick.lap === 'fastest');
   function toggleFastest(number) {
+    setFollowTop(false);   // choosing a lap by hand stops following the top two
     const at = picks.findIndex(pick => pick.driver === number && pick.lap === 'fastest');
     if (at >= 0) picks.splice(at, 1);
     else if (picks.length < MAX_PICKS) picks.push({driver: number, lap: 'fastest'});
@@ -1316,9 +1361,59 @@
     renderChips(); loadCompare(); renderLapChart(); renderTower(); queueDraw();
     return true;
   }
+  // The session's fastest laps so far, quickest first (a best time F1 reports counts before its lap is recorded here).
+  function rankedFastest() {
+    return pickerDrivers().map(d => ({d, seconds: resolve({driver: d.number, lap: 'fastest'})?.seconds}))
+      .filter(entry => Number.isFinite(entry.seconds)).sort((a, b) => a.seconds - b.seconds);
+  }
+  // Follow top two: the comparison is always the session's two fastest laps, changing as they change. A new fastest lap by
+  // someone not being compared is offered instead (one tap compares it).
+  let followTop = (() => { try { return localStorage.getItem('apex-live-follow-top') === '1'; } catch { return false; } })();
+  let seenBest = null, newBest = null;
+  function setFollowTop(on) {
+    if (followTop === on) return;
+    followTop = on;
+    try { localStorage.setItem('apex-live-follow-top', on ? '1' : '0'); } catch { /* storage blocked */ }
+    $(page, 'followTop').setAttribute('aria-pressed', String(on));
+    if (on) { newBest = null; watchFastest(); }
+    renderNewBest();
+  }
+  function watchFastest() {
+    const ranked = rankedFastest(), top = ranked[0];
+    if (!top) return;
+    const id = `${top.d.number}:${top.seconds}`;
+    if (followTop && ranked.length >= 2) {
+      const want = ranked.slice(0, 2).map(entry => entry.d.number);
+      if (picks.length !== 2 || picks.some((pick, i) => pick.driver !== want[i] || pick.lap !== 'fastest')) {
+        picks = want.map(driver => ({driver, lap: 'fastest'})); autoPicked = true;
+        renderChips(); loadCompare(); renderLapChart(); renderTower();
+      }
+    } else if (seenBest && seenBest !== id && !hasFastest(top.d.number)) {
+      newBest = {number: top.d.number, code: top.d.code, time: resolve({driver: top.d.number, lap: 'fastest'})?.time};
+    }
+    seenBest = id;
+    renderNewBest();
+  }
+  function renderNewBest() {
+    const box = $(page, 'newBest');
+    if (newBest && hasFastest(newBest.number)) newBest = null;
+    box.hidden = !newBest;
+    if (!newBest) return;
+    $(page, 'newBestText').textContent = `${newBest.code} set the fastest lap${newBest.time ? `: ${newBest.time}` : ''}`;
+    $(page, 'newBestCompare').textContent = `Compare ${newBest.code}`;
+  }
+  function compareNewBest() {
+    if (!newBest) return;
+    setFollowTop(false);
+    const pick = {driver: newBest.number, lap: 'fastest'};
+    if (picks.length < MAX_PICKS) picks.push(pick); else picks[picks.length - 1] = pick;
+    newBest = null;
+    renderChips(); loadCompare(); renderLapChart(); renderTower(); renderNewBest(); queueDraw();
+  }
   // Opening Compare with nothing chosen starts with the two fastest drivers so far.
   let autoPicked = false;
   function autoPick() {
+    if (followTop) { watchFastest(); return; }
     if (autoPicked || picks.length) return;
     // Laps recorded here (with telemetry) first, quickest first; a best time F1 reports without a recorded lap after them.
     const ranked = pickerDrivers().map(d => { const lap = resolve({driver: d.number, lap: 'fastest'}); return {d, seconds: lap?.seconds, recorded: lap?.lap != null}; })
@@ -1365,7 +1460,7 @@
     } catch { return; } finally { refreshLaps.busy = false; }
     // Colours follow the session as it runs: a new session or personal best elsewhere recolours these laps at once.
     const workspace = page.querySelector('.live-grid').dataset.workspace;
-    if (workspace === 'laps') { autoPick(); renderChips(); renderSectorTable(); loadCompare(); renderLapChart(); }
+    if (workspace === 'laps') { autoPick(); watchFastest(); renderChips(); renderSectorTable(); loadCompare(); renderLapChart(); }
     if ($(page, 'lapPicker').matches?.(':popover-open')) renderPicker();
     if (page.querySelector('.live-grid').dataset.workspace === 'strategy') renderEngineer();
   }
@@ -1525,6 +1620,7 @@
   }
   function choose(value) {
     if (!$(page, 'lapPicker').matches?.(':popover-open') || (pickerTarget == null && picks.length >= MAX_PICKS)) return;
+    setFollowTop(false);
     const pick = {driver: pickerDriver, lap: value};
     if (pickerTarget == null) picks.push(pick); else picks[pickerTarget] = pick;
     pickerAnchor = String(pickerTarget ?? picks.length - 1);
@@ -1688,13 +1784,23 @@
     const key = session.path || [session.year, session.meeting, session.name].join(':');
     const previous = view.payload;
     view.frame.hidden = false;
-    if (previous?.key === key && previous.theme === theme && previous.laps.length === laps.length &&
+    const corners = guideCorners(circuitGuide());
+    if (previous?.key === key && previous.theme === theme && previous.corners === corners && previous.laps.length === laps.length &&
         laps.every((lap, index) => ['code', 'lap', 'seconds', 'colour', 'trace'].every(field => lap[field] === previous.laps[index][field]))) return;
-    view.payload = {mode, key, year: session.year, theme, event: session.meeting, title: [session.meeting, session.name].filter(Boolean).join(' · '), laps,
+    view.payload = {mode, key, year: session.year, theme, event: session.meeting, title: [session.meeting, session.name].filter(Boolean).join(' · '), laps, corners,
       distance: mode === 'current' ? currentLaps?.length : null, sectors: currentLaps?.sector_marks};
     view.frame.contentWindow?.ApexTelemetryFrame?.update(view.payload);
   }
 
+  // The circuit guide's corners as track positions, for laps recorded here (they carry none of their own); the telemetry
+  // frame places each on the lap by its position trace. One array per guide, so an unchanged guide does not redraw.
+  const cornerRows = new WeakMap();
+  function guideCorners(guide) {
+    if (!guide?.corners?.length) return null;
+    if (!cornerRows.has(guide)) cornerRows.set(guide, guide.corners.filter(c => Number.isFinite(Number(c.trackPosition?.x)) && Number.isFinite(Number(c.trackPosition?.y)))
+      .map(c => ({number: c.number, letter: c.letter || '', x: Number(c.trackPosition.x), y: Number(c.trackPosition.y)})));
+    return cornerRows.get(guide);
+  }
   function drawCompare() {
     const colours = pickColours();
     const laps = picks.map((pick, index) => {

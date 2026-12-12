@@ -10,6 +10,10 @@ const defs = [
   ['DRS', 'open / closed', true]
 ];
 
+// Channels the person has hidden (Display > Channels). The speed trace always shows; it carries the zoom controls.
+const OPTIONAL_CHANNELS = [['Timing delta', 'Timing delta'], ['Throttle application', 'Throttle'], ['Brake application', 'Brake'], ['Gear', 'Gear'], ['DRS', 'DRS']];
+let hiddenChannels = new Set((() => { const v = window.ApexAnalysis?.preference?.('hidden-channels', []); return Array.isArray(v) ? v : []; })());
+
 const chartField = {
   'Speed trace': 'Speed',
   'Throttle application': 'Throttle',
@@ -32,6 +36,7 @@ function setTraceZoom(start, end) {
 }
 
 function updateZoomReadout() {
+  $('#charts .trace-range')?.refresh?.();
   const readout = $('#traceZoomReadout');
   const reset = $('[data-zoom="reset"]');
   const zoomOut = $('[data-zoom="out"]');
@@ -276,6 +281,18 @@ function syncTraceVisibilityControls() {
 }
 
 function bindSpeedChartControls() {
+  // Show or hide a channel: the stack is rebuilt without it and the menu stays open on the same switch.
+  document.querySelectorAll('[data-channel-toggle]').forEach(input => input.addEventListener('change', () => {
+    const name = input.dataset.channelToggle;
+    if (input.checked) hiddenChannels.delete(name); else hiddenChannels.add(name);
+    window.ApexAnalysis?.savePreference('hidden-channels', [...hiddenChannels]);
+    renderCharts();
+    updateZoomReadout();
+    if (loaded.length) paintReadyTelemetry();
+    const menu = document.querySelector('#charts .trace-display-menu:not(.trace-capture-menu)');
+    if (menu) menu.open = true;
+    document.querySelector(`[data-channel-toggle="${CSS.escape(name)}"]`)?.focus();
+  }));
   $('#alignmentCorrectionToggle')?.addEventListener('change', event => {
     estimateAlignmentCorrection = event.target.checked;
     speedAnnotationCache = null;
@@ -326,9 +343,12 @@ function bindSpeedChartControls() {
 function renderCharts() {
   const root = $('#charts');
   const season = Number($('#year').value);
-  const activeDefs = season >= 2026
+  const seasonDefs = season >= 2026
     ? defs.filter(([name]) => name !== 'DRS')
     : defs;
+  const activeDefs = seasonDefs.filter(([name]) => !hiddenChannels.has(name));
+  const channelChoices = OPTIONAL_CHANNELS.filter(([name]) => seasonDefs.some(([d]) => d === name)).map(([name, label]) =>
+    `<label class="trace-setting"><input type="checkbox" data-channel-toggle="${name}" ${hiddenChannels.has(name) ? '' : 'checked'}><i aria-hidden="true"></i><span>${label}</span></label>`).join('');
   // Throttle, brake, gear (and DRS) share one card: stacked rows on one distance axis, labelled once under the last row.
   const INPUT_LABELS = {'Throttle application': 'Throttle', 'Brake application': 'Brake', Gear: 'Gear', DRS: 'DRS'};
   const inputDefs = activeDefs.filter(([name]) => INPUT_LABELS[name]);
@@ -358,7 +378,7 @@ function renderCharts() {
             <button class="trace-reset" data-zoom="reset" title="Reset zoom">Reset</button>
           </div>
         </div>
-        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="Mini-sector map: grey where two laps are closer than the timing can separate. Off: every segment goes to the quicker lap, driver against driver."><input type="checkbox" id="miniSectorLevelToggle" ${showMiniSectorLevels ? 'checked' : ''}><i aria-hidden="true"></i><span>Level mini-sectors in grey</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
+        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><fieldset class="trace-channel-choice"><legend>Channels</legend><div class="trace-presets"><button type="button" data-preset="delta">Speed and delta</button><button type="button" data-preset="inputs">Driver inputs</button><button type="button" data-preset="all">All channels</button></div>${channelChoices}</fieldset><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="Mini-sector map: grey where two laps are closer than the timing can separate. Off: every segment goes to the quicker lap, driver against driver."><input type="checkbox" id="miniSectorLevelToggle" ${showMiniSectorLevels ? 'checked' : ''}><i aria-hidden="true"></i><span>Level mini-sectors in grey</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
         <button type="button" class="trace-focus-button" data-trace-focus="open" aria-expanded="false" aria-controls="telemetryCard" title="Show the lap details and every chart across the full page">Expand charts</button>
         <details class="trace-display-menu trace-capture-menu"><summary title="Save the charts as an image">Screenshot</summary><div class="trace-settings" aria-label="Screenshot options"><button type="button" class="trace-capture-option" data-capture="traces">Speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="cards">Lap cards, speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="all">All charts with lap details</button></div></details><button type="button" class="trace-focus-button trace-focus-close" data-trace-focus="close" title="Return to session analysis">Close view</button>
         </div>` : name === 'Timing delta' ? `
@@ -377,6 +397,11 @@ function renderCharts() {
             <span>Visible traces</span>
             <div class="trace-driver-toggles" id="traceDriverToggles"></div>
           </div>
+          <details class="trace-range"><summary>Measure interval</summary>
+          <canvas class="trace-overview" width="1200" height="48" aria-label="Full lap. Drag to zoom, drag inside a selection to pan, double-click to reset."></canvas>
+          <div class="trace-presets"><label>A <input type="range" min="0" max="10000" value="0"></label><label>B <input type="range" min="0" max="10000" value="10000"></label>
+          <button type="button" data-range-fit>Zoom to interval</button><button type="button" data-range-reset>Full lap</button></div>
+          <div class="trace-interval"></div></details>
           <p class="pit-lap-notice" id="pitLapNotice" hidden>Pit-in laps include pit entry. Pit-out traces begin at pit exit and are partial; a lap marked IN/OUT may include a garage stop. No full-lap timing delta is shown for pit-out traces.</p>
           <p class="pit-lap-notice" id="alignmentCorrectionNotice" hidden aria-live="polite"></p>
           <span class="visually-hidden" id="cornerStatus" aria-live="polite">Corner labels hidden.</span>
@@ -390,6 +415,19 @@ function renderCharts() {
     <output class="chart-sample-status" id="telemetrySampleStatus" aria-live="polite"></output>
     <div class="performance-table-wrap" tabindex="0" role="region" aria-label="Telemetry values at selected lap distance"><table class="performance-table"><caption>Values at selected lap distance</caption><thead><tr><th scope="col">Trace</th><th scope="col">Speed (km/h)</th><th scope="col">Delta (s)</th><th scope="col">Throttle (%)</th><th scope="col">Brake</th><th scope="col">Gear</th>${season<2026?'<th scope="col">DRS</th>':''}</tr></thead><tbody id="telemetrySampleRows"></tbody></table></div>
   </details>`;
+  root.querySelectorAll('[data-preset]').forEach(button => button.onclick = () => {
+    const mode = button.dataset.preset;
+    hiddenChannels = new Set(OPTIONAL_CHANNELS.map(([name]) => name).filter(name =>
+      mode === 'inputs' ? name === 'Timing delta' : mode === 'delta' && name !== 'Timing delta'));
+    window.ApexAnalysis?.savePreference('hidden-channels', [...hiddenChannels]);
+    renderCharts();
+    updateZoomReadout();
+    if (loaded.length) paintReadyTelemetry();
+    const menu = root.querySelector('.trace-display-menu');
+    menu.open = true;
+    menu.querySelector('[data-preset="'+mode+'"]').focus();
+  });
+  bindTraceRange(root);
   bindAllChartHover();
   bindChartZoom();
   bindSpeedChartControls();
@@ -401,6 +439,100 @@ function renderCharts() {
     hoveredChartName='Speed trace';defs.forEach(def=>drawChartHover(def[0]));drawMapHover();renderTelemetryReadout();
   });
   $('#dominanceCanvas')?.setAttribute('aria-describedby','telemetryDataHelp');
+}
+
+function bindTraceRange(root) {
+  const box = root.querySelector('.trace-range');
+  if (!box) return;
+  const canvas = box.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const [a,b] = box.querySelectorAll('input'), step = 10000;
+  const position = e => Math.max(0, Math.min(1,(e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width));
+  let drag;
+  canvas.onpointerdown = e => {
+    canvas.setPointerCapture(e.pointerId);
+    const x = position(e), {start,end} = traceZoom;
+    const edge = 9/canvas.clientWidth;
+    drag = {x,start,end, mode:Math.abs(x-start)<edge?'start':Math.abs(x-end)<edge?'end':
+      x>start && x<end && end-start<1?'pan':'new'};
+  };
+  canvas.onpointermove = e => {
+    if (!drag) return;
+    const {x,start,end,mode} = drag, p = position(e);
+    const offset = Math.max(-start, Math.min(1-end,p-x));
+    if (mode==='pan') setTraceZoom(start+offset,end+offset);
+    else if (mode==='start') setTraceZoom(Math.min(p,end-MIN_TRACE_ZOOM),end);
+    else if (mode==='end') setTraceZoom(start,Math.max(p,start+MIN_TRACE_ZOOM));
+    else setTraceZoom(x,p);
+  };
+  canvas.onlostpointercapture = () => {drag=null;};
+  canvas.ondblclick = box.querySelector('[data-range-reset]').onclick = () => setTraceZoom(0,1);
+  box.querySelector('[data-range-fit]').onclick = () => setTraceZoom(+a.value/step,+b.value/step);
+  for (const input of [a,b]) input.oninput = () => {
+    if (+a.value>=+b.value) input.value = input===a ? +b.value-1 : +a.value+1;
+    box.refresh();
+    for(const chart of root.querySelectorAll('canvas[data-chart]'))drawRealChart(chart.dataset.chart);
+  };
+  root.querySelectorAll('canvas[data-chart]').forEach(chart => {
+    chart.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !['a','b','p'].includes(e.key.toLowerCase()) || hoverFraction==null) return;
+      pin(e.key.toLowerCase(),hoverFraction);
+    });
+    chart.addEventListener('click', e => {
+      if (e.shiftKey && hoverFraction!=null) pin('p',hoverFraction);
+    });
+  });
+  function pin(key,fraction) {
+    if (key==='p') {
+      $('#telemetrySample').value=Math.round(fraction*1000);
+      $('#telemetryDataAccess').open=true;
+      renderTelemetryReadout();
+      $('#telemetryDataAccess').scrollIntoView({block:'nearest'});
+    } else {
+      box.open=true;
+      const input=key==='a'?a:b;
+      input.value=Math.round(fraction*step);
+      input.oninput();
+    }
+  }
+  box.ontoggle = () => {
+    box.refresh();
+    for(const chart of root.querySelectorAll('canvas[data-chart]'))drawRealChart(chart.dataset.chart);
+  };
+  box.refresh = () => {
+    if (!box.open) return;
+    const ref=loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
+    const output=box.querySelector('.trace-interval');
+    if (!ref?.length) {output.textContent='Waiting for telemetry';return;}
+    const distance=referenceDistance(), lo=+a.value/step, hi=+b.value/step;
+    const metres=x=>Math.round(x*distance)+' m';
+    a.setAttribute('aria-valuetext',metres(lo)); b.setAttribute('aria-valuetext',metres(hi));
+    box.querySelector('[data-range-fit]').disabled=hi-lo<MIN_TRACE_ZOOM;
+    const {start,end}=traceZoom, w=canvas.width;
+    ctx.clearRect(0,0,w,48); ctx.fillStyle=getComputedStyle(box).color;
+    ctx.globalAlpha=.12; ctx.fillRect(start*w,0,(end-start)*w,48); ctx.globalAlpha=1;
+    ctx.strokeStyle=ctx.fillStyle; ctx.beginPath();
+    for(let i=0;i<=w;i++) {
+      const v=traceTelemetryValue(ref,i/w,'Speed');
+      if(Number.isFinite(v))ctx.lineTo(i,46-v*.11);
+    }
+    ctx.stroke();
+    for(const x of [start,end])ctx.fillRect(Math.min(w-4,x*w),0,4,48);
+    ctx.fillStyle=getComputedStyle(box).getPropertyValue('--ui-accent');
+    for(const x of [lo,hi])ctx.fillRect(Math.min(w-2,x*w),0,2,48);
+    const fmt=v=>Number.isFinite(v)?v.toFixed(3)+' s':'—';
+    const rows=visibleTraceLaps().map(({lap})=>{
+      const s=telemetryCache.get(telemetryKey(lap));
+      if(!s?.length)return '';
+      const speed=x=>{const v=traceTelemetryValue(s,x,'Speed');return Number.isFinite(v)?Math.round(v):'—';};
+      const ok=!window.ApexTelemetryFrame?.partial()&&!lap.real?.out_lap&&!loaded[0]?.real?.out_lap;
+      const times=ok?[performanceElapsed(s,lo),performanceElapsed(s,hi)]:[];
+      const gaps=ok?[displayDeltaAt(s,ref,lo),displayDeltaAt(s,ref,hi)]:[];
+      const diff=pair=>pair.length===2&&pair.every(Number.isFinite)?pair[1]-pair[0]:null;
+      const gap=diff(gaps);
+      return '<tr><th>'+escapeUI(lapName(lap))+' L'+lap.lap+'</th><td>'+speed(lo)+' → '+speed(hi)+'</td><td>'+fmt(diff(times))+'</td><td>'+(gap>0?'+':'')+fmt(gap)+'</td></tr>';
+    }).join('');
+    output.innerHTML='<p>A '+metres(lo)+' · B '+metres(hi)+' · '+metres(hi-lo)+' · Estimated interval times. Gap change follows the delta trace.</p><table class="interval-values"><thead><tr><th>Lap</th><th>km/h</th><th>Time</th><th>Gap Δ</th></tr></thead><tbody>'+rows+'</tbody></table><p>Drag the overview to zoom. On a trace use A or B to mark a point, P or Shift-click to pin readings.</p>';
+  };
 }
 
 function renderTelemetryReadout() {
@@ -1474,6 +1606,20 @@ function drawRealChart(name) {
     ctx.stroke();
   });
 
+  // The selected corners or straights, shaded across every trace (the map shows the same stretch).
+  if (selectedCornerIndices.size && typeof currentCornerZones === 'function') {
+    const current = currentCornerZones();
+    ctx.save();
+    ctx.fillStyle = theme.gridStrong;
+    ctx.globalAlpha = .32;
+    for (const window of current ? selectedCornerWindows(current.zones) : []) {
+      const from = Math.max(window.start, viewStart), to = Math.min(window.end, viewEnd);
+      if (to <= from) continue;
+      ctx.fillRect(xForFraction(from), bounds.top, xForFraction(to) - xForFraction(from), rect.height - bounds.bottom - bounds.top);
+    }
+    ctx.restore();
+  }
+
   if (name === 'Speed trace' && sectorBoundaries.length === 2) {
     const ranges = [[0, sectorBoundaries[0], 'Sector 1'], [sectorBoundaries[0], sectorBoundaries[1], 'Sector 2'], [sectorBoundaries[1], 1, 'Sector 3']];
     ctx.fillStyle = theme.text;
@@ -1771,6 +1917,25 @@ function drawRealChart(name) {
         ctx.shadowBlur = 0; // reset shadow
       }
     });
+  }
+
+  const measureBox = document.querySelector('#charts .trace-range[open]');
+  if (measureBox?.open && !document.body.classList.contains('chart-capturing')) {
+    ctx.save();
+    ctx.strokeStyle = getComputedStyle(measureBox).getPropertyValue('--ui-accent');
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = canvasFont(11, 600);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4,3]);
+    measureBox.querySelectorAll('input').forEach((input,i)=>{
+      const at = Number(input.value)/10000;
+      if (at < viewStart || at > viewEnd) return;
+      const x = Math.round(xForFraction(at))+.5;
+      ctx.beginPath(); ctx.moveTo(x,bounds.top); ctx.lineTo(x,rect.height-bounds.bottom); ctx.stroke();
+      ctx.textAlign = i?'right':'left';
+      if(name==='Speed trace')ctx.fillText(i?'B':'A',x+(i?-5:5),bounds.top+14);
+    });
+    ctx.restore();
   }
 
   // Selection band on the chart being dragged. Releasing the mouse applies

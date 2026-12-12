@@ -697,5 +697,15 @@ class LiveProjection(unittest.TestCase):
         state = self.state([k * 1.0 for k in range(12)])          # 1 Hz positions: nothing is bracketed within 0.6 s
         self.assertIsNone(state._track_distances('1', [T0 + k * .25 + .1 for k in range(40)], [360] * 40))
 
+class ReplayEventTest(unittest.TestCase):
+    def test_only_recorded_transitions(self):
+        events = [(t, 'TimingData', {'Lines': {'1': {'InPit': value}}})
+                  for t, value in enumerate([True, False, True, True])]
+        events.extend([(5, 'TrackStatus', {'Status': '4'}), (6, 'TrackStatus', {'Status': '4'}),
+                       (9, 'TrackStatus', {'Status': '1'})])
+        self.assertEqual(lt._replay_markers(events),
+                         [[2, 'Pit entry', '1'], [5, 'Safety car', None], [9, 'Green track', None]])
+
+
 if __name__ == '__main__':
     unittest.main()

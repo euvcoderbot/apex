@@ -952,25 +952,45 @@ function teamProfileModel(paceTeams) {
   });
   return {measures,rows,speedLoaded,several,excludedLowConfidence};
 }
+let profileValues=false, profileOrder='qualy', profileDescending=false;
+function profilePeriods(teams) {
+  const periods=events.filter(e=>e.Q).slice().sort((a,b)=>a.round-b.round);
+  const size=Math.floor(periods.length/2);
+  if(size<2)return '';
+  const windows=[periods.slice(0,size),periods.slice(-size)];
+  const matches=teams.filter(t=>windows.every(group=>group.every(e=>t.q.some(q=>q.event===e.name&&finite(q.pace)))));
+  if(matches.length<2)return '<p class="performance-note">Insufficient matching qualifying coverage for a period comparison.</p>';
+  const rankings=windows.map(group=>{
+    const rows=matches.map(t=>t.q.filter(q=>group.some(e=>e.name===q.event)).map(q=>({event:q.event,value:q.pace})));
+    const results=sharedPace(rows,paceSeasonStat);
+    return results.map(r=>finite(r.value)?1+results.filter(s=>finite(s.value)&&s.value<r.value).length:null);
+  });
+  const labels=windows.map(group=>'R'+group[0].round+'–'+group.at(-1).round);
+  return '<details><summary>Qualifying rank change · '+labels.join(' vs ')+'</summary><p class="performance-note">Raw qualifying pace for teams measured in every round of both equal windows. Positive movement means a better rank.</p><table class="performance-table"><thead><tr><th>Team</th>'+labels.map(l=>'<th>'+l+'</th>').join('')+'<th>Change</th></tr></thead><tbody>'+matches.map((t,i)=>{
+    const [a,b]=rankings.map(r=>r[i]);
+    return '<tr><th>'+teamLabel(t)+'</th><td>'+(a??'—')+'</td><td>'+(b??'—')+'</td><td>'+(a&&b?signed(a-b,0,''):'—')+'</td></tr>';
+  }).join('')+'</tbody></table></details>';
+}
 function teamProfileCard(paceTeams) {
   if(!paceTeams.length)return '';
   const model=teamProfileModel(paceTeams),{measures,rows}=model;
   // A measurement no team has on these weekends is a column of dashes: name it once under the table instead.
   const shown=measures.map((m,i)=>i).filter(i=>measures[i].count>0);
   const missing=measures.filter(m=>!m.count).map(m=>m.label);
-  const head=`<tr><th scope="col">Team</th>${shown.map(i=>`<th scope="col">${escape(measures[i].label)}</th>`).join('')}<th scope="col">Strongest at</th></tr>`;
-  const body=rows.sort((a,b)=>(a.ranks[0]??99)-(b.ranks[0]??99)).map(r=>`<tr style="--team:${escape(color(r.team.color))}"><th scope="row">${teamLabel(r.team)}</th>${shown.map(i=>[r.ranks[i],i]).map(([rank,i])=>{
+  const order=shown.find(i=>measures[i].key===profileOrder)??shown[0]??0;
+  const head=`<tr><th scope="col">Team</th>${shown.map(i=>`<th scope="col" aria-sort="${i===order?(profileDescending?'descending':'ascending'):'none'}"><button type="button" data-profile-sort="${measures[i].key}">${escape(measures[i].label)}${i===order?(profileDescending?' ↓':' ↑'):''}</button></th>`).join('')}<th scope="col">Strongest at</th></tr>`;
+  const body=rows.sort((a,b)=>a.ranks[order]==null?Number(b.ranks[order]!=null):b.ranks[order]==null?-1:(a.ranks[order]-b.ranks[order])*(profileDescending?-1:1)).map(r=>`<tr style="--team:${escape(color(r.team.color))}"><th scope="row">${teamLabel(r.team)}</th>${shown.map(i=>[r.ranks[i],i]).map(([rank,i])=>{
     const m=measures[i],v=m.values.get(r.team.team);
     const heat=rank!=null&&m.count>1?(m.count-rank)/(m.count-1):0;
     const reading=escape(`${m.label}: ${rank==null?'not measured':`rank ${rank} of ${m.count} · ${signed(v,m.digits??3,m.unit)}`}`);
-    return `<td class="profile-rank perf-heat-cell${rank==null?'':rank<=3?' is-top':rank>m.count-3?' is-low':''}" title="${reading}" aria-label="${reading}"><span class="perf-heat-value"${heat>0?` style="--heat:${heat.toFixed(3)}"`:''}>${rank==null?'—':rank}</span></td>`;}).join('')}<td class="profile-strongest">${escape(r.strongest||'—')}</td></tr>`).join('');
+    return `<td class="profile-rank perf-heat-cell${rank==null?'':rank<=3?' is-top':rank>m.count-3?' is-low':''}" title="${reading}" aria-label="${reading}"><span class="perf-heat-value"${heat>0?` style="--heat:${heat.toFixed(3)}"`:''}>${rank==null?'—':profileValues?signed(v,m.digits??3,m.unit):rank}</span></td>`;}).join('')}<td class="profile-strongest">${escape(r.strongest||'—')}</td></tr>`).join('');
   const loadButton=model.speedLoaded?'':`<p class="performance-note">Add the corner bands, straights, exit acceleration and braking from qualifying telemetry: <button type="button" class="btn-track-action" data-profile-load ${speedDomainRunning.team?'disabled':''}>${speedDomainRunning.team?'Measuring telemetry…':'Measure from telemetry'}</button></p>`;
-  return `<section class="dashboard-card performance-card team-profile-card"><div class="panel-heading"><h2>Car strengths and weaknesses</h2></div>
+  return `<section class="dashboard-card performance-card team-profile-card"><div class="panel-heading"><h2>Car strengths and weaknesses</h2><button type="button" class="btn-track-action" data-profile-values aria-pressed="${profileValues}">${profileValues?'Show ranks':'Show measurements'}</button></div>
     <p class="performance-note">Each team’s rank among the teams measured, 1 = best, in every measurement on this page set. Deeper shading is a better rank; the measured value is on hover. Ranks hide how close teams are: check the gaps before reading much into neighbouring places.</p>
     ${loadButton}<div class="performance-table-wrap" tabindex="0" role="region" aria-label="Car strengths and weaknesses"><table class="performance-table team-profile-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     ${missing.length&&model.speedLoaded?`<p class="team-profile-missing">Not measured on these weekends: ${escape(missing.join(', ').toLowerCase().replace(/^./,c=>c.toUpperCase()))}.</p>`:''}
     ${model.excludedLowConfidence?.length&&model.speedLoaded?`<p class="team-profile-missing">Excluded from rank table due to weak 4 Hz car-to-car signal: ${escape(model.excludedLowConfidence.join(', '))} (inspect in tabs above).</p>`:''}
-    ${model.speedLoaded?tradeOffPlot(model):''}</section>`;
+    ${model.speedLoaded?tradeOffPlot(model):''}${profilePeriods(paceTeams)}</section>`;
 }
 // Plot both measured deficits on the same set of qualifying weekends.
 function tradeOffPlot(model) {
@@ -2630,6 +2650,15 @@ root.addEventListener('click',event=>{
   const cornerSessionButton=event.target.closest('[data-corner-session]');
   if(cornerSessionButton){cornerSession=cornerSessionButton.dataset.cornerSession;render();loadActiveTelemetry();return;}
   if(event.target.closest('[data-race-corners-load]')){void loadRaceCorners();return;}
+  const profileAction=event.target.closest('[data-profile-values],[data-profile-sort]');
+  if(profileAction){
+    const key=profileAction.dataset.profileSort;
+    if(key){profileDescending=key===profileOrder&&!profileDescending;profileOrder=key;}
+    else profileValues=!profileValues;
+    render();
+    document.querySelector(key?'[data-profile-sort="'+CSS.escape(key)+'"]':'[data-profile-values]')?.focus({preventScroll:true});
+    return;
+  }
   if(event.target.closest('[data-profile-load]')){void loadSpeedDomain(false,'team');return;}
   if(event.target.closest('[data-race-corners-stop]')){raceCornerController?.abort();return;}
   const cornerBandButton=event.target.closest('[data-corner-band]');

@@ -358,15 +358,16 @@ async function drawAll() {
 }
 
 function paintReadyTelemetry() {
+  $('#charts .trace-range')?.refresh?.();
   // Always describe the current reference, not whichever request finished first.
   sessionSectorGuide = loaded[0]?.sectorGuide || null;
   if (typeof prepareTelemetryAlignment === 'function' && !window.ApexTelemetryFrame?.partial()) {
     prepareTelemetryAlignment();
   }
   const season = Number($('#year').value);
-  const activeDefs = season >= 2026
+  const activeDefs = (season >= 2026
     ? defs.filter(([name]) => name !== 'DRS')
-    : defs;
+    : defs).filter(([name]) => typeof hiddenChannels === 'undefined' || !hiddenChannels.has(name));
   activeDefs.forEach(definition => drawRealChart(definition[0]));
   // The expanded view's track map widens with the number of laps beside it.
   $('#telemetryContent')?.style?.setProperty?.('--focus-laps', String(Math.max(1, loaded.length)));

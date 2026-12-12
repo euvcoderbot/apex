@@ -96,6 +96,37 @@ def _utc_seconds(value: Any) -> float | None:
         return None
 
 
+def _replay_markers(events):
+    """Use archive offsets only. Initial pit occupancy is not a recorded stop."""
+    markers, pit, last_status = [], {}, None
+    flags = {'4': 'Safety car', '5': 'Red flag', '6': 'Virtual safety car'}
+    for offset, topic, data in events:
+        if not isinstance(data, dict):
+            continue
+        at = round(offset, 1)
+        if topic == 'TrackStatus':
+            status = str(data.get('Status', ''))
+            if status != last_status and status in flags:
+                markers.append([at, flags[status], None])
+            elif status == '1' and last_status in ('4', '5', '6', '7'):
+                markers.append([at, 'Green track', None])
+            if status:
+                last_status = status
+        elif topic == 'TimingData' and isinstance(data.get('Lines'), dict):
+            for number, line in data['Lines'].items():
+                if isinstance(line, dict) and isinstance(line.get('InPit'), bool):
+                    if line['InPit'] and pit.get(number) is False:
+                        markers.append([at, 'Pit entry', str(number)])
+                    pit[number] = line['InPit']
+        elif topic == 'RaceControlMessages':
+            for msg in _seq(data.get('Messages') or []):
+                if isinstance(msg, dict) and msg.get('Category') == 'Other':
+                    text = str(msg.get('Message') or '')
+                    if 'INCIDENT' in text.upper() or 'RESUM' in text.upper():
+                        markers.append([at, text[:140], None])
+    return markers
+
+
 def _seq(value: Any) -> list:
     """Topic arrays may arrive as lists or as dicts keyed by index."""
     if isinstance(value, list):
@@ -1313,6 +1344,7 @@ class ReplaySource(Source):
             if topic == 'LapCount' and isinstance(data, dict) and isinstance(data.get('CurrentLap'), int) and data['CurrentLap'] > seen:
                 seen = data['CurrentLap']; laps.append([seen, round(offset, 1)])
         self.detail['laps'] = laps
+        self.detail['markers'] = _replay_markers(events)
         return events
 
     @staticmethod
@@ -1387,7 +1419,7 @@ class ReplaySource(Source):
             key = (self.path, str(recording or ''), fetch is None and self.cache_dir)
             if self.cache is not None and self.cache.get('key') == key:
                 self.base = self.cache['base']
-                self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'])
+                self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'], markers=self.cache.get('markers', []))
                 return self.cache['events']
             self.download_failed = False
             try:
@@ -1417,7 +1449,7 @@ class ReplaySource(Source):
             # A failed optional download or an ongoing/partial local recording must be read again next time.
             if self.cache is not None and not self.download_failed and not recording:
                 self.cache.clear()
-                self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=laps)
+                self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=laps, markers=self.detail.get('markers', []))
             return events
         if not self.stop_event.is_set():
             self.error = error
