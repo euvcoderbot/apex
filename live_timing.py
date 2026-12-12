@@ -23,7 +23,9 @@ import collections
 import copy
 import json
 import logging
+import sqlite3
 import threading
+import os
 import time
 import zlib
 from datetime import datetime, timezone
@@ -103,6 +105,15 @@ def _seq(value: Any) -> list:
     return []
 
 
+def sector_slots(value: Any) -> list[dict]:
+    """Keep sector numbers stable when the feed only sends some slots."""
+    if isinstance(value, dict):
+        values = [value.get(str(i), value.get(i)) for i in range(3)]
+    else:
+        values = value[:3] if isinstance(value, list) else []
+    return [(v if isinstance(v, dict) else {}) for v in (values + [None] * 3)[:3]]
+
+
 def lap_seconds(value: Any) -> float | None:
     """'1:25.418' or '58.301' as seconds."""
     if not isinstance(value, str) or not value.strip():
@@ -130,6 +141,68 @@ def _resample(lap: dict, points: int = ALIGN_POINTS) -> list[float]:
         f = min(1.0, max(0.0, (target - d[j]) / span))
         # Corners repeat lap to lap; 2026 straight-line speeds do not (energy deployment), so speeds above 200 km/h count as 200.
         out.append(min(200.0, (v[j] or 0) + f * ((v[j + 1] or 0) - (v[j] or 0))))
+    return out
+
+
+def _interp(xs: list[float], ys: list[float], x: float) -> float:
+    """Linear interpolation on increasing xs, clamped at both ends."""
+    if x <= xs[0]:
+        return ys[0]
+    if x >= xs[-1]:
+        return ys[-1]
+    i = bisect.bisect_right(xs, x)
+    x0, x1 = xs[i - 1], xs[i]
+    return ys[i - 1] + (ys[i] - ys[i - 1]) * ((x - x0) / ((x1 - x0) or 1))
+
+
+def anchor_to_timing(trace: dict, marks: list[float] | None) -> dict:
+    """Pin a live lap to its official timing, so two drivers' laps compare as the timing screens do.
+
+    Car data reaches the feed a few times a second and its clock drifts against the timing messages, so a lap measured
+    from the samples alone can be a few tenths long or short, and differently for each driver (Abu Dhabi 2026
+    qualifying: VER 0.497 s behind HAD at the line by the samples, 0.208 s officially). The official sector times are
+    exact, so each sector of the trace is stretched to take exactly its official time, and within a sector the samples
+    are placed along the track by the car's own speed (smoother than its position fixes), pinned to the sector lines.
+    Against the published telemetry this brings the median error of a driver-to-driver gap from about 0.2 s to 0.02 s.
+    Without all three sector times the lap is only scaled to its official lap time. `anchored` says which was done."""
+    x, t, speed = trace.get('x') or [], trace.get('t') or [], trace.get('speed') or []
+    if len(x) < 20 or len(t) != len(x) or any(b < a for a, b in zip(x, x[1:])) or any(b < a for a, b in zip(t, t[1:])):
+        return trace
+    sectors = [s.get('seconds') if isinstance(s, dict) else None for s in (trace.get('sectors') or [])]
+    total, length = trace.get('seconds'), x[-1]
+    out = dict(trace)
+    complete = len(sectors) == 3 and all(isinstance(v, (int, float)) and v > 0 for v in sectors)
+    if complete and total and abs(sum(sectors) - total) > .05:
+        complete = False   # the sectors do not add up to this lap: keep to the lap time
+    usable = bool(marks) and len(marks) == 2 and 0 < marks[0] < marks[1] < length
+    if complete and usable and len(speed) == len(x) and all(isinstance(v, (int, float)) for v in speed):
+        edges = [0.0, marks[0], marks[1], length]
+        official = [0.0, sectors[0], sectors[0] + sectors[1], sum(sectors)]
+        own = [_interp(x, t, edge) for edge in edges]
+        if all(b > a for a, b in zip(own, own[1:])):
+            new_t = []
+            for xi, ti in zip(x, t):
+                k = 0 if xi <= edges[1] else 1 if xi <= edges[2] else 2
+                f = (ti - own[k]) / (own[k + 1] - own[k])
+                new_t.append(official[k] + f * (official[k + 1] - official[k]))
+            run = [0.0]
+            for i in range(1, len(new_t)):
+                run.append(run[-1] + (speed[i - 1] + speed[i]) / 2 / 3.6 * (new_t[i] - new_t[i - 1]))
+            at_edges = [_interp(new_t, run, edge) for edge in official]
+            if all(b > a for a, b in zip(at_edges, at_edges[1:])):
+                new_x = []
+                for r in run:
+                    k = 0 if r <= at_edges[1] else 1 if r <= at_edges[2] else 2
+                    f = (r - at_edges[k]) / (at_edges[k + 1] - at_edges[k])
+                    new_x.append(edges[k] + f * (edges[k + 1] - edges[k]))
+                out['t'] = [round(v, 3) for v in new_t]
+                out['x'] = [round(min(max(v, 0.0), length), 1) for v in new_x]
+                out['anchored'] = 'sectors'
+                return out
+    if total and t[-1] > 0:
+        scale = total / t[-1]
+        out['t'] = [round(v * scale, 3) for v in t]
+        out['anchored'] = 'lap'
     return out
 
 
@@ -223,6 +296,7 @@ class LiveState:
             self.data_time: float | None = None       # feed time of the newest message (UTC seconds)
             # Completed laps, cut from each car's telemetry between consecutive lap-count changes (see _check_laps).
             self.laps: dict[str, dict[int, dict]] = collections.defaultdict(dict)
+            self.observed_sector_bests: dict[str, list[str | None]] = {}
             self.lap_counts: dict[str, int] = {}
             self.lap_marks: dict[str, float] = {}
             self.lap_pit: dict[str, bool] = collections.defaultdict(bool)
@@ -326,6 +400,14 @@ class LiveState:
                 continue
             number = str(number)
             sectors = change.get('Sectors')
+            if sectors:
+                best = self.observed_sector_bests.setdefault(number, [None] * 3)
+                for index, sector in enumerate(sector_slots(sectors)):
+                    for key in ('Value', 'PreviousValue'):
+                        value = sector.get(key)
+                        seconds = lap_seconds(value)
+                        if seconds and seconds > 0 and (best[index] is None or seconds < lap_seconds(best[index])):
+                            best[index] = value
             if moment is not None and isinstance(sectors, (dict, list)):
                 items = sectors.items() if isinstance(sectors, dict) else enumerate(sectors)
                 for index, sector in items:
@@ -364,7 +446,11 @@ class LiveState:
                 lap_number = count - self._lap_offset()
                 timing_lap = {'lap': lap_number, 'time': new_time, 'seconds': seconds,
                               'pit': self.lap_pit[number] or bool(line.get('InPit')) or bool(line.get('PitOut')),
-                              'sectors': self._sector_times(number), 'tyre': self._tyre(number)}
+                              'sectors': self._sector_times(number), 'tyre': self._tyre(number),
+                              # F1's own gap to the leader and place as the lap completes, for the race gap chart (summing
+                              # lap times would drift, and break on a lap missed before the connection started).
+                              'gap': line.get('GapToLeader') if isinstance(line.get('GapToLeader'), str) else None,
+                              'position': int(line['Position']) if str(line.get('Position') or '').isdigit() else None}
                 self.laps[number][lap_number] = timing_lap
                 self.lap_pending.append({'number': number, 'start': start, 'end': mark, **timing_lap})
                 if not new_time:
@@ -394,7 +480,7 @@ class LiveState:
         line = ((self.topics.get('TimingData') or {}).get('Lines') or {}).get(number) or {}
         return [{'time': sector.get('Value') or None, 'seconds': lap_seconds(sector.get('Value')),
                  'personal': bool(sector.get('PersonalFastest')), 'overall': bool(sector.get('OverallFastest'))}
-                for sector in _seq(line.get('Sectors'))[:3] if isinstance(sector, dict)]
+                for sector in sector_slots(line.get('Sectors'))]
 
     def _flush_laps(self, force: bool = False) -> None:
         keep = []
@@ -623,6 +709,7 @@ class LiveState:
                 timed = [l for l in laps.values() if l.get('seconds') and not l.get('pit')]
                 best = min(timed, key=lambda l: l['seconds'])['lap'] if timed else None
                 result[number] = [{'lap': l['lap'], 'time': l.get('time'), 'seconds': l.get('seconds'), 'pit': l.get('pit'), 'sectors': l.get('sectors'), 'tyre': l.get('tyre'),
+                                   'gap': l.get('gap'), 'position': l.get('position'),
                                    'distance': l.get('distance'), 'fastest': l['lap'] == best, 'push': self._is_push(l)}
                                   for l in sorted(laps.values(), key=lambda l: l['lap'])]
             return result
@@ -648,8 +735,8 @@ class LiveState:
                     chosen = None
             if not chosen or not chosen.get('d'):   # a lap kept from timing alone has no samples here
                 return None
-            reference = self._reference_lap()
-            return {'driver': str(number), **align_lap(chosen, reference), 'sector_marks': self.sector_marks()}
+            reference, marks = self._reference_lap(), self.sector_marks()
+            return {'driver': str(number), **anchor_to_timing(align_lap(chosen, reference), marks), 'sector_marks': marks}
 
 
     def _learn_outline(self, number: str, x: float, y: float) -> None:
@@ -686,13 +773,16 @@ class LiveState:
                 stints = _seq((app.get(number) or {}).get('Stints'))
                 stint = stints[-1] if stints else {}
                 sectors = []
-                for sector in _seq(line.get('Sectors'))[:3]:
+                for sector in sector_slots(line.get('Sectors')):
                     # Mini-sectors as F1 colours them: 2048 yellow, 2049 green (personal best), 2051 purple (overall), 2064 pit
                     # lane, 0 not yet run.
                     segments = [int(seg.get('Status') or 0) if isinstance(seg, dict) else 0 for seg in _seq(sector.get('Segments'))]
                     sectors.append({'time': sector.get('Value') or None, 'personal': bool(sector.get('PersonalFastest')),
-                                    'overall': bool(sector.get('OverallFastest')), 'segments': segments})
-                best_sectors = [(s_.get('Value') or None) if isinstance(s_, dict) else None for s_ in _seq((stats.get(number) or {}).get('BestSectors'))[:3]]
+                                    'overall': bool(sector.get('OverallFastest')), 'segments': segments,
+                                    'previous_time': sector.get('PreviousValue') or None})
+                official = sector_slots((stats.get(number) or {}).get('BestSectors'))
+                observed = self.observed_sector_bests.get(str(number), [None] * 3)
+                best_sectors = [sector.get('Value') or observed[i] for i, sector in enumerate(official)]
                 grid = (app.get(number) or {}).get('GridPos')
                 last, best = line.get('LastLapTime') or {}, line.get('BestLapTime') or {}
                 interval = line.get('IntervalToPositionAhead')
@@ -967,6 +1057,17 @@ def allow_unauthenticated_connection() -> None:
     client.HubConnectionBuilder = Builder
 
 
+def recording_lines(file: Path):
+    """Lines of a live recording as text. FastF1's client writes them in the system's default encoding (cp1252 on
+    Windows), so a name such as São Paulo is not UTF-8 there; each line is read as UTF-8 when it is, otherwise as cp1252."""
+    with file.open('rb') as handle:
+        for raw in handle:
+            try:
+                yield raw.decode('utf-8')
+            except UnicodeDecodeError:
+                yield raw.decode('cp1252', errors='replace')
+
+
 def restore_recordings(state: LiveState, folder: Path, exclude: Path | None = None, hours: float = 4.0) -> int:
     """Replay today's recent recordings into the state before connecting, so a reconnect (or restarting the app)
     keeps the laps already captured. A recording of an earlier session is replaced as soon as the newer session's
@@ -976,18 +1077,36 @@ def restore_recordings(state: LiveState, folder: Path, exclude: Path | None = No
     for path in sorted(folder.glob('live-*.txt')):
         if path == exclude or path.stat().st_mtime < cutoff or not path.stat().st_size:
             continue
-        with open(path, encoding='utf-8', errors='replace') as handle:
-            for line in handle:
-                try:
-                    topic, data, stamp = ast.literal_eval(line)
-                    if isinstance(data, str) and not topic.endswith('.z'):
-                        data = json.loads(data)   # snapshot lines store the topic as JSON
-                    state.apply(str(topic), data, stamp or None)
-                    count += 1
-                except (ValueError, SyntaxError, TypeError):
-                    continue
+        for line in recording_lines(path):
+            try:
+                topic, data, stamp = ast.literal_eval(line)
+                if isinstance(data, str) and not topic.endswith('.z'):
+                    data = json.loads(data)   # snapshot lines store the topic as JSON
+                state.apply(str(topic), data, stamp or None)
+                count += 1
+            except (ValueError, SyntaxError, TypeError):
+                continue
     state._flush_laps(force=True)
     return count
+
+
+def recording_messages(file: Path, topics: tuple[str, ...] = ()):
+    """Read the recorded F1 timing messages with their original feed timestamps."""
+    import ast
+    prefixes = tuple(f'{start}{topic}{quote}' for topic in topics for start, quote in (
+        ("['", "'"), ("('", "'"), ('["', '"'), ('("', '"')))
+    for line in recording_lines(file):
+        if prefixes and not line.startswith(prefixes):
+            continue
+        try:
+            topic, data, stamp = ast.literal_eval(line)
+            at = _utc_seconds(stamp)
+            if isinstance(data, str) and not topic.endswith('.z'):
+                data = json.loads(data)
+            if at is not None:
+                yield at, topic, data
+        except (AttributeError, ValueError, SyntaxError, TypeError):
+            continue
 
 
 def cached_stream_reader(cache_dir: str | None) -> Callable[[str, str], list[str] | None]:
@@ -1008,21 +1127,83 @@ def cached_stream_reader(cache_dir: str | None) -> Callable[[str, str], list[str
     return read
 
 
+def _replay_packets(lines, *, strict=False):
+    for line in lines:
+        stamp, body = line[:12], line[12:].strip()
+        if not line.strip():
+            continue
+        try:
+            if not body or len(stamp) != 12 or stamp[2] != ':' or stamp[5] != ':' or stamp[8] != '.' or not stamp.replace(':', '').replace('.', '').isdigit():
+                raise ValueError('invalid stream record')
+            yield _offset(stamp), json.loads(body)
+        except ValueError:
+            if strict:
+                raise RuntimeError('Invalid Formula 1 timing stream record.') from None
+
+
+def _has_driver_timing(data):
+    return isinstance(data, dict) and bool(data.get('Lines'))
+
+
+def _timing_coverage(events, laps):
+    latest, completed = None, None
+    for offset, topic, data in events:
+        if topic != 'TimingData' or not _has_driver_timing(data):
+            continue
+        latest = offset
+        lines = data['Lines']
+        for row in lines.values() if isinstance(lines, dict) else ():
+            count = row.get('NumberOfLaps') if isinstance(row, dict) else None
+            if str(count).isdigit():
+                completed = max(completed or 0, int(count))
+    if latest is None:
+        return False, False
+    # Some shortened races report one fewer completed lap than the lap counter reached.
+    covers_laps = not laps or (latest >= laps[-1][1] - .05 and (completed is None or completed >= laps[-1][0] - 1))
+    return True, covers_laps
+
+
+def _archive_lines(session, path, topic):
+    import requests
+
+    url = 'https://livetiming.formula1.com' + path + topic + '.jsonStream'
+    for attempt in range(4):
+        try:
+            with session.get(url, headers={'Accept-Encoding': 'identity'}, timeout=(8, 20)) as response:
+                if response.status_code in (404, 410):
+                    if topic == 'TimingData' and response.status_code == 404:
+                        raise RuntimeError('Formula 1 has not returned the timing stream yet.')
+                    return None
+                if 400 <= response.status_code < 500 and response.status_code not in (408, 425, 429):
+                    raise PermissionError(f'Formula 1 archive returned HTTP {response.status_code}.')
+                response.raise_for_status()
+                lines = response.content.decode('utf-8-sig').splitlines()
+                if topic == 'TimingData':
+                    # Consume the whole feed before returning it. A broken final record must also trigger a retry.
+                    updates = sum(_has_driver_timing(data) for _, data in _replay_packets(lines, strict=True))
+                    if not updates:
+                        raise RuntimeError('Formula 1 returned no driver timing.')
+                elif not any(len(line) > 12 and line[2] == ':' and line[5] == ':' for line in lines):
+                    raise RuntimeError('Formula 1 returned no stream records.')
+                return lines
+        except (requests.RequestException, UnicodeError, RuntimeError) as error:
+            if attempt == 3:
+                raise RuntimeError(f'Formula 1 could not download {topic} after four attempts.') from error
+            time.sleep(.35 * 2 ** attempt)
+
+
 def archive_stream_reader() -> Callable[[str, str], list[str] | None]:
-    """Read a session's `.jsonStream` files from Formula 1's archive over the network, signed in with the F1 TV token
-    FastF1 stores on this PC (FastF1's own authenticating transport, mounted only for the livetiming host). F1 publishes
-    these files while a session runs, so they also hold what happened before the live connection started."""
+    """Read replay streams with FastF1's stored F1 TV sign-in."""
     import requests
     from fastf1.internals.f1account import token_manager
     from fastf1.internals.f1account.transport import LIVETIMING_URL, LivetimingAuthAdapter
+
     session = requests.Session()
     session.mount(LIVETIMING_URL, LivetimingAuthAdapter(token_manager))
 
     def read(path: str, topic: str) -> list[str] | None:
-        response = session.get('https://livetiming.formula1.com' + path + topic + '.jsonStream', timeout=90)
-        if response.status_code != 200:
-            return None
-        return response.content.decode('utf-8-sig').splitlines()
+        return _archive_lines(session, path, topic)
+
     return read
 
 
@@ -1040,7 +1221,8 @@ def archive_sessions(year: int) -> list[dict[str, Any]]:
     for meeting in index.get('Meetings') or []:
         for item in meeting.get('Sessions') or []:
             path = item.get('Path')
-            if path:
+            start = _utc_seconds(item.get('StartDate'))
+            if path and start is not None and start <= time.time():
                 found.append({'path': '/static/' + path, 'year': year, 'event': meeting.get('Name'), 'session': item.get('Name'),
                               'date': str(item.get('StartDate') or '')[:10], 'archive': True})
     return found
@@ -1055,36 +1237,75 @@ class ReplaySource(Source):
               'lap_count': 'LapCount', 'extrapolated_clock': 'ExtrapolatedClock', 'car_data': 'CarData.z', 'position': 'Position.z'}
 
     def __init__(self, state: LiveState, path: str, speed: float = 1.0, start: float = 0.0,
-                 cache_dir: str | None = None, fetch: Callable | None = None) -> None:
+                 cache_dir: str | None = None, fetch: Callable | None = None, recording: Path | None = None,
+                 hold: bool = False, cache: dict | None = None,
+                 fallbacks=()) -> None:
         super().__init__(state)
         self.path, self.speed, self.start_at = path, max(.1, float(speed)), max(0.0, float(start))
-        self.cache_dir, self.fetch = cache_dir, fetch
+        self.cache_dir, self.fetch, self.recording = cache_dir, fetch, recording
         self.base: float | None = None
-        self.detail = {'path': path, 'speed': self.speed, 'position': 0.0, 'duration': None, 'topics': []}
+        # hold: stay open (paused) at the end so the replay can still be sought; the service sets it, tests that call
+        # run() directly do not. cache: the last loaded session's messages, kept by the service so playing it again is quick.
+        self.hold, self.cache = hold, cache
+        self.fallbacks = fallbacks
+        self.download_failed = False
+        # Playback clock: feed position `anchor` at monotonic time `anchor_wall`, advancing at `speed` unless paused.
+        # Seeks, speed changes and pause act on this running replay; nothing is reloaded.
+        self.control = threading.Condition()
+        self.paused, self.anchor, self.anchor_wall = False, self.start_at, time.monotonic()
+        self.seek_to: float | None = self.start_at
+        self.index, self.events = 0, []
+        self.detail = {'path': path, 'speed': self.speed, 'position': self.start_at, 'duration': None, 'topics': [],
+                       'paused': False, 'seeking': True, 'ended': False}
 
     def _load(self, topics: tuple[str, ...] | None = None) -> list[tuple[float, str, Any]]:
+        if self.recording:
+            messages = []
+            pending = collections.deque(maxlen=100)
+            active = False
+            for at, topic, data in recording_messages(self.recording):
+                if topic == 'SessionInfo' and isinstance(data, dict) and data.get('Path'):
+                    matches = self.path.removeprefix('/static/').strip('/') == data['Path'].strip('/')
+                    if active and not matches:
+                        break
+                    if matches and not active:
+                        messages.extend(item for item in pending if abs(at - item[0]) <= 1)
+                    active = matches
+                if active:
+                    messages.append((at, topic, data))
+                else:
+                    pending.append((at, topic, data))
+            if not active or not any(topic == 'TimingData' for _, topic, _ in messages):
+                return []
+            self.base = min(at for at, _, _ in messages)
+            events = sorted(((at - self.base, topic, data) for at, topic, data in messages), key=lambda e: e[0])
+            return self._prepare_events(events, list(dict.fromkeys(topic for _, topic, _ in events)))
         fetch = self.fetch or cached_stream_reader(self.cache_dir)
         events, found = [], []
-        for topic in topics or tuple(self.TOPICS.values()):
+        selected = topics or ('TimingData', 'LapCount', *(t for t in self.TOPICS.values() if t not in ('TimingData', 'LapCount')))
+        for topic in selected:
+            if self.stop_event.is_set():
+                return []
             try:
                 lines = fetch(self.path, topic)
-            except Exception:
-                lines = None
-            if not lines:
+            except (OSError, RuntimeError):
+                if topic == 'TimingData':
+                    raise
+                self.download_failed = True
                 continue
-            found.append(topic)
-            for line in lines:
-                stamp, body = line[:12], line[12:].strip()
-                if not body:
-                    continue
-                if body.startswith('"'):  # compressed telemetry/position: "base64"
-                    events.append((_offset(stamp), topic, body.strip('"')))
-                    continue
-                try:
-                    events.append((_offset(stamp), topic, json.loads(body)))
-                except ValueError:
-                    continue
+            if not lines:
+                if topic == 'TimingData' and topics is None:
+                    return []
+                continue
+            packets = list(_replay_packets(lines, strict=topic == 'TimingData'))
+            if packets:
+                found.append(topic)
+                events.extend((offset, topic, data) for offset, data in packets)
         events.sort(key=lambda e: e[0])
+        self.base = self._utc_base(events)
+        return self._prepare_events(events, found)
+
+    def _prepare_events(self, events, found):
         self.detail['topics'] = found
         # When each lap began (LapCount's CurrentLap), so the page can jump straight to a lap.
         laps, seen = [], 0
@@ -1092,7 +1313,6 @@ class ReplaySource(Source):
             if topic == 'LapCount' and isinstance(data, dict) and isinstance(data.get('CurrentLap'), int) and data['CurrentLap'] > seen:
                 seen = data['CurrentLap']; laps.append([seen, round(offset, 1)])
         self.detail['laps'] = laps
-        self.base = self._utc_base(events)
         return events
 
     @staticmethod
@@ -1117,28 +1337,163 @@ class ReplaySource(Source):
         the timing topics alone still needs one consistent clock to measure laps)."""
         return self.base + offset if self.base else offset
 
+    def _now(self) -> float:
+        """The playback position now (call with `control` held)."""
+        if self.paused or self.seek_to is not None:
+            return self.seek_to if self.seek_to is not None else self.anchor
+        return self.anchor + (time.monotonic() - self.anchor_wall) * self.speed
+
+    def command(self, position: float | None = None, speed: float | None = None, paused: bool | None = None) -> dict[str, Any]:
+        """Seek, change speed or pause the running replay. The clock is re-anchored at the current position first, so a
+        speed change or pause never jumps. Playing again from the end starts from the beginning."""
+        with self.control:
+            duration = self.detail.get('duration')
+            now = self._now()
+            if duration is not None:
+                now = min(now, duration)
+            if self.seek_to is None:
+                self.anchor, self.anchor_wall = now, time.monotonic()
+            if speed is not None:
+                self.speed = max(.1, float(speed))
+                self.detail['speed'] = self.speed
+            if paused is not None:
+                if not paused and self.detail.get('ended') and position is None:
+                    position = 0.0
+                self.paused = bool(paused)
+                self.detail['paused'] = self.paused
+            if position is not None:
+                target = max(0.0, float(position))
+                self.seek_to = min(target, duration) if duration is not None else target
+                self.detail.update(position=self.seek_to, seeking=True, ended=False)
+            self.control.notify_all()
+        return self.describe()
+
+    def describe(self) -> dict[str, Any]:
+        with self.control:
+            duration = self.detail.get('duration')
+            position = self._now()
+            if duration is not None:
+                position = min(position, duration)
+            self.detail['position'] = round(position, 2)
+        return super().describe()
+
+    def _loaded(self) -> list[tuple[float, str, Any]]:
+        sources = ((self.fetch, self.recording), *self.fallbacks)
+        error = 'The timing stream for this replay could not be loaded.'
+        for fetch, recording in sources:
+            if self.stop_event.is_set():
+                return []
+            self.fetch, self.recording = fetch, recording
+            key = (self.path, str(recording or ''), fetch is None and self.cache_dir)
+            if self.cache is not None and self.cache.get('key') == key:
+                self.base = self.cache['base']
+                self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'])
+                return self.cache['events']
+            self.download_failed = False
+            try:
+                events = self._load()
+            except (OSError, RuntimeError, sqlite3.Error) as exc:
+                error = str(exc)
+                continue
+            laps = self.detail.get('laps') or []
+            has_timing, covers_laps = _timing_coverage(events, laps)
+            if not has_timing:
+                continue
+            if not recording and not covers_laps:
+                error = 'The timing stream ends before the last available lap.'
+                if not fetch or self.stop_event.is_set():
+                    continue
+                # An apparently successful archive download may still end early. Ask for timing
+                # once more and reuse the streams that already covered the full race.
+                try:
+                    retry = [(offset, 'TimingData', data) for offset, data in
+                             _replay_packets(fetch(self.path, 'TimingData') or (), strict=True)]
+                except (OSError, RuntimeError) as exc:
+                    error = str(exc)
+                    continue
+                events = sorted([row for row in events if row[1] != 'TimingData'] + retry, key=lambda row: row[0])
+                if _timing_coverage(events, laps) != (True, True):
+                    continue
+            # A failed optional download or an ongoing/partial local recording must be read again next time.
+            if self.cache is not None and not self.download_failed and not recording:
+                self.cache.clear()
+                self.cache.update(key=key, events=events, base=self.base, topics=self.detail.get('topics'), laps=laps)
+            return events
+        if not self.stop_event.is_set():
+            self.error = error
+        return []
+
+    def _rebuild(self, target: float) -> bool:
+        """Bring the state to `target`: onward from where it is, or from the start after a reset when going back.
+        Returns False when stopped or when another seek arrived (the caller then handles that one)."""
+        events = self.events
+        if self.index and events[self.index - 1][0] >= target:
+            self.state.reset()
+            self.index = 0
+        while self.index < len(events) and events[self.index][0] < target:
+            if self.index % 2000 == 0:
+                if self.stop_event.is_set():
+                    return False
+                with self.control:
+                    if self.seek_to != target:
+                        return False
+            offset, topic, data = events[self.index]
+            self.state.apply(topic, data, self._clock(offset))
+            self.index += 1
+        with self.control:
+            if self.seek_to != target:
+                return False
+            self.seek_to = None
+            self.anchor, self.anchor_wall = target, time.monotonic()
+            self.detail.update(seeking=False, ended=False)
+        return True
+
     def run(self) -> None:
         try:
-            events = self._load()
+            events = self._loaded()
         except Exception as exc:
             self.error = f'Replay unavailable: {exc}'
             return
-        if not events:
-            self.error = 'This session is not in the local cache. Load it once in Session analysis, then replay it.'
+        if not events or self.stop_event.is_set():
+            self.detail['seeking'] = False
             return
-        self.detail['duration'] = events[-1][0]
-        wall0, feed0 = time.monotonic(), self.start_at
-        for offset, topic, data in events:
-            if self.stop_event.is_set():
-                return
-            if offset < self.start_at:  # fast-forward: apply without waiting
-                self.state.apply(topic, data, self._clock(offset))
+        self.events = events
+        duration = events[-1][0]
+        with self.control:
+            self.detail['duration'] = duration
+            if self.seek_to is not None:
+                self.seek_to = min(self.seek_to, duration)
+        while not self.stop_event.is_set():
+            with self.control:
+                target = self.seek_to
+            if target is not None:
+                self._rebuild(target)
                 continue
-            wait = (offset - feed0) / self.speed - (time.monotonic() - wall0)
-            if wait > 0 and self.stop_event.wait(wait):
-                return
+            with self.control:
+                if self.index >= len(events):
+                    if not self.detail['ended']:
+                        self.anchor, self.paused = duration, True
+                        self.detail.update(ended=True, paused=True)
+                    if not self.hold:
+                        return
+                    self.control.wait(.5)
+                    continue
+                if self.paused:
+                    self.control.wait(.5)
+                    continue
+                offset = events[self.index][0]
+                ahead = offset - self._now()
+                if ahead > 0:
+                    self.control.wait(min(.5, ahead / self.speed))
+                    continue
+            topic, data = events[self.index][1], events[self.index][2]
             self.state.apply(topic, data, self._clock(offset))
-            self.detail['position'] = offset
+            self.index += 1
+
+    def stop(self) -> None:
+        super().stop()
+        with self.control:
+            self.control.notify_all()
 
 
 def _offset(stamp: Any) -> float:
@@ -1152,6 +1507,91 @@ def _offset(stamp: Any) -> float:
         return 0.0
 
 
+# How long each kind of session keeps its feed open after its scheduled start (generous: delays and red flags).
+SESSION_HOURS = {'Race': 3.0, 'Sprint': 1.5}
+SESSION_LEAD_MINUTES = 10   # connect this long before the start, so the first laps are recorded too
+
+
+class SessionWatch:
+    """Connects to live timing by itself while a session is on, so every lap is recorded from the start even when nobody
+    has the site open; opening Live late then finds the whole session. It only starts a connection when nothing else is
+    running (a replay someone is watching is left alone) and when an F1 TV sign-in is stored, since the car data that
+    lap telemetry comes from needs it. `schedule(year)` returns the site's calendar (server.event_calendar)."""
+
+    def __init__(self, manager: 'LiveManager', schedule: Callable[[int], list[dict]], clock: Callable[[], float] = time.time,
+                 auth: Callable[[], dict] | None = None) -> None:
+        self.manager, self.schedule, self.clock = manager, schedule, clock
+        self.auth = auth or stored_token_status
+        self.enabled = os.environ.get('APEX_LIVE_AUTO', '1') != '0'
+        self._calendar: dict[int, tuple[float, list[dict]]] = {}
+        self.last: dict[str, Any] = {}
+        self.declined: float | None = None   # start of a session someone disconnected from: not reconnected
+
+    def decline(self) -> None:
+        """Disconnect or a replay during a session means the person chose that: leave this session alone."""
+        now = self.clock()
+        current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
+        self.declined = current['start'] if current else None
+
+    def sessions(self, now: float) -> list[dict]:
+        """Every scheduled session from yesterday onwards: start and end as UTC seconds."""
+        year = time.gmtime(now).tm_year
+        found = []
+        for y in (year, year + 1) if time.gmtime(now).tm_mon == 12 else (year,):
+            fetched, events = self._calendar.get(y, (0.0, []))
+            if now - fetched > 6 * 3600:
+                try:
+                    events = self.schedule(y) or []
+                except Exception:
+                    events = events or []
+                self._calendar[y] = (now, events)
+            for event in events:
+                for name, stamp in (event.get('session_dates') or {}).items():
+                    start = _utc_seconds(stamp)
+                    if start is None or start < now - 86400:
+                        continue
+                    hours = SESSION_HOURS.get(name, 1.5)
+                    found.append({'event': event.get('name'), 'session': name, 'start': start,
+                                  'opens': start - SESSION_LEAD_MINUTES * 60, 'ends': start + hours * 3600})
+        return sorted(found, key=lambda s: s['start'])
+
+    def status(self) -> dict[str, Any]:
+        now = self.clock()
+        sessions = self.sessions(now)
+        current = next((s for s in sessions if s['opens'] <= now <= s['ends']), None)
+        upcoming = next((s for s in sessions if s['opens'] > now), None)
+        auth = self.auth()
+        expires = auth.get('expires_at')
+        # A sign-in that will have run out before the next session cannot record it: say so while it can be renewed.
+        lapses = bool(upcoming and isinstance(expires, (int, float)) and expires < upcoming['ends'])
+        public = lambda s: s and {k: s[k] for k in ('event', 'session', 'start', 'ends')}
+        return {'enabled': self.enabled, 'current': public(current), 'next': public(upcoming),
+                'signed_in': bool(auth.get('available')), 'expires_before_next': lapses, **self.last}
+
+    def tick(self) -> None:
+        if not self.enabled:
+            return
+        now = self.clock()
+        current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
+        source = self.manager.source
+        busy = source is not None and getattr(source, 'is_alive', lambda: False)()
+        if not current or busy or current['start'] == self.declined:
+            return
+        if not self.auth().get('available'):
+            self.last = {'skipped': f"{current['event']} · {current['session']}", 'reason': 'sign-in'}
+            return
+        self.manager.start_live()
+        self.last = {'started': f"{current['event']} · {current['session']}", 'started_at': now}
+
+    def run_forever(self, interval: float = 60.0) -> None:
+        while True:
+            try:
+                self.tick()
+            except Exception:
+                logger.exception('Automatic live recording check failed')
+            time.sleep(interval)
+
+
 class LiveManager:
     """One source at a time, and the shared state the API reads."""
 
@@ -1160,6 +1600,7 @@ class LiveManager:
         self.source: Source | None = None
         self.recording_dir, self.cache_dir = recording_dir, cache_dir
         self.lock = threading.Lock()
+        self.replay_cache: dict[str, Any] = {}   # the last replayed session's messages, so playing it again skips the load
         self.backfill_status: dict[str, Any] = {'running': False, 'laps': 0, 'error': None, 'finished_at': None, 'path': None}
 
     BACKFILL_TOPICS = ('DriverList', 'TimingData', 'TimingAppData', 'CarData.z', 'Position.z')
@@ -1258,17 +1699,28 @@ class LiveManager:
                 except ValueError:
                     pass
 
-    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False) -> dict[str, Any]:
+    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False, recording: Path | None = None, fallbacks=()) -> dict[str, Any]:
         with self.lock:
             self._stop()
             self.state.reset()
-            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None)
+            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None,
+                                       recording=recording, hold=True, cache=self.replay_cache,
+                                       fallbacks=tuple((archive_stream_reader() if remote else None, file) for remote, file in fallbacks))
             self.source.start()
+            return self.status()
+
+    def control_replay(self, position: float | None = None, speed: float | None = None, paused: bool | None = None) -> dict[str, Any]:
+        """Seek, change speed or pause the replay that is playing, without reloading it."""
+        with self.lock:
+            if not isinstance(self.source, ReplaySource) or not self.source.is_alive():
+                raise ValueError('No replay is playing.')
+            self.source.command(position, speed, paused)
             return self.status()
 
     def stop(self) -> dict[str, Any]:
         with self.lock:
             self._stop()
+            self.state.reset()
             return self.status()
 
     def _stop(self) -> None:

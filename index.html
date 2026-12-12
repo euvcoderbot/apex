@@ -177,7 +177,7 @@
         <div class="comparison-tray" aria-label="Loaded comparison laps">
           <div class="comparison-tray-heading">
             <h3>Comparison</h3>
-            <small class="explanation-only">Select a lap to make it the reference</small>
+            <small class="explanation-only">Select a lap to make it the reference. Laps stay when you load another session at this circuit, for practice against qualifying or one year against another.</small>
             <div class="comparison-actions">
               <div class="comparison-picker">
                 <button id="lapWorkspaceToggle" class="comparison-choose" type="button" aria-expanded="false" aria-controls="lapSelectionBody" aria-haspopup="dialog"><span>Choose laps</span></button>
@@ -345,10 +345,9 @@
       };
       let openAfterLoad = false;
       setup.addEventListener('click', () => {
-        if (window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN) {
-          openAfterLoad = true;
-          connectLive();
-        } else showComputeForLive();
+        openAfterLoad = true;
+        if (window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN) connectLive();
+        else showComputeForLive();
       });
       const connectLive = () => {
         if (loading || window.ApexLive || !(window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN)) return;
@@ -358,6 +357,7 @@
         client.onload = () => {
           loading = false;
           if (openAfterLoad && window.ApexLive) {
+            document.getElementById('computeSettings')?.hidePopover();
             if (document.readyState === 'loading') addEventListener('DOMContentLoaded', window.ApexLive.enter, {once: true});
             else window.ApexLive.enter();
           }

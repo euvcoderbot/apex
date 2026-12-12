@@ -47,9 +47,10 @@ test('no capitals by transform', () => {
 });
 
 test('no decorative gradients or glows in the Linear stylesheets', () => {
-  // Allowed: the team-colour disc behind a driver's photo (identity), the half-filled "next" status glyph, and the hatch that
-  // marks a tyre compound missing from the timing feed (data, not decoration).
-  const allow = /season-avatar\.is-lg \{|season-status\[data-status="next"\]::before|data-analysis-view="performance"\]::before|is-unknown/;
+  // Allowed: the team-colour disc behind a driver's photo (identity), the half-filled "next" status glyph, the hatch that
+  // marks a tyre compound missing from the timing feed, and the played part of the Live replay slider, a hard colour stop
+  // at the replay position (data, not decoration).
+  const allow = /season-avatar\.is-lg \{|season-status\[data-status="next"\]::before|data-analysis-view="performance"\]::before|is-unknown|var\(--ui-action\) var\(--played\)/;
   const linear = ['skins.css', 'season.css', 'live-linear.css'];
   const bad = offenders(/(?:linear|radial|conic)-gradient\(|drop-shadow\(/, linear).filter(l => !allow.test(l));
   assert.deepEqual(bad, [], 'Surfaces are flat (spec §1); a gradient or glow needs a data reason and an entry in this allow-list.');

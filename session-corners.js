@@ -142,6 +142,17 @@ function selectLinkingStraights(zones, selected, previousAutomatic) {
   return {selection,automatic};
 }
 
+// The corner and straight windows of the comparison (circuit positions, as fractions of the lap) and the distance they
+// use; the picker, the charts and the summary all index into these.
+function currentCornerZones() {
+  const reference = loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
+  if (!reference?.length || typeof adaptiveCornerZones !== 'function') return null;
+  const circuit = typeof circuitReferenceTelemetry === 'function' ? circuitReferenceTelemetry() : null;
+  const totalDistance = circuit ? referenceDistance() : reference[reference.length - 1].Distance || 1;
+  const markers = resolveCornerMarkers(circuit?.samples || reference, totalDistance, circuit?.lap?.cornerMarkers?.length ? circuit.lap.cornerMarkers : loaded[0].cornerMarkers);
+  return {zones: sessionPerformanceZones(adaptiveCornerZones(markers), totalDistance), totalDistance};
+}
+
 function selectedCornerWindows(zones) {
   return cornerSelectionWindows(zones, selectedCornerIndices);
 }
@@ -320,7 +331,10 @@ function renderCornerAnalysis() {
       const offset = every.querySelector('.corner-every-wrap').scrollLeft;
       renderCornerAnalysis();
       renderMiniSectorMap();
-      drawAll();
+      // One corner chosen: zoom the traces to it with some track either side. Clearing it returns to the whole lap.
+      const only = selectedCornerIndices.size === 1 ? zones[[...selectedCornerIndices][0]] : null;
+      const pad = only ? Math.max(.01, (only.end - only.start) * .35) : 0;
+      if (!(only ? setTraceZoom(only.start - pad, only.end + pad) : !selectedCornerIndices.size && setTraceZoom(0, 1))) drawAll();
       const next = root.querySelector('.corner-every-wrap');
       if (next) {
         next.scrollLeft = offset;

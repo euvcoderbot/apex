@@ -40,9 +40,10 @@ function safeDriver(driver) {
   return {...driver, code, number, team_color: color};
 }
 
-function populate(select, values, valueFor = x => x, labelFor = x => x) {
+function populate(select, values, valueFor = x => x, labelFor = x => x, selectedValue = null) {
   customSelectValues.delete(select);
   select.innerHTML = values.map(val => `<option value="${escapeUI(valueFor(val))}">${escapeUI(labelFor(val))}</option>`).join('');
+  if (selectedValue !== null) select.value = selectedValue;
   syncSelectUI(select);
 }
 
@@ -434,11 +435,11 @@ function clearBeforeSessionLoad() {
   updateTelemetryVisibility();
 }
 
-// Laps on screen that stay when the next session is the same circuit in another year, so years can be compared lap by
-// lap. Only laps whose telemetry has arrived are kept: a kept lap is never fetched again (its session is gone). The circuit
-// is matched by its key when both sessions have one, otherwise by event name. A lap from the year being loaded is
-// dropped: that year's own laps are in the new session.
-function carriedLaps(payload, nextYear) {
+// Laps on screen that stay when the next session is the same circuit in another session or year, so practice can be set
+// against qualifying, or one year against another, lap by lap. Only laps whose telemetry has arrived are kept: a kept lap
+// is never fetched again (its session is gone). The circuit is matched by its key when both sessions have one, otherwise
+// by event name. A lap from the very session being loaded is dropped: that session's own laps are in it.
+function carriedLaps(payload, nextYear, nextSession) {
   if (!loaded.length || !Number.isFinite(sessionYear) || !Number.isFinite(nextYear)) return [];
   const keys = [sessionCircuitKey, payload.circuit_key];
   const sameCircuit = keys.every(Number.isInteger) ? keys[0] === keys[1] : !!payload.event && payload.event === sessionEventName;
@@ -447,7 +448,8 @@ function carriedLaps(payload, nextYear) {
   const best = values => { const finite = values.filter(v => Number.isFinite(v) && v > 0); return finite.length ? Math.min(...finite) : null; };
   const personal = code => sectors.map(field => best((realDrivers.get(code)?.laps || []).map(lap => lap[field])));
   const field = sectors.map((_, i) => best([...realDrivers.keys()].map(code => personal(code)[i])));
-  return loaded.filter(lap => (lap.origin ? lap.origin.year : sessionYear) !== nextYear).flatMap(lap => {
+  return loaded.filter(lap => (lap.origin ? lap.origin.year : sessionYear) !== nextYear
+    || (lap.origin ? lap.origin.session : loadedSessionName) !== nextSession).flatMap(lap => {
     const key = telemetryKey(lap), samples = telemetryCache.get(key);
     if (!samples?.length) return [];
     const driver = realDrivers.get(lap.code);
@@ -468,8 +470,8 @@ function restoreCarriedLaps(carried) {
     if (hidden) hiddenTraceKeys.add(key);
   }
   if (carried.length) {
-    const years = [...new Set(carried.map(({lap}) => lap.origin.year))].sort().join(', ');
-    notify(`Kept ${carried.length} ${carried.length === 1 ? 'lap' : 'laps'} from ${years} to compare.`, 'info');
+    const from = [...new Set(carried.map(({lap}) => `${lap.origin.year} ${shortSessionName(lap.origin.session)}`.trim()))].sort().join(', ');
+    notify(`Kept ${carried.length} ${carried.length === 1 ? 'lap' : 'laps'} from ${from} to compare.`, 'info');
   }
 }
 
@@ -515,7 +517,8 @@ async function loadRealSession() {
       const affected=payload.drivers.filter(d=>d.lap_data_complete===false || d.telemetry_missing_laps?.length).map(d=>d.code);
       notify(`Source laps or telemetry are incomplete${affected.length?' for '+affected.join(', '):''}. Only supported data is shown; missing data is not estimated.`, 'info');
     }
-    const carried = carriedLaps(payload, Number(new URLSearchParams(requestedQuery).get('year')));
+    const query = new URLSearchParams(requestedQuery);
+    const carried = carriedLaps(payload, Number(query.get('year')), query.get('session'));
     clearBeforeSessionLoad();
     restoreCarriedLaps(carried);
     loadedSessionQuery = requestedQuery;

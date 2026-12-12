@@ -1472,7 +1472,8 @@
     }
     const tiles = el('div', 'season-tiles season-track-tiles');
     const tile = (label, value, note) => { const x = el('div', 'season-tile'); x.append(el('span', 'season-muted', label), el('b', null, value)); if (note) x.append(el('small', 'season-muted', note)); tiles.append(x); };
-    tile('Length', `${(t.length / 1000).toFixed(3)} km`);
+    // Measured along the fastest qualifying lap's line, so it differs a little from the official circuit length on Home.
+    tile('Lap distance', `${(t.length / 1000).toFixed(3)} km`, 'on the fastest qualifying lap');
     tile('Corners', String(t.corners.total), `${t.corners.slow} slow · ${t.corners.medium} medium · ${t.corners.fast} fast${t.corners.approximate ? ' (approx.)' : ''}`);
     tile('Average speed', `${Math.round(t.average_speed)} km/h`, `top ${t.top_speed} · lowest ${t.minimum_speed}`);
     tile('Full throttle', `${Math.round(t.full_throttle * 100)}%`, 'of the lap time');

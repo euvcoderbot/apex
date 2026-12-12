@@ -2,9 +2,12 @@
 from pathlib import Path
 import base64
 import json
+import time
 import math
 import sys
+import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -26,6 +29,51 @@ def iso(seconds):
 def speed_at(t, period=60.0):
     """A repeating 'lap': slow corner at the start of each period, fast straight halfway."""
     return 150 + 150 * math.sin(math.pi * ((t % period) / period))
+
+
+class ReplayCatalogueTiming(unittest.TestCase):
+    def test_sparse_sector_packets_keep_their_index_and_best_available_time(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'1': {'Sectors': {'2': {'PreviousValue': '31.200'}}}}})
+        self.assertEqual([row['previous_time'] for row in state.snapshot()['drivers'][0]['sectors']],
+                         [None, None, '31.200'])
+        state.apply('TimingData', {'Lines': {'1': {'Sectors': {'0': {'Value': '30.200'}, '2': {'Value': '32.000'}}}}})
+        state.apply('TimingStats', {'Lines': {'1': {'BestSectors': {'1': {'Value': '35.100'}}}}})
+        self.assertEqual(state.snapshot()['drivers'][0]['best_sectors'], ['30.200', '35.100', '31.200'])
+
+    def test_saved_recording_replays_timing_at_original_intervals(self):
+        path = '2026/event/session/'
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / 'live-test.txt'
+            messages = [
+                ('DriverList', {'1': {'Tla': 'NOR'}}, iso(T0)),
+                ('SessionInfo', {'Path': path}, iso(T0)),
+                ('TimingData', {'Lines': {'1': {'Position': '1'}}}, iso(T0 + 3)),
+                ('TimingData', {'Lines': {'1': {'Position': '2'}}}, iso(T0 + 5)),
+                ('SessionInfo', {'Path': 'another/session/'}, iso(T0 + 8)),
+                ('TimingData', {'Lines': {'1': {'Position': '4'}}}, iso(T0 + 10)),
+            ]
+            record.write_text(''.join(repr(row) + '\n' for row in messages), encoding='utf-8')
+            state = lt.LiveState()
+            replay = lt.ReplaySource(state, '/static/' + path, speed=1000, recording=record)
+            replay.run()
+            self.assertEqual(replay.detail['duration'], 5)
+            self.assertEqual(state.snapshot()['drivers'][0]['position'], 2)
+
+    def test_recordings_written_in_the_windows_encoding_keep_accented_names(self):
+        # FastF1 writes recordings in the system encoding: cp1252 on Windows, where "São Paulo" is not valid UTF-8.
+        path = '2026/2026-11-08_São_Paulo_Grand_Prix/2026-11-07_Qualifying/'
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / 'live-test.txt'
+            rows = [('SessionInfo', {'Path': path, 'Name': 'Qualifying', 'Meeting': {'Name': 'São Paulo Grand Prix'}}, iso(T0)),
+                    ('TimingData', {'Lines': {'1': {'Position': '1'}}}, iso(T0 + 1))]
+            record.write_bytes(''.join(repr(row) + '\n' for row in rows).encode('cp1252'))
+            messages = list(lt.recording_messages(record))
+            self.assertEqual(messages[0][2]['Meeting']['Name'], 'São Paulo Grand Prix')
+            self.assertEqual(messages[0][2]['Path'], path)
+            state = lt.LiveState()
+            lt.ReplaySource(state, '/static/' + path, speed=1000, recording=record).run()
+            self.assertEqual(state.snapshot()['session']['meeting'], 'São Paulo Grand Prix')
 
 
 class Decoding(unittest.TestCase):
@@ -196,6 +244,13 @@ class CompletedLaps(unittest.TestCase):
         self.assertAlmostEqual(lap['distance'], expected, delta=expected * .03)
         self.assertEqual(lap['time'], '1:00.000')
 
+    def test_each_lap_keeps_the_gap_and_place_f1_showed_when_it_completed(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'1': {'Position': '3', 'GapToLeader': '+4.210'}}}, T0)
+        drive(state)
+        lap = state.lap_list()['1'][0]
+        self.assertEqual((lap['gap'], lap['position']), ('+4.210', 3))
+
     def test_fastest_and_last(self):
         state = lt.LiveState()
         drive(state)
@@ -271,12 +326,125 @@ class CompletedLaps(unittest.TestCase):
         self.assertEqual(lt.align_lap(reference, reference)['shift'], 0)
 
 
+class AnchorToTiming(unittest.TestCase):
+    """Live laps are pinned to their official sector times, so a gap between two drivers reads as on the timing screens."""
+
+    @staticmethod
+    def _recorded(code, lap):
+        import gzip, json
+        data = json.load(gzip.open(Path(__file__).resolve().parent.parent / 'e2e' / 'fixtures' / 'qualifying-comparison.json.gz'))
+        samples = data['telemetry'][code][lap]['samples']
+        t0 = samples[0]['ElapsedSeconds']
+        return [p['Distance'] for p in samples], [p['ElapsedSeconds'] - t0 for p in samples], [p['Speed'] for p in samples]
+
+    def _as_live(self, code, lap, drift, warp, phase):
+        """A real lap as the live feed delivers it: about 3.7 samples a second from a drifting clock, positions off by up to
+        about 11 m along the track."""
+        import math
+        x, t, v = self._recorded(code, lap)
+        length, total = x[-1], t[-1]
+        marks = [length * .31, length * .67]
+        at = [lt._interp(x, t, m) for m in marks]
+        sectors = [at[0], at[1] - at[0], total - at[1]]
+        trace = {'x': [], 't': [], 'speed': [], 'seconds': round(total, 3), 'sectors': [{'seconds': round(s, 3)} for s in sectors]}
+        moment = phase
+        while moment < total:
+            distance = lt._interp(t, x, moment)
+            trace['t'].append(moment * (1 + drift))
+            trace['x'].append(distance + warp * math.sin(2 * math.pi * distance / length) * length / 100)
+            trace['speed'].append(lt._interp(t, v, moment))
+            moment += .27
+        trace['t'].append(total * (1 + drift)); trace['x'].append(length); trace['speed'].append(v[-1])
+        return trace, marks, (x, t)
+
+    @staticmethod
+    def _gap_errors(a, b, truth_a, truth_b, length):
+        errors = sorted(abs((lt._interp(a['x'], a['t'], f) - lt._interp(b['x'], b['t'], f)) -
+                            (lt._interp(truth_a[0], truth_a[1], f) - lt._interp(truth_b[0], truth_b[1], f)))
+                        for f in (i / 100 * length for i in range(2, 98)))
+        return errors[len(errors) // 2]
+
+    def test_sector_times_pin_a_drifting_lap_and_the_gap_between_drivers(self):
+        a, marks_a, truth_a = self._as_live('VER', '8', .004, .2, .05)
+        b, marks_b, truth_b = self._as_live('ANT', '14', -.003, -.2, .17)
+        length = min(a['x'][-1], b['x'][-1])
+        raw = self._gap_errors(a, b, truth_a, truth_b, length)
+        pinned_a, pinned_b = lt.anchor_to_timing(a, marks_a), lt.anchor_to_timing(b, marks_b)
+        self.assertEqual((pinned_a['anchored'], pinned_b['anchored']), ('sectors', 'sectors'))
+        # Each sector ends exactly on its official time, so the lap does too.
+        for lap, marks in ((pinned_a, marks_a), (pinned_b, marks_b)):
+            ends = [lt._interp(lap['x'], lap['t'], m) for m in marks]
+            official = [lap['sectors'][0]['seconds'], lap['sectors'][0]['seconds'] + lap['sectors'][1]['seconds']]
+            for got, want in zip(ends, official):
+                self.assertAlmostEqual(got, want, delta=.01)
+            self.assertAlmostEqual(lap['t'][-1], lap['seconds'], delta=.002)
+        pinned = self._gap_errors(pinned_a, pinned_b, truth_a, truth_b, length)
+        self.assertLess(pinned, .08)
+        self.assertLess(pinned, raw / 4)
+
+    def test_without_every_sector_time_the_lap_is_scaled_to_its_lap_time(self):
+        a, marks, _ = self._as_live('VER', '8', .004, .2, .05)
+        a['sectors'][2] = {'seconds': None}
+        pinned = lt.anchor_to_timing(a, marks)
+        self.assertEqual(pinned['anchored'], 'lap')
+        self.assertAlmostEqual(pinned['t'][-1], a['seconds'], delta=.002)
+        self.assertEqual(pinned['x'], a['x'])
+
+
+class AutomaticRecording(unittest.TestCase):
+    """The PC service connects by itself while a session is on, so a late visitor still finds every lap."""
+
+    class Manager:
+        def __init__(self):
+            self.source, self.started = None, 0
+
+        def start_live(self):
+            self.started += 1
+            self.source = type('Live', (), {'kind': 'live', 'is_alive': lambda self: True})()
+
+    calendar = [{'name': 'Qatar Grand Prix', 'session_dates': {'Qualifying': '2026-11-28T18:00:00+00:00', 'Race': '2026-11-29T16:00:00+00:00'}}]
+
+    def watch(self, now, signed_in=True, expires=None):
+        manager = self.Manager()
+        auth = {'available': signed_in, **({'expires_at': expires} if expires else {})}
+        return manager, lt.SessionWatch(manager, lambda year: self.calendar, clock=lambda: now, auth=lambda: auth)
+
+    def test_connects_from_ten_minutes_before_a_session_until_it_ends(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        for offset, expected in ((-11 * 60, 0), (-9 * 60, 1), (80 * 60, 1), (100 * 60, 0)):
+            manager, watch = self.watch(start + offset)
+            watch.tick()
+            self.assertEqual(manager.started, expected, offset)
+
+    def test_leaves_a_running_source_and_a_declined_session_alone(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        manager, watch = self.watch(start + 60)
+        manager.source = type('Replay', (), {'is_alive': lambda self: True})()
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+        manager.source = None
+        watch.decline()
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+
+    def test_without_a_sign_in_it_says_why_and_warns_before_the_next_session(self):
+        start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
+        manager, watch = self.watch(start + 60, signed_in=False)
+        watch.tick()
+        self.assertEqual(manager.started, 0)
+        self.assertEqual(watch.status()['reason'], 'sign-in')
+        _, watch = self.watch(start - 86400, expires=start + 3600)
+        status = watch.status()
+        self.assertEqual(status['next']['session'], 'Qualifying')
+        self.assertTrue(status['expires_before_next'])
+
+
 class Replay(unittest.TestCase):
     def test_replay_feeds_the_same_state_from_archived_lines(self):
         car = z({'Entries': [{'Utc': iso(T0 + 1), 'Cars': {'1': {'Channels': {'2': 200}}}}]})
         streams = {
             'DriverList': ['00:00:00.000{"1": {"Tla": "NOR"}}'],
-            'TimingData': ['00:00:01.000{"Lines": {"1": {"Position": "1"}}}'],
+            'TimingData': ['00:00:01.600{"Lines": {"1": {"Position": "1"}}}'],
             'LapCount': ['00:00:01.500{"CurrentLap": 1, "TotalLaps": 50}'],
             'CarData.z': [f'00:00:01.200"{car}"'],
         }
@@ -290,10 +458,182 @@ class Replay(unittest.TestCase):
         self.assertAlmostEqual(source.base, T0 + 1 - 1.2, places=3)
         self.assertEqual(len(state.telemetry['1']), 1)
 
+    def test_sector_three_previous_value_survives_the_lap_reset(self):
+        state = lt.LiveState()
+        state.apply('TimingData', {'Lines': {'81': {'Sectors': [
+            {'Value': '31.139'}, {'Value': '42.343'}, {'Value': '23.956'}
+        ]}}})
+        state.apply('TimingData', {'Lines': {'81': {'Sectors': {'2': {
+            'Value': '', 'PreviousValue': '23.956', 'Segments': {'0': {'Status': 2049}}
+        }}}}})
+        sectors = state.snapshot()['drivers'][0]['sectors']
+        self.assertEqual([s['time'] for s in sectors], ['31.139', '42.343', None])
+        self.assertEqual(sectors[2]['previous_time'], '23.956')
+        self.assertEqual(sectors[2]['segments'], [2049])
+
+    @staticmethod
+    def _laps_stream(count=40):
+        """A session of `count` one-minute laps for one car: lap-count and lap-time lines once a minute."""
+        def stamp(seconds):
+            return f'{int(seconds // 3600):02d}:{int(seconds % 3600 // 60):02d}:{seconds % 60:06.3f}'
+        timing = ['00:00:00.500{"Lines": {"1": {"Position": "1"}}}'] + [
+            stamp(lap * 60) + json.dumps({'Lines': {'1': {'NumberOfLaps': lap, 'LastLapTime': {'Value': '1:00.000'}}}})
+            for lap in range(1, count + 1)]
+        laps = [stamp(lap * 60) + json.dumps({'CurrentLap': lap + 1, 'TotalLaps': count}) for lap in range(count)]
+        return {'DriverList': ['00:00:00.000{"1": {"Tla": "NOR"}}'], 'TimingData': timing, 'LapCount': laps}
+
+    def _wait(self, source, test, seconds=5):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if test(source.describe()):
+                return source.describe()
+            time.sleep(.01)
+        self.fail(f'replay never reached the expected state: {source.describe()}')
+
+    def test_seeking_a_playing_replay_moves_it_without_reloading_and_back_rebuilds_exactly(self):
+        streams, loads = self._laps_stream(), []
+        def fetch(path, topic):
+            loads.append(topic); return streams.get(topic)
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=630, fetch=fetch, hold=True)
+        source.start()
+        try:
+            self._wait(source, lambda d: not d['seeking'] and d['duration'])
+            self.assertEqual(state.snapshot()['lap']['current'], 11)
+            loaded = len(loads)
+            source.command(position=1830)                    # forward: continues from where it is
+            self._wait(source, lambda d: not d['seeking'] and d['position'] >= 1830)
+            self.assertEqual(state.snapshot()['lap']['current'], 31)
+            source.command(position=330)                     # back: rebuilt from the start, nothing from later kept
+            self._wait(source, lambda d: not d['seeking'] and d['position'] < 400)
+            self.assertEqual(state.snapshot()['lap']['current'], 6)
+            self.assertEqual(sorted(state.lap_counts.values()), [5])
+            self.assertTrue(source.is_alive(), 'seeking must not end playback')
+            self.assertEqual(len(loads), loaded, 'a seek must not reload the session')
+        finally:
+            source.stop(); source.join(2)
+
+    def test_pause_holds_the_position_and_speed_changes_do_not_jump(self):
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=100, fetch=lambda p, t: self._laps_stream().get(t), hold=True)
+        source.start()
+        try:
+            self._wait(source, lambda d: not d['seeking'] and d['duration'])
+            paused = source.command(paused=True)['position']
+            time.sleep(.3)
+            self.assertAlmostEqual(source.describe()['position'], paused, places=1)
+            self.assertTrue(source.describe()['paused'])
+            source.command(paused=False, speed=50)
+            time.sleep(.2)
+            moved = source.describe()['position'] - paused
+            self.assertTrue(5 < moved < 20, f'50x for 0.2 s moves about 10 s, not {moved}')
+        finally:
+            source.stop(); source.join(2)
+
+    def test_a_finished_replay_stays_open_at_the_end_and_play_starts_it_again(self):
+        state = lt.LiveState()
+        source = lt.ReplaySource(state, '/static/x/', speed=1, start=99999, fetch=lambda p, t: self._laps_stream(3).get(t), hold=True)
+        source.start()
+        try:
+            end = self._wait(source, lambda d: d['ended'])
+            self.assertTrue(end['running'] and end['paused'])
+            self.assertEqual(end['position'], end['duration'])
+            source.command(paused=False)
+            self._wait(source, lambda d: not d['ended'] and d['position'] < 5)
+        finally:
+            source.stop(); source.join(2)
+
+    def test_playing_the_same_session_again_reuses_the_loaded_messages(self):
+        streams, loads, cache = self._laps_stream(), [], {}
+        def fetch(path, topic):
+            loads.append(topic); return streams.get(topic)
+        for _ in range(2):
+            source = lt.ReplaySource(lt.LiveState(), '/static/x/', speed=1000, fetch=fetch, cache=cache)
+            source.run()
+            self.assertEqual(source.detail['laps'][0], [1, 0.0])
+        self.assertEqual(len(loads), len(lt.ReplaySource.TOPICS))
+
+    def test_archive_retries_interrupted_and_malformed_timing_downloads(self):
+        import requests
+
+        def response(body):
+            reply = requests.Response()
+            reply.status_code = 200
+            reply._content = body
+            reply._content_consumed = True
+            return reply
+
+        timing = b'00:00:01.000{"Lines":{"1":{"Position":"1"}}}'
+        session = Mock()
+        session.get.side_effect = [
+            requests.exceptions.ChunkedEncodingError(), response(timing + b'\n00:00:02.000{"Lines":'),
+            response(timing),
+        ]
+        with patch.object(lt.time, 'sleep') as wait:
+            self.assertEqual(lt._archive_lines(session, '/static/race/', 'TimingData'), [timing.decode()])
+        self.assertEqual(session.get.call_count, 3)
+        self.assertEqual(wait.call_count, 2)
+        self.assertEqual(session.get.call_args.kwargs['headers'], {'Accept-Encoding': 'identity'})
+
+    def test_incomplete_timing_is_not_cached_and_retry_loads_full_stream(self):
+        streams, cache = self._laps_stream(6), {}
+        timing = streams['TimingData']
+        for invalid in (None, timing[:2]):
+            streams['TimingData'] = invalid
+            source = lt.ReplaySource(lt.LiveState(), '/static/race/', fetch=lambda p, t: streams.get(t), cache=cache)
+            source.run()
+            self.assertTrue(source.error)
+            self.assertFalse(source.detail['seeking'])
+            self.assertEqual(cache, {})
+        streams['TimingData'] = timing
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=lambda p, t: streams.get(t), cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+
+    def test_short_archive_timing_is_retried_without_loading_the_other_topics_again(self):
+        streams, cache, requested = self._laps_stream(6), {}, []
+
+        def fetch(path, topic):
+            requested.append(topic)
+            if topic == 'TimingData' and requested.count(topic) == 1:
+                return streams[topic][:2]
+            return streams.get(topic)
+
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=fetch, cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+        self.assertEqual(requested.count('TimingData'), 2)
+        self.assertEqual(requested.count('LapCount'), 1)
+
+    def test_invalid_primary_timing_can_use_a_complete_fallback(self):
+        streams, cache = self._laps_stream(6), {}
+        archive = lambda path, topic: streams.get(topic)
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000,
+                                 fetch=lambda p, t: streams.get(t) if t != 'TimingData' else ['bad record'],
+                                 cache=cache, fallbacks=((archive, None),))
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(len(cache['laps']), 6)
+
+    def test_failed_optional_download_does_not_pin_missing_telemetry_in_memory(self):
+        streams, cache = self._laps_stream(4), {}
+
+        def fetch(path, topic):
+            if topic == 'Position.z':
+                raise RuntimeError('temporary archive failure')
+            return streams.get(topic)
+
+        source = lt.ReplaySource(lt.LiveState(), '/static/race/', speed=1000, fetch=fetch, cache=cache)
+        source.run()
+        self.assertFalse(source.error)
+        self.assertEqual(cache, {})
+
     def test_replay_without_cached_data_explains_itself(self):
         source = lt.ReplaySource(lt.LiveState(), '/static/x/', fetch=lambda path, topic: None)
         source.run()
-        self.assertIn('not in the local cache', source.error)
+        self.assertIn('timing stream for this replay could not be loaded', source.error)
 
     def test_backfill_adds_laps_from_before_the_connection(self):
         def stamp(seconds):

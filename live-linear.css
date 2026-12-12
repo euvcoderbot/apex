@@ -11,7 +11,7 @@
 :root[data-skin="linear"][data-skin] #liveTiming .live-title .workspace-eyebrow { display: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-title h1 { font: 600 24px/32px var(--ui-font); letter-spacing: -.16px; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-title p { font: 450 13px/1.5 var(--ui-font); color: var(--ui-tertiary); }
-:root[data-skin="linear"][data-skin] #liveTiming .live-card-head h2 { color: var(--ui-label); font: 600 14px/1.4 var(--ui-font); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-card-head h2 { color: var(--ui-label); font: 500 13px/1.4 var(--ui-font); }
 /* Cards: the spec's card (§8). */
 :root[data-skin="linear"][data-skin] #liveTiming .dashboard-card {
   position: relative; border: 0; border-radius: var(--lin-card-radius); padding: 16px;
@@ -19,14 +19,13 @@
 }
 :root[data-skin="linear"][data-skin] #liveTiming .live-card-head { padding: 0; margin-bottom: 12px; }
 /* Controls: the spec's pills (28 px, 500 12). */
-:root[data-skin="linear"][data-skin] #liveTiming :is(.live-button, .live-source input, .live-chip, .live-badge) {
-  height: 28px; min-height: 28px; padding: 0 11px; border: 0; border-radius: 9999px; background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring);
+:root[data-skin="linear"][data-skin] #liveTiming :is(.live-button:not([data-ui-kind="primary"]), .live-source input:not([type="range"]), .live-chip, .live-badge) {
+  height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring);
   color: var(--ui-secondary); font: 500 12px/1 var(--ui-font);
 }
-:root[data-skin="linear"][data-skin] #liveTiming .live-button:hover:not(:disabled) { background: var(--lin-pill-hover); color: var(--ui-label); }
-/* The :not(#…) chain outranks the general push-button pill rule above, which carries three IDs. */
-:root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { background: var(--ui-action); box-shadow: none; color: #fff; }
-:root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):hover { background: color-mix(in srgb, var(--ui-action) 90%, black); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-button:not([data-ui-kind="primary"]):hover:not(:disabled) { background: var(--lin-pill-hover); color: var(--ui-label); }
+/* Connect and Play replay are primary buttons (data-ui-primary): skins.css gives them the Load session look. */
+:root[data-skin="linear"][data-skin] #liveTiming .live-button[data-ui-kind="primary"] { height: 28px; min-height: 28px; padding: 0 12px; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button:not(.live-primary):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):hover { background: var(--lin-pill-hover); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary-compare:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):not(:disabled) { background: var(--ui-action); color: white; box-shadow: none; }
@@ -47,7 +46,7 @@
 :root[data-skin="linear"][data-skin] #liveTiming .live-table tbody tr td:last-child { border-radius: 0 6px 6px 0; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-table tbody tr:hover td { background: var(--lin-nav-hover); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-table tbody tr[aria-selected="true"] td { background: var(--lin-nav-active); }
-:root[data-skin="linear"][data-skin] #liveTiming :is(.live-readout, .live-compare-lap, .live-rc li) { border-radius: 8px; background: var(--lin-band); }
+:root[data-skin="linear"][data-skin] #liveTiming :is(.live-readout, .live-compare-lap) { border-radius: 6px; background: var(--lin-band); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-signin input { height: 28px; min-height: 28px; border: 0; border-radius: 9999px; background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); font: 450 12px/1 var(--ui-font); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-signin label { font: 500 12px/1 var(--ui-font); color: var(--ui-tertiary); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-table th:first-child, :root[data-skin="linear"][data-skin] #liveTiming .live-table td:first-child { padding-left: 10px; }
@@ -89,7 +88,7 @@
 :root[data-skin="linear"][data-skin] #liveTiming :is(.live-picker-lap, .live-lap-add, .live-picker-driver):not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { height: auto; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-picker-lap:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { min-height: 36px; padding: 7px 10px; border-radius: 8px; row-gap: 2px; align-content: center; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-picker-driver:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { height: 30px; }
-:root[data-skin="linear"][data-skin] #liveTiming .live-sectors-cell { border-radius: 6px; background: var(--lin-band); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
+:root[data-skin="linear"][data-skin] #liveTiming .live-sectors-cell { border-radius: 6px; background: var(--ui-control-hover); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-sectors-cell b { font: 600 13px/1.2 var(--ui-font); }
 :root[data-skin="linear"][data-skin] #liveTiming .live-sectors-cell.is-lap b { font-size: 14px; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-sectors-row.is-head span { font: 500 11px/1 var(--ui-font); color: var(--ui-tertiary); }
@@ -132,34 +131,107 @@
 :root[data-skin="linear"] #liveTiming .live-moved.is-up { color: var(--ui-positive); }
 :root[data-skin="linear"] #liveTiming .live-moved.is-down { color: var(--ui-negative); }
 :root[data-skin="linear"] #liveTiming .live-tower-mode { margin-left: auto; }
-:root[data-skin="linear"] #liveTiming > nav.live-tower-mode { width: 100%; max-width: 100%; flex-wrap: wrap; }
+:root[data-skin="linear"] #liveTiming > nav.live-tower-mode { width: 100%; max-width: 100%; flex-wrap: nowrap; }
+/* Phones: the four views share one row equally. */
 @media (max-width: 760px) {
   :root[data-skin="linear"] #liveTiming > nav.live-tower-mode { margin-left: 0; height: auto; }
-  :root[data-skin="linear"] #liveTiming > nav.live-tower-mode > button { min-height: 32px; }
+  :root[data-skin="linear"] #liveTiming > nav.live-tower-mode > button { flex: 1 1 0; min-width: 0; min-height: 32px; }
 }
-/* Replay seek: the progress bar is a slider (select to jump; arrows ±1 min, Page ±5 min) with a jump-to-lap menu. */
-:root[data-skin="linear"] #liveTiming .live-seek { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+/* Playback controls use the same height and spacing as the Live view bar. */
+:root[data-skin="linear"] #liveTiming .live-seek {
+  display: grid; grid-template-columns: auto auto minmax(64px, 1fr) auto auto auto auto;
+  align-items: center; gap: 8px; margin-block-start: 8px;
+}
 :root[data-skin="linear"] #liveTiming .live-seek[hidden] { display: none; }
-:root[data-skin="linear"] #liveTiming .live-seek .live-progress { flex: 1 1 auto; height: 6px; margin: 0; border-radius: 3px; background: var(--lin-nav-hover); cursor: pointer; }
-:root[data-skin="linear"] #liveTiming .live-seek .live-progress span { display: block; height: 100%; border-radius: 3px; background: var(--ui-accent); }
-:root[data-skin="linear"] #liveTiming .live-seek .live-progress:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
-:root[data-skin="linear"] #liveTiming .live-seek select { flex: 0 0 auto; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--lin-pill); color: var(--ui-secondary); font: 500 12px/1 var(--ui-font); }
-/* Race strategy: four insight tiles (the session overview's tile recipe) and a compact table; gains green, losses red. */
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress {
+  --played: 0%;
+  width: 100%; height: 28px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none;
+  background: transparent; border: 0; box-shadow: none; cursor: pointer;
+}
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--ui-action) var(--played), var(--ui-border-strong) var(--played));
+}
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress::-moz-range-track { height: 4px; border-radius: 2px; background: var(--ui-border-strong); }
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ui-action); }
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%;
+  background: var(--ui-label); box-shadow: 0 0 0 1px var(--lin-card-border);
+}
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress::-moz-range-thumb {
+  width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--ui-label); box-shadow: 0 0 0 1px var(--lin-card-border);
+}
+:root[data-skin="linear"] #liveTiming .live-seek .live-progress:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+:root[data-skin="linear"] #liveTiming .live-seek select { min-height: 28px; }
+:root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 88px; }
+:root[data-skin="linear"] #liveTiming .live-seek .select-shell { min-width: 0; }
+:root[data-skin="linear"] #liveTiming .live-replay:not([hidden]) { display: grid; gap: 10px; padding-block-start: 10px; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields {
+  display: grid; grid-template-columns: minmax(0, 100px) minmax(0, 240px) minmax(0, 210px); gap: 8px;
+}
+:root[data-skin="linear"] #liveTiming .live-replay-fields .control-field { display: grid; gap: 5px; min-width: 0; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields .select-shell,
+:root[data-skin="linear"] #liveTiming .live-replay-fields select { width: 100%; }
+:root[data-skin="linear"] #liveTiming .live-replay-fields .control-field > label { color: var(--ui-tertiary); }
+:root[data-skin="linear"] #liveTiming .live-replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-skin="linear"] #liveTiming .live-replay .live-help { margin: 0; }
+@media (max-width: 560px) {
+  :root[data-skin="linear"] #liveTiming .live-replay-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  :root[data-skin="linear"] #liveTiming .live-seek { display: flex; flex-wrap: wrap; }
+  :root[data-skin="linear"] #liveTiming .live-seek .live-progress { flex: 1 0 100%; order: -1; }
+  :root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 72px; }
+  :root[data-skin="linear"] #liveTiming .live-elapsed { justify-self: start; white-space: nowrap; }
+  :root[data-skin="linear"] #liveTiming .live-seek .select-shell { max-width: 100%; }
+}
+/* Race strategy: summary readouts and a compact table; gains green, losses red. */
 :root[data-skin="linear"] #liveTiming .live-engineer[hidden] { display: none; }
-:root[data-skin="linear"] #liveTiming .live-engineer-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 12px; }
-:root[data-skin="linear"] #liveTiming .live-engineer-tile { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--lin-card-radius, 10px); background: var(--lin-band, var(--ui-well)); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
+:root[data-skin="linear"] #liveTiming .live-engineer-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; margin: 0 0 12px; border-block: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] #liveTiming .live-engineer-tile { display: grid; gap: 6px; padding: 12px 14px; }
 :root[data-skin="linear"] #liveTiming .live-engineer-tile small { color: var(--ui-tertiary); font: 450 12px/1.2 var(--ui-font); }
 :root[data-skin="linear"] #liveTiming .live-engineer-tile b { color: var(--ui-label); font: 600 18px/1.2 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] #liveTiming .live-engineer-tile span { color: var(--ui-tertiary); font: 450 12px/1.3 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-engineer-table :is(th, td).num { text-align: end; }
+:root[data-skin="linear"] #liveTiming .live-engineer-table :is(th, td):not(.num) { text-align: start; }
 :root[data-skin="linear"] #liveTiming .live-engineer-table td.is-gain { color: var(--ui-positive); }
 :root[data-skin="linear"] #liveTiming .live-engineer-table td.is-loss { color: var(--ui-negative); }
+/* Race charts: gap to the leader by lap and tyre stints, under the strategy table. */
+:root[data-skin="linear"] #liveTiming .live-race-charts:not([hidden]) { display: grid; gap: 16px; margin-block-start: 16px; padding-block-start: 12px; border-top: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] #liveTiming .live-race-charts h3 { margin: 0 0 8px; color: var(--ui-label); font: 500 13px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-gap-svg { display: block; width: 100%; height: auto; overflow: visible; }
+:root[data-skin="linear"] #liveTiming .live-gap-svg:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 6px; }
+:root[data-skin="linear"] #liveTiming .live-gap-grid { stroke: var(--lin-hairline); stroke-width: 1; }
+:root[data-skin="linear"] #liveTiming .live-gap-axis { fill: var(--ui-tertiary); font: 450 11px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] #liveTiming .live-gap-line { fill: none; stroke-width: 1.25; opacity: .35; stroke-linejoin: round; }
+:root[data-skin="linear"] #liveTiming .live-gap-line.is-strong { stroke-width: 2; opacity: 1; }
+:root[data-skin="linear"] #liveTiming .live-gap-line.is-second { stroke-dasharray: 5 3; }
+:root[data-skin="linear"] #liveTiming .live-gap-tag { font: 500 11px/1 var(--ui-font); opacity: .5; }
+:root[data-skin="linear"] #liveTiming .live-gap-tag.is-strong { opacity: 1; }
+:root[data-skin="linear"] #liveTiming .live-gap-cursor { stroke: var(--ui-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
+:root[data-skin="linear"] #liveTiming .live-stint-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 22px; }
+:root[data-skin="linear"] #liveTiming .live-stint-driver { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-label); font: 500 12px/1 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-stint-driver i { width: 3px; height: 12px; border-radius: 2px; }
+:root[data-skin="linear"] #liveTiming .live-stint-track { position: relative; height: 10px; border-radius: 3px; background: var(--ui-control); }
+:root[data-skin="linear"] #liveTiming .live-stint { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--tyre); box-shadow: inset 0 0 0 1px var(--lin-label-border), inset -1px 0 0 var(--lin-card); }
+/* Qualifying: a line under the last car through this part, in the tower and the qualifying table. */
+:root[data-skin="linear"] #liveTiming .live-table tr.is-below-cut td { box-shadow: inset 0 1px 0 var(--ui-negative); }
+:root[data-skin="linear"] #liveTiming .live-session-body[hidden],
+:root[data-skin="linear"] #liveTiming .live-engineer-tiles[hidden] { display: none; }
 :root[data-skin="linear"] body.is-descriptions-hidden #liveTiming .explanation-only { display: none; }
 
-.live-grid[data-workspace="timing"] :is(.live-compare, .live-telemetry-card),
-.live-grid[data-workspace="laps"] :is(.live-tower, .live-engineer, .live-col-side),
-.live-grid[data-workspace="telemetry"] :is(.live-col-main, .live-side) { display: none; }
-.live-grid:is([data-workspace="laps"], [data-workspace="telemetry"]) { grid-template-columns: minmax(0, 1fr); }
-.live-grid[data-workspace="telemetry"] .live-telemetry-card { order: -1; }
+/* One view at a time: Timing (tower, map, conditions), Compare (fastest laps), and the session's own view. */
+.live-grid[data-workspace="timing"] :is(.live-compare, .live-engineer),
+.live-grid[data-workspace="strategy"] :is(.live-tower, .live-compare, .live-col-side),
+.live-grid[data-workspace="laps"] :is(.live-tower, .live-engineer, .live-col-side) { display: none; }
+.live-grid:not([data-workspace="timing"]) { grid-template-columns: minmax(0, 1fr); }
+:root[data-skin="linear"] #liveTiming .live-account:not([hidden]) {
+  margin-block-start: 12px; padding-block-start: 12px; border-top: 1px solid var(--lin-hairline);
+}
+:root[data-skin="linear"] #liveTiming .live-account[hidden] { display: none; }
+:root[data-skin="linear"] #liveTiming .live-card-head { align-items: center; flex-wrap: wrap; }
+:root[data-skin="linear"] #liveTiming :is(.live-map-card canvas, .live-card-head, .live-weather, .live-source button)[hidden] { display: none; }
+:root[data-skin="linear"] #liveTiming .live-title { min-width: 0; overflow-wrap: anywhere; }
 
 /* The page stacks to its content: the grid's rows never stretch to fill the window (that left the header, the source card
    and the workspace pills standing in tall empty bands). The workspace pills keep their own width. */
@@ -168,5 +240,65 @@
 /* Waiting and empty messages: quiet centred notes (Linear's status text), not bold labels on a band. */
 :root[data-skin="linear"] #liveTiming .live-empty { padding: 24px 8px; background: none; border: 0; color: var(--ui-tertiary); font: 450 13px/18px var(--ui-font); text-align: center; }
 :root[data-skin="linear"] #liveTiming :is(.live-readouts, .live-lap-chips) .live-empty { padding: 4px 0; text-align: left; }
-:root[data-skin="linear"] #liveTiming .live-auth { color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-auth { color: var(--ui-tertiary); font: 450 12px/1.4 var(--ui-font); overflow-wrap: anywhere; white-space: normal; }
 :root[data-skin="linear"] #liveTiming .live-rc > li.live-empty { background: none; box-shadow: none; }
+
+/* Live uses the same view bar, quiet lists and property readouts as the other workspaces. */
+:root[data-skin="linear"] #liveTiming .live-source {
+  padding: 8px 0; border-block: 1px solid var(--lin-hairline);
+}
+:root[data-skin="linear"] #liveTiming .live-elapsed {
+  color: var(--ui-secondary); font: 450 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums;
+}
+:root[data-skin="linear"] #liveTiming .live-tower .live-table :is(.live-time, .live-gap) {
+  text-align: end; font-variant-numeric: tabular-nums;
+}
+:root[data-skin="linear"] #liveTiming .live-table-wrap:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+:root[data-skin="linear"] #liveTiming .live-table .live-best-time {
+  border: 0; background: transparent; box-shadow: none; padding-inline: 4px; border-radius: 6px;
+}
+:root[data-skin="linear"] #liveTiming .live-table .live-best-time:hover { background: var(--lin-nav-hover); text-decoration: underline; }
+:root[data-skin="linear"] #liveTiming .live-weather { border-block-end: 1px solid var(--lin-hairline); padding-block-end: 12px; }
+:root[data-skin="linear"] #liveTiming .live-rc { gap: 0; }
+:root[data-skin="linear"] #liveTiming .live-rc li { background: transparent; border-radius: 0; }
+:root[data-skin="linear"] #liveTiming .live-rc li + li { border-top: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] #liveTiming .live-lap-history summary small { margin-inline-start: 6px; color: var(--ui-tertiary); font-weight: 450; }
+:root[data-skin="linear"] #liveTiming .live-source-actions { margin-inline-start: auto; }
+@media (max-width: 760px) {
+  :root[data-skin="linear"] #liveTiming .live-source-row { gap: 8px; }
+  :root[data-skin="linear"] #liveTiming .live-source-actions { margin-inline-start: 0; }
+}
+
+:root[data-skin="linear"] #liveTiming .live-flag { justify-self: start; }
+:root[data-skin="linear"] #liveTiming .live-map-card:has(canvas[hidden]) .live-card-head { margin-bottom: 0; }
+:root[data-skin="linear"] #liveTiming .live-engineer-tiles:empty,
+:root[data-skin="linear"] #liveTiming .live-readouts:empty { display: none; }
+:root[data-skin="linear"] #liveTiming :is(.live-source-actions, .live-card-actions) { gap: 6px; }
+:root[data-skin="linear"] #liveTiming .live-comparison-tray { margin-block: 8px 12px; }
+:root[data-skin="linear"] #liveTiming .live-lap-history { margin-block-start: 12px; }
+:root[data-skin="linear"] #liveTiming .live-sector-table:empty { margin: 0; }
+:root[data-skin="linear"] #liveTiming .live-help { margin-block-start: 8px; }
+:root[data-skin="linear"] #liveTiming .live-recording[data-tone="warning"] { color: var(--ui-warning, #f5a524); }
+:root[data-skin="linear"] #liveTiming .live-meta { gap: 6px; }
+:root[data-skin="linear"] #liveTiming .live-table-wrap { scrollbar-width: thin; }
+:root[data-skin="linear"] #liveTiming .live-card-title small { overflow-wrap: anywhere; }
+
+:root[data-skin="linear"] #liveTiming .live-lap-chips .live-make-reference:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) {
+  height: 20px; min-height: 20px; padding: 0 5px; border-radius: 4px; background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ui-border); color: var(--ui-secondary); font: 500 11px/1 var(--ui-font);
+}
+:root[data-skin="linear"] #liveTiming .live-lap-chips .live-make-reference:hover { color: var(--ui-label); }
+:root[data-skin="linear"] #liveTiming .live-sector-ref {
+  padding: 2px 4px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--ui-border);
+  color: var(--ui-secondary); font: 500 11px/1 var(--ui-font);
+}
+:root[data-skin="linear"] #liveTiming .live-sector-table:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+:root[data-skin="linear"] #liveTiming .live-sectors-row :is(.live-sectors-who, .live-sectors-cell) { min-height: 32px; box-sizing: border-box; }
+
+/* A new fastest lap by someone not being compared: one line, a button to compare it, a dismiss. */
+:root[data-skin="linear"] #liveTiming .live-new-best { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--lin-nav-hover); color: var(--ui-label); font: 450 13px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #liveTiming .live-new-best[hidden] { display: none; }
+:root[data-skin="linear"] #liveTiming .live-new-best > span { flex: 1 1 auto; min-width: 0; }
+:root[data-skin="linear"] #liveTiming .live-new-best-close { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-tertiary); cursor: pointer; }
+:root[data-skin="linear"] #liveTiming .live-new-best-close:is(:hover, :focus-visible) { background: var(--lin-nav-hover); color: var(--ui-label); }
+:root[data-skin="linear"] #liveTiming [data-live="followTop"][aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ui-action); color: var(--ui-label); }

@@ -30,12 +30,12 @@ test('no listeners for controls that no longer exist, and no unused helpers', ()
   assert.doesNotMatch(read('session-state.js'), /function tyreImageMarkup/);
 });
 
-test('Live uses the site tyre colours and gives its lap chart one tab stop with arrow keys', () => {
+test('Live uses the site tyre colours, and its lap-history chart and current-lap view are retired', () => {
   const live = read('live.js');
   assert.doesNotMatch(live, /SOFT: \['S', '#/);
   assert.match(live, /ApexChartKit\.tyreColour/);
-  assert.match(live, /tabindex: -1, role: 'button'/);
-  assert.match(live, /ApexChartKit\.rovingTabStop\(marks/);
-  assert.match(live, /ApexChartKit\.stepMarks\(event, marks, p\)/);
-  assert.match(live, /if \(event\.key === 'Escape'\) \{ hide\(\); return; \}/);
+  // Compare (fastest laps) replaced the lap-history chart; the current-lap telemetry view went with the Telemetry tab.
+  for (const retired of ['chartPlot', 'live-lap-history', 'traceDrivers', 'renderReadouts', 'data-live-workspace="telemetry"']) {
+    assert.ok(!live.includes(retired), retired);
+  }
 });

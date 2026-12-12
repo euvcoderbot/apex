@@ -30,8 +30,17 @@
     try {
       const r = await fetch(COMPUTE + '/api/local-status', {signal: AbortSignal.timeout(timeout), credentials: 'omit'});
       const data = await r.json();
-      return r.ok && data.mode === 'local';
+      return r.ok && data.mode === 'local' ? data : false;
     } catch { return false; }
+  }
+  // Which of the service's data revisions differ from this site's (snapshot policy: an accepted older one is not a
+  // difference). A service started from an older checkout calculates differently and its live replay and timing code
+  // lags the site, so it must be restarted from the deployed code; until then the site says so (Live shows it too).
+  function outdated(status) {
+    const site = {sourceRevision: window.APEX_SOURCE_VERSION, backendRevision: window.APEX_BACKEND_VERSION,
+      measurementRevision: window.APEX_MEASUREMENT_VERSION};
+    return Object.entries(site).filter(([key, expected]) => expected && status?.[key] && status[key] !== expected
+      && !window.APEX_SNAPSHOT_COMPATIBILITY?.[key]?.includes(status[key])).map(([key]) => key);
   }
   function hold() {
     // A lease keeps an auto-stopping service running while this page is open; the stream ends it when the page closes.
@@ -40,16 +49,21 @@
     fetch(COMPUTE + '/api/local-tab', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id, action: 'open'}), credentials: 'omit'})
       .then(() => { lease = new EventSource(COMPUTE + '/api/local-tab-stream?id=' + encodeURIComponent(id)); }).catch(() => {});
   }
-  function connected() {
+  function connected(status) {
     window.APEX_COMPUTE_ORIGIN = COMPUTE;
-    show('local', 'Using this PC. Published data is shown first; anything not published yet is calculated on this PC and kept in its cache.');
+    window.APEX_COMPUTE_OUTDATED = outdated(status).length > 0;
+    show('local', window.APEX_COMPUTE_OUTDATED
+      ? 'Compute on this PC is a different version from this site. Close it and run start-local.cmd from the latest checkout, so its calculations and Live match.'
+      : 'Using this PC. Published data is shown first; anything not published yet is calculated on this PC and kept in its cache.');
+    if (window.APEX_COMPUTE_OUTDATED) trigger?.setAttribute('data-compute', 'outdated');
     hold();
     window.dispatchEvent(new CustomEvent('apex-compute', {detail: COMPUTE}));
   }
   async function connect({quiet = false} = {}) {
     if (watching) return false;
     if (!quiet) show('checking', 'Looking for compute on this PC…');
-    if (await reachable()) { connected(); return true; }
+    const status = await reachable();
+    if (status) { connected(status); return true; }
     show('offline', 'Could not reach compute on this PC. Start it with the launcher or start-local.cmd. If compute is already running, allow local network access in the browser and retry.');
     return false;
   }
@@ -70,7 +84,8 @@
     const deadline = Date.now() + 120000;
     show('starting', 'Starting compute on this PC… approve the browser prompt if one appears.');
     const check = async () => {
-      if (await reachable()) { watching = null; connected(); return; }
+      const status = await reachable();
+      if (status) { watching = null; connected(status); return; }
       if (Date.now() < deadline) { watching = setTimeout(check, 1500); return; }
       watching = null;
       show('offline', 'Compute did not answer. If the launcher did not open, run start-local.cmd. If compute is running, check local network permission and choose Use this PC again.');

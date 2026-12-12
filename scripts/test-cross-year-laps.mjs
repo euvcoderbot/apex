@@ -1,4 +1,4 @@
-// Session analysis keeps the laps on screen when the next session is the same circuit in another year.
+// Session analysis keeps the laps on screen when the next session is the same circuit in another session or year.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -32,38 +32,55 @@ function sandbox() {
 
 test('laps with telemetry carry into another year at the same circuit, keyed and named by their year', () => {
   const box = sandbox();
-  const carried = box.carriedLaps({circuit_key: 39, event: 'Italian Grand Prix'}, 2025);
+  const carried = box.carriedLaps({circuit_key: 39, event: 'Italian Grand Prix'}, 2025, 'Qualifying');
   assert.equal(carried.length, 1, 'a lap still loading is not kept: its session is about to go');
   const [{lap}] = carried;
   assert.equal(lap.origin.year, 2024);
   assert.equal(lap.origin.driver.team, 'Red Bull Racing');
   assert.deepEqual([...lap.origin.sectorBests.personal], [25.9, 27, 27.1]);
-  assert.equal(box.telemetryKey(lap), '2024/VER:12');
+  assert.equal(box.telemetryKey(lap), '2024 Qualifying/VER:12');
   assert.equal(box.lapName(lap), 'VER 2024');
 
   // The new session loads: everything is cleared, then the kept lap is restored beside this year's VER lap 12.
   box.loaded = []; box.telemetryCache.clear(); box.lapColorOverrides.clear(); box.realDrivers.clear();
   box.restoreCarriedLaps(carried);
   box.loaded.push({code: 'VER', lap: 12, time: 79.8, real: {}});
-  assert.deepEqual([...box.loaded.map(box.telemetryKey)], ['2024/VER:12', 'VER:12']);
-  assert.equal(box.telemetryCache.get('2024/VER:12').length, 2);
-  assert.equal(box.lapColorOverrides.get('2024/VER:12'), '#ff0000', 'a chosen colour stays with its lap');
+  assert.deepEqual([...box.loaded.map(box.telemetryKey)], ['2024 Qualifying/VER:12', 'VER:12']);
+  assert.equal(box.telemetryCache.get('2024 Qualifying/VER:12').length, 2);
+  assert.equal(box.lapColorOverrides.get('2024 Qualifying/VER:12'), '#ff0000', 'a chosen colour stays with its lap');
   assert.equal(box.lapDriver(box.loaded[0]).name, 'Max Verstappen', "a kept lap keeps its own session's driver");
-  assert.match(box.notes[0][0], /Kept 1 lap from 2024/);
+  assert.match(box.notes[0][0], /Kept 1 lap from 2024 Q/);
 });
 
 test('nothing carries to a different circuit, and a lap from the year being loaded is left to that session', () => {
   const box = sandbox();
-  assert.equal(box.carriedLaps({circuit_key: 14, event: 'Italian Grand Prix'}, 2025).length, 0, 'circuit keys decide when both exist');
-  assert.equal(box.carriedLaps({event: 'Belgian Grand Prix'}, 2025).length, 0);
-  assert.equal(box.carriedLaps({event: 'Italian Grand Prix'}, 2025).length, 1, 'event name when a key is missing');
-  assert.equal(box.carriedLaps({circuit_key: 39}, 2024).length, 0, 'same year: its own laps are in the new session');
+  assert.equal(box.carriedLaps({circuit_key: 14, event: 'Italian Grand Prix'}, 2025, 'Qualifying').length, 0, 'circuit keys decide when both exist');
+  assert.equal(box.carriedLaps({event: 'Belgian Grand Prix'}, 2025, 'Qualifying').length, 0);
+  assert.equal(box.carriedLaps({event: 'Italian Grand Prix'}, 2025, 'Qualifying').length, 1, 'event name when a key is missing');
+  assert.equal(box.carriedLaps({circuit_key: 39}, 2024, 'Qualifying').length, 0, 'the same session: its own laps are in it');
 
   // A kept 2023 lap stays when the next 2024 session loads; it is only dropped when 2023 itself is loaded.
   const old = {code: 'LEC', lap: 9, time: 80.9, real: {}, origin: {year: 2023, driver: {team_color: '#E8002D'}, sectorBests: {}}};
   box.loaded = [old]; box.telemetryCache.set('2023/LEC:9', [{Distance: 0}]);
-  assert.equal(box.carriedLaps({circuit_key: 39}, 2024)[0].lap.origin, old.origin, 'its original year and driver are kept');
-  assert.equal(box.carriedLaps({circuit_key: 39}, 2023).length, 0);
+  assert.equal(box.carriedLaps({circuit_key: 39}, 2024, 'Qualifying')[0].lap.origin, old.origin, 'its original year and driver are kept');
+  assert.equal(box.carriedLaps({circuit_key: 39}, 2023, undefined).length, 0);
+});
+
+test('laps carry into another session of the same weekend, named by that session', () => {
+  const box = sandbox();
+  const carried = box.carriedLaps({circuit_key: 39, event: 'Italian Grand Prix'}, 2024, 'Practice 2');
+  assert.equal(carried.length, 1);
+  const [{lap}] = carried;
+  assert.equal(lap.origin.session, 'Qualifying');
+  box.loaded = []; box.telemetryCache.clear(); box.lapColorOverrides.clear();
+  box.restoreCarriedLaps(carried);
+  box.loadedSessionName = 'Practice 2';
+  box.loaded.push({code: 'VER', lap: 12, time: 81.5, real: {}});
+  assert.deepEqual([...box.loaded.map(box.telemetryKey)], ['2024 Qualifying/VER:12', 'VER:12'], 'the same lap number in two sessions stays apart');
+  assert.equal(box.lapName(box.loaded[0]), 'VER Q');
+  box.sessionYear = 2025;
+  assert.equal(box.lapName(box.loaded[0]), 'VER 2024 Q', 'another year and another session: both are named');
+  assert.match(box.notes[0][0], /Kept 1 lap from 2024 Q/);
 });
 
 test('a kept lap stays out of the shareable link and out of the current session\'s lap controls', () => {

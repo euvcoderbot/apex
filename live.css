@@ -7,9 +7,8 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .site-header .header-actions:has(> .live-view-button) { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 8px; }
 .site-header .header-actions > .live-view-button, .site-header .header-actions:has(> .live-view-button) > .performance-tabs { flex: none; }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-tertiary); opacity: .55; flex: none; }
-.live-view-button[data-state="live"] .live-dot { background: #ff3b30; opacity: 1; box-shadow: 0 0 0 0 #ff3b3088; animation: live-pulse 1.8s ease-out infinite; }
+.live-view-button[data-state="live"] .live-dot { background: #ff3b30; opacity: 1;  }
 .live-view-button[data-state="replay"] .live-dot { background: var(--ui-accent, #0a84ff); opacity: 1; }
-@keyframes live-pulse { 70% { box-shadow: 0 0 0 6px #ff3b3000; } 100% { box-shadow: 0 0 0 0 #ff3b3000; } }
 @media (prefers-reduced-motion: reduce) { .live-view-button[data-state="live"] .live-dot { animation: none; } }
 
 .live-page { display: grid; gap: 14px; width: min(1680px, 100%); margin: 0 auto; padding: 18px clamp(12px, 2.4vw, 28px) 40px; box-sizing: border-box; outline: none; }
@@ -35,7 +34,6 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-replay { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-border); }
 .live-source label { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-secondary); font-size: var(--text-sm, 13px); }
 .live-source select, .live-source input { min-height: 30px; padding: 3px 10px; border: 1px solid var(--ui-border-strong, var(--ui-border)); border-radius: var(--radius-pill); background: var(--ui-control); color: var(--ui-label); font: inherit; font-size: var(--text-sm, 13px); max-width: 100%; }
-.live-source select[data-live="replay"] { max-width: min(340px, 70vw); }
 .live-source input { width: 64px; }
 .live-button { min-height: 30px; padding: 4px 14px; border: 1px solid var(--ui-border); border-radius: var(--radius-pill); background: var(--ui-control); color: var(--ui-label); font-weight: 500; cursor: pointer; }
 .live-button:hover { background: var(--ui-control-hover, var(--ui-control)); }
@@ -47,12 +45,12 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-progress { height: 3px; margin-top: 10px; border-radius: 3px; background: var(--ui-well); overflow: hidden; }
 .live-progress span { display: block; height: 100%; background: var(--ui-accent, #0a84ff); transition: width .5s linear; }
 
-.live-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
+.live-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: start; }
 .live-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .live-tower { padding: 12px 6px 6px; }
-.live-map-card, .live-telemetry-card, .live-side { padding: 12px 14px; }
+.live-map-card, .live-side { padding: 12px 14px; }
 .live-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 0 8px; }
-.live-map-card .live-card-head, .live-telemetry-card .live-card-head, .live-side .live-card-head { padding: 0; }
+.live-map-card .live-card-head, .live-side .live-card-head { padding: 0; }
 .live-card-head h2 { margin: 0; font-size: var(--text-md, 14px); font-weight: 600; color: var(--ui-label); }
 .live-card-head small { color: var(--ui-tertiary); font-size: var(--text-xs, 12px); }
 .live-card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
@@ -64,7 +62,6 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-comparison-tray { margin-block: 8px; padding-block: 6px; }
 .live-make-reference { background: transparent; color: var(--ui-secondary); border: 0; cursor: pointer; font: inherit; }
 .live-chart-driver[aria-disabled="true"] { opacity: .6; }
-.live-telemetry-card .live-chart-drivers { margin-bottom: 10px; }
 .live-side .live-card-head + .live-weather { margin-bottom: 14px; }
 
 .live-table-wrap { overflow-x: auto; }
@@ -79,7 +76,7 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-pos { width: 22px; font-weight: 600; text-align: right; }
 /* Times and gaps are right-aligned so their digits line up, headers with them. */
 .live-table td:is(.live-gap, .live-time), .live-table th:nth-child(1), .live-table th:nth-child(n+3):nth-child(-n+9) { text-align: right; }
-.live-table th:nth-child(n+10), .live-table td:is(.live-tyre, .live-pit) { padding-left: 14px; }
+.live-tower .live-table th:nth-child(n+10), .live-tower .live-table td:is(.live-tyre, .live-pit) { padding-left: 14px; }
 .live-driver-label { display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; }
 .live-driver i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .live-driver small { color: var(--ui-tertiary); font-size: var(--text-xs, 12px); }
@@ -98,7 +95,7 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-tyre-group { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .live-tyre b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--tyre); font-size: 10px; font-weight: 600; color: var(--ui-label); box-sizing: border-box; }
 .live-tyre span { color: var(--ui-secondary); }
-.live-pit { color: var(--ui-secondary); font-size: var(--text-xs, 12px); }
+.live-pit { color: var(--ui-secondary); font-size: var(--text-xs, 12px); white-space: nowrap; }
 .live-pit.is-active { color: #ff9f0a; font-weight: 600; }
 .live-empty { color: var(--ui-tertiary); font-size: var(--text-sm, 13px); text-align: center; padding: 14px 6px; list-style: none; }
 
@@ -129,7 +126,7 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 @media (max-width: 1080px) {
   .live-grid { grid-template-columns: minmax(0, 1fr); }
   .live-col { display: contents; }
-  .live-map-card { order: 1; } .live-tower { order: 2; } .live-telemetry-card { order: 3; } .live-compare { order: 4; } .live-side { order: 5; }
+  .live-tower { order: 1; } .live-map-card { order: 2; } .live-compare { order: 4; } .live-side { order: 5; }
   .live-map-card canvas { height: clamp(240px, 60vw, 380px); }
 }
 @media (max-width: 960px) {
@@ -186,22 +183,21 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 }
 /* The app's dropdowns are full-width by default; in the source bar they size to their content. */
 .live-source .select-shell { display: inline-flex; width: auto; min-width: 0; flex: none; }
-.live-source .select-shell:has(#liveReplay) { width: clamp(200px, 22vw, 300px); }
 .live-source .select-shell:has(#liveSpeed) { width: 76px; }
 .live-source .select-shell .select-trigger { width: 100%; }
 @media (min-width: 1081px) { .live-source-group { flex-wrap: nowrap; } }
 .live-title h1 .title-flag { width: 24px; height: 18px; margin-right: 10px; vertical-align: -2px; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1px #00000024; }
 /* Sector times of the compared laps: one aligned column per sector and the lap, a tone bar on each cell. */
 .live-sector-table { margin: 0 0 12px; overflow-x: auto; }
-.live-sectors { display: grid; gap: 6px; min-width: 460px; font-variant-numeric: tabular-nums; }
-.live-sectors-row { display: grid; grid-template-columns: minmax(84px, .8fr) repeat(4, minmax(78px, 1fr)); gap: 6px; align-items: stretch; }
+.live-sectors { display: grid; gap: 6px; min-width: 540px; font-variant-numeric: tabular-nums; }
+.live-sectors-row { display: grid; grid-template-columns: minmax(132px, .75fr) repeat(4, minmax(100px, 1fr)); gap: 6px; align-items: stretch; }
 .live-sectors-row.is-head span { padding: 0 10px; color: var(--ui-tertiary); font-size: 11px; font-weight: 500; letter-spacing: .02em; }
 .live-sectors-row.is-head span:first-child { padding-left: 0; }
 .live-sectors-who { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .live-sectors-who i { width: 8px; height: 8px; border-radius: 50%; background: var(--team); flex: none; }
 .live-sectors-who strong { color: var(--ui-label); font-size: var(--text-sm, 13px); font-weight: 600; }
 .live-sectors-who small { color: var(--ui-tertiary); font-size: 11px; }
-.live-sectors-cell { --tone: var(--ui-border-strong, var(--ui-border)); position: relative; display: grid; gap: 2px; padding: 8px 10px 7px; border-radius: 6px; background: var(--ui-well); overflow: hidden; }
+.live-sectors-cell { --tone: var(--ui-border-strong, var(--ui-border)); position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px; white-space: nowrap; border-radius: 6px; background: var(--ui-well); overflow: hidden; }
 .live-sectors-cell::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--tone); }
 .live-sectors-cell b { color: var(--ui-label); font-size: var(--text-sm, 13px); font-weight: 600; line-height: 1.2; }
 .live-sectors-cell small { min-height: 13px; color: var(--ui-tertiary); font-size: 11px; line-height: 1.2; }
@@ -224,10 +220,11 @@ body.live-view > main#top, body.live-view > #carPerformance, body.live-view #ses
 .live-readout-sectors { color: var(--ui-tertiary); font-size: var(--text-xs, 12px); }
 .live-readout-sectors:empty { display: none; }
 @media (max-width: 640px) {
-  .live-sectors { min-width: 0; gap: 4px; }
-  .live-sectors-row { grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .live-sectors { gap: 4px; }
+  .live-sectors-row { gap: 4px; }
+  .live-sectors { min-width: 556px; }
   .live-sectors-row.is-head span { padding: 0 6px; font-size: 10px; }
-  .live-sectors-who small { display: none; }
+  .live-sectors-who { gap: 5px; white-space: nowrap; }
   .live-sectors-cell { padding: 7px 6px 6px; }
   .live-sectors-cell b, .live-sectors-cell.is-lap b { font-size: 12px; }
   .live-sectors-cell small { font-size: 10px; }

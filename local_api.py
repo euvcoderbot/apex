@@ -69,6 +69,10 @@ import asyncio
 import json as _json
 import os
 import re
+import sqlite3
+import threading
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Body
@@ -78,54 +82,140 @@ import live_timing
 
 REPLAY_CACHE = Path(os.environ.get('APEX_REPLAY_CACHE') or server.CACHE)
 LIVE = live_timing.LiveManager(Path(os.environ.get('APEX_LIVE_DIR') or Path.home() / 'apex-data' / 'live'), str(REPLAY_CACHE))
+# Records every session from its start while this service runs (see live_timing.SessionWatch); APEX_LIVE_AUTO=0 turns it off.
+WATCH = live_timing.SessionWatch(LIVE, server.event_calendar)
+threading.Thread(target=WATCH.run_forever, daemon=True, name='live-session-watch').start()
 _SESSION_DIR = re.compile(r'^\d{4}-\d{2}-\d{2}_(.+)$')
 
 
-def replay_sessions():
-    """Sessions whose folders exist in the FastF1 cache, newest first: the ones a replay can read offline."""
-    found = []
-    for year_dir in REPLAY_CACHE.glob('[12][0-9][0-9][0-9]'):
-        for event_dir in year_dir.iterdir():
-            event = _SESSION_DIR.match(event_dir.name)
-            if not event_dir.is_dir() or not event:
-                continue
-            for session_dir in event_dir.iterdir():
-                session = _SESSION_DIR.match(session_dir.name)
-                if session_dir.is_dir() and session:
-                    found.append({'path': f'/static/{year_dir.name}/{event_dir.name}/{session_dir.name}/',
-                                  'year': int(year_dir.name), 'event': event.group(1).replace('_', ' '),
-                                  'session': session.group(1).replace('_', ' '), 'date': session_dir.name[:10]})
-    return sorted(found, key=lambda s: (s['date'], s['path']), reverse=True)
+@lru_cache(maxsize=2)
+def replay_sessions(bucket):
+    """The cache folders are hints. A replay needs the raw TimingData stream."""
+    from requests import Request
+    from requests_cache import CachedSession
 
-
-_ARCHIVE_INDEX = {'at': 0.0, 'sessions': []}
-
-
-def archive_replays():
-    """This season's published sessions from F1's archive (kept ten minutes); empty without an F1 TV sign-in."""
-    if not live_timing.stored_token_status().get('available'):
+    database = REPLAY_CACHE / 'fastf1_http_cache.sqlite'
+    try:
+        with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as conn:
+            keys = {key for key, in conn.execute('SELECT key FROM responses')}
+    except sqlite3.Error:
         return []
-    if time.time() - _ARCHIVE_INDEX['at'] > 600:
+    found = []
+    with closing(CachedSession(str(database.with_suffix('')), backend='sqlite').cache) as cache:
+        for year_dir in REPLAY_CACHE.glob('[12][0-9][0-9][0-9]'):
+            for event_dir in year_dir.iterdir() if year_dir.is_dir() else ():
+                event = _SESSION_DIR.match(event_dir.name)
+                if not event_dir.is_dir() or not event:
+                    continue
+                for session_dir in event_dir.iterdir():
+                    session = _SESSION_DIR.match(session_dir.name)
+                    if not session_dir.is_dir() or not session:
+                        continue
+                    path = f'/static/{year_dir.name}/{event_dir.name}/{session_dir.name}/'
+                    url = f'https://livetiming.formula1.com{path}TimingData.jsonStream'
+                    if cache.create_key(Request('GET', url).prepare()) in keys:
+                        found.append({'path': path, 'year': int(year_dir.name), 'event': event.group(1).replace('_', ' '),
+                                      'session': session.group(1).replace('_', ' '), 'date': session_dir.name[:10]})
+    return found
+
+
+@lru_cache(maxsize=2048)
+def _recording_session(file: Path, changed: int):
+    info, first_timing = None, None
+    try:
+        for at, topic, data in live_timing.recording_messages(file, ('SessionInfo', 'TimingData')):
+            if topic == 'SessionInfo' and isinstance(data, dict) and data.get('Path'):
+                info = data
+            if topic == 'TimingData' and isinstance(data, dict) and data.get('Lines'):
+                first_timing = at if first_timing is None else first_timing
+                if info and at > first_timing and not data.get('_kf'):
+                    return info
+    except OSError:
+        return None
+    return None
+
+
+@lru_cache(maxsize=2)
+def recorded_replays(bucket):
+    """Use the largest usable recording for each session. These may start partway through."""
+    found = {}
+    for file in LIVE.recording_dir.glob('live-*.txt'):
         try:
-            _ARCHIVE_INDEX['sessions'] = live_timing.archive_sessions(datetime.now(timezone.utc).year)
-        except Exception:
-            _ARCHIVE_INDEX['sessions'] = []
-        _ARCHIVE_INDEX['at'] = time.time()
-    return _ARCHIVE_INDEX['sessions']
+            stat = file.stat()
+        except OSError:
+            continue
+        if not stat.st_size:
+            continue
+        info = _recording_session(file, stat.st_mtime_ns)
+        if not info:
+            continue
+        source_path = str(info['Path']).strip('/')
+        day = str(info.get('StartDate') or '')[:10]
+        if not re.fullmatch(r'[12][0-9]{3}-[0-9]{2}-[0-9]{2}', day) or not info.get('Name'):
+            continue
+        path = '/static/' + source_path + '/'
+        existing = found.get(path)
+        if existing is None or stat.st_size > existing['size']:
+            found[path] = {'path': path, 'year': int(day[:4]), 'date': day, 'session': info['Name'],
+                           'event': (info.get('Meeting') or {}).get('Name'), 'recording': file, 'size': stat.st_size}
+    return list(found.values())
 
 
-def all_replays():
-    """Sessions in this PC's cache, then this season's archive sessions not cached here, newest first."""
-    cached = replay_sessions()
-    known = {s['path'].rstrip('/') for s in cached}
-    extra = [s for s in archive_replays() if s['path'].rstrip('/') not in known]
-    return sorted(cached + extra, key=lambda s: (s['date'], s['path']), reverse=True)
+_ARCHIVE_INDEX = {'at': 0.0, 'sessions': [], 'state': 'idle'}
+_ARCHIVE_LOCK = threading.Lock()
+
+
+def archive_replays(available):
+    """Refresh without blocking entry to Live or starting a local replay."""
+    if not available:
+        return [], 'sign-in-required'
+    with _ARCHIVE_LOCK:
+        if _ARCHIVE_INDEX['state'] != 'loading' and time.monotonic() >= _ARCHIVE_INDEX['at']:
+            _ARCHIVE_INDEX['state'] = 'loading'
+
+            def load():
+                try:
+                    sessions = live_timing.archive_sessions(datetime.now(timezone.utc).year)
+                except Exception:
+                    with _ARCHIVE_LOCK:
+                        _ARCHIVE_INDEX.update(state='unavailable', at=time.monotonic() + 30)
+                else:
+                    with _ARCHIVE_LOCK:
+                        _ARCHIVE_INDEX.update(sessions=sessions, state='ready', at=time.monotonic() + 600)
+
+            threading.Thread(target=load, daemon=True, name='live-replay-index').start()
+        return _ARCHIVE_INDEX['sessions'], _ARCHIVE_INDEX['state']
+
+
+_SESSION_ORDER = {name: i for i, name in enumerate(
+    ('Practice 1', 'Practice 2', 'Practice 3', 'Sprint Shootout', 'Sprint Qualifying', 'Sprint', 'Qualifying', 'Race'))}
+
+
+def all_replays(available):
+    """Prefer the local timing stream, then the official archive, then a saved recording."""
+    bucket = int(time.monotonic() // 20)
+    archive, state = archive_replays(available)
+    choices = {}
+    for candidate in (*recorded_replays(bucket), *archive, *replay_sessions(bucket)):
+        path = candidate['path']
+        previous = choices.get(path)
+        fallbacks = ((bool(previous.get('archive')), previous.get('recording')), *previous['fallbacks']) if previous else ()
+        choices[path] = {**candidate, 'fallbacks': fallbacks}
+    ordered = sorted(choices.values(), key=lambda s: (s['date'], _SESSION_ORDER.get(s['session'], -1), s['path']), reverse=True)
+    return ordered, state
 
 
 @app.get('/api/live/status')
-def live_status():
+def live_status(replays: bool = True):
+    """replays=0 skips the replay catalogue (a scan of the FastF1 cache and recordings): the site polls with it from
+    other pages only to keep the Live dot current."""
     browser = {'waiting': _BROWSER_SIGNIN['server'] is not None, 'url': _BROWSER_SIGNIN['url'], 'error': _BROWSER_SIGNIN['error']}
-    return {**LIVE.status(), 'replays': all_replays(), 'browser_signin': browser}
+    status = {**LIVE.status(), 'recording': WATCH.status()}
+    if not replays:
+        return {**status, 'browser_signin': browser}
+    replays, archive = all_replays(status['auth'].get('available'))
+    public = [{**{k: v for k, v in row.items() if k not in ('recording', 'size', 'fallbacks')}, 'recorded': 'recording' in row} for row in replays]
+    return {**status, 'replays': public, 'replay_archive': archive, 'browser_signin': browser}
 
 
 @app.get('/api/live/state')
@@ -164,7 +254,9 @@ def live_lap(driver: str = Query(..., pattern=r'^\d{1,3}$'), lap: str = Query('f
     trace = state.lap_trace(driver, recorded) if recorded is not None else None
     if official and (not trace or live_timing.lap_seconds(trace.get('time')) != live_timing.lap_seconds(official)):
         trace = None
-    trace = trace or _session_lap_trace(driver, lap, official)
+    # Where the samples came from: this PC's live recording, or published session data (OpenF1, FastF1) for a lap from
+    # before the recording started.
+    trace = {**trace, 'origin': 'live'} if trace else _session_lap_trace(driver, lap, official)
     if not trace:
         raise HTTPException(404, 'Telemetry for this lap is not available yet.')
     return trace
@@ -221,7 +313,7 @@ def _session_lap_trace(number: str, lap: str, official: str | None = None) -> di
     if len(samples) < 20:
         return None
     t0 = samples[0].get('ElapsedSeconds') or 0
-    return {'driver': number, 'lap': entry['lap'], 'time': entry.get('time'), 'seconds': entry.get('seconds'), 'pit': entry.get('pit'),
+    return {'driver': number, 'origin': 'published', 'lap': entry['lap'], 'time': entry.get('time'), 'seconds': entry.get('seconds'), 'pit': entry.get('pit'),
             'sectors': entry.get('sectors'), 'tyre': entry.get('tyre'),
             'x': [s['Distance'] for s in samples], 't': [(s.get('ElapsedSeconds') or 0) - t0 for s in samples],
             'speed': [s.get('Speed') for s in samples], 'throttle': [s.get('Throttle') for s in samples],
@@ -238,16 +330,35 @@ def live_start(body: dict = Body(...)):
     if mode == 'live':
         return LIVE.start_live()
     if mode == 'replay':
+        WATCH.decline()   # someone watching a replay during a session keeps it
         path = str(body.get('path') or '')
-        choice = next((s for s in all_replays() if s['path'] == path), None)
+        replays, _ = all_replays(live_timing.stored_token_status().get('available'))
+        choice = next((s for s in replays if s['path'] == path), None)
         if choice is None:
             raise HTTPException(404, 'That session is not available to replay.')
         try:
             speed, start = float(body.get('speed', 1)), float(body.get('start', 0))
         except (TypeError, ValueError):
             raise HTTPException(422, 'Speed and start must be numbers.')
-        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')))
+        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')), recording=choice.get('recording'), fallbacks=choice['fallbacks'])
     raise HTTPException(422, 'mode must be live or replay')
+
+
+@app.post('/api/live/replay')
+def live_replay(body: dict = Body(...)):
+    """Seek ({position}), change speed ({speed}) or pause ({paused}) the replay that is playing, without reloading it."""
+    try:
+        position = None if body.get('position') is None else float(body['position'])
+        speed = None if body.get('speed') is None else min(max(float(body['speed']), .1), 200)
+    except (TypeError, ValueError):
+        raise HTTPException(422, 'Position and speed must be numbers.')
+    paused = body.get('paused')
+    if paused is not None and not isinstance(paused, bool):
+        raise HTTPException(422, 'paused must be true or false.')
+    try:
+        return LIVE.control_replay(position, speed, paused)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.post('/api/live/signin')
@@ -344,6 +455,8 @@ def live_backfill():
 
 @app.post('/api/live/stop')
 def live_stop():
+    if LIVE.source is not None and getattr(LIVE.source, 'kind', None) == 'live':
+        WATCH.decline()   # a deliberate disconnect during a session is not undone a minute later
     return LIVE.stop()
 
 

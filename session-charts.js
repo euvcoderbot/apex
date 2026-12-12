@@ -10,6 +10,10 @@ const defs = [
   ['DRS', 'open / closed', true]
 ];
 
+// Channels the person has hidden (Display > Channels). The speed trace always shows; it carries the zoom controls.
+const OPTIONAL_CHANNELS = [['Timing delta', 'Timing delta'], ['Throttle application', 'Throttle'], ['Brake application', 'Brake'], ['Gear', 'Gear'], ['DRS', 'DRS']];
+let hiddenChannels = new Set((() => { const v = window.ApexAnalysis?.preference?.('hidden-channels', []); return Array.isArray(v) ? v : []; })());
+
 const chartField = {
   'Speed trace': 'Speed',
   'Throttle application': 'Throttle',
@@ -276,6 +280,18 @@ function syncTraceVisibilityControls() {
 }
 
 function bindSpeedChartControls() {
+  // Show or hide a channel: the stack is rebuilt without it and the menu stays open on the same switch.
+  document.querySelectorAll('[data-channel-toggle]').forEach(input => input.addEventListener('change', () => {
+    const name = input.dataset.channelToggle;
+    if (input.checked) hiddenChannels.delete(name); else hiddenChannels.add(name);
+    window.ApexAnalysis?.savePreference('hidden-channels', [...hiddenChannels]);
+    renderCharts();
+    updateZoomReadout();
+    if (loaded.length) paintReadyTelemetry();
+    const menu = document.querySelector('#charts .trace-display-menu:not(.trace-capture-menu)');
+    if (menu) menu.open = true;
+    document.querySelector(`[data-channel-toggle="${CSS.escape(name)}"]`)?.focus();
+  }));
   $('#alignmentCorrectionToggle')?.addEventListener('change', event => {
     estimateAlignmentCorrection = event.target.checked;
     speedAnnotationCache = null;
@@ -326,9 +342,12 @@ function bindSpeedChartControls() {
 function renderCharts() {
   const root = $('#charts');
   const season = Number($('#year').value);
-  const activeDefs = season >= 2026
+  const seasonDefs = season >= 2026
     ? defs.filter(([name]) => name !== 'DRS')
     : defs;
+  const activeDefs = seasonDefs.filter(([name]) => !hiddenChannels.has(name));
+  const channelChoices = OPTIONAL_CHANNELS.filter(([name]) => seasonDefs.some(([d]) => d === name)).map(([name, label]) =>
+    `<label class="trace-setting"><input type="checkbox" data-channel-toggle="${name}" ${hiddenChannels.has(name) ? '' : 'checked'}><i aria-hidden="true"></i><span>${label}</span></label>`).join('');
   // Throttle, brake, gear (and DRS) share one card: stacked rows on one distance axis, labelled once under the last row.
   const INPUT_LABELS = {'Throttle application': 'Throttle', 'Brake application': 'Brake', Gear: 'Gear', DRS: 'DRS'};
   const inputDefs = activeDefs.filter(([name]) => INPUT_LABELS[name]);
@@ -358,7 +377,7 @@ function renderCharts() {
             <button class="trace-reset" data-zoom="reset" title="Reset zoom">Reset</button>
           </div>
         </div>
-        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="Mini-sector map: grey where two laps are closer than the timing can separate. Off: every segment goes to the quicker lap, driver against driver."><input type="checkbox" id="miniSectorLevelToggle" ${showMiniSectorLevels ? 'checked' : ''}><i aria-hidden="true"></i><span>Level mini-sectors in grey</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
+        <details class="trace-display-menu"><summary title="Corner numbers, speed annotations and alignment">Display</summary><div class="trace-settings" aria-label="Telemetry display settings"><fieldset class="trace-channel-choice"><legend>Channels</legend>${channelChoices}</fieldset><label class="trace-setting"><input type="checkbox" id="cornerToggle" ${showCornerNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Corner numbers</span></label><label class="trace-setting" title="Label every measured speed peak and dip. Each lap uses its own minimum or maximum, matched to the other laps by GPS position. The fastest lap shows its speed in km/h; the others show their difference. A dash means that lap has no matching measured extreme."><input type="checkbox" id="speedAnnotationToggle" ${showSpeedAnnotations ? 'checked' : ''}><i aria-hidden="true"></i><span>Speed annotations</span></label><label class="trace-setting" title="Mini-sector map: grey where two laps are closer than the timing can separate. Off: every segment goes to the quicker lap, driver against driver."><input type="checkbox" id="miniSectorLevelToggle" ${showMiniSectorLevels ? 'checked' : ''}><i aria-hidden="true"></i><span>Level mini-sectors in grey</span></label><label class="trace-setting" title="A soft fill in each lap's colour under the speed trace"><input type="checkbox" id="traceTintToggle" ${traceTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint under traces</span></label><label class="trace-setting" title="Shade the area between each lap's timing delta and zero: the leading lap's colour"><input type="checkbox" id="deltaTintToggle" ${deltaTintEnabled ? 'checked' : ''}><i aria-hidden="true"></i><span>Tint timing delta</span></label><label class="trace-setting" title="On hover, show speed, time delta, throttle, brake and gear for every lap together, whichever chart the pointer is on"><input type="checkbox" id="hoverAllToggle" ${window.hoverAllChannels !== false ? 'checked' : ''}><i aria-hidden="true"></i><span>All channels on hover</span></label><label class="trace-setting"><input type="checkbox" id="distanceNumbersToggle" ${showDistanceNumbers ? 'checked' : ''}><i aria-hidden="true"></i><span>Distance-axis numbers</span></label><label class="trace-setting" title="Experimental estimate: integrate each lap's measured speed over time and normalize distance within official sectors. This changes the horizontal mapping, not the measured values. Never matches drivers' braking points. Incomplete or unsuitable laps retain the original mapping."><input type="checkbox" id="alignmentCorrectionToggle" ${estimateAlignmentCorrection ? 'checked' : ''} aria-describedby="alignmentCorrectionNotice"><i aria-hidden="true"></i><span>Correct alignment (estimated)</span></label></div></details>
         <button type="button" class="trace-focus-button" data-trace-focus="open" aria-expanded="false" aria-controls="telemetryCard" title="Show the lap details and every chart across the full page">Expand charts</button>
         <details class="trace-display-menu trace-capture-menu"><summary title="Save the charts as an image">Screenshot</summary><div class="trace-settings" aria-label="Screenshot options"><button type="button" class="trace-capture-option" data-capture="traces">Speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="cards">Lap cards, speed trace and timing delta</button><button type="button" class="trace-capture-option" data-capture="all">All charts with lap details</button></div></details><button type="button" class="trace-focus-button trace-focus-close" data-trace-focus="close" title="Return to session analysis">Close view</button>
         </div>` : name === 'Timing delta' ? `
@@ -1473,6 +1492,20 @@ function drawRealChart(name) {
     ctx.lineTo(x, rect.height - bounds.bottom);
     ctx.stroke();
   });
+
+  // The selected corners or straights, shaded across every trace (the map shows the same stretch).
+  if (selectedCornerIndices.size && typeof currentCornerZones === 'function') {
+    const current = currentCornerZones();
+    ctx.save();
+    ctx.fillStyle = theme.gridStrong;
+    ctx.globalAlpha = .32;
+    for (const window of current ? selectedCornerWindows(current.zones) : []) {
+      const from = Math.max(window.start, viewStart), to = Math.min(window.end, viewEnd);
+      if (to <= from) continue;
+      ctx.fillRect(xForFraction(from), bounds.top, xForFraction(to) - xForFraction(from), rect.height - bounds.bottom - bounds.top);
+    }
+    ctx.restore();
+  }
 
   if (name === 'Speed trace' && sectorBoundaries.length === 2) {
     const ranges = [[0, sectorBoundaries[0], 'Sector 1'], [sectorBoundaries[0], sectorBoundaries[1], 'Sector 2'], [sectorBoundaries[1], 1, 'Sector 3']];
