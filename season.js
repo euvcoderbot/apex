@@ -6,7 +6,7 @@
   const kit = globalThis.ApexChartKit; // chart-kit.js: statistics, ticks, lap times, tyre colours, chart keys
   // The rail lists the sections (Home, Session analysis, Car performance, Season, Tracks); a section's pages are the small
   // pills at the top of its page. Season's pills: Calendar to Reliability. Form is part of Drivers (?tab=form opens it).
-  const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
+  const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['testing', 'Testing'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
     ['h2h', 'Head-to-head'], ['upgrades', 'Development'], ['units', 'Reliability']];
   const FIA_DOCUMENTS_FROM = {upgrades: 2022, units: 2019};   // server.py: car presentations from 2022, power-unit usage from 2019
   const SECTION_TABS = ['home'];   // its own row in the rail, not a Season pill (Tracks is a Season pill, so Season stays lit there)
@@ -690,6 +690,147 @@
     next();
   }
   let renderToken = 0;
+  async function testingView(year, token) {
+    const events = await window.apexTestingEvents(+year);
+    if (token !== renderToken) return;
+    const days = events.flatMap(event => event.sessions.map(day => ({
+      event, day, date:event.session_dates[day].slice(0,10)
+    })));
+    if (!days.length) return paint(()=>[empty('No testing dates announced for this season.')]);
+    const selected = days.find(d=>d.date===state.testDate) ||
+      days.filter(d=>d.event.packs?.[d.day] || (+year>=2027 && d.date<=new Date().toISOString().slice(0,10))).at(-1) || days[0];
+    const {event, day, date} = selected;
+    const params = new URLSearchParams({year,round:event.round,session:day});
+    const choices = el('div','season-segment season-zone-toggle');
+    choices.setAttribute('role','group');
+    choices.setAttribute('aria-label','Testing days');
+    const weeks = el('div','season-segment season-zone-toggle');
+    weeks.setAttribute('role','group');
+    weeks.setAttribute('aria-label','Testing weeks');
+    if (events.length>1) for (const week of events) {
+      const weekButton=el('button',null,week.private?'Barcelona shakedown':week.location+' · Week '+(week.round-89));
+      weekButton.type='button';
+      weekButton.setAttribute('aria-pressed',String(week===event));
+      weekButton.onclick=()=>{
+        state.testDate=week.session_dates[week.sessions[0]].slice(0,10);
+        render();
+      };
+      weeks.append(weekButton);
+    }
+    for (const item of days.filter(d=>d.event===event)) {
+      const stamp = new Date(item.date+'T12:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+      const button = el('button',null,item.day+' · '+stamp);
+      button.type='button';
+      button.setAttribute('aria-pressed',String(selected===item));
+      button.onclick=()=>{state.testDate=item.date;render();};
+      choices.append(button);
+    }
+    const track=event.country==='Bahrain'?'Bahrain International Circuit':event.location==='Barcelona'?'Circuit de Barcelona-Catalunya':event.location;
+    const heading = card(track+' · '+year,events.length>1?weeks:null,choices);
+    let data;
+    if (event.packs?.[day] || (+year>=2027 && Date.parse(event.session_dates[day])<=Date.now())) {
+      try {
+        data=await window.apexDataRequest('/api/session?'+params+'&gp='+encodeURIComponent(event.name));
+      } catch(error) {
+        if (event.packs?.[day] || ![404,422].includes(error.status)) throw error;
+      }
+    }
+    if (token!==renderToken) return;
+    if (!data?.drivers?.length) return paint(()=>[heading,empty(event.private?'Private shakedown window · No public timing feed.':+year<2027 ?
+      'Calendar only · No recorded laps or telemetry available for this test day.' :
+      'Laps and telemetry will appear when this test day is published.')]);
+    const link=el('a','season-track-source-link','Open in Session analysis');
+    link.href='/apex/session?'+params;
+    heading.append(link);
+    const tableFor=(title,headers,rows,note)=>{
+      const table=el('table','season-table season-testing-table');
+      table.setAttribute('aria-label',title);
+      const head=table.createTHead().insertRow();
+      for (const h of headers) head.append(el('th',null,h));
+      const rowsBody=table.createTBody();
+      for (const values of rows) {
+        const tr=rowsBody.insertRow();
+        values.forEach(value=>{tr.insertCell().textContent=value??'—';});
+      }
+      return card(title,rows.length?wrap(table):empty('No matching laps recorded.'),el('p','season-footnote',note));
+    };
+    const power=team=>{
+      if (/mercedes|mclaren|williams/i.test(team)) return 'Mercedes';
+      if (/alpine/i.test(team)) return +year>=2026?'Mercedes':'Renault';
+      if (/ferrari|haas|cadillac|sauber|alfa romeo/i.test(team)) return 'Ferrari';
+      if (/audi/i.test(team)) return 'Audi';
+      if (/aston/i.test(team)) return +year>=2026?'Honda':'Mercedes';
+      if (/red bull|racing bulls|alphatauri|\brb\b/i.test(team)) return +year>=2026?'Red Bull Ford':+year===2021?'Honda':+year===2022?'RBPT':'Honda RBPT';
+      return 'Unknown';
+    };
+    const timeText=t=>Number.isFinite(t)?Math.floor(t/60)+':'+(t%60).toFixed(3).padStart(6,'0'):'—';
+    const medianTime=values=>{
+      const sorted=[...values].sort((a,b)=>a-b), half=Math.floor(sorted.length/2);
+      return sorted.length%2?sorted[half]:(sorted[half-1]+sorted[half])/2;
+    };
+    const groups=new Map(), runs=[], hours=new Map();
+    const by=state.testGroup || 'Driver';
+    for (const driver of data.drivers) {
+      const key=by==='Driver'?driver.code:by==='Team'?driver.team:power(driver.team);
+      if (!groups.has(key)) groups.set(key,{laps:0,best:Infinity,drivers:[],traces:[],stops:0,longest:0});
+      const g=groups.get(key), stints=new Map();
+      g.drivers.push(driver.code);
+      if (data.traces?.[driver.code]) g.traces.push(driver.code);
+      if (/retired|mechanical|accident/i.test(driver.result?.status||'')) g.stops++;
+      for (const lap of driver.laps || []) {
+        if (!(lap.time>0) || lap.deleted) continue;
+        g.laps++;
+        if (lap.in_lap || lap.out_lap) continue;
+        g.best=Math.min(g.best,lap.time);
+        if (lap.stint!=null) {
+          if (!stints.has(lap.stint)) stints.set(lap.stint,[]);
+          stints.get(lap.stint).push(lap);
+        }
+        if (!lap.date_start) continue;
+        const hour=new Date(lap.date_start).toISOString().slice(11,13)+':00';
+        if (!hours.has(hour)) hours.set(hour,[]);
+        hours.get(hour).push(lap);
+      }
+      for (const [id,laps] of stints) {
+        g.longest=Math.max(g.longest,laps.length);
+        if (laps.length<6) continue;
+        const times=laps.sort((a,b)=>a.lap-b.lap).map(l=>l.time);
+        const delta=medianTime(times.slice(-3))-medianTime(times.slice(0,3));
+        runs.push([driver.code,id,(laps[0].compound || 'Unknown').replaceAll('_',' ').toLowerCase(),times.length,timeText(medianTime(times)),(delta>0?'+':'')+delta.toFixed(3)+' s']);
+      }
+    }
+    const group=el('div','season-segment season-zone-toggle');
+    group.setAttribute('role','group'); group.setAttribute('aria-label','Group testing laps');
+    for (const name of ['Driver','Team','Power unit']) {
+      const btn=el('button',null,name);
+      btn.type='button';
+      btn.setAttribute('aria-pressed',String(by===name));
+      btn.onclick=()=>{state.testGroup=name;render();};
+      group.append(btn);
+    }
+    const rows=[...groups].sort((a,b)=>b[1].laps-a[1].laps).map(([key,g])=>[
+      key,g.laps,
+      event.country==='Bahrain'?(g.laps*5.412).toFixed(1):'—',timeText(g.best),g.longest||'—',
+      data.traces?g.traces.length+'/'+g.drivers.length:'—',g.stops||'—',by==='Driver'?data.drivers.find(d=>d.code===key).team:g.drivers.join(' · ')]);
+    const mileage=tableFor('Running by '+by.toLowerCase(),[by,'Timed laps','Est. km','Best','Longest stint','Drivers with traces','Reported retirements',by==='Driver'?'Team':'Drivers'],rows,
+      'Timed laps exclude deletions. Distance uses the nominal circuit length. Longest stint counts timed flying laps on one stint. Unreported retirements are unknown. Gaps in running do not establish a failure.');
+    mileage.querySelector('h3').after(group);
+    const hourly=[...hours].sort(([a],[b])=>a.localeCompare(b)).map(([hour,laps])=>{
+      const temp=key=>{
+        const readings=laps.map(l=>l.conditions?.[key]).filter(Number.isFinite);
+        return readings.length?medianTime(readings).toFixed(1)+' °C':'—';
+      };
+      const wet=laps.map(l=>l.conditions?.rainfall).filter(v=>typeof v==='boolean');
+      return [hour,laps.length,timeText(medianTime(laps.map(l=>l.time))),temp('air_temperature'),temp('track_temperature'),wet.length?wet.some(Boolean)?'Yes':'No':'—'];
+    });
+    paint(()=>[heading,mileage,
+      tableFor('Long runs',['Driver','Stint','Tyre','Laps','Median','Last 3 vs first 3'],runs.sort((a,b)=>b[3]-a[3]),
+        'At least six timed flying laps. Median change includes fuel use, traffic and track evolution. It cannot isolate tyre wear.'),
+      tableFor('Track evolution',['UTC','Flying laps','Median','Air','Track','Rain'],hourly,
+        'Hourly medians across the field. Run plans and compounds vary. Source: '+(data.source||'Published timing')+'.')]);
+  }
+
+
   async function render() {
     hideChartTip();
     const token = ++renderToken, tab = state.tab, year = state.year;
@@ -722,6 +863,7 @@
       return;
     }
     try {
+      if (tab === 'testing') return await testingView(year,token);
       // Decorative assets hydrate existing nodes; they must not delay the season's numbers or reset interactions.
       void loadPhotos().then(hydrateImagery);
       if (tab === 'schedule' || tab === 'home') void loadCircuits().then(hydrateImagery);
@@ -2330,7 +2472,7 @@
   function wrap(table) {
     const viewport = el('div', 'season-table-wrap');
     viewport.append(table);
-    if (!table.matches('.season-grid, .season-units, .season-track-zones, .season-gp-table')) return viewport;
+    if (!table.matches('.season-grid, .season-units, .season-track-zones, .season-gp-table, .season-testing-table')) return viewport;
     const frame = el('div', 'season-table-frame'); frame.append(viewport);
     const region = table.getAttribute('aria-label') || 'Results table';
     viewport.setAttribute('role', 'region');

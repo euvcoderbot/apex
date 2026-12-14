@@ -25,7 +25,7 @@ async function open(page, path = '/apex/session') {
   await isolate(page);
   await page.addInitScript(observe);
   await page.goto(path);
-  await expect(page.locator('#gp option')).toHaveCount(3);
+  await expect(page.locator('#gp option').filter({hasText:/^R\d+ ·/})).toHaveCount(3);
   return {errors};
 }
 

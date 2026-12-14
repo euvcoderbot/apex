@@ -184,6 +184,15 @@ class SchedulerTests(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError):
                     scheduler.schedule(2027)  # nothing saved for this year: the error is real
 
+    def test_testing_time_adjustments_require_matching_day_and_key(self):
+        item = dict(session_key=50, session_name='Day 1', date_start='2027-02-24T08:00:00Z')
+        event = dict(name='Pre-Season Testing', round=90, testing=True, testing_keys={'Day 1':50},
+                     session_dates={'Day 1':'2027-02-24T07:00:00Z'})
+        self.assertEqual(scheduler.event_for_session(item,[event]),(event,'Day 1'))
+        for other in [dict(item, session_key=51),dict(item,date_start='2027-03-03T08:00:00Z')]:
+            with self.assertRaises(ValueError):
+                scheduler.event_for_session(other,[event])
+
     def test_event_match_uses_exact_session_time(self):
         item = {**session(1, NOW), 'date_start': (NOW - timedelta(hours=1)).isoformat()}
         event = {'name': 'Test GP', 'round': 2, 'session_dates': {'Practice 1': item['date_start']}}

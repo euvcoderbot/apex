@@ -522,9 +522,63 @@ async function preseasonCalendar(year) {
 }
 window.apexPreseason = preseasonCalendar;
 
+let testingIndex;
+async function testingEvents(year) {
+  if (year >= 2027) {
+    const schedule = await preseasonCalendar(year);
+    return (schedule?.testing || []).map((event, i) => ({
+      round:90+i, name:event.name, testing:true, location:event.locality, country:event.country,
+      sessions:event.sessions.map(s=>s.name), session_dates:Object.fromEntries(event.sessions.map(s=>[s.name,s.start]))
+    }));
+  }
+  if (year < 2018) return [];
+  testingIndex ||= fetch('assets/data/testing/index.json',{cache:'no-cache'}).then(r=>{
+    if (!r.ok) throw new Error('Testing calendar unavailable');
+    return r.json();
+  }).catch(error=>{ testingIndex=null; throw error; });
+  return (await testingIndex)[year] || [];
+}
+window.apexTestingEvents=testingEvents;
+
+const testingFiles=new Map();
+async function testingFile(name) {
+  if (!testingFiles.has(name)) {
+    if (testingFiles.size>=5) testingFiles.delete(testingFiles.keys().next().value);
+    testingFiles.set(name,fetch('assets/data/testing/'+encodeURIComponent(name)+'.json.gz').then(r=>{
+      if (!r.ok) throw new Error('Could not load testing data. Retry.');
+      return readSavedJson(r);
+    }).catch(error=>{testingFiles.delete(name);throw error;}));
+  }
+  return testingFiles.get(name);
+}
+async function testingData(params) {
+  const event=(await testingEvents(+params.get('year'))).find(e=>e.round===+params.get('round') && e.name===params.get('gp'));
+  const file=event?.packs?.[params.get('session')];
+  if (!file) throw new Error('Calendar only. No recorded testing session is available for this day.');
+  return testingFile(file);
+}
+async function testingTrace(params) {
+  const data=await testingData(params);
+  const name=data.traces[params.get('driver')];
+  const lap=name && (await testingFile(name))[params.get('lap')];
+  if (!lap) throw new Error('No car telemetry recorded for this test lap.');
+  const [start,rows]=lap;
+  let distance=0;
+  const samples=rows.map(([ms,Speed,Throttle,Brake,RPM,nGear,DRS,X,Y],i)=>{
+    if (i) distance+=Speed*(ms-rows[i-1][0])/3600;
+    return {ElapsedSeconds:ms/1000,Timestamp:(start+ms)/1000,Distance:distance,Speed,Throttle,Brake,RPM,nGear,DRS,X,Y};
+  });
+  return {samples,source:'FastF1',corners:data.corners};
+}
+function archivedTest(params) {
+  return +params.get('round')>=90 && +params.get('year')<2027 && /^Day \d+$/.test(params.get('session'));
+}
+
+
 async function withSchedule(url) {
   const parsed = new URL(url, window.location?.href || "http://localhost");
   const year = Number(parsed.searchParams.get('year'));
+  if (parsed.pathname === '/api/session' && archivedTest(parsed.searchParams)) return testingData(parsed.searchParams);
   if (parsed.pathname !== '/api/events' || year < 2027) return requestApiData(url);
   let events, failure;
   try { events = await requestApiData(url); } catch (error) { failure = error; }
@@ -537,9 +591,10 @@ async function withSchedule(url) {
     date:r.date || r.sessions.at(-1).start.slice(0,10), sessions:r.sessions.map(s=>s.name),
     session_dates:Object.fromEntries(r.sessions.map(s=>[s.name,s.start])), calendar_status_source:'saved-schedule'});
   const races = events?.length ? events : schedule.rounds.map(r => convert(r, r.round));
-  const tests = schedule.testing.filter(t=>!races.some(r=>r.name===t.name))
-    .map((t,i)=>({...convert(t, 90+i), testing:true}));
-  return [...tests, ...races];
+  const tests = schedule.testing.map((t,i)=>({
+    ...convert(t,90+i), ...races.find(r=>r.name===t.name && +r.round===90+i), testing:true
+  }));
+  return [...tests, ...races.filter(r=>!tests.some(t=>t.name===r.name))];
 }
 
 async function loadApiData(url, options = {}) {
@@ -811,7 +866,7 @@ async function readApiResponse(response) {
 // A lap kept from another year at the same circuit (session-loader.js, carriedLaps) has an `origin`: its year, session,
 // driver and sector bests, frozen when it was loaded. Its key names the year, so VER lap 12 of 2024 and of 2025 are two laps.
 function telemetryKey(lap) {
-  return `${lap.origin ? `${lap.origin.year}${lap.origin.session ? ' ' + lap.origin.session : ''}/` : ''}${lap.code}:${lap.lap}`;
+  return `${lap.origin ? `${lap.origin.year}${lap.origin.week || ''}${lap.origin.session ? ' ' + lap.origin.session : ''}/` : ''}${lap.code}:${lap.lap}`;
 }
 // Short session names for kept laps: "Practice 2" → FP2, "Sprint Qualifying" → SQ.
 function shortSessionName(name) {
@@ -825,7 +880,8 @@ function lapName(lap) {
   if (!lap.origin) return lap.code;
   const parts = [lap.code];
   if (lap.origin.year !== sessionYear) parts.push(lap.origin.year);
-  if (lap.origin.session && lap.origin.session !== loadedSessionName) parts.push(shortSessionName(lap.origin.session));
+  if (lap.origin.week) parts.push(lap.origin.week);
+  if (lap.origin.session && (lap.origin.week || lap.origin.session !== loadedSessionName)) parts.push(shortSessionName(lap.origin.session));
   return parts.length > 1 ? parts.join(' ') : `${lap.code} ${lap.origin.year}`;
 }
 // The driver as entered in the lap's own session (a kept lap's team can differ from this year's).

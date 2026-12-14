@@ -206,7 +206,9 @@ async function loadCalendar() {
   try {
     const payload = await loadApiData(apiUrl(`/api/events?year=${year}`), { signal: calendarRequest.signal });
     if (generation !== calendarGeneration || year !== selectValue($('#year'))) return;
-    calendar = payload;
+    const tests = +year < 2027 && typeof testingEvents === 'function' ? await testingEvents(+year).catch(()=>[]) : [];
+    if (generation !== calendarGeneration || year !== selectValue($('#year'))) return;
+    calendar = tests.length ? [...tests,...payload.filter(event=>!event.testing)] : payload;
     $('#gp').innerHTML = calendar.map(event => `<option value="${event.round}" data-country="${grandPrixCountryCode(event) || ''}">${event.testing ? "" : "R"+event.round+" · "}${escapeUI(event.name)}</option>`).join('');
     syncSelectUI($('#gp'));
     if (!selectLoadedCircuit()) selectLatestCompletedEvent();
@@ -387,6 +389,7 @@ async function checkPublishedIndexes() {
   if (calendar.length) populateSessions($('#session').value || null);
 }
 function sessionMenuLabel(event, year, session) {
+  if (event?.packs) return event.packs[session] ? session : session+' · calendar only';
   return publishedSessions && !publishedSessions.has(publishedSessionId(year, event?.name, session)) ? `${session} · not published` : session;
 }
 
@@ -423,7 +426,7 @@ function selectLatestCompletedEvent() {
 function selectLoadedCircuit() {
   if (!sessionEventName) return false;
   const event = calendar.find(item => item.name === sessionEventName)
-    || (sessionLocation && calendar.find(item => item.location === sessionLocation));
+    || (sessionLocation && calendar.find(item => item.location === sessionLocation && !!item.testing === /^Day \d+$/.test(loadedSessionName)));
   if (!event) return false;
   customSelectValues.delete($('#gp'));
   $('#gp').value = String(event.round);
@@ -483,11 +486,13 @@ function carriedLaps(payload, nextYear, nextSession) {
   const personal = code => sectors.map(field => best((realDrivers.get(code)?.laps || []).map(lap => lap[field])));
   const field = sectors.map((_, i) => best([...realDrivers.keys()].map(code => personal(code)[i])));
   return loaded.filter(lap => (lap.origin ? lap.origin.year : sessionYear) !== nextYear
-    || (lap.origin ? lap.origin.session : loadedSessionName) !== nextSession).flatMap(lap => {
+    || (lap.origin ? lap.origin.session : loadedSessionName) !== nextSession
+    || (payload.testing && (lap.origin?.event || sessionEventName) !== payload.event)).flatMap(lap => {
     const key = telemetryKey(lap), samples = telemetryCache.get(key);
     if (!samples?.length) return [];
     const driver = realDrivers.get(lap.code);
     const origin = lap.origin || {year: sessionYear, session: loadedSessionName, event: sessionEventName,
+      week: sessionEventName.match(/Week (\d+)$/)?.[1] ? 'W'+sessionEventName.split(' ').at(-1) : '',
       driver: driver && {code: driver.code, name: driver.name, number: driver.number, team: driver.team, team_color: driver.team_color},
       sectorBests: {personal: personal(lap.code), session: field}};
     const kept = {...lap, origin};

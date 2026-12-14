@@ -228,7 +228,7 @@ async function fetchTelemetry(lap) {
       if(next?.date_start)query.set('next_start',next.date_start);
     }
     const url=apiUrl(`/api/telemetry?${query}`);
-    let payload=await preparedTelemetryData(new URL(url,window.location?.href || 'http://localhost')).catch(()=>null);
+    let payload=typeof archivedTest === "function" && archivedTest(query) ? await testingTrace(query) : await preparedTelemetryData(new URL(url,window.location?.href || 'http://localhost')).catch(()=>null);
     let response;
     if(!payload){
       response = await fetchSessionData(url, { cache: 'no-store', signal: sessionAtStart?.signal });

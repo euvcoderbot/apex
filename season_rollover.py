@@ -26,7 +26,8 @@ def calendar_for(year, provider):
         races = []
     if not races:
         races = [event(row, row['round']) for row in data['rounds']]
-    return [*races, *(event(t, 90+i) for i,t in enumerate(data['testing']) if not any(r['name']==t['name'] for r in races))]
+    return [*races, *(dict(event(t, 90+i), testing=True,
+                    testing_keys={s['name']: s['key'] for s in t['sessions'] if s.get('key')}) for i,t in enumerate(data['testing']) if not any(r['name']==t['name'] for r in races))]
 
 
 def read_index(folder):

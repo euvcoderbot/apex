@@ -19,6 +19,7 @@ class Rollover(unittest.TestCase):
         events = calendar_for(2027, lambda _: [])
         self.assertEqual([e['round'] for e in events], [*range(1,25),90])
         self.assertEqual(len(events[-1]['sessions']),4)
+        self.assertTrue(events[-1]['testing'])
         self.assertEqual(events[0]['date'],'2027-03-14')
         self.assertEqual(events[21]['date'],'2027-11-20')
         self.assertEqual(calendar_for(2027,lambda _: [dict(name='Updated')])[0]['name'],'Updated')

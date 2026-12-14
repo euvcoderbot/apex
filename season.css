@@ -106,6 +106,13 @@ body.season-view #sessionSidebar, body.season-view #performanceSidebar { display
 .season-bar { display: flex; height: 8px; border-radius: 4px; background: var(--ui-well); overflow: hidden; }
 .season-bar i { display: block; height: 100%; }
 .season-table-wrap { overflow-x: auto; }
+.season-testing-table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--season-surface, var(--ui-panel));
+}
+.season-testing-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .season-table-frame { position: relative; min-width: 0; overflow: clip; }
 .season-table-frame::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 1px; pointer-events: none; }
 .season-table-frame.has-hidden-end::after { box-shadow: -3px 0 6px 2px color-mix(in srgb, var(--ui-label) 26%, transparent); }

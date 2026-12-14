@@ -101,6 +101,12 @@ def event_for_session(session, events):
         name = 'Sprint Qualifying'
     matches = [event for event in events if start is not None and
                parse_date((event.get('session_dates') or {}).get(name)) == start]
+    # Testing start times are provisional. A retained source key may confirm a
+    # time adjustment on the same day, never a different week or another day.
+    if not matches and name in TEST_DAYS and start and session.get('session_key'):
+        matches = [event for event in events if event.get('testing')
+                   and (event.get('testing_keys') or {}).get(name) == session['session_key']
+                   and str(event.get('session_dates', {}).get(name))[:10] == start.date().isoformat()]
     if len(matches) != 1 or not matches[0].get('name') or not matches[0].get('round'):
         raise ValueError(f'Cannot uniquely match session {session.get("session_key")} to an event')
     return matches[0], name
