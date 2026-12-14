@@ -544,7 +544,9 @@ const testingFiles=new Map();
 async function testingFile(name) {
   if (!testingFiles.has(name)) {
     if (testingFiles.size>=5) testingFiles.delete(testingFiles.keys().next().value);
-    testingFiles.set(name,fetch('assets/data/testing/'+encodeURIComponent(name)+'.json.gz').then(r=>{
+    const file=(await testingIndex)?.files?.[name];
+    const url=file ? 'assets/data/local-telemetry/'+encodeURIComponent(file) : 'assets/data/testing/'+encodeURIComponent(name)+'.json.gz';
+    testingFiles.set(name,fetch(url).then(r=>{
       if (!r.ok) throw new Error('Could not load testing data. Retry.');
       return readSavedJson(r);
     }).catch(error=>{testingFiles.delete(name);throw error;}));
