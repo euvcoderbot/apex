@@ -19,7 +19,7 @@ test('wide driver rail reuses the same node and keeps compact windows in the cho
   // The workspace rail when it is shown, the lap chooser otherwise (phones, a folded rail).
   assert.match(layout,/host=railShown\?railSlot:body/);
   assert.match(layout,/railSlot=document\.querySelector\('#linearWorkspace \.linear-drivers'\)/);
-  assert.match(layout,/sidebar.parentElement!==host\)host.prepend\(sidebar\)/);
+  assert.match(layout,/sidebar.parentElement!==host\)[\s\S]*?header\.after\(sidebar\)[\s\S]*?else host\.prepend\(sidebar\)/);
   assert.match(css,/has-driver-rail #driverPills \{ grid-template-columns: minmax\(0,1fr\); max-height: none; overflow: visible/);
   assert.doesNotMatch(layout,/#sidebarToggle/);
   assert.doesNotMatch(appSource(),/#sidebarToggle/);

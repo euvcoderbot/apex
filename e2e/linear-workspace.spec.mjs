@@ -19,12 +19,12 @@ for (const theme of ['dark','light']) {
     await expect(evidence).toBeHidden();
     await expect(page.locator('.performance-round-coverage')).toBeHidden();
     const ranked = page.locator('#performanceMetricPanel .performance-bar-row:not(.is-unranked)').first();
-    await expect(ranked).not.toHaveAttribute('aria-label',/provisional|shared GPs/i);
+    await expect(ranked).not.toHaveAccessibleDescription(/provisional|shared GPs/i);
     await page.screenshot({path:info.outputPath('pace-clean.png')});
     await page.locator('#explanationsToggle').click();
     await expect(evidence).toBeVisible();
     await expect(page.locator('.performance-round-coverage')).toBeVisible();
-    await expect(ranked).toHaveAttribute('aria-label',/provisional|shared GPs/i);
+    await expect(ranked).toHaveAccessibleDescription(/provisional|shared GPs/i);
   });
 }
 
@@ -118,6 +118,17 @@ test('both themes fit desktop and mobile', async ({page}) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}px ${theme}`).toBeLessThanOrEqual(1);
       await expect(page.locator('#loadSession')).toBeVisible();
       await expect(page.locator('#themeToggle')).toBeVisible();
+      const search = page.locator('.linear-search');
+      await expect(search).toBeVisible();
+      await expect(search).toHaveCount(1);
+      const obstacles = await page.evaluate(() => {
+        const rects = [...document.querySelectorAll('.linear-search, .linear-navigation button, #sessionSidebar .control-field, #loadSession')]
+          .filter(node => node.offsetWidth).map(node => node.getBoundingClientRect());
+        return rects.some((a,i) => rects.slice(i+1).some(b =>
+          Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > 1 &&
+          Math.min(a.right,b.right) - Math.max(a.left,b.left) > 1));
+      });
+      expect(obstacles, 'navigation, search and session filters must not overlap').toBe(false);
       if (width === 1440 || width === 390) {
         const labels = await page.locator('.linear-navigation button:visible').evaluateAll(buttons =>
           buttons.map(button => {

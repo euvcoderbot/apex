@@ -57,6 +57,11 @@ function syncSelectUI(select) {
   trigger.querySelector('span').innerHTML = selectOptionContent(selectedOption);
   trigger.disabled = select.disabled;
   trigger.setAttribute('aria-expanded', String(shell.classList.contains('is-open')));
+  // Keep one native source of truth. Build the duplicate list only when the popup opens.
+  if (!shell.classList.contains('is-open')) {
+    menu.replaceChildren();
+    return;
+  }
   menu.innerHTML = options.map((option, optionIndex) => `
     <button type="button" role="option" tabindex="-1" aria-selected="${option === selectedOption}" ${option.disabled ? 'disabled aria-disabled="true"' : ''} data-select-index="${optionIndex}" data-select-value="${encodeURIComponent(option.value)}" onclick="selectCustomOption(this)">
       ${selectOptionContent(option)}
@@ -133,6 +138,7 @@ function enhanceSelect(select) {
     const open = shell.classList.toggle('is-open');
     trigger.setAttribute('aria-expanded', String(open));
     if (open) {
+      syncSelectUI(select);
       if (typeof menu.showPopover === 'function') menu.showPopover();
       positionSelectMenu(shell);
       const selected = menu.querySelector('[aria-selected="true"]');
@@ -201,7 +207,7 @@ async function loadCalendar() {
     const payload = await loadApiData(apiUrl(`/api/events?year=${year}`), { signal: calendarRequest.signal });
     if (generation !== calendarGeneration || year !== selectValue($('#year'))) return;
     calendar = payload;
-    $('#gp').innerHTML = calendar.map(event => `<option value="${event.round}" data-country="${grandPrixCountryCode(event) || ''}">R${event.round} · ${escapeUI(event.name)}</option>`).join('');
+    $('#gp').innerHTML = calendar.map(event => `<option value="${event.round}" data-country="${grandPrixCountryCode(event) || ''}">${event.testing ? "" : "R"+event.round+" · "}${escapeUI(event.name)}</option>`).join('');
     syncSelectUI($('#gp'));
     if (!selectLoadedCircuit()) selectLatestCompletedEvent();
   } catch (error) {
@@ -523,7 +529,10 @@ async function loadRealSession() {
   const requestedQuery = String(currentQuery());
   
   try {
-    const payload = await loadApiData(apiUrl(`/api/session?${requestedQuery}`), {signal:request.signal});
+    const [payload, overviewReady] = await Promise.all([
+      loadApiData(apiUrl(`/api/session?${requestedQuery}`), {signal:request.signal}),
+      globalThis.ApexLoadOverview ? globalThis.ApexLoadOverview().then(() => true, () => false) : true,
+    ]);
     const phaseQuery = new URLSearchParams(requestedQuery);
     const phaseCode = /^(Qualifying|Q)$/i.test(phaseQuery.get('session') || '') ? 'Q'
       : /^(Sprint Qualifying|Sprint Shootout|SQ)$/i.test(phaseQuery.get('session') || '') ? 'SQ' : null;
@@ -549,6 +558,7 @@ async function loadRealSession() {
     const carried = carriedLaps(payload, Number(query.get('year')), query.get('session'));
     clearBeforeSessionLoad();
     restoreCarriedLaps(carried);
+    if (!overviewReady) notify('The overview could not load. Load the session again to retry. Lap comparisons are still available.', 'info');
     loadedSessionQuery = requestedQuery;
     renderCharts();
     

@@ -1624,7 +1624,7 @@
 @keyframes lin-tooltip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes lin-dialog-in { from { opacity: 0; transform: translateX(-50%) scale(.96); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 @keyframes lin-bounce { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(.985); } }
-@keyframes lin-collapsible-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes lin-collapsible-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes lin-fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* ---- Floating surfaces (spec §1 elevation, §8): toasts, sheets, dialogs, command palette and tooltips stay solid --lin-float;
    floating menus (.select-menu, #appearanceMenu, #computeSettings) use subtle frosted surface with opaque reduced-transparency fallback. ---- */
@@ -1644,13 +1644,14 @@
 :root[data-skin="linear"] :is(.tooltip, .season-tip, .overview-tip, .chart-value-tip)[data-instant] { animation: none; }
 :root[data-skin="linear"] #lapSelectionBody:popover-open { animation: lin-dialog-in var(--lin-dialog) var(--lin-ease-out-quad); }
 :root[data-skin="linear"] #lapSelectionBody::backdrop { background: var(--lin-overlay); -webkit-backdrop-filter: none; backdrop-filter: none; animation: lin-fade-in var(--lin-dialog) var(--lin-ease-out-quad); }
-:root[data-skin="linear"] :is(details[open] > :not(summary), #linearWorkspace .linear-section-body:not([hidden]), #performanceTrackTray:not(.is-collapsed) > :not(.track-tray-header)) {
+:root[data-skin="linear"] :is(#linearWorkspace .linear-section-body:not([hidden]), #performanceTrackTray:not(.is-collapsed) > :not(.track-tray-header)) {
   animation: lin-collapsible-in var(--lin-collapsible) var(--lin-ease-out-quad);
 }
+:root[data-skin="linear"] details[open] > :not(summary) { animation: lin-fade-in var(--lin-tooltip) var(--lin-ease-out-quad); }
 :root[data-skin="linear"] .select-trigger > i { transition: transform var(--lin-tooltip) var(--lin-ease-out-quad); }
 :root[data-skin="linear"] .select-trigger[aria-expanded="true"] > i { transform: rotate(180deg); }
 :root[data-skin="linear"]::view-transition-old(root),
-:root[data-skin="linear"]::view-transition-new(root) { mix-blend-mode: normal; animation-duration: var(--lin-collapsible); animation-timing-function: var(--lin-ease-out-quad); }
+:root[data-skin="linear"]::view-transition-new(root) { mix-blend-mode: normal; animation-duration: var(--lin-tooltip); animation-timing-function: var(--lin-ease-out-quad); }
 
 @media (prefers-reduced-transparency: reduce) {
   :root[data-skin="linear"] { --lin-menu-surface: var(--lin-float); --lin-menu-blur: none; }
@@ -1671,7 +1672,7 @@
 /* ---- Tokens (spec §1–§4; [A] verified in the signed-in Linear app, [P] published) ---- */
 :root[data-skin="linear"] {
   /* Frame [A]: rail 244; the panel inset 8 from the top and right, 12 px corners, a 1 px #1a1b1d border and a faint shadow. */
-  --linear-rail: 244px; --linear-gap: 8px; --linear-view-radius: 10px; --linear-header: 52px; --linear-content-pad: 20px;
+  --nav-indicator: inset 2px 0 var(--ui-accent); --linear-rail: 244px; --linear-gap: 8px; --linear-view-radius: 10px; --linear-header: 52px; --linear-content-pad: 20px;
   --lin-frame-border: var(--ui-border); --lin-faint-shadow: 0 1px 1px #00000014;
   /* Use the generated surfaces, with a single inset edge to separate each chart. */
   --lin-card: var(--ui-well); --lin-card-border: var(--ui-border); --lin-card-radius: 8px; --lin-card-pad: 12px; --lin-outline-border: var(--ui-border-strong);
@@ -1680,22 +1681,22 @@
   /* Controls [A]: pill tabs and icon buttons #1b1c1d; selected tab #29292b; chips and the selected rail row #232325. */
   --lin-control: var(--ui-control); --lin-control-on: var(--ui-selected); --lin-chip: var(--ui-control-hover);
   /* Washes and lines [A]/[P]. */
-  --lin-nav-hover: #ffffff0a; --lin-nav-active: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-canvas));
+  --lin-nav-hover: #ffffff0a; --lin-nav-active: var(--ui-control-hover);
   --lin-hairline: #ffffff12; --lin-label-border: var(--ui-border-strong);
   --lin-nav-text: var(--ui-tertiary); --lin-prop-label: var(--ui-tertiary);
   --lin-shadow-high: 0 7px 32px #00000059; --lin-shadow-medium: 0 4px 24px #00000033;
   --lin-bar: 5px; --lin-band: var(--ui-well);
   /* Pills [A]: filled, no ring; hover one step lighter; header icon buttons transparent. */
   --lin-pill: var(--lin-control); --lin-pill-ring: transparent; --lin-pill-on: var(--lin-control-on); --lin-pill-hover: var(--ui-control-hover); --lin-pill-press: var(--ui-selected); --lin-icon-btn: transparent;
-  --lin-pill-selected: color-mix(in srgb, var(--ui-accent) 20%, var(--lin-pill-on));
-  --lin-pill-selected-ring: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-border-strong));
+  --lin-pill-selected: color-mix(in srgb, var(--ui-accent) 12%, var(--lin-pill-on));
+  --lin-pill-selected-ring: color-mix(in srgb, var(--ui-accent) 38%, var(--ui-border-strong));
 }
 :root[data-skin="linear"][data-theme="light"] {
   /* Light [P]: the app's light theme was not inspected; Linear's published light tokens in the same structure. */
   --lin-frame-border: #0000000f; --lin-faint-shadow: 0 .5px 1px 1px #0000000d;
   --lin-card: #ffffff; --lin-card-border: #00000014; --lin-outline-border: #0000001a;
   --lin-float: #ffffff; --lin-float-border: #00000014; --lin-float-shadow: 0 4px 40px #0000000f, 0 3px 12px #00000014;
-  --lin-nav-hover: #00000005; --lin-hairline: #0000000f; --lin-label-border: #dcdbdd;
+  --lin-nav-hover: #00000009; --lin-nav-active: var(--ui-selected); --lin-hairline: #0000000f; --lin-label-border: #dcdbdd;
   --lin-nav-text: var(--ui-tertiary); --lin-prop-label: var(--ui-tertiary);
   --lin-shadow-high: 0 7px 32px #0000001f; --lin-shadow-medium: 0 4px 24px #00000014;
   --lin-band: var(--ui-control);
@@ -1808,8 +1809,8 @@
 :root[data-skin="linear"] #linearWorkspace .live-view-button[data-state="replay"] .live-dot { color: var(--ui-accent); }
 :root[data-skin="linear"] #liveSetupButton .live-dot { height: 8px; width: 8px; border-radius: 50%; background: var(--ui-tertiary); }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button[aria-pressed="true"] { background: var(--lin-nav-active); color: var(--ui-accent); box-shadow: inset 3px 0 var(--ui-accent); }
-:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button[aria-selected="true"], .category-bar .category-tab[aria-current="page"], .linear-navigation > .season-view-button[aria-pressed="true"]) { background: var(--lin-nav-active); color: var(--ui-accent); box-shadow: inset 3px 0 var(--ui-accent); }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button[aria-pressed="true"] { background: var(--lin-nav-active); color: var(--ui-label); box-shadow: var(--nav-indicator); }
+:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button[aria-selected="true"], .category-bar .category-tab[aria-current="page"], .linear-navigation > .season-view-button[aria-pressed="true"]) { background: var(--lin-nav-active); color: var(--ui-label); box-shadow: var(--nav-indicator); }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .season-view-button svg { width: 14px; height: 14px; margin: 0 1px; color: currentColor; }
 :root[data-skin="linear"] #linearWorkspace .category-bar:not([hidden]) { display: flex; flex-direction: column; padding: 0; margin: 0; gap: 2px; background: transparent; width: 100%; }
 :root[data-skin="linear"] #linearWorkspace .category-icon { color: var(--ui-quaternary); width: 16px; height: 16px; flex-basis: 16px; }
@@ -1911,21 +1912,23 @@
 :root[data-skin="linear"] #linearWorkspace .report-index {
   display: grid; gap: 2px; margin: 12px 0; padding-top: 12px; border-top: 1px solid var(--lin-hairline);
 }
-:root[data-skin="linear"] #linearWorkspace .report-index strong { padding: 4px 8px; color: var(--ui-label); font: 600 12px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #linearWorkspace .report-index strong { padding: 4px 8px; color: var(--ui-tertiary); font: 500 12px/1.4 var(--ui-font); }
 :root[data-skin="linear"] #linearWorkspace .report-index button {
   display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: baseline;
   padding: 6px 8px; height: auto; min-height: 28px; text-align: start; color: var(--ui-secondary); border-radius: 6px; background: transparent;
   white-space: normal; overflow-wrap: anywhere; font: 450 12px/16px var(--ui-font);
 }
 :root[data-skin="linear"] #linearWorkspace .report-index button::before { content: attr(data-index); color: var(--ui-tertiary); font-variant-numeric: tabular-nums; }
-:root[data-skin="linear"] #linearWorkspace .report-index button:hover { color: var(--ui-accent); }
+:root[data-skin="linear"] #linearWorkspace .report-index button.in-view { color: var(--ui-label); }
+:root[data-skin="linear"] #linearWorkspace .report-index button.in-view::before { color: var(--ui-accent); }
+:root[data-skin="linear"] #linearWorkspace .report-index button:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
 :root[data-skin="linear"] #performanceMetricPanel .perf-chart-heading { scroll-margin-top: 144px; }
 :root[data-skin="linear"] #performanceMetricPanel .perf-chart-heading:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
 /* ---- Content ---- */
 :root[data-skin="linear"] body > main#top > .analysis-column { grid-column: 1; grid-row: 2; padding: 14px var(--linear-content-pad) 28px; }
 :root[data-skin="linear"] body > #carPerformance > :not(.app-sidebar, .workspace-intro) { grid-column: 1; grid-row: auto; padding-inline: var(--linear-content-pad); }
 :root[data-skin="linear"] body > #carPerformance > #performanceResults { padding-top: 12px; padding-bottom: 32px; }
-:root[data-skin="linear"] :is(.analysis-heading, .metric-heading) { margin: 0 0 10px; padding: 0 0 8px; }
+:root[data-skin="linear"] :is(.analysis-heading, .metric-heading) { margin: 0 0 12px; padding: 0; border: 0; }
 :root[data-skin="linear"] .start-performance .metric-heading { margin-block-end: 0; }
 /* A phone stacks the session picker under the title instead of squeezing the title into two lines. */
 @media (max-width: 600px) { :root[data-skin="linear"] .start-performance .metric-heading { flex-wrap: wrap; row-gap: 8px; } :root[data-skin="linear"] .start-performance .metric-heading > label { flex: 1 1 100%; } }
@@ -2013,9 +2016,14 @@
 :root[data-skin="linear"] .session-overview { container: overview / inline-size; }
 :root[data-skin="linear"] .overview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 0; }
 :root[data-skin="linear"] .overview-heading > .performance-scope-toggle { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
-:root[data-skin="linear"] .overview-readout { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-bottom: 10px; border: 1px solid var(--lin-card-border); background: var(--lin-card); border-radius: var(--lin-card-radius); }
+:root[data-skin="linear"] .overview-readout { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-bottom: 8px; border-block: 1px solid var(--lin-hairline); background: transparent; border-radius: 0; }
+:root[data-skin="linear"] .overview-tile > span { display: flex; align-items: center; flex-wrap: wrap; row-gap: 2px; }
+:root[data-skin="linear"] .overview-tile > span em { flex-basis: 100%; margin: 0; }
+@container overview (min-width: 661px) {
+  :root[data-skin="linear"] .overview-readout > .overview-tile:first-child { padding-inline-start: 0; }
+}
 :root[data-skin="linear"] .overview-tile > small { display: flex; align-items: center; gap: 6px; }
-:root[data-skin="linear"] .overview-tile > small::before { content: ""; flex: none; width: 3px; height: 11px; border-radius: 2px; background: var(--entrant); }
+:root[data-skin="linear"] .overview-tile > small::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--entrant); }
 :root[data-skin="linear"] .overview-lap-chart .compared-guide { stroke: var(--ui-tertiary); stroke-width: 1; stroke-dasharray: 3 4; opacity: .6; pointer-events: none; }
 :root[data-skin="linear"] .overview-lap-chart .point.is-loaded:not(.is-off-scale) { r: 5px; stroke: var(--ui-label); }
 @container overview (min-width: 500px) {
@@ -2023,11 +2031,14 @@
   :root[data-skin="linear"] #sessionOverview .overview-laps > :is(svg, p) { grid-column: 1 / -1; }
   :root[data-skin="linear"] .overview-laps .overview-legend { justify-content: flex-end; }
 }
-:root[data-skin="linear"] .overview-tile { gap: 4px; padding: 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:root[data-skin="linear"] .overview-tile { gap: 4px; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 :root[data-skin="linear"] .overview-tile + .overview-tile { border-left: 1px solid var(--lin-hairline); }
 @container overview (max-width: 660px) {
   :root[data-skin="linear"] .overview-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :root[data-skin="linear"] .overview-tile:nth-child(odd) { border-left: 0; }
+  :root[data-skin="linear"] .overview-tile:nth-child(odd) { border-left: 0; padding-inline-start: 0; }
+  :root[data-skin="linear"] .overview-tile:nth-child(even) { padding-inline-end: 0; }
+  :root[data-skin="linear"] .overview-readout .overview-tile { padding-block: 8px; }
+  :root[data-skin="linear"] .overview-readout .overview-tile > b { font-size: 18px; }
   :root[data-skin="linear"] .overview-tile:nth-child(n+3) { border-top: 1px solid var(--lin-hairline); }
   :root[data-skin="linear"] .overview-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   :root[data-skin="linear"] .overview-tile:last-child:nth-child(odd):not(:has(em)) {
@@ -2088,7 +2099,45 @@
   content: ""; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
   border-radius: 50%; background: var(--bar-color, var(--ui-accent)); box-shadow: 0 0 0 1.5px var(--lin-card);
 }
-:root[data-skin="linear"] .performance-bar-track:has(.performance-bar-range) .performance-bar { opacity: .78; }
+:root[data-skin="linear"] .perf-range-key { font-size: 12px; line-height: 16px; color: var(--ui-tertiary); }
+:root[data-skin="linear"] .turn-matrix { margin-block: 12px; min-width: 0; }
+:root[data-skin="linear"] .turn-matrix > div { overflow-x: auto; max-width: 100%; }
+:root[data-skin="linear"] .turn-matrix table { border-spacing: 3px; font: 450 12px/24px var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] .turn-matrix :is(th,td) { padding-inline: 6px; text-align: center; white-space: nowrap; border-radius: 5px; }
+:root[data-skin="linear"] .turn-matrix th:first-child { position: sticky; left: 0; background: var(--lin-card); text-align: left; }
+:root[data-skin="linear"] .turn-matrix th { font-weight: 500; }
+:root[data-skin="linear"] :is(.lap-diagnostic,.turn-matrix) summary { cursor: pointer; font-weight: 500; padding-block: 8px; }
+:root[data-skin="linear"] .lap-diagnostic { min-width: 0; margin-block: 6px; }
+:root[data-skin="linear"] .lap-diagnostic .diagnostic-dot { display:inline-block; height:8px; width:8px; border-radius:50%; }
+:root[data-skin="linear"] .lap-diagnostic output { display:block; min-height:18px; font-variant-numeric:tabular-nums; }
+:root[data-skin="linear"] .lap-diagnostic circle:focus-visible { stroke:var(--ui-label); stroke-width:2px; }
+:root[data-skin="linear"] .lap-diagnostic svg { display: block; width: 100%; max-width: 660px; }
+:root[data-skin="linear"] .step-strip { display: flex; overflow-x: auto; gap: 2px; padding-block: 6px; }
+:root[data-skin="linear"] .step-strip button { flex: 1 0 68px; height: auto; padding: 4px; display: grid; gap: 4px; font-size: 12px; background: var(--ui-control); border-radius: 6px; }
+:root[data-skin="linear"] .step-strip button:hover { background: var(--ui-selected); }
+:root[data-skin="linear"] .step-track { position: relative; height: 94px; }
+:root[data-skin="linear"] .step-track::before { content: ""; position: absolute; inset: var(--zero) 0 auto; border-top: 1px dashed var(--ui-tertiary); }
+:root[data-skin="linear"] .step-track i { position: absolute; left: 20%; width: 60%; }
+:root[data-skin="linear"] .step-track b { position: absolute; left: 80%; width: 38%; border-top: 1px solid var(--ui-tertiary); }
+:root[data-skin="linear"] .start-profile .start-section-heading { flex-wrap: wrap; }
+:root[data-skin="linear"] #seasonHub .season-form .form-code { display: none; }
+@media (max-width: 600px) {
+  :root[data-skin="linear"] #seasonHub .season-form :is(th, td) { padding-inline: 3px; }
+  :root[data-skin="linear"] #seasonHub .season-form .season-who > :not(.form-code) { display: none; }
+  :root[data-skin="linear"] #seasonHub .season-form .season-who .form-code { display: inline; }
+  :root[data-skin="linear"] #seasonHub .season-form .season-form-pace { min-width: 64px; width: auto; }
+  :root[data-skin="linear"] #seasonHub .season-form .season-form-pace b { display: block; margin: 0; }
+  :root[data-skin="linear"] #seasonHub .season-form .season-form-bar { display: none; }
+}
+/* Interval plots use a dot for every estimate, even where a range is unavailable. */
+:root[data-skin="linear"] [data-intervals] .performance-bar-track { background: transparent; }
+:root[data-skin="linear"] [data-intervals] .performance-bar { background: transparent; z-index: 4; }
+:root[data-skin="linear"] [data-intervals] .performance-bar::after { box-shadow: 0 0 0 1px var(--ui-label); }
+:root[data-skin="linear"] .performance-bar-range[data-low]::before,
+:root[data-skin="linear"] .performance-bar-range[data-high]::after {
+  width: 6px; height: 6px; border: solid var(--ui-label); border-width: 0 0 1.5px 1.5px; transform: rotate(45deg);
+}
+:root[data-skin="linear"] .performance-bar-range[data-high]::after { transform: rotate(225deg); }
 :root[data-skin="linear"] .performance-bar-track .performance-bar-range { border-color: var(--ui-label); }
 :root[data-skin="linear"] :is(.performance-bar, .performance-tyre-age-bar)[data-dir="neg"]::after { right: auto; left: -4px; }
 :root[data-skin="linear"] .performance-bar-track:not(:has(.performance-zero))::before {
@@ -2197,7 +2246,14 @@
 }
 
 /* ---- Lap sheet: a Linear dialog. 12 px corners, the panel colour, a hairline, the high shadow, a 44 px header. ---- */
-:root[data-skin="linear"] .linear-lap-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 12px; margin-bottom: 16px; border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] .linear-lap-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 10px; margin-bottom: 12px; border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] #lapSelectionBody:popover-open > .linear-lap-header { position: sticky; top: -16px; grid-column: 1 / -1; z-index: 5; padding-top: 10px; margin-top: -10px; background: var(--lin-float); }
+@media (max-width: 540px) {
+  :root[data-skin="linear"] .linear-lap-header .linear-lap-actions { order: 1; flex: 1 1 100%; margin: 0; flex-wrap: wrap; }
+  :root[data-skin="linear"] .linear-lap-header > button { margin-inline-start: auto; }
+  :root[data-skin="linear"] #lapSelectionBody:popover-open { scroll-padding-top: 110px; }
+}
+@media (min-width: 541px) { :root[data-skin="linear"] #lapSelectionBody:popover-open { scroll-padding-top: 74px; } }
 :root[data-skin="linear"] .linear-lap-header > strong { font: 600 15px/1.33 var(--ui-font); letter-spacing: -.012em; }
 :root[data-skin="linear"] .linear-lap-actions { margin-left: auto; display: flex; gap: 6px; }
 :root[data-skin="linear"] .linear-lap-actions #compareAllFastest:not(.selected) { background: var(--lin-pill); color: var(--ui-label); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
@@ -2224,9 +2280,9 @@
 :root[data-skin="linear"] .linear-command-input input::placeholder { color: var(--ui-quaternary); }
 :root[data-skin="linear"] .linear-command-input button { border: 0; border-radius: 5px; padding: 0 6px; min-height: 22px; background: transparent; box-shadow: inset 0 0 0 1px var(--lin-label-border); color: var(--ui-tertiary); font: 500 11px/1 var(--ui-font); }
 :root[data-skin="linear"] .linear-command-results { padding: 6px 6px 8px; max-height: min(46dvh, 360px); overflow: auto; transition: max-height var(--lin-menu-open) var(--lin-ease-out-quad); }
-:root[data-skin="linear"] .linear-command-group { display: flex; align-items: center; height: 26px; padding: 4px 12px 2px; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); }
+:root[data-skin="linear"] .linear-command-group { display: flex; align-items: center; height: 28px; padding: 4px 12px 2px; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] .linear-command-results button {
-  position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 40px; min-height: 40px; padding: 0 12px;
+  position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: auto; min-height: 36px; padding: 6px 12px;
   border: 0; border-radius: 8px; box-shadow: none; background: transparent; color: var(--ui-label); text-align: left; font: 450 14px var(--ui-font); letter-spacing: -.013em;
 }
 :root[data-skin="linear"] .linear-command-results button::after {
@@ -2236,9 +2292,15 @@
 :root[data-skin="linear"] .linear-command-results button:is(:hover, :focus-visible)::after { opacity: 1; }
 :root[data-skin="linear"] .linear-command-results button > * { position: relative; z-index: 1; }
 :root[data-skin="linear"] .linear-cmd-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-:root[data-skin="linear"] .linear-command-results small { font-size: 12px; font-weight: 450; color: var(--ui-tertiary); white-space: nowrap; }
+:root[data-skin="linear"] .linear-command-results small { font-size: 12px; font-weight: 450; color: var(--ui-tertiary); white-space: normal; overflow-wrap: anywhere; text-align: end; }
+:root[data-skin="linear"] .linear-cmd-label { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  :root[data-skin="linear"] .linear-command-results button { flex-direction: column; align-items: start; justify-content: center; gap: 3px; min-height: 44px; }
+  :root[data-skin="linear"] .linear-command-results small { text-align: start; }
+  :root[data-skin="linear"] .linear-command-results kbd { display: none; }
+}
 :root[data-skin="linear"] .linear-command-results p { padding: 16px; color: var(--ui-tertiary); font-size: 13px; }
-:root[data-skin="linear"] .linear-command-footer { display: flex; justify-content: space-between; gap: 10px; padding: 9px 18px; border-top: 1px solid var(--lin-hairline); color: var(--ui-quaternary); font-size: 12px; }
+:root[data-skin="linear"] .linear-command-footer { display: flex; justify-content: space-between; gap: 10px; padding: 9px 18px; border-top: 1px solid var(--lin-hairline); color: var(--ui-tertiary); font-size: 12px; }
 
 /* ---- Menus, tooltips, toasts: contents (the surface is the floating primitive above) ---- */
 :root[data-skin="linear"] .select-menu { padding: 4px; }
@@ -2247,9 +2309,28 @@
 :root[data-skin="linear"] .tooltip { padding: 4px 8px; color: var(--ui-secondary); font: 450 12px/1.4 var(--ui-font); }
 :root[data-skin="linear"] .app-toast { max-width: min(384px, calc(100vw - 32px)); color: var(--ui-label); font-size: 13px; z-index: 115; }
 
+/* Interaction feedback follows intent. Live packet updates and chart geometry never animate. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin="linear"] :where(.linear-navigation, .season-tabs, .season-segment, .workspace-tools, .performance-mode, .live-tower-mode, .performance-scope-toggle) button {
+    transition: background-color var(--lin-hover-out) var(--lin-ease-out-quad), color var(--lin-menu) ease, box-shadow var(--lin-menu) ease;
+  }
+  :root[data-skin="linear"] :where(.linear-navigation, .season-tabs, .season-segment, .workspace-tools, .performance-mode, .live-tower-mode, .performance-scope-toggle) button:hover { transition-duration: var(--lin-hover-in); }
+  :root[data-skin="linear"] .linear-command-results button::after { transition: opacity var(--lin-hover-out) var(--lin-ease-out-quad); }
+  :root[data-skin="linear"] .linear-command-results button:is(:hover,:focus-visible)::after { transition-duration: 0s; }
+  :root[data-skin="linear"] :is(.home-round, .season-strip-cell.is-link, .season-copy, .season-swap) { transition: background-color var(--lin-menu) ease, transform var(--lin-menu) var(--lin-ease-out-quad); }
+  :root[data-skin="linear"] :is(.home-round, .season-strip-cell.is-link, .season-copy, .season-swap):active { transform: scale(.96); }
+}
 /* ---- Phones: the rail becomes a strip above the view; no frame. ---- */
 @media (max-width: 760px) {
-  :root[data-skin="linear"] { --linear-rail: 0px; --linear-content-pad: 12px; }
+  :root[data-skin="linear"] { --linear-rail: 0px; --linear-content-pad: 12px; --linear-header: 42px; --nav-indicator: inset 0 -2px var(--ui-accent); }
+  :root[data-skin="linear"] .linear-workspace-top:empty { display: none; }
+  :root[data-skin="linear"] .site-header .linear-workspace-brand { padding: 0; flex: none; }
+  :root[data-skin="linear"] .site-header .linear-workspace-brand strong,
+  :root[data-skin="linear"] .site-header .linear-search kbd,
+  :root[data-skin="linear"] .site-header .linear-search .linear-kbd { display: none; }
+  :root[data-skin="linear"] .site-header .linear-search { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  :root[data-skin="linear"] .site-header .toolbar-leading { gap: 8px; min-width: 0; }
+  :root[data-skin="linear"] .site-header .window-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   :root[data-skin="linear"] #linearWorkspace { position: relative; inset: auto; width: 100%; padding: 4px 10px 6px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; border-bottom: 1px solid var(--lin-hairline); }
   :root[data-skin="linear"] .linear-workspace-top { width: 100%; margin: 0; padding: 0; min-height: 28px; border: 0; }
   :root[data-skin="linear"] :is(.linear-nav-heading, .linear-rail-footer) { display: none !important; }
@@ -2270,7 +2351,15 @@
   :root[data-skin="linear"] body > :is(main#top, #carPerformance) > .app-sidebar { padding: 8px 12px; }
   :root[data-skin="linear"] .app-sidebar .control-field { flex: 1 1 auto; }
   :root[data-skin="linear"] .app-sidebar .control-field .select-trigger { max-width: none; flex: 1 1 auto; }
-  :root[data-skin="linear"] .app-sidebar .session-controls > #loadSession { flex: 1 1 100%; margin: 0; }
+  :root[data-skin="linear"] .app-sidebar .session-controls > #loadSession { flex: 0 0 auto; margin: 0; }
+  :root[data-skin="linear"] #sessionSidebar .session-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  :root[data-skin="linear"] #sessionSidebar .control-field:has(#year) { grid-area: 1 / 1 / 2 / -1; }
+  :root[data-skin="linear"] #sessionSidebar .control-field:has(#gp) { grid-area: 2 / 1 / 3 / -1; }
+  :root[data-skin="linear"] #sessionSidebar .control-field:has(#session) { grid-area: 3 / 1; }
+  :root[data-skin="linear"] #sessionSidebar #loadSession { grid-area: 3 / 2; }
+  :root[data-skin="linear"] #sessionSidebar .control-field .select-trigger { width: 100%; min-width: 0; }
+  :root[data-skin="linear"] #sessionSidebar .control-field { width: 100%; min-width: 0; box-sizing: border-box; }
+  :root[data-skin="linear"] #sessionSidebar .control-field .select-shell { flex: 1; min-width: 0; }
   :root[data-skin="linear"] body > footer { margin: 0; background: var(--ui-panel); }
   :root[data-skin="linear"] .linear-command-footer { font-size: 11px; }
 }
@@ -2338,7 +2427,7 @@
   border-radius: 6px; background: transparent; color: var(--ui-secondary); font: 450 13px/1 var(--ui-font); letter-spacing: -.01em;
 }
 :root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"]:is(:hover, :focus-visible, .is-active) { background: var(--lin-nav-active); color: var(--ui-label); outline: none; }
-:root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"] { background: transparent; color: var(--ui-label); }
+:root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"] { background: var(--ui-selection-tint); color: var(--ui-label); font-weight: 500; }
 :root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"]:is(:hover, :focus-visible) { background: var(--lin-nav-active); }
 :root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"]::before {
   content: ""; display: block; order: 2; position: static; flex: 0 0 12px; width: 12px; height: 12px; background: currentColor;
@@ -2350,9 +2439,14 @@
 :root[data-skin="linear"] #carPerformance .performance-card:not(.dashboard-card .dashboard-card) { padding: 0; background: transparent; box-shadow: none; border-radius: 0; }
 :root[data-skin="linear"] #carPerformance .dashboard-card .dashboard-card { padding: 16px; border-radius: 10px; background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
 :root[data-skin="linear"] #carPerformance .dashboard-card .dashboard-card :is(h2, h3, .card-title) { margin-top: 0; }
-:root[data-skin="linear"] #carPerformance .performance-chart-card { padding: 12px 14px; }
-:root[data-skin="linear"] #carPerformance .perf-chart-header { margin: 0 0 12px; padding: 0 0 10px; border-bottom: 1px solid var(--lin-hairline); }
-:root[data-skin="linear"] #carPerformance .performance-visual-grid .perf-chart-header { min-height: 24px; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid var(--lin-hairline); }
+:root[data-skin="linear"] #carPerformance .performance-chart-card { padding: 14px; }
+:root[data-skin="linear"] #performanceMetricPanel .performance-bars > .performance-bar-row:nth-child(5n):not(:last-child, .is-linked) { box-shadow: inset 0 -1px var(--lin-hairline); }
+:root[data-skin="linear"] #performanceMetricPanel .perf-chart-title-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+:root[data-skin="linear"] #performanceMetricPanel .perf-chart-sub { color: var(--ui-tertiary); font: 450 12px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #performanceMetricPanel .performance-bar-val { font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] #performanceMetricPanel .performance-bar-row.is-linked .performance-bar-val { font-weight: 600; }
+:root[data-skin="linear"] #carPerformance .perf-chart-header { margin: 0 0 10px; padding: 0; border: 0; }
+:root[data-skin="linear"] #carPerformance .performance-visual-grid .perf-chart-header { min-height: 22px; margin: 0 0 8px; padding: 0; border: 0; }
 :root[data-skin="linear"] #carPerformance .performance-card-controls { padding: 0 0 16px; gap: 8px; }
 /* Long names never wrap a row: they shorten with an ellipsis. */
 :root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) .performance-team { min-width: 0; }
@@ -2459,7 +2553,7 @@
 /* Menu rows read from the left (flag, then name); the check sits at the right end. */
 :root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"] { justify-content: flex-start; }
 :root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"] .select-option-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-:root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"]::before { margin-left: auto; }
+:root[data-skin="linear"] .select-menu button[data-ui-kind="menu-item"][aria-selected="true"]::before { margin-left: auto; color: var(--ui-accent); }
 
 /* ---- Rail switches ---- */
 /* Rail: every highlight spans the same width, including the Points / Gap to winner switch. */
@@ -2537,10 +2631,10 @@
 /* Inside a filter chip the scope choices are small pills too. */
 
 /* ---- Filter chips and buttons: Linear's pill shapes ---- */
-:root[data-skin="linear"] .app-sidebar .control-field { border-radius: 9999px; padding-left: 11px; }
-:root[data-skin="linear"] .app-sidebar .control-field .select-trigger { border-radius: 0 9999px 9999px 0; padding-right: 10px; }
-:root[data-skin="linear"] .app-sidebar .control-field:has(.select-trigger:focus-visible) { border-radius: 9999px; }
-:root[data-skin="linear"] .app-sidebar :is(#loadSession, .performance-actions button) { border-radius: 9999px; padding-inline: 14px; }
+:root[data-skin="linear"] .app-sidebar .control-field { border-radius: 6px; padding-left: 10px; }
+:root[data-skin="linear"] .app-sidebar .control-field .select-trigger { border-radius: 0 6px 6px 0; padding-right: 10px; }
+:root[data-skin="linear"] .app-sidebar .control-field:has(.select-trigger:focus-visible) { border-radius: 6px; }
+:root[data-skin="linear"] .app-sidebar :is(#loadSession, .performance-actions button) { border-radius: 6px; padding-inline: 14px; }
 :root[data-skin="linear"] :is(button[data-ui-kind="push"], .comparison-choose, .trace-tools :is(button, summary), .performance-explain-toggle) { border-radius: 9999px; font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] :is(button[data-ui-kind="push"], .comparison-choose, .trace-tools summary, .performance-explain-toggle):not(#loadSession):not(#performanceLoad):not(#compareAllFastest:not(.selected)):not(.linear-lap-header > button):not(#linearWorkspace *) {
   background: var(--lin-pill); box-shadow: inset 0 0 0 1px var(--lin-pill-ring);
@@ -2553,7 +2647,12 @@
 }
 :root[data-skin="linear"] .site-header .workspace-tools { gap: 6px; }
 :root[data-skin="linear"] .site-header .workspace-tools > button:hover:not(:disabled), :root[data-skin="linear"] .site-header #windowSidebarToggle:hover { background: var(--lin-pill-hover); }
-:root[data-skin="linear"] #linearWorkspace .linear-search { box-shadow: none; background: var(--lin-icon-btn); }
+@media (min-width: 761px) {
+  :root[data-skin="linear"] #linearWorkspace .linear-workspace-top { display: grid; grid-template-columns: minmax(0,1fr); flex: none; gap: 8px; padding: 2px 0 10px; margin-bottom: 4px; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search { width: 100%; max-width: none; justify-content: start; height: 28px; gap: 8px; background: var(--ui-panel); box-shadow: inset 0 0 0 1px var(--lin-hairline); }
+  :root[data-skin="linear"] #linearWorkspace .linear-search::after { content: "Search"; order: 1; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search .linear-kbd { order: 2; margin-inline-start: auto; }
+}
 
 @media (prefers-contrast: more) {
   :root[data-skin="linear"] { --lin-pill-ring: var(--ui-border-strong); }
@@ -2641,7 +2740,23 @@
 :root[data-skin="linear"] #seasonHub th.num .season-sort-button { justify-content: center; text-align: center; white-space: normal; }
 :root[data-skin="linear"] #seasonHub .season-sort-button { position: relative; }
 /* The arrow hangs in the cell padding, outside the label, so a title lines up with its values whether sorted or not. */
+:root[data-skin="linear"] #seasonHub .entry-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr)); gap: 12px 20px;
+}
+:root[data-skin="linear"] #seasonHub .testing-days { grid-template-columns: repeat(auto-fit,minmax(min(100%,140px),1fr)); gap: 4px 12px; }
+:root[data-skin="linear"] #seasonHub .testing-days time { color: var(--ui-tertiary); font-size: 12px; }
+:root[data-skin="linear"] #seasonHub .entry-grid > div {
+  display: grid; gap: 6px; padding-block: 10px; border-top: 1px solid var(--lin-hairline); justify-items: start;
+}
 :root[data-skin="linear"] #seasonHub .season-sort-button::after { content: '↕'; position: absolute; top: 50%; transform: translateY(-50%); width: 10px; font-size: 10px; text-align: center; color: var(--ui-quaternary); opacity: 0; transition: opacity var(--lin-hover-out, .15s) var(--lin-ease-out-quad); }
+:root[data-skin="linear"] #seasonHub .entry-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr)); gap: 12px 20px;
+}
+:root[data-skin="linear"] #seasonHub .testing-days { grid-template-columns: repeat(auto-fit,minmax(min(100%,140px),1fr)); gap: 4px 12px; }
+:root[data-skin="linear"] #seasonHub .testing-days time { color: var(--ui-tertiary); font-size: 12px; }
+:root[data-skin="linear"] #seasonHub .entry-grid > div {
+  display: grid; gap: 6px; padding-block: 10px; border-top: 1px solid var(--lin-hairline); justify-items: start;
+}
 :root[data-skin="linear"] #seasonHub .season-sort-button::after { left: 100%; margin-left: 1px; }
 :root[data-skin="linear"] #seasonHub .season-sort-button:is(:hover, :focus-visible)::after, :root[data-skin="linear"] #seasonHub th[aria-sort] .season-sort-button::after { opacity: 1; }
 :root[data-skin="linear"] #seasonHub th[aria-sort] .season-sort-button { color: var(--ui-label); }
@@ -3080,7 +3195,7 @@
 /* Navigation: the rail lists sections; a section's pages are pills on the page. Car performance shows its category pills
    (the in-page tablist) and the rail drops its Measurements list; Season shows its page pills. */
 :root[data-skin="linear"] #linearWorkspace .linear-rail-section[data-section="categories"] { display: none !important; }
-:root[data-skin="linear"] #performanceResults > .performance-toolbar { display: flex !important; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+:root[data-skin="linear"] #performanceResults > .performance-toolbar { display: flex !important; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
 :root[data-skin="linear"] #performanceResults > .performance-toolbar > .performance-mode { display: inline-flex !important; flex-wrap: wrap; gap: 4px; padding: 0; background: none; box-shadow: none; }
 :root[data-skin="linear"] #performanceResults > .performance-toolbar > .performance-mode > button { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--lin-pill); box-shadow: none; color: var(--ui-secondary); font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] #performanceResults > .performance-toolbar > .performance-mode > button:hover { color: var(--ui-label); }
@@ -3089,8 +3204,8 @@
   background: var(--lin-pill-selected); color: var(--ui-label); font-weight: 600;
   box-shadow: inset 0 0 0 1px var(--lin-pill-selected-ring);
 }
-:root[data-skin="linear"] #linearWorkspace .linear-workspace-brand[role="link"] { cursor: pointer; border-radius: 8px; }
-:root[data-skin="linear"] #linearWorkspace .linear-workspace-brand[role="link"]:hover { background: var(--lin-nav-hover); }
+:root[data-skin="linear"] .linear-workspace-brand[role="link"] { cursor: pointer; border-radius: 8px; }
+:root[data-skin="linear"] .linear-workspace-brand[role="link"]:hover { background: var(--lin-nav-hover); }
 :root[data-skin="linear"] #performanceResults > .performance-toolbar .metric-nav-emoji { display: none; }
 /* Team colour markers are round everywhere (team dots, the team-mark fallback, legends, manufacturer dots), never a
    rounded square or an oval. */
@@ -3101,7 +3216,7 @@
 :root[data-skin="linear"] .team-logo:has(> .team-logo-fallback) { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: 0 0 14px; }
 :root[data-skin="linear"] .team-logo > .team-logo-fallback { width: 9px; height: 9px; }
 :root[data-skin="linear"] #seasonHub .season-legend span[data-tone]::before { border-radius: 50%; }
-:root[data-skin="linear"] .linear-rail-section.is-plain { margin-top: 6px; }
+@media (min-width: 761px) { :root[data-skin="linear"] .linear-rail-section.is-plain { margin-top: 6px; } }
 /* Car performance categories: pills on their own, like the Season pills; no box drawn around the row of round pills. */
 :root[data-skin="linear"] #performanceResults > .performance-toolbar > .performance-mode { border: 0; background: none; border-radius: 0; padding: 0; }
 /* Timing cards follow reading order from the driver to the total. */
@@ -3261,7 +3376,9 @@
 :root[data-skin="linear"] .circuit-section-group > .circuit-section-title { margin: 0 0 8px; }
 
 :root[data-skin="linear"] #seasonHub .season-chart .hit.is-inspected-round { fill:var(--ui-accent); fill-opacity:.12; }
-:root[data-skin="linear"] .standings-swing { display:block; font-size:12px; line-height:18px; font-variant-numeric:tabular-nums; color:var(--ui-secondary); }
+:root[data-skin="linear"] .standings-swing { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 24px; font: 450 12px/18px var(--ui-font); font-variant-numeric: tabular-nums; color: var(--ui-tertiary); }
+:root[data-skin="linear"] .standings-swing strong { color: var(--ui-label); white-space: nowrap; }
+:root[data-skin="linear"] .standings-swing b { margin-inline-start: auto; padding: 3px 8px; border-radius: 6px; color: var(--ui-secondary); background: var(--lin-chip); white-space: nowrap; }
 :root[data-skin="linear"] .weekend-availability { min-width:0; max-width:100%; overflow:auto; padding-block:8px; grid-column:1/-1; }
 :root[data-skin="linear"] .weekend-availability summary { width:fit-content; cursor:pointer; font-size:12px; font-weight:500; }
 :root[data-skin="linear"] .weekend-availability .season-table { width:100%; font-variant-numeric:tabular-nums; margin-top:8px; }
@@ -3276,6 +3393,12 @@
 :root[data-skin="linear"] .replay-marks .replay-mark { position:absolute; transform:translateX(-50%); width:8px; min-width:0; height:22px; min-height:0; padding:0; border:0; background:transparent; }
 :root[data-skin="linear"] .replay-mark::after { content:""; display:block; width:4px; margin:auto; height:13px; border-radius:3px; background:var(--f1-yellow); }
 :root[data-skin="linear"] .replay-mark.is-pit::after { background:var(--ui-accent); }
+:root[data-skin="linear"] #liveTiming .live-stint { cursor: pointer; }
+:root[data-skin="linear"] #liveTiming .live-stint.has-stop::before { content:""; position:absolute; left:-2px; top:-3px; bottom:-3px; width:3px; background:var(--ui-label); border:1px solid var(--lin-card); }
+:root[data-skin="linear"] #liveTiming [data-live="stints"] .live-note { display:block; }
+:root[data-skin="linear"] #liveTiming .live-stint:is(.is-inspected,:hover) { outline: 1px solid var(--ui-label); outline-offset: 1px; }
+:root[data-skin="linear"] #liveTiming [data-live="stints"] .select-shell { width: min(100%, 180px); }
+:root[data-skin="linear"] #liveTiming select[aria-label="Inspect tyre stint"] { max-width: 100%; margin: 4px 8px 10px 0; }
 :root[data-skin="linear"] .live-stint-row.is-picked { background:var(--ui-selected); }
 :root[data-skin="linear"] .season-track-map .track-zone.is-overlay { stroke:var(--ui-label); stroke-width:2; stroke-dasharray:4 3; }
 :root[data-skin="linear"] .season-corners-layout [data-corner] { cursor:pointer; }

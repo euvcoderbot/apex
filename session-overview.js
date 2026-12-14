@@ -52,12 +52,22 @@
   const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h', median: 'Median', clean: 'Clean', laps: 'Laps', stints: 'Stints'};
   let summarySort = {key: 'best', descending: false};
   function sessionSummary() {
+    const qualifying = /^(Qualifying|Q|Sprint Qualifying|Sprint Shootout|SQ)$/i.test(loadedSessionName);
+    const phases = ['Q1', 'Q2', 'Q3'];
+    const phaseLabel = phase => /^(Sprint|SQ)/i.test(loadedSessionName) ? 'S' + phase : phase;
+    const labels = {...summarySortLabels};
     const rows = [...realDrivers.values()].map(d => {
       const base = driverSummary(d), laps = (d.laps || []).filter(l => !l.deleted);
-      const rep = laps.filter(timed).map(l => l.time).filter(t => Number.isFinite(base.best) && t <= base.best * 1.07).sort((a, b) => a - b);
+      const flying = laps.filter(timed);
+      const bestLap = flying.find(lap => lap.time === base.best);
+      if (qualifying) {
+        const times = Object.fromEntries(phases.map(key => [key, bestOf(flying.filter(l => l.phase === key), 'time')]));
+        const sectors = Object.fromEntries(['s1', 's2', 's3'].map(key => [key, bestOf(flying, key)]));
+        return {...base, ...times, ...sectors, bestLap: bestLap?.lap, phase: bestLap?.phase};
+      }
+      const rep = flying.map(l => l.time).filter(t => Number.isFinite(base.best) && t <= base.best * 1.07).sort((a, b) => a - b);
       const q = f => rep.length ? rep[Math.min(rep.length - 1, Math.floor(f * (rep.length - 1)))] : null;
       const stints = new Set(laps.map(l => l.stint).filter(v => v != null)).size;
-      const bestLap = laps.find(lap => timed(lap) && lap.time === base.best);
       return {...base, bestLap: bestLap?.lap, median: q(.5), spread: rep.length >= 4 ? q(.75) - q(.25) : null, clean: laps.length ? rep.length / laps.length : null, laps: laps.length, stints};
     }).filter(r => Number.isFinite(r.best)).sort((a, b) => a.best - b.best);
     if (!rows.length) return '<p class="section-empty">No timed laps recorded yet.</p>';
@@ -65,6 +75,23 @@
     const hasTrap = rows.some(r => Number.isFinite(r.trap));
     const lead = rows[0].best, best = key => Math.min(...rows.map(r => r[key]).filter(Number.isFinite));
     const top = {ideal: best('ideal'), median: best('median'), spread: best('spread')}, trapTop = Math.max(...rows.map(r => r.trap).filter(Number.isFinite));
+    const rounds = qualifying ? phases.filter(key => rows.some(r => Number.isFinite(r[key]))) : [];
+    const splits = rounds.length ? rounds : ['s1', 's2', 's3'].filter(key => rows.some(r => Number.isFinite(r[key])));
+    if (qualifying) {
+      for (const key of splits) {
+        labels[key] = rounds.length ? phaseLabel(key) : key.toUpperCase();
+        top[key] = best(key);
+      }
+      labels.gap = rounds.length ? 'Round gap' : 'Gap';
+      labels.left = 'To ideal';
+      for (const row of rows) {
+        row.gap = !rounds.length ? row.best - lead : rounds.includes(row.phase) ? row.best - top[row.phase] : null;
+        if (row.sectoredLaps < 2) row.left = null;
+      }
+    }
+    const fields = qualifying ? ['best', 'gap', ...splits, 'ideal', 'left'] : ['best', 'ideal', 'median', 'spread', 'clean', 'laps', 'stints'];
+    if (hasTrap) fields.push('trap');
+    if (!fields.includes(summarySort.key)) summarySort = {key: 'best', descending: false};
     const maxGap = rows.at(-1).best - lead;
     const ranked = rows.map((row, i) => ({...row, rank: i + 1})).sort((a, b) => {
       const x = a[summarySort.key], y = b[summarySort.key];
@@ -75,28 +102,38 @@
     const sortable = (key, tip = '') => {
       const active = summarySort.key === key;
       const direction = summarySort.descending ? 'descending' : 'ascending';
-      return `<th scope="col" class="num"${active ? ` aria-sort="${direction}"` : ''}${tip ? ` title="${tip}"` : ''}><button type="button" class="session-summary-sort" data-summary-sort="${key}">${summarySortLabels[key]}<span class="sort-mark" aria-hidden="true">${active ? (summarySort.descending ? '↓' : '↑') : '↕'}</span></button></th>`;
+      return `<th scope="col" class="num"${active ? ` aria-sort="${direction}"` : ''}${tip ? ` title="${tip}"` : ''}><button type="button" class="session-summary-sort" data-summary-sort="${key}">${labels[key]}<span class="sort-mark" aria-hidden="true">${active ? (summarySort.descending ? '↓' : '↑') : '↕'}</span></button></th>`;
     };
     const mark = (v, b, digits = 3) => (Number.isFinite(v) ? `<td class="num${Math.abs(v - b) < 1e-6 ? ' is-best' : ''}">${typeof digits === 'function' ? digits(v) : v.toFixed(digits)}</td>` : '<td class="num">—</td>');
     const compareBest = row => {
       const value = fmtLap(row.best);
       if (!Number.isInteger(row.bestLap)) return value;
-      const pressed = loaded.some(lap => lap.code === row.code && lap.lap === row.bestLap);
+      const pressed = loaded.some(lap => !lap.origin && lap.code === row.code && lap.lap === row.bestLap);
       return `<button type="button" class="session-best-lap" data-best-driver="${esc(row.code)}" data-best-lap="${row.bestLap}" aria-pressed="${pressed}" aria-label="${value}, ${esc(row.code)} fastest lap, lap ${row.bestLap}">${value}</button>`;
     };
-    const body = ranked.map(r => `<tr><td class="num season-muted">${r.rank}</td><th scope="row"><span class="session-summary-driver">${teamLogoMarkup(r.team, r.number)}${esc(r.code)}</span></th>`
-      + `<td class="num${r.rank === 1 ? ' is-best' : ''}">${compareBest(r)}</td><td class="num summary-meter" style="--fraction:${maxGap ? (r.best - lead) / maxGap : 0}">${r.rank === 1 ? '—' : signedS(r.best - lead).replace(' s', '')}</td>`
+    const identity = r => `<tr><td class="num season-muted">${r.rank}</td><th scope="row"><span class="session-summary-driver">${teamLogoMarkup(r.team, r.number)}${esc(r.code)}</span></th>`
+      + `<td class="num${r.best === lead ? ' is-best' : ''}">${compareBest(r)}</td>`;
+    const trapCell = r => hasTrap ? mark(r.trap, trapTop, v => String(Math.round(v))) : '';
+    const body = qualifying ? ranked.map(r => identity(r)
+      + `<td class="num">${rounds.includes(r.phase) ? phaseLabel(r.phase) + ' ' : ''}${Number.isFinite(r.gap) ? signedS(r.gap).replace(' s', '') : '—'}</td>`
+      + splits.map(key => mark(r[key], top[key], rounds.length ? fmtLap : 3)).join('')
+      + mark(r.ideal, top.ideal, fmtLap) + mark(r.left, Infinity) + trapCell(r) + '</tr>').join('')
+      : ranked.map(r => identity(r) + `<td class="num summary-meter" style="--fraction:${maxGap ? (r.best - lead) / maxGap : 0}">${r.rank === 1 ? '—' : signedS(r.best - lead).replace(' s', '')}</td>`
       + mark(r.ideal, top.ideal, fmtLap) + mark(r.median, top.median, fmtLap) + mark(r.spread, top.spread)
       + `<td class="num summary-meter is-clean" style="--fraction:${r.clean ?? 0}">${Number.isFinite(r.clean) ? Math.round(r.clean * 100) + '%' : '—'}</td>`
-      + (hasTrap ? mark(r.trap, trapTop, v => String(Math.round(v))) : '') + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
-    return `<section class="session-summary" aria-label="Best lap, ultimate lap and consistency">
+      + trapCell(r) + `<td class="num">${r.laps}</td><td class="num">${r.stints || '—'}</td></tr>`).join('');
+    return `<section class="session-summary" aria-label="${qualifying ? 'Qualifying lap comparison' : 'Best lap, ultimate lap and consistency'}">
       <div class="session-summary-wrap" tabindex="0" role="region" aria-label="Session summary"><table class="session-summary-table">
-      <thead><tr><th scope="col" class="num" aria-label="Fastest lap rank">#</th><th scope="col">Driver</th>${sortable('best')}<th scope="col" class="num">Gap</th>
+      <thead><tr><th scope="col" class="num" aria-label="Fastest lap rank">#</th><th scope="col">Driver</th>${sortable('best')}${qualifying ? `
+      ${sortable('gap', rounds.length ? 'Gap to the fastest lap in the same qualifying round' : 'Gap to the session best')}
+      ${splits.map(key => sortable(key, rounds.length ? 'Best timed lap in ' + labels[key] : 'Best sector on a timed lap')).join('')}
+      ${sortable('ideal', 'Sum of the driver’s best sectors')}${sortable('left', 'Best minus ideal in seconds, with at least two complete laps')}${hasTrap ? sortable('trap') : ''}`
+      : `<th scope="col" class="num">Gap</th>
       ${sortable('ideal', 'Sum of the driver’s best sectors')}${sortable('median', 'Median representative lap')}
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
-      ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}</tr></thead>
+      ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}`}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="session-summary-note">Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).</span></p></section>`;
+      <p class="session-summary-note">${qualifying ? 'Ranked by fastest lap across qualifying. ' + (rounds.length ? 'Round gap compares that lap with the fastest in the same round. ' : '') : ''}Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">${qualifying ? 'Ideal combines personal best sectors. To ideal shows seconds left across multiple complete laps.' : `Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).`}</span></p></section>`;
   }
 
   function readout(rows) {
@@ -324,10 +361,16 @@
       const order = r.laps.map((l, k) => [l, k]).sort((a, b) => a[0].time - b[0].time);
       // Laps beyond the scale sit in the Slower band centred on their column, 6 units apart (one lap: on the centre line).
       const beyond = order.filter(([l]) => l.time > yHi), gap = Math.min(6, (half * 2) / Math.max(1, beyond.length));
+      const placed = [];
       order.forEach(([l], k) => {
-        const spread = Math.min(5, w(density(l.time)) * .45), slot = ((k * 0.618034) % 1) * 2 - 1;
+        const spread = Math.max(0, Math.min(half-2,w(density(l.time))*.85));
+        const possible = [0];
+        for (let offset=4;offset<=spread;offset+=4) possible.push(-offset,offset);
+        const cy = y(l.time);
+        const dx = possible.find(v=>placed.every(p=>Math.hypot(p.x-v,p.y-cy)>=4)) ?? (((k*.618034)%1)*2-1)*spread;
+        placed.push({x:dx,y:cy});
         const b = beyond.findIndex(([x]) => x === l), bx = x0 + (b - (beyond.length - 1) / 2) * gap;
-        svg += `<circle class="dist-dot${b >= 0 ? ' is-beyond' : ''}" cx="${f(b >= 0 ? bx : x0 + slot * spread)}" cy="${f(b >= 0 ? beyondY : y(l.time))}" r="${b >= 0 ? 2.5 : 2}" style="--c:${esc(tyreColour(l.compound))}"/>`;
+        svg += `<circle class="dist-dot${b >= 0 ? ' is-beyond' : ''}" cx="${f(b >= 0 ? bx : x0 + dx)}" cy="${f(b >= 0 ? beyondY : y(l.time))}" r="${b >= 0 ? 2.5 : 2}" style="--c:${esc(tyreColour(l.compound))}"/>`;
       });
       svg += '</g>';
     });
@@ -530,6 +573,80 @@
     return reasons;
   }
 
+  // Cumulative section contributions. Transitions are not timed and are not interpolated.
+  function sectionSteps(parts, zones) {
+    let total = 0;
+    const steps = [...parts].sort((a,b)=>zones[a.index].start-zones[b.index].start).map(part => {
+      const start = total;
+      total += part.delta;
+      return {...part,start,end:total};
+    });
+    const low = Math.min(0,...steps.map(p=>p.end)), high = Math.max(0,...steps.map(p=>p.end));
+    const pos = t => 92 - 82*(t-low)/Math.max(.001,high-low);
+    return `<details class="lap-diagnostic"><summary>Section waterfall · ${signedS(total)} across timed sections</summary>
+      <small>Up = loss · down = gain. Short links are excluded. Select a section to inspect it.</small>
+      <div class="step-strip" style="--zero:${pos(0)}%">${steps.map(p=>`<button type="button" data-inspect-zone="${p.index}" title="${esc(p.label)} · ${signedS(p.delta)} · running total ${signedS(p.end)}">
+        <span>${esc(p.label)}</span><span class="step-track"><i style="top:${Math.min(pos(p.start),pos(p.end))}%;height:${Math.abs(pos(p.end)-pos(p.start))}%;background:var(--ui-${p.delta>0?'negative':'positive'})"></i><b style="top:${pos(p.end)}%"></b></span>
+        <span>${signedS(p.delta)}</span></button>`).join('')}</div></details>`;
+  }
+
+  function lapDiagnostics(loaded, zones, length, gapIn) {
+    const runs = loaded.map(lap => {
+      const samples = telemetryCache.get(telemetryKey(lap)) || [], bins = new Map(), braking = [];
+      // Time-weighted change in speed over consecutive full-throttle samples, in 20 km/h bins.
+      for (let i=1; i<samples.length; ++i) {
+        const a = samples[i-1], b = samples[i], dt = b.ElapsedSeconds-a.ElapsedSeconds;
+        if (![a.Speed,b.Speed,a.ElapsedSeconds,b.ElapsedSeconds].every(Number.isFinite) ||
+            !(dt>0 && dt<=.6 && a.Throttle>=95 && b.Throttle>=95) || a.Brake || b.Brake) continue;
+        const speed = Math.floor((a.Speed+b.Speed)/40)*20;
+        const bin = bins.get(speed) || {time:0,dv:0};
+        bin.time += dt; bin.dv += (b.Speed-a.Speed)/3.6;
+        bins.set(speed,bin);
+      }
+      const accel = [...bins].filter(([,b])=>b.time>=.5).map(([x,b])=>({x:x+10,y:b.dv/b.time,label:x+'–'+(x+20)+' km/h'})).sort((a,b)=>a.x-b.x);
+      for (const zone of zones) {
+        if (zone.kind!=='corner' || !samples.length || gapIn(zone,[lap])) continue;
+        const apex = cornerSpeedMinimum(samples,zone);
+        if (!apex) continue;
+        for(let i=1;i<samples.length;i++) {
+          const p=samples[i], prev=samples[i-1];
+          if (!(p.Brake>=50 && prev.Brake<50 && Number.isFinite(p.Speed))) continue;
+          const f=traceSampleFraction(samples,p);
+          if (!(f>=zone.start && f<apex.fraction)) continue;
+          braking.push({x:p.Speed,y:(apex.fraction-f)*length,label:cornerLabel(zone)});
+          break;
+        }
+      }
+      return {lap,accel,braking};
+    });
+    function plot(key,title,note,unit) {
+      const data = runs.flatMap(r=>r[key]);
+      if (!data.length) return '';
+      const xmin=Math.floor(Math.min(...data.map(p=>p.x))/50)*50;
+      const xmax=Math.max(xmin+50,Math.ceil(Math.max(...data.map(p=>p.x))/50)*50);
+      const ymin=Math.min(0,Math.floor(Math.min(...data.map(p=>p.y))));
+      const ymax=Math.max(1,Math.ceil(Math.max(...data.map(p=>p.y))));
+      const x=v=>42+350*(v-xmin)/(xmax-xmin), y=v=>154-132*(v-ymin)/(ymax-ymin);
+      let first=true;
+      const lines=runs.map(({lap,...values},n)=>{
+        const colour=esc(getLapColor(lap)), points=values[key];
+        return points.map((p,i)=>{
+          const prev=points[i-1],name=esc(lap.code+' L'+lap.lap+' · '+p.label+' · '+(key==='braking'?Math.round(p.x)+' km/h · ':'')+p.y.toFixed(key==='braking'?0:2)+' '+unit);
+          const segment=key==='accel' && prev && p.x-prev.x===20 ?
+            `<line x1="${x(prev.x)}" y1="${y(prev.y)}" x2="${x(p.x)}" y2="${y(p.y)}" stroke="${colour}" stroke-width="2" stroke-dasharray="${n?'5 2':'none'}"/>`:'';
+          const tab=first?0:-1; first=false;
+          return segment+`<circle role="img" tabindex="${tab}" data-chart-value="${key}:${name}" aria-label="${name}" cx="${x(p.x)}" cy="${y(p.y)}" r="4" fill="${colour}"><title>${name}</title></circle>`;
+        }).join('');
+      }).join('');
+      return `<details class="lap-diagnostic"><summary>${title}</summary><small>${note}</small>
+        <p>${runs.filter(r=>r[key].length).map(({lap})=>`<span><i class="diagnostic-dot" style="background:${esc(getLapColor(lap))}"></i> ${esc(lap.code)} L${lap.lap}</span>`).join('　')}</p>
+        <svg viewBox="0 0 420 184" role="group" aria-label="${title}" fill="var(--ui-secondary)" font-size="12">
+        ${[0,.5,1].map(f=>{const v=ymin+f*(ymax-ymin);return `<line x1="42" x2="392" y1="${y(v)}" y2="${y(v)}" stroke="var(--ui-separator)"/><text x="35" y="${y(v)+4}" text-anchor="end">${v}</text><text x="${x(xmin+f*(xmax-xmin))}" y="176" text-anchor="middle">${xmin+f*(xmax-xmin)}</text>`;}).join('')}${lines}</svg><output aria-live="polite"></output></details>`;
+    }
+    return plot('accel','Full-throttle acceleration','m/s² by speed (km/h) · timed samples at ≥95% throttle, at least 0.5 s per band. Gear changes and gradient affect this estimate.','m/s²')
+      +plot('braking','Brake onset to minimum speed','Estimated metres by speed at first brake application (km/h) inside each turn. Inspect a dot for the corner.','m');
+  }
+
   function renderTimeSummary() {
     const content = document.querySelector('#telemetryContent > .telemetry-analysis-grid');
     if (!content) return;
@@ -566,7 +683,7 @@
       const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3).map(explain);
       const corners = parts.filter(p => p.kind === 'corner').reduce((a, p) => a + p.delta, 0);
       const straights = parts.filter(p => p.kind === 'straight').reduce((a, p) => a + p.delta, 0);
-      return [{lap, losses, gains, corners, straights}];
+      return [{lap, parts, losses, gains, corners, straights}];
     });
     const largestShown = Math.max(0, ...readouts.flatMap(({losses, gains}) => [...losses, ...gains].map(part => Math.abs(part.delta))));
     const list = (items, tone) => items.length ? items.map(part => {
@@ -574,18 +691,38 @@
       const why = part.why.length ? `<small class="time-summary-why">${esc(part.why.join(' · '))}</small>` : '';
       return `<li class="${tone}"><button type="button" data-inspect-zone="${part.index}"><b>${esc(part.label)}</b><span class="time-summary-meter" aria-hidden="true"><i style="width:${share}%"></i></span><span>${signedS(part.delta)}</span><span class="visually-hidden">: show it on the charts and the map</span></button>${why}</li>`;
     }).join('') : '<li class="is-none">None over 0.005 s</li>';
-    const cards = readouts.map(({lap, losses, gains, corners, straights}) => {
+    const cards = readouts.map(({lap, parts, losses, gains, corners, straights}) => {
       return `<article class="time-summary-card" style="--team:${esc(getLapColor(lap))}">
         <header>
           <div class="time-summary-pair"><b>${esc(lap.code)} L${lap.lap}</b> vs ${esc(loaded[0].code)} L${loaded[0].lap}</div>
           <dl class="time-summary-totals"><div><dt>Corners</dt><dd>${signedS(corners)}</dd></div><div><dt>Straights</dt><dd>${signedS(straights)}</dd></div></dl>
         </header>
+        ${sectionSteps(parts,zones)}
         <div class="time-summary-lists"><div><small>Loses most</small><ol>${list(losses, 'is-loss')}</ol></div><div><small>Gains most</small><ol>${list(gains, 'is-gain')}</ol></div></div>
       </article>`;
     });
+    const inspect = event => {
+      const mark = event.target.closest('[data-chart-value]');
+      if (!mark) return;
+      const plot = mark.closest('svg');
+      globalThis.ApexChartKit.rovingTabStop(plot.querySelectorAll('[data-chart-value]'),mark);
+      plot.nextElementSibling.textContent = mark.getAttribute('aria-label');
+    };
+    if (!root.dataset.inspectBound) {
+      root.addEventListener('focusin', inspect);
+      root.dataset.inspectBound = 'true';
+    }
+    root.onpointerover = inspect;
+    root.onkeydown = event => {
+      const mark = event.target.closest('[data-chart-value]');
+      if (!mark) return;
+      const plot = mark.closest('svg');
+      if (event.key === 'Escape') plot.nextElementSibling.textContent = '';
+      else globalThis.ApexChartKit.stepMarks(event,[...plot.querySelectorAll('[data-chart-value]')],mark);
+    };
     root.onclick = event => {
       const action = event.target.closest('[data-inspect-zone]');
-      if (!action) return;
+      if (!action) { inspect(event); return; }
       const index = Number(action.dataset.inspectZone);
       if (!zones[index]) return;
       selectedCornerIndices = new Set([index]);
@@ -607,7 +744,7 @@
       return `${lapName(lap)} L${lap.lap} ${gap.interval.toFixed(1)} s${where}`;
     }));
     const trust = gapNotes.length ? `<p class="data-trust-note" role="note"><b>Gaps in the car data</b> ${esc(gapNotes.join(' · '))}. Traces are dashed across them; a brake point or slowest point inside may be missed.</p>` : '';
-    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div>${lapDiagnostics(loaded,zones,totalDistance,gapIn)}<p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
     if (root.dataset.summaryHtml !== html) {
       root.dataset.summaryHtml = html;
       root.innerHTML = html;

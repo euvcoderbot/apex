@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {finite, fmt, signed} from '../../performance-format.js';
 import {Card} from '../components/Card';
 import {DataTable, type SortHeaderModel} from '../components/DataTable';
@@ -19,6 +20,7 @@ export type TrendViewProps =
 
 /** Car performance · Development & updates (relative qualifying progress). */
 export function TrendView(props: TrendViewProps) {
+  const [benchmark, setBenchmark] = useState('');
   if (props.single) return (
     <Card title="Performance trend" note="Season progression requires multi-event data.">
       <div className="performance-empty" style={{padding: '48px 24px'}}>
@@ -30,6 +32,13 @@ export function TrendView(props: TrendViewProps) {
     </Card>
   );
   const {view, showSensitivity, wetExcluded = [], rows, spark, sort} = props, fitted = view === 'fitted';
+  const target = rows.find(r => r.team.team === benchmark && r.points.length);
+  const base = new Map(target?.points.map(p => [p.round,p.pace]));
+  const series = rows.map(r => ({
+    key:r.team.team, label:r.team.team, teamColor:r.team.color,
+    points:target ? r.points.filter(p=>base.has(p.round)).map(p=>({...p,pace:p.pace-base.get(p.round)!})) : r.points,
+    fit: fitted && !target ? r.fit : null,
+  })).filter(r=>r.points.length);
   const ranked = rows.map(r => ({...r.team, value: fitted ? r.fittedChange : r.change, count: r.count, ci90: fitted ? r.ci90 : null, significant: fitted ? r.significant : undefined, evidenceLabel: `${r.count} GPs${fitted && r.ci90 && r.significant === false ? ' · within noise' : ''}`}))
     .filter((r): r is typeof r & {value: number} => r.count >= 2 && finite(r.value)).sort((a, b) => a.value - b.value);
   return (
@@ -53,10 +62,15 @@ export function TrendView(props: TrendViewProps) {
       <div className="trend-board">
         <div className="performance-chart-card">
           <div className="perf-chart-header"><div className="perf-chart-title-group">
-            <h4 className="perf-chart-heading">Gap to the quickest car, by round</h4>
-            <span className="perf-chart-sub">Gap in % of lap time. Higher is quicker.</span>
+            <h4 className="perf-chart-heading">{target ? 'Gap to '+target.team.team+' by round' : 'Gap to the quickest car, by round'}</h4>
+            <span className="perf-chart-sub">{target ? 'Gap in percentage points. Higher is quicker.' : 'Gap in % of lap time. Higher is quicker.'}</span>
           </div></div>
-          <TrendChart {...spark} selectedRound={props.round ? Number(props.round) : undefined} series={rows.map(r => ({key: r.team.team, label: r.team.team, teamColor: r.team.color, points: r.points, fit: fitted ? r.fit : null}))} />
+          <label>Chart reference <select id="trendBenchmark" value={target?.team.team || ''} onChange={e=>setBenchmark(e.target.value)}>
+            <option value="">Quickest each round</option>
+            {rows.filter(r=>r.points.length).map(r=><option key={r.team.team}>{r.team.team}</option>)}
+          </select></label>
+          {target && <small> Shared rounds only · percentage points · below zero is faster. Rankings stay relative to the quickest.</small>}
+          <TrendChart {...spark} selectedRound={props.round ? Number(props.round) : undefined} series={series} relative={!!target} />
         </div>
         {props.round ? <div className="performance-chart-card">
           <h4 className="perf-chart-heading">Round {props.round} qualifying gaps</h4>

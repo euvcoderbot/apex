@@ -1152,7 +1152,7 @@
     if (laps.length < 2) { box.replaceChildren(el('p', 'live-empty', 'Gaps appear as laps complete.')); return; }
     const first = Math.min(...laps), last = Math.max(...laps), top = Math.max(1, ...series.flatMap(item => item.points.map(p => p.gap)));
     const ticks = globalThis.ApexChartKit.niceTicks(0, top, 4);
-    const width = Math.max(320, box.clientWidth || 640), height = 220, left = 44, right = 56, upper = 10, lower = 24;
+    const width = Math.max(320, box.clientWidth || 640), height = 220, left = 44, right = 88, upper = 10, lower = 24;
     const x = lap => left + (last === first ? 0 : (lap - first) / (last - first)) * (width - left - right);
     const y = gap => upper + gap / ticks.at(-1) * (height - upper - lower);
     const svg = svgEl('svg', {viewBox: `0 0 ${width} ${height}`, width, height, class: 'live-gap-svg', tabindex: '0', role: 'group',
@@ -1162,11 +1162,19 @@
       const label = svgEl('text', {x: left - 6, y: y(tick) + 4, class: 'live-gap-axis', 'text-anchor': 'end'}); label.textContent = tick ? `+${tick}` : 'Leader'; svg.append(label);
     }
     const lapLabel = (lap, anchor) => { const t = svgEl('text', {x: x(lap), y: height - 6, class: 'live-gap-axis', 'text-anchor': anchor}); t.textContent = `Lap ${lap}`; return t; };
-    svg.append(lapLabel(first, 'start'), lapLabel(last, 'end'));
+    svg.append(lapLabel(first, 'start'));
+    if (last !== first) svg.append(lapLabel(last, 'end'));
     const compared = new Set(chosen);
     // End labels at least 12 px apart, top to bottom, so close cars stay readable.
     const tags = new Map(), placed = series.map(({d, points}) => ({d, y: y(points.at(-1).gap)})).sort((a, b) => a.y - b.y);
     placed.forEach((tag, i) => { tags.set(tag.d.number, i ? Math.max(tag.y, tags.get(placed[i - 1].d.number) + 12) : tag.y); });
+    // Backward pass keeps close finishes clear of the lap axis.
+    let ceiling = height - lower;
+    for (const {d} of placed.reverse()) {
+      const at = Math.min(ceiling, tags.get(d.number));
+      tags.set(d.number, at);
+      ceiling = at - 12;
+    }
     // Teammates share a colour: the second car of a team (by running order) is dashed.
     const seen = new Set(), dashed = new Set();
     for (const {d} of series) { const c = colour(d); if (seen.has(c)) dashed.add(d.number); seen.add(c); }
@@ -1175,8 +1183,15 @@
       let path = '', previous = null;
       for (const p of points) { path += `${previous && p.lap === previous + 1 ? 'L' : 'M'}${x(p.lap).toFixed(1)} ${y(p.gap).toFixed(1)}`; previous = p.lap; }
       svg.append(svgEl('path', {d: path, class: `live-gap-line${strong ? ' is-strong' : ''}${dashed.has(d.number) ? ' is-second' : ''}`, stroke: colour(d)}));
-      const end = points.at(-1), tag = svgEl('text', {x: x(end.lap) + 6, y: tags.get(d.number) + 4, class: `live-gap-tag${strong ? ' is-strong' : ''}`, fill: colour(d)});
+      const end = points.at(-1), edge = width - right;
+      svg.append(svgEl('circle', {cx: x(end.lap), cy: y(end.gap), r: 2.5, fill: colour(d)}));
+      svg.append(svgEl('line', {x1: x(end.lap) + 3, y1: y(end.gap), x2: edge + 12, y2: tags.get(d.number),
+        stroke: colour(d), 'stroke-dasharray': '2 2', opacity: .7}));
+      const tag = svgEl('text', {x: edge + 15, y: tags.get(d.number) + 4, class: `live-gap-tag${strong ? ' is-strong' : ''}`, fill: colour(d)});
       tag.textContent = d.code; svg.append(tag);
+      const value = svgEl('text', {x: width - 2, y: tags.get(d.number) + 4, class: 'live-gap-axis', 'text-anchor': 'end'});
+      value.textContent = end.lap !== last ? 'L' + end.lap : end.gap ? '+' + end.gap.toFixed(1) : '0.0';
+      svg.append(value);
     }
     const cursor = svgEl('line', {y1: upper, y2: height - lower, class: 'live-gap-cursor', visibility: 'hidden'});
     svg.append(cursor);
@@ -1209,17 +1224,20 @@
     if (lap != null) show(Math.max(first, Math.min(last, lap)));
   }
   // Each driver's tyre stints across the race so far, in the site's compound colours, with the stops between them.
+  let selectedStint = '';
   function renderStints(drivers) {
     const box = $(page, 'stints');
     const last = Math.max(0, ...drivers.flatMap(d => (lapLists[d.number] || []).map(l => l.lap)));
     if (!last) { box.replaceChildren(el('p', 'live-empty', 'Stints appear as laps complete.')); return; }
+    const typical = pitLoss();
+    const choices = [];
     const rows = drivers.map(d => {
       const stints = [];
       for (const lap of lapLists[d.number] || []) {
         const compound = lap.tyre?.compound, key = lap.tyre?.stint ?? compound;
         if (!compound) continue;
         const current = stints.at(-1);
-        if (current && current.key === key) current.to = lap.lap;
+        if (current && current.key === key && current.to + 1 === lap.lap) current.to = lap.lap;
         else stints.push({key, compound, from: lap.lap, to: lap.lap});
       }
       if (!stints.length) return null;
@@ -1231,6 +1249,15 @@
         block.style.left = `${(stint.from - 1) / last * 100}%`; block.style.width = `${(stint.to - stint.from + 1) / last * 100}%`;
         block.style.setProperty('--tyre', globalThis.ApexChartKit.tyreColour(stint.compound));
         block.title = `${stint.compound.toLowerCase()}, laps ${stint.from}–${stint.to}`;
+        const key = d.number + '/' + stint.from;
+        const loss = stints[0] !== stint && (lapLists[d.number] || []).some(l=>l.pit && Math.abs(l.lap-stint.from)<=1);
+        if (loss && typical != null) {
+          block.title += ' · typical stop loss ' + typical.toFixed(1) + ' s (field estimate)';
+          block.classList.add('has-stop');
+        }
+        const text = d.code + ' · ' + block.title;
+        choices.push({key, text:d.code+' · L'+stint.from+'–'+stint.to, detail:text, block});
+        block.onclick = () => { selectedStint = key; update(); };
         track.append(block);
       }
       const words = stints.map(st => `${st.compound.toLowerCase()} laps ${st.from}–${st.to}`).join(', ');
@@ -1238,7 +1265,22 @@
       row.append(name, track);
       return row;
     });
-    box.replaceChildren(...rows.filter(Boolean));
+    const picker = box.querySelector('select') || el('select');
+    picker.setAttribute('aria-label','Inspect tyre stint');
+    const note = el('span','live-note');
+    const update = () => {
+      const active = choices.find(c=>c.key===selectedStint);
+      picker.value = active?.key || '';
+      note.textContent = active?.detail || '';
+      choices.forEach(c=>c.block.classList.toggle('is-inspected',active===c));
+    };
+    const options = [new Option('Inspect stint',''),...choices.map(c=>new Option(c.text,c.key))];
+    if (options.length !== picker.length || options.some((o,i)=>o.text!==picker.options[i].text || o.value!==picker.options[i].value)) picker.replaceChildren(...options);
+    picker.onchange = () => { selectedStint = picker.value; update(); };
+    if (!picker.parentNode) box.prepend(picker);
+    for (const child of [...box.children]) if (!child.contains(picker)) child.remove();
+    box.append(note,...rows.filter(Boolean));
+    update();
   }
 
   // ---------- race strategy (races): battles, pace trends and a pit call, from timing gaps and completed laps ----------

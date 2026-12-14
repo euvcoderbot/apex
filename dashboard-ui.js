@@ -41,7 +41,12 @@
     // A collapsed rail cannot hold them either; the lap sheet takes them until it opens again.
     const railShown=railSlot&&!document.body?.classList.contains('is-sidebar-hidden')&&window.matchMedia(`(min-width:${Math.round(761*(window.APEX_UI_ZOOM||1))}px)`).matches;
     const host=railShown?railSlot:body;
-    if(sidebar.parentElement!==host)host.prepend(sidebar);
+    if(sidebar.parentElement!==host){
+      // On a phone the sheet title, actions and Done must precede the entire field.
+      const header=host===body && body.querySelector('.linear-lap-header');
+      if(header)header.after(sidebar);
+      else host.prepend(sidebar);
+    }
   }
   arrangeDriverRail();driverRail.addEventListener('change',arrangeDriverRail);
   window.addEventListener('apex-skin',arrangeDriverRail);

@@ -367,7 +367,7 @@ async function loadCalendar() {
   calendarLoading=true;updateStatus('Loading race calendar…',true);renderTrackPills();
   $('performanceLoad').disabled=true;
   try {
-    calendarInventory=await get(`/api/events?year=${$('performanceYear').value}`,signal);
+    calendarInventory=(await get(`/api/events?year=${$('performanceYear').value}`,signal)).filter(e=>!e.testing);
     calendar=calendarInventory.filter(e=>sessionAvailable(e,'Qualifying'));
     calendarLoading=false;renderTrackPills();
     updateStatus(calendar.length ? 'Ready. Data loads only when you choose Analyse; live or incomplete results are provisional.' : 'No qualifying sessions have started yet for this season.');
@@ -590,7 +590,7 @@ async function loadPitData(retry=false) {
     while(jobs.length && !signal.aborted && id===generation) {
       const event=jobs.shift();
       try {
-        const params=new URLSearchParams({year:context.year,gp:event.name,source:'dhl-fallback-v2'});
+        const params=new URLSearchParams({year:context.year,gp:event.name,source:Number(context.year)>=2027?'openf1':'dhl-fallback-v2'});
         if(retry)params.set('fresh','true');
         event.pits=await get(`/api/performance/pits?${params}&schema=3`,signal,retry?'no-store':'default');
       } catch(error) {
@@ -1081,7 +1081,7 @@ function renderPace(teams) {
     : qualyPaceMode==='condition'?'Timestamp / set diagnostic':'Evolution-adjusted deficit';
   // Rendered by src/views/PaceView.tsx; data-pace-stat / data-qualy-mode buttons are handled below.
   const profile=teamProfileCard(paceTeams);
-  return reactView('pace',{regulatory:!!is2026,note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
+  return reactView('pace',{regulatory:!!is2026,regulationYear:Number(context?.year || events[0]?.year || regEnv?.year),note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
     stat:{show:loadedR>2||loadedQ>2,value:paceSeasonStat},
     qualyMode:qualyPaceMode,qualyBadge:qualyPaceMode==='overall'?'Best delivered lap · Q1–Q3':qualyPaceMode==='condition'?'Estimated within common observed time support':'Estimated phase evolution',
     qualyChart:{rows:chartRows(ordered,paceKey),options:{title:chartMeta.title,subtitle:chartMeta.subtitle,evidenceSummary:summaryLabel(paceKey),valueKey:paceKey,unit:'%',digits:loadedQ>1?2:3,intervalKey:paceKey+'Range',perLapSeconds:lapSeconds}},
@@ -1132,15 +1132,17 @@ function tyreStintPlotModel(entity,stint){
   const intercept=summarize(points.map((p,i)=>values[i]-rate*p.age),'median');
   const curved=typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'&&stint.nonlinear?.curve?.length;
   const curve=finite(rate)?curved?stint.nonlinear.curve.map(p=>({age:p.age,time:p.time+fuel*(p.age-points[0].age)})):[{age:lo,time:intercept+rate*lo},{age:hi,time:intercept+rate*hi}]:[];
-  const fit=curve.map(p=>p.time);
+  const envelope=fuel && points.length>1 ? [.03,.09].map(rate=>points.map(p=>({age:p.age,time:p.time+rate*(p.lap-origin)}))) : [];
+  const fit=[...curve,...envelope.flat()].map(p=>p.time);
   const min=Math.min(baseline,...fit,...excludedValues),max=Math.max(...values,...fit,...excludedValues),span=Math.max(.1,max-min);
   const x=a=>55+(a-lo)/Math.max(1,hi-lo)*590,y=v=>180-(v-min)/span*145;
   return {...base,empty:false,title:`${stint.driver} · ${stint.event} · ${stint.compound_grade||'Unknown grade'} · stint ${stint.stint}`,noTrend:!finite(rate),
     caption:`${tyreCorrection==='fuel'?'Fuel estimate applied':'Recorded times'} · dots are laps${curve.length?', dashed line is the trend':''}${excluded.length?' · hollow dots are excluded':''}`,
     exclusions:stint.excluded_points?.length?{pressed:excluded.length>0,label:`${excluded.length?'Hide':'Show'} ${stint.excluded_points.length} excluded lap${stint.excluded_points.length===1?'':'s'}`}:null,
     axis:{lo,hi,grid:[0,.5,1].map(f=>{const v=min+span*f;return {y:y(v),label:(v-baseline).toFixed(3)};})},
+    envelope:envelope.length?[...envelope[0],...envelope[1].reverse()].map(p=>x(p.age)+','+y(p.time)).join(' '):null,
     curve:curve.length?curve.map((p,i)=>`${i?'L':'M'} ${x(p.age)} ${y(p.time)}`).join(' '):null,
-    points:points.map((p,i)=>({cx:x(p.age),cy:y(values[i]),title:`Lap ${p.lap} · age ${p.age} · ${p.time.toFixed(3)} s observed · ${(values[i]-baseline).toFixed(3)} s above best ${tyreCorrection==='fuel'?'corrected ':''}lap in this run`})),
+    points:points.map((p,i)=>({cx:x(p.age),cy:y(values[i]),title:`Lap ${p.lap}${fuel?' · fuel sensitivity '+[.03,.09].map(rate=>(p.time+rate*(p.lap-origin)).toFixed(3)).join('–')+' s':''} · age ${p.age} · ${p.time.toFixed(3)} s observed · ${(values[i]-baseline).toFixed(3)} s above best ${tyreCorrection==='fuel'?'corrected ':''}lap in this run`})),
     excluded:excluded.map((p,i)=>({cx:x(p.age),cy:y(excludedValues[i]),title:`Excluded lap ${p.lap} · age ${p.age} · ${p.time.toFixed(3)} s · ${p.reason} · residual ${fmt(p.residual_s,3,' s')}`}))};
 }
 
@@ -1966,7 +1968,7 @@ const STRAIGHT_PILLS=[
   {key:'track_straights',label:'Straights',title:'Time on the straights',subtitle:"the track's own straights between corners",hint:"Time on each track's real straights",
    note:"Each car's time on every straight of the track, the stretches between timed corners (the straights session analysis offers), over the same distance for every car. Because these are the real straights, the time includes the speed a car carries out of the previous corner. Car, setup, tow and energy deployment together, not isolated engine power or drag."},
   {key:'straight_top',label:'Top end',title:'Top end, 250 km/h and above',subtitle:'seconds over a 500 m run from 250 km/h',hint:'Where power-unit deployment separates the cars',
-   note:"The same simulated straight from 250 km/h onward. On 2026 cars this is shaped by electrical energy deployment (taper and clipping) as much as by drag or engine power; it is where the power units separate most."},
+   note:"The same simulated straight from 250 km/h onward. On cars from 2026 onward this is shaped by electrical energy deployment (taper and clipping) as much as by drag or engine power; it is where the power units separate most."},
   {key:'energy',label:'Energy',title:'Speed lost at full throttle',subtitle:'km/h per lap on the audited straights',hint:'Energy clipping on 2026 power units',
    note:"Speed lost while flat out on the straights. At full throttle a car only loses speed when its deployable electrical energy runs out (clipping) or a tow has pushed it past its drag limit. This mainly matters for 2026 power units; 2025 cars rarely clip."}
 ];
@@ -2089,7 +2091,7 @@ function speedDomainCornerTable() {
   return {single:measured.length===1?measured[0].name:null,subject:telemetrySubject==='driver'?'driver':'team',
     events:measured.map(event=>({name:event.name,rows:event.speedDomain[telemetrySubject].segments.timed_corners.flatMap(c=>Object.entries(c.cars).sort((a,b)=>a[1].delta_s-b[1].delta_s).map(([name,v],i)=>({
       corner:i?null:{name:c.corner,detail:`${c.band} · ${fmt(c.metres,0,' m')} · field ${fmt(c.field_time_s,2,' s')}`},
-      team:style.get(name)||{team:name},delta:signed(v.delta_s,3,' s'),braking:signed(v.phases_s.braking,3,' s'),mid:signed(v.phases_s.mid,3,' s'),exit:signed(v.phases_s.exit,3,' s'),
+      seconds:v.delta_s,team:style.get(name)||{team:name},delta:signed(v.delta_s,3,' s'),braking:signed(v.phases_s.braking,3,' s'),mid:signed(v.phases_s.mid,3,' s'),exit:signed(v.phases_s.exit,3,' s'),
       speeds:`${fmt(v.entry_kmh,0)} / ${fmt(v.min_kmh,0)} / ${fmt(v.exit_kmh,0)}`,raw:signed(v.raw_delta_s,3,' s'),sensitivity:`±${fmt(v.registration_sensitivity_s,3,' s')}`,
       gap:`${fmt(v.max_packet_gap_s,2,' s')}${v.max_packet_gap_s>.6?' · Provisional':''}`})))}))};
 }
@@ -2459,7 +2461,8 @@ document.querySelectorAll('[data-analysis-view]').forEach(button=>button.addEven
   if(performance&&!initialized) {
     initialized=true;
     const year=new Date().getFullYear();
-    $('performanceYear').innerHTML=Array.from({length:year-2017},(_,i)=>`<option value="${year-i}">${year-i}</option>`).join('');
+    $('performanceYear').innerHTML=Array.from({length:Math.max(year,window.apexCalendarThrough||0)-2017},(_,i)=>`<option value="${2018+i}">${2018+i}</option>`).reverse().join('');
+    $('performanceYear').value=String(year);
     syncSelect($('performanceYear'));
     calendarReady=loadCalendar();
     // On the published site the season's analysis is already computed: open on it, not on an empty "click Analyse" page.

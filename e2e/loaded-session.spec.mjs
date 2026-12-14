@@ -92,22 +92,26 @@ test('driver summary sorts the same field and toggles a fastest lap', async ({pa
   const errors = await loaded(page);
   await page.getByRole('button', {name: 'Driver summary', exact: true}).click();
   const table = page.getByRole('region', {name: 'Session summary'});
-  for (const title of ['Median', 'Clean', 'Laps', 'Stints']) {
+  for (const title of ['Q1', 'Q2', 'Q3', 'Round gap', 'To ideal']) {
     const sort = table.getByRole('button', {name: new RegExp('^' + title)});
     await sort.click();
     await expect(table.locator('th[aria-sort]')).toContainText(title);
   }
-  await expect(table.locator('.summary-meter.is-clean').first()).toBeVisible();
+  await expect(table.locator('thead')).not.toContainText(/Median|Clean|Stints|Consistency/);
+  const ver = table.locator('tbody tr').filter({has:page.locator('[data-best-driver="VER"]')});
+  await expect(ver).toContainText(/Q[123] /);
   expect(await table.locator('button').evaluateAll(nodes => nodes.every(node =>
     getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'))).toBe(true);
   const best = table.getByRole('button', {name: /VER fastest lap, lap 8/});
   await expect(best).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({width:390,height:844});
   expect(await table.evaluate(region => {
     const identity = region.querySelector('tbody th');
     const firstOffset = identity.getBoundingClientRect().left - region.getBoundingClientRect().left;
     region.scrollLeft = region.scrollWidth;
     return region.scrollLeft > 0 && Math.abs(identity.getBoundingClientRect().left - region.getBoundingClientRect().left - firstOffset) < 1;
   })).toBe(true);
+  await page.setViewportSize({width:1280,height:900});
   await best.press('Enter');
   await expect(best).toHaveAttribute('aria-pressed', 'false');
   await expect(best).toBeFocused();
@@ -117,7 +121,7 @@ test('driver summary sorts the same field and toggles a fastest lap', async ({pa
   await trap.click();
   await expect(table.getByRole('columnheader', {name: 'Trap km/h'})).toHaveAttribute('aria-sort', 'descending');
   await expect(trap).toBeFocused();
-  const speeds = await table.locator('tbody tr').evaluateAll(rows => rows.map(row => Number(row.cells[8].textContent)).filter(Number.isFinite));
+  const speeds = await table.locator('tbody tr').evaluateAll(rows => rows.map(row => Number(row.cells[row.cells.length - 1].textContent)).filter(Number.isFinite));
   expect(speeds.length).toBeGreaterThan(1);
   expect(speeds).toEqual([...speeds].sort((a,b) => b-a));
   await expect(best).toHaveAttribute('aria-pressed', 'true');
@@ -263,7 +267,7 @@ for (const width of [1440,390]) {
         await tray.screenshot({path:testInfo.outputPath(`comparison-${theme}.png`)});
         await lapCards.screenshot({path:testInfo.outputPath(`sectors-${theme}.png`)});
         await page.locator('#sessionOverview .overview-chart').screenshot({path:testInfo.outputPath(`overview-${theme}.png`)});
-        await page.locator('#timeSummary summary').screenshot({path:testInfo.outputPath(`time-summary-${theme}.png`)});
+        await page.locator('#timeSummary .time-summary-disclosure > summary').screenshot({path:testInfo.outputPath(`time-summary-${theme}.png`)});
         await page.locator('#charts .speed-chart').screenshot({path:testInfo.outputPath(`speed-${theme}.png`)});
       }
       await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},width===390?'light':'dark');
@@ -271,7 +275,10 @@ for (const width of [1440,390]) {
     const toggle=page.locator('#lapWorkspaceToggle');
     const dialog=page.getByRole('dialog',{name:'Choose laps'});
     const driverList=width===1440?page.locator('#linearWorkspace .linear-drivers'):dialog;
-    if (width===390) await toggle.click();
+    if (width===390) {
+      await toggle.click();
+      await expect(dialog.getByRole('button',{name:'Close lap chooser'})).toBeInViewport();
+    }
     const driver=driverList.locator('.driver-pill[data-code="VER"]');
     await expect(driver).toBeVisible();
     await driver.click();
@@ -377,7 +384,7 @@ test('qualifying phases, empty comparison alignment and compute settings remain 
 
 test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   const errors = await loaded(page, {corners: [{number: 1, fraction: .06}, {number: 12, fraction: .42}, {number: 19, fraction: .83}]});
-  const action = page.locator('#timeSummary [data-inspect-zone]').first();
+  const action = page.locator('#timeSummary li [data-inspect-zone]').first();
   const picker = page.locator('#cornerPickerRow');
   await expect(picker).not.toHaveAttribute('open', '');
   const gaps = await picker.evaluate(node => {
@@ -392,10 +399,32 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   }
   // Where the time went sits above the traces, open, with each line's reason from the two laps.
   await expect(page.locator('#telemetryContent > #timeSummary + .telemetry-analysis-grid')).toHaveCount(1);
-  await expect(page.locator('#timeSummary summary')).toHaveText('Where the time went');
+  await expect(page.locator('#timeSummary .time-summary-disclosure > summary')).toHaveText('Where the time went');
   await expect(page.locator('#timeSummary details.time-summary-disclosure')).toHaveAttribute('open', '');
   await expect(action).toBeVisible();
   const summary = page.locator('#timeSummary');
+  const diagnostics = summary.locator('.lap-diagnostic:has(svg)');
+  // The three synthetic turn windows in this fixture contain no supported braking pairs.
+  await expect(diagnostics.locator('summary')).toHaveText(['Full-throttle acceleration']);
+  for (const plot of await diagnostics.all()) {
+    await plot.locator('summary').click();
+    const point = plot.locator('circle').first();
+    await point.focus();
+    const output = plot.locator('output');
+    await expect(output).toHaveText(await point.getAttribute('aria-label'));
+    await point.press('ArrowRight');
+    await expect(output).toHaveText(await plot.locator('circle').nth(1).getAttribute('aria-label'));
+    await page.keyboard.press('Escape');
+    await expect(output).toBeEmpty();
+    await plot.locator('summary').click();
+  }
+  const waterfall = summary.locator('.step-strip').first();
+  await expect(waterfall).toBeHidden();
+  const toggle = summary.locator('.time-summary-card .lap-diagnostic summary').first();
+  await toggle.click();
+  await expect(waterfall).toBeVisible();
+  expect(await waterfall.locator('button').count()).toBeGreaterThan(1);
+  await toggle.click();
   const bars = await summary.locator('.time-summary-meter i').evaluateAll(nodes=>nodes.map(node=>parseFloat(node.style.width)));
   expect(bars.length).toBeGreaterThan(1);
   expect(Math.max(...bars)).toBe(100);
@@ -406,7 +435,7 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   const desktop = page.viewportSize();
   await page.setViewportSize({width:390,height:900});
   expect(await summary.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
-  expect(await summary.locator('[data-inspect-zone]').evaluateAll(nodes=>Math.max(...nodes.map(node=>node.getBoundingClientRect().height)))).toBeLessThanOrEqual(28);
+  expect(await summary.locator('li [data-inspect-zone]').evaluateAll(nodes=>Math.max(...nodes.map(node=>node.getBoundingClientRect().height)))).toBeLessThanOrEqual(28);
   await summary.screenshot({path: test.info().outputPath('time-summary-phone.png')});
   await page.setViewportSize(desktop);
   await page.locator('#sectorRows').screenshot({path: test.info().outputPath('sectors.png')});

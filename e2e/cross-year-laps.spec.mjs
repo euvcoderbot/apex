@@ -56,7 +56,7 @@ test('another year at the same circuit keeps the laps on screen to compare with 
   const state=await page.evaluate(()=>({keys:loaded.map(telemetryKey),colours:loaded.map(getLapColor),
     traces:[...document.querySelectorAll('input[data-trace-key]')].map(input=>input.dataset.traceKey),
     link:new URLSearchParams(location.search).get('laps')}));
-  expect(state.keys).toEqual(['2026/ANT:14','2026/VER:8','VER:8']);
+  expect(state.keys).toEqual(['2026 Qualifying/ANT:14','2026 Qualifying/VER:8','VER:8']);
   expect(state.traces).toEqual(state.keys);
   expect(new Set(state.colours).size).toBe(3);
   expect(state.link).toBe('VER.8');

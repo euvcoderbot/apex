@@ -37,8 +37,9 @@ document.addEventListener('DOMContentLoaded', () => {
   for (let y = currentYear; y >= 2018; y--) {
     years.push(y);
   }
+  if (window.apexCalendarThrough > currentYear) years.unshift(window.apexCalendarThrough);
   populate(yearSelect, years);
-  yearSelect.value = String(years[0]); // default to latest available season
+  yearSelect.value = String(currentYear); // default to latest available season
   syncSelectUI(yearSelect);
   
   yearSelect.addEventListener('change', () => loadCalendar().catch(() => {}));

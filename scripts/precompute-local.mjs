@@ -10,7 +10,7 @@ import {mergeLocalCaptures} from '../lib/local-captures.mjs';
 import {confirmedQualifying, confirmedSession} from '../lib/confirmed-qualifying.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2),arg=(name,fallback)=>{const i=args.indexOf(name);return i<0?fallback:args[i+1];};
-const year=Number(arg('--year','2026')),gp=arg('--gp','Singapore Grand Prix');
+const year=Number(arg('--year',String(new Date().getUTCFullYear()))),gp=arg('--gp','Singapore Grand Prix');
 const capturing=args.includes('--capture'),revisions={sourceRevision:SOURCE_REVISION,backendRevision:BACKEND_REVISION,measurementRevision:RACE_REVISION};
 const incomplete=[];
 function reportIncomplete(message){incomplete.push(message);console.warn(message);}
@@ -120,7 +120,7 @@ for(const subject of ['team','driver']){
   }
 }
 // The page's own parameters (car-performance.js loadPitData), so the exported file is the one it asks for.
-if(!args.includes('--qualifying-only'))try{const pits=await get('/api/performance/pits?'+new URLSearchParams({year,gp,source:'dhl-fallback-v2',schema:3}));if(pits.stationary_status!=='complete')reportIncomplete('Pit stationary timing remains partial.');}catch(e){reportIncomplete('Pit data: '+e.message);}
+if(!args.includes('--qualifying-only'))try{const pits=await get('/api/performance/pits?'+new URLSearchParams({year,gp,source:year>=2027?'openf1':'dhl-fallback-v2',schema:3}));if(pits.stationary_status!=='complete')reportIncomplete('Pit stationary timing remains partial.');}catch(e){reportIncomplete('Pit data: '+e.message);}
 // Session analysis summaries, with the page's own session names (session-state.js
 // currentQuery; the cache key ignores its data_schema field).
 // --practice adds the practice sessions (Head-to-head's practice pace reads them).

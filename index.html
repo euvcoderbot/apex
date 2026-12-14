@@ -313,7 +313,7 @@
   <script src="session-init.js"></script>
   <script src="lap-sheet.js"></script>
   <script src="session-tyres.js"></script>
-  <script src="session-overview.js"></script>
+  <script type="apex-overview" src="session-overview.js"></script>
   <script src="svg-scale.js" defer></script>
   <script type="apex-local" src="live.js"></script>
   <script>
@@ -399,6 +399,8 @@
         return pending;
       }
       window.ApexLoadCars = load;
+      // The overview is independent of the map, lap chooser and trace renderer.
+      window.ApexLoadOverview = () => one(document.querySelector('script[type="apex-overview"]'));
       var start = window.ApexUrl && window.ApexUrl.read();
       // Until the module is in, the page must not rewrite a car-performance address to the session view it is showing.
       if (start && start.view === 'cars') { window.ApexCarsPending = true; load().catch(function () {}); }

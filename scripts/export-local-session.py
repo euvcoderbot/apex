@@ -111,7 +111,7 @@ def main():
     parser.add_argument('--year',type=int,required=True)
     parser.add_argument('--gp',required=True)
     parser.add_argument('--round',type=int,required=True)
-    parser.add_argument('--session',required=True,help='Practice 1/2/3, Qualifying, Sprint Qualifying, Sprint or Race')
+    parser.add_argument('--session',required=True,help='Day 1–4 of testing, Practice 1/2/3, Qualifying, Sprint Qualifying, Sprint or Race')
     parser.add_argument('--refresh',action='store_true',help='redownload mirrored streams to capture later corrections')
     args = parser.parse_args()
     revisions=(ROOT/'lib/cache-revision.mjs').read_text(encoding='utf-8')
@@ -125,7 +125,8 @@ def main():
         raise ValueError('Exact source session could not be resolved')
     classification = server.openf1('session_result',session_key=identity['session_key'])
     validate_finished(identity,classification,now)
-    calendar = server.event_calendar(args.year)
+    from season_rollover import calendar_for
+    calendar = calendar_for(args.year, server.event_calendar)
     event = next((e for e in calendar if e.get('name') == args.gp and e.get('round') == args.round),None)
     if event is None:
         raise ValueError('Grand Prix and round do not match the calendar')

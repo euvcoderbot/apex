@@ -86,11 +86,12 @@ test('Live views share one row on a phone', async ({page}) => {
   expect(fits).toBe(true);
   const tower = page.locator('.live-tower .live-table-wrap');
   const driver = tower.locator('tr[data-number="1"] td:nth-child(2)');
-  const start = await driver.boundingBox();
+  await expect(driver).toBeVisible();
+  const start = await driver.evaluate(cell => cell.getBoundingClientRect().x);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await tower.evaluate(el => { el.scrollLeft = el.scrollWidth; });
   await expect.poll(() => tower.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
-  expect((await driver.boundingBox()).x).toBeCloseTo(start.x, 0);
+  await expect.poll(() => driver.evaluate(cell => cell.getBoundingClientRect().x)).toBeCloseTo(start, 0);
   expect(errors).toEqual([]);
 });
 
@@ -208,6 +209,11 @@ test('the Race view charts the gaps lap by lap and each driver\'s tyre stints, r
   const chart = live.getByRole('group', {name: /^Gap to the leader, laps 1 to 34\./});
   await expect(chart).toBeVisible();
   await expect(chart.locator('path.live-gap-line')).toHaveCount(6);
+  const labels = await chart.locator('.live-gap-tag').evaluateAll(tags => tags.map(tag => ({
+    y: Number(tag.getAttribute('y')), gap: tag.nextElementSibling.textContent,
+  })).sort((a, b) => a.y - b.y));
+  expect(labels).toHaveLength(6);
+  expect(labels.every(({y, gap}, i) => y <= 200 && (!i || y >= labels[i - 1].y + 11.99) && gap.length)).toBe(true);
   // One tab stop: End jumps to the last lap and reads every gap there exactly; Escape clears it.
   await chart.focus();
   await chart.press('End');
@@ -218,6 +224,10 @@ test('the Race view charts the gaps lap by lap and each driver\'s tyre stints, r
   await chart.press('Escape');
   await expect(readout).toHaveText('');
   const stints = live.getByRole('region', {name: 'Tyre stints'});
+  const stintSelect = stints.locator('select[aria-label="Inspect tyre stint"]');
+  await stintSelect.selectOption({index:2});
+  await expect(stints.locator('.live-stint.is-inspected')).toHaveCount(1);
+  await expect(stints.locator('.live-note')).toContainText('laps');
   await expect(stints.getByRole('img', {name: /^NOR: medium laps 1–17, hard laps 18–34$/})).toBeVisible();
   expect(errors).toEqual([]);
 });

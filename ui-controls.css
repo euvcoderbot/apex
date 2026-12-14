@@ -136,7 +136,7 @@ main.sidebar-collapsed #lapSelectionBody > #stintPanels { grid-area: 1 / 1; }
 /* One quiet chevron, not a pair of tiny opposing arrows. */
 .select-trigger i { width: 10px; height: 10px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; transition: none; }
 @media(max-width:760px) {
-  #lapSelectionBody > #driverSidebar { grid-area: 1 / 1; }
+  #lapSelectionBody > #driverSidebar { grid-area: auto; }
   #lapSelectionBody #driverSidebar { display: flex; }
   .performance-controls > .performance-actions { flex: 1 0 100%; }
 }

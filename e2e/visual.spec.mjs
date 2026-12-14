@@ -12,7 +12,7 @@ test.describe('catalogue @visual', () => {
       await page.goto('/apex/ui-catalog.html');
       await setTheme(page, theme);
       for (const slug of SECTIONS.filter(slug => slug !== 'verification')) {
-        await expect(page.locator(`[data-catalog-section="${slug}"]`)).toHaveScreenshot(`${theme}-${slug}.png`);
+        await expect.soft(page.locator(`[data-catalog-section="${slug}"]`)).toHaveScreenshot(`${theme}-${slug}.png`);
       }
     });
   }

@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useState} from 'react';
 import {finite, fmt} from '../../performance-format.js';
 import {BarChart, type BarChartOptions} from '../components/BarChart';
 import {Card} from '../components/Card';
@@ -13,7 +13,7 @@ type EventTable = {
 };
 type Phases = {several: boolean; subject: string; sections: {label: string; rows: {team: Team; braking: string; mid: string; exit: string; total: string; gps: number}[]}[]};
 type Corners = {single: string | null; subject: string; events: {name: string; rows: {corner: {name: string; detail: string} | null; team: Team;
-  delta: string; braking: string; mid: string; exit: string; speeds: string; raw: string; sensitivity: string; gap: string}[]}[]};
+  seconds: number; delta: string; braking: string; mid: string; exit: string; speeds: string; raw: string; sensitivity: string; gap: string}[]}[]};
 type Straights = {single: string | null; subject: string; events: {name: string; rows: {straight: {name: string; detail: string} | null; team: Team;
   delta: string; speeds: string; gap: string}[]}[]};
 type Basis = 'lap' | 'section' | null;
@@ -62,8 +62,8 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
     const values = b.rows.filter(r => finite(r[key] as number)).map(r => ({team: r, v: r[key] as number}));
     const best = Math.min(...values.map(x => x.v));
     const ranked = [...values].sort((a, c) => a.v - c.v);
-    const cells = new Map(ranked.map((x, i) => [name(x.team), {gap: x.v - best, rank: i + 1}]));
-    return {label: (b.options.title || b.title).replace(/ · .*$/, '').replace(/ corners$/i, ''), digits, unit, count: ranked.length, cells};
+    const cells = new Map(ranked.map(x => [name(x.team), {gap: x.v - best, rank: ranked.findIndex(r => r.v === x.v) + 1}]));
+    return {label: (b.options.title || b.title).replace(/ · .*$/, '').replace(/ corners$/i, ''), digits, unit, count: ranked.length, tied: ranked.every(r=>r.v===best), cells};
   });
   const teams = new Map<string, Team>();
   for (const b of bands) for (const r of b.rows) if (!teams.has(name(r))) teams.set(name(r), r);
@@ -76,9 +76,23 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
     const vx = colX.cells.get(name(team))?.gap, vy = colY.cells.get(name(team))?.gap;
     return finite(vx) && finite(vy) ? {team, vx: vx as number, vy: vy as number} : null;
   }).filter((p): p is NonNullable<typeof p> => p !== null);
-  const maxX = Math.max(0.05, ...points.map(p => p.vx)) * 1.15;
-  const maxY = Math.max(0.05, ...points.map(p => p.vy)) * 1.15;
-  const W = 360, H = 250, L = 44, R = 38, T = 16, B = 32;
+  // A flat band contains no relative information, even if the fastest team in
+  // that band is missing from the paired sample. Compare at table precision.
+  const scale = (values: number[], digits: number) => {
+    const distinct = new Set(values.map(v => v.toFixed(digits)));
+    const peak = Math.max(0, ...values);
+    const quantum = 10 ** -digits;
+    const raw = Math.max(quantum, peak / 4);
+    const magnitude = 10 ** Math.floor(Math.log10(raw));
+    const step = ([1,2,2.5,5,10].find(n => n*magnitude >= raw) ?? 10) * magnitude;
+    const count = Math.max(1, Math.ceil(peak/step - 1e-10));
+    return {flat: distinct.size < 2, top: step*count, ticks: Array.from({length:count+1}, (_,i)=>step*i),
+      precision: Math.max(0, -Math.floor(Math.log10(step)) + (step === 2.5*magnitude ? 1 : 0))};
+  };
+  const ax = scale(points.map(p=>p.vx),colX.digits), ay = scale(points.map(p=>p.vy),colY.digits);
+  const maxX = ax.top, maxY = ay.top;
+  const flatBands = [ax.flat && colX.label, ay.flat && colY.label].filter(Boolean).join(' and ');
+  const W = 360, H = 260, L = 50, R = 38, T = 26, B = 36;
   const px = (v: number) => L + (v / maxX) * (W - L - R);
   const py = (v: number) => H - B - (v / maxY) * (H - T - B);
   const diagEnd = Math.min(maxX, maxY);
@@ -111,7 +125,7 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
               <tbody>{rows.map(({team}) => (
                 <tr key={name(team)}><th scope="row"><TeamLabel team={team} /></th>{columns.map(c => {
                   const cell = c.cells.get(name(team));
-                  const heat = cell && c.count > 1 ? (c.count - cell.rank) / (c.count - 1) : 0;
+                  const heat = cell && !c.tied && c.count > 1 ? (c.count - cell.rank) / (c.count - 1) : 0;
                   const text = cell ? (cell.gap <= 0.00001 ? fmt(0, c.digits, c.unit) : `+${fmt(cell.gap, c.digits, c.unit)}`) : '—';
                   const reading = `${c.label}: ${cell ? `rank ${cell.rank} of ${c.count} · ${text}` : 'not measured'}`;
                   return <td key={c.label} className="profile-rank perf-heat-cell" title={reading} aria-label={reading}>
@@ -122,21 +136,24 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
           </div>
         </div>
         {points.length >= 2 ? (
-          <div className="performance-chart-card corner-tradeoff-card">
+          flatBands ? <div className="performance-chart-card corner-tradeoff-card">
+            <h4 className="perf-chart-heading">{colX.label} vs {colY.label} balance</h4>
+            <p className="performance-quality-status" role="status">{flatBands} gaps are identical at the displayed precision for all {points.length} teams with both measurements. A balance plot needs variation in both bands.</p>
+          </div> : <div className="performance-chart-card corner-tradeoff-card">
             <div className="perf-chart-header"><div className="perf-chart-title-group">
               <h4 className="perf-chart-heading">{colX.label} vs {colY.label} balance</h4>
               <span className="perf-chart-sub">Closer to bottom-left is quickest</span>
             </div></div>
             <svg className="trade-off-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${colX.label} against ${colY.label} corner deficit scatter plot`}>
-              {[0, 0.5, 1].map(f => {
-                const tickX = maxX * f, tickY = maxY * f;
-                return <Fragment key={f}>
-                  <line className="grid" x1={L} x2={W - R} y1={py(tickY)} y2={py(tickY)} />
-                  <line className="grid" x1={px(tickX)} x2={px(tickX)} y1={T} y2={H - B} />
-                  <text className="axis" x={L - 6} y={py(tickY) + 3.5} textAnchor="end">{fmt(tickY, 2, colY.unit)}</text>
-                  <text className="axis" x={px(tickX)} y={H - 14} textAnchor="middle">{fmt(tickX, 2, colX.unit)}</text>
-                </Fragment>;
-              })}
+              <text className="axis-title" x={L} y={13}>{colY.label} deficit ({colY.unit.trim()})</text>
+              {ay.ticks.map(t => <Fragment key={'y'+t}>
+                <line className="grid" x1={L} x2={W-R} y1={py(t)} y2={py(t)} />
+                <text className="axis" x={L-6} y={py(t)+3.5} textAnchor="end">{t.toFixed(ay.precision)}</text>
+              </Fragment>)}
+              {ax.ticks.map(t => <Fragment key={'x'+t}>
+                <line className="grid" x1={px(t)} x2={px(t)} y1={T} y2={H-B} />
+                <text className="axis" x={px(t)} y={H-18} textAnchor="middle">{t.toFixed(ax.precision)}</text>
+              </Fragment>)}
               <line x1={px(0)} y1={py(0)} x2={px(diagEnd)} y2={py(diagEnd)} stroke="var(--lin-hairline)" strokeDasharray="3 3" />
               {points.map((pt, i) => {
                 const label = name(pt.team);
@@ -150,7 +167,7 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
                   <text className="label" x={tx} y={ty} textAnchor={anchor} fill="var(--ui-secondary)">{code}</text>
                 </g>;
               })}
-              <text className="axis-title" x={(L + W - R) / 2} y={H - 2} textAnchor="middle">{colX.label} deficit ({colX.unit})</text>
+              <text className="axis-title" x={(L + W - R) / 2} y={H - 2} textAnchor="middle">{colX.label} deficit ({colX.unit.trim()})</text>
             </svg>
           </div>
         ) : null}
@@ -214,6 +231,33 @@ function PhaseSplit({phases: p}: {phases: Phases}) {
       ))}
     </details>
   );
+}
+
+function CornerMatrix({corners}: {corners: Corners}) {
+  const [event, choose] = useState('');
+  const race = corners.events.find(r => r.name === event) || corners.events[0];
+  if (!race?.rows.length) return null;
+  const turns: string[] = [];
+  const grid = new Map<string, Map<number, number>>();
+  let peak = .001;
+  for (const r of race.rows) {
+    if (r.corner) turns.push(r.corner.name);
+    if (!grid.has(r.team.team)) grid.set(r.team.team, new Map());
+    if (!Number.isFinite(r.seconds)) continue;
+    grid.get(r.team.team)!.set(turns.length - 1, r.seconds);
+    peak = Math.max(peak, Math.abs(r.seconds));
+  }
+  return <details className="turn-matrix"><summary>Corner gaps · milliseconds</summary>
+    <label>Grand Prix <select value={race.name} onChange={e=>choose(e.target.value)}>{corners.events.map(r=><option key={r.name}>{r.name}</option>)}</select></label>
+    <p>Against the field · negative is quicker · stronger fill means a larger difference · — missing</p>
+    <div tabIndex={0} role="region" aria-label="Corner gaps by entrant"><table><thead><tr><th>{corners.subject}</th>{turns.map((t,i)=><th key={i}>{t}</th>)}</tr></thead>
+      <tbody>{[...grid].map(([name,row])=><tr key={name}><th scope="row">{name}</th>{turns.map((_,i)=>{
+        const v = row.get(i);
+        if (v == null) return <td key={i}>—</td>;
+        const ms = Math.round(v*1000);
+        return <td key={i} style={{background:`color-mix(in srgb, var(--ui-${ms<0?'accent':'negative'}) ${Math.abs(v)/peak*36}%, transparent)`}}>{ms>0?'+':''}{ms}</td>;
+      })}</tr>)}</tbody></table></div>
+  </details>;
 }
 
 function CornerByCorner({corners: c}: {corners: Corners}) {
@@ -288,6 +332,7 @@ export function SpeedView(p: SpeedViewProps) {
           ? <><Bands charts={p.charts} subject="Teams" />
               <Bands charts={p.driverCharts} subject="Drivers" /></>
           : p.charts.map((c, i) => <Chart key={i} chart={c} />)}
+        {p.corners && <CornerMatrix corners={p.corners} />}
         {p.phases ? <PhaseSplit phases={p.phases} /> : null}
         {p.corners ? <CornerByCorner corners={p.corners} /> : null}
         <EventValues table={p.events} />

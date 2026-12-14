@@ -436,7 +436,7 @@ async function preparedData(url) {
   const prerendered = await prerenderedData(parsed).catch(() => null);
   if (prerendered) return prerendered;
   const year = Number(parsed.searchParams.get('year'));
-  if (parsed.pathname === '/api/events' && year >= 2014 && year <= 2026) {
+  if (parsed.pathname === '/api/events' && year >= 2014 && year <= new Date().getFullYear() + 1) {
     // The current calendar carries live OpenF1 completion/cancellation state.
     // Do not let a build-time snapshot hide a red flag, restart or correction.
     if (year === new Date().getFullYear()&&!window.APEX_SNAPSHOT_MODE) return null;
@@ -485,7 +485,7 @@ async function requestApiData(url, options = {}) {
     // A saved schedule must remain usable during an upstream outage. Never
     // cache it as fresh live status: the next calendar load retries the API.
     const year=Number(parsed.searchParams.get('year'));
-    if(!Number.isInteger(year)||year<2014||year>2026)throw error;
+    if(!Number.isInteger(year)||year<2014||year>new Date().getFullYear()+1)throw error;
     const snapshot=await fetch(`assets/data/events/${year}.json`,{signal:options.signal,cache:'no-cache'});
     if(!snapshot.ok)throw error;
     const calendar=await snapshot.json();
@@ -501,9 +501,50 @@ async function requestApiData(url, options = {}) {
   }
   return data;
 }
+// This is a schedule, never evidence that a session has finished.
+window.apexCalendarThrough = 2027;
+const futureCalendars = new Map();
+async function preseasonCalendar(year) {
+  if (!Number.isInteger(year) || year < 2027 || year > new Date().getFullYear()+1) return null;
+  if (!futureCalendars.has(year)) {
+    const request = fetch('assets/data/preseason/' + year + '.json', {cache:'no-cache'})
+      .then(r => r.ok ? r.json() : null)
+      .then(data => data?.year === year && data.rounds?.length ? data : null).catch(() => null);
+    futureCalendars.set(year, request);
+    request.then(data => { if (!data) futureCalendars.delete(year); });
+  }
+  const data = structuredClone(await futureCalendars.get(year));
+  if (data) {
+    const next = data.rounds.find(r => Date.parse(r.sessions.find(s => s.name === 'Race')?.end || r.start) > Date.now());
+    for (const r of data.rounds) r.status = r === next ? 'next' : r.round < (next?.round ?? Infinity) ? 'pending' : 'upcoming';
+  }
+  return data;
+}
+window.apexPreseason = preseasonCalendar;
+
+async function withSchedule(url) {
+  const parsed = new URL(url, window.location?.href || "http://localhost");
+  const year = Number(parsed.searchParams.get('year'));
+  if (parsed.pathname !== '/api/events' || year < 2027) return requestApiData(url);
+  let events, failure;
+  try { events = await requestApiData(url); } catch (error) { failure = error; }
+  const schedule = await preseasonCalendar(year);
+  if (!schedule) {
+    if (failure) throw failure;
+    return events;
+  }
+  const convert = (r, round) => ({round, name:r.name, country:r.country, location:r.locality,
+    date:r.date || r.sessions.at(-1).start.slice(0,10), sessions:r.sessions.map(s=>s.name),
+    session_dates:Object.fromEntries(r.sessions.map(s=>[s.name,s.start])), calendar_status_source:'saved-schedule'});
+  const races = events?.length ? events : schedule.rounds.map(r => convert(r, r.round));
+  const tests = schedule.testing.filter(t=>!races.some(r=>r.name===t.name))
+    .map((t,i)=>({...convert(t, 90+i), testing:true}));
+  return [...tests, ...races];
+}
+
 async function loadApiData(url, options = {}) {
   if (!pendingApiData.has(url)) {
-    const pending = requestApiData(url).finally(() => pendingApiData.delete(url));
+    const pending = withSchedule(url).finally(() => pendingApiData.delete(url));
     pendingApiData.set(url, pending);
   }
   const pending=pendingApiData.get(url);

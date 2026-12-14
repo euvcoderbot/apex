@@ -214,6 +214,24 @@
         return (savedFirst ? savedSeason(path) : Promise.resolve(null))
           .then(saved => saved || liveSeason(kind, path).catch(async error => (savedFirst ? null : await savedSeason(path)) || Promise.reject(error)));
       });
+      if (kind === 'season' && year >= 2027) {
+        const fallback = async error => {
+          const preview = await window.apexPreseason?.(year);
+          if (!preview) throw error;
+          delete cache[key]; // Recheck for the official snapshot on the next visit.
+          return preview;
+        };
+        cache[key] = cache[key].then(async data => {
+          if (!data?.rounds?.length) return fallback(new Error('Calendar not published'));
+          if (data.rounds.some(r => r.race?.length || r.qualifying?.length || r.sprint?.length)) return data;
+          const preview = await window.apexPreseason?.(year);
+          if (!preview) return data;
+          delete cache[key];
+          return {...preview, ...data, preseason:true, testing:preview.testing,
+            drivers:Object.keys(data.drivers || {}).length ? data.drivers : preview.drivers,
+            teams:Object.keys(data.teams || {}).length ? data.teams : preview.teams};
+        }, fallback);
+      }
       cache[key].catch(() => { delete cache[key]; });
     }
     return cache[key];
@@ -356,7 +374,7 @@
     // Follow a round through the grid without recolouring its result cells.
     let column = [];
     function traceColumn(target) {
-      const cell = target?.closest?.('.season-grid :is(td,th)');
+      const cell = target?.closest?.(':is(.season-grid,.season-units) :is(td,th)');
       const table = cell?.closest('table');
       const index = cell?.cellIndex;
       const head = table?.tHead?.rows[0]?.cells[index];
@@ -372,7 +390,7 @@
       }
     }
     page.addEventListener('pointerover', event => traceColumn(event.target));
-    page.addEventListener('pointerleave', () => traceColumn(null));
+    page.addEventListener('pointerleave', () => traceColumn(page.contains(document.activeElement) ? document.activeElement : null));
     page.addEventListener('focusin', event => traceColumn(event.target));
     page.addEventListener('focusout', event => traceColumn(event.relatedTarget));
     page.addEventListener('keydown', event => {
@@ -386,7 +404,7 @@
     const title = el('div', 'season-title');
     title.append(el('h1', null, 'Season'));
     yearSelect = el('select'); yearSelect.id = 'seasonYear'; yearSelect.setAttribute('aria-label', 'Season');
-    for (let y = new Date().getFullYear(); y >= 2018; y--) yearSelect.append(new Option(String(y), String(y)));
+    for (let y = Math.max(new Date().getFullYear(), window.apexCalendarThrough||0); y >= 2018; y--) yearSelect.append(new Option(String(y), String(y)));
     const shell = el('div', 'select-shell season-year'); shell.append(yearSelect);
     // Step a season back or forward without opening the list (the list runs newest first).
     const yearStep = (d, label, path) => {
@@ -508,7 +526,7 @@
       // Tracks is one of the Season pills (and in the search), so the rail keeps one Season row, not a second Tracks one.
       tracksRow?.remove();
       // The brand opens Home, as a site's name does.
-      const brand = document.querySelector('#linearWorkspace .linear-workspace-brand');
+      const brand = document.querySelector('.linear-workspace-brand');
       if (brand && !brand.dataset.home) {
         brand.dataset.home = '1'; brand.setAttribute('role', 'link'); brand.tabIndex = 0; brand.title = 'Home';
         brand.addEventListener('click', () => show('home'));
@@ -707,8 +725,16 @@
       // Decorative assets hydrate existing nodes; they must not delay the season's numbers or reset interactions.
       void loadPhotos().then(hydrateImagery);
       if (tab === 'schedule' || tab === 'home') void loadCircuits().then(hydrateImagery);
-      const [data, baseExtra] = await Promise.all([load('season', year),
-        tab === 'upgrades' ? load('upgrades', year) : tab === 'units' ? load('units', year) : tab === 'tracks' ? loadTrackProfiles(year) : null]);
+      const data = await load('season', year);
+      if (token !== renderToken) return;
+      if (data.preseason && !['home','schedule','tracks'].includes(tab)) {
+        setCodes(data); currentData = data;
+        if (saved) saved.hidden = true;
+        paint(() => tab === 'drivers' ? [entryGrid(data)] : [empty('No published ' + year + ' data for this view yet. The calendar and track previews are available.')]);
+        return;
+      }
+      const baseExtra = await (
+        tab === 'upgrades' ? load('upgrades', year) : tab === 'units' ? load('units', year) : tab === 'tracks' ? loadTrackProfiles(year) : null);
       const extra = tab === 'tracks' ? await previewTrackProfiles(data, baseExtra) : baseExtra;
       // Form also reads each finished race's pace analysis (the published Car performance results), once per season.
       const formReady = tab === 'drivers' ? loadForm(year, data).catch(() => null) : null;
@@ -962,12 +988,40 @@
     return track;
   }
 
+  function entryGrid(data) {
+    const rows = el('div', 'entry-grid');
+    for (const [id,team] of Object.entries(data.teams)) {
+      const group = el('div');
+      group.append(teamTag(data,id));
+      for (const [key,driver] of Object.entries(data.drivers)) {
+        if (driver.team === id) group.append(who(data,key,{team:false}));
+      }
+      rows.append(group);
+    }
+    return card(data.year + ' driver line-up', rows.childElementCount ? rows : empty('Awaiting confirmed entries.'));
+  }
+
+  function testingCard(test) {
+    const rows = el('div','entry-grid testing-days');
+    for (const session of test.sessions) {
+      const row = el('div');
+      row.append(el('strong',null,session.name), el('time',null,new Date(session.start).toLocaleString(undefined,
+        {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})));
+      rows.append(row);
+    }
+    return card(test.name + ' · ' + test.circuit + ' · your time',rows);
+  }
+
   function renderHome(data) {
     const out = [];
     const done = data.rounds.filter(r => r.race?.length);
     const next = data.rounds.find(r => r.status === 'next');
     // One page: the coming weekend (countdown, sessions, forecast), the season strip, the chosen weekend's classification
     // (the strip picks it) and the championship at a glance.
+    if (data.preseason) {
+      out.push(el('p','season-muted','OpenF1 schedule · provisional session times'));
+      for (const test of data.testing) if (Date.parse(test.sessions.at(-1).end) > Date.now()) out.push(testingCard(test));
+    }
     if (next) out.push(nextRaceHero(data, next));
     const review = done.length ? weekendReview(data, done) : null;
     // The season strip: every round as its flag and code, done / next / to come.
@@ -1001,9 +1055,11 @@
       picker.addEventListener('change', () => {
         for (const cell of strip.querySelectorAll('[data-round]')) cell.setAttribute('aria-pressed', String(cell.dataset.round === picker.value));
       });
-      review.append(timeline); out.push(review);
+      review.prepend(timeline); out.push(review);
       revealSelectedRound(strip);
     }
+    if (!review) out.push(timeline);
+    if (data.preseason) return [...out, entryGrid(data)];
     // Championship standings and recent pace.
     const glance = el('div', 'home-glance');
     const list = (title, rows, tab, note) => {
@@ -1219,6 +1275,25 @@
     if (!missing.length) return current;
     // Recheck a missing profile on the next visit after the publisher catches up.
     if (missing.some(round => round.status === 'next' || round.status === 'done')) trackProfiles.delete(data.year);
+    if (data.year >= 2027) {
+      const previews = Object.fromEntries(missing.map(r => [r.name, null]));
+      const years = {};
+      // Check circuit identity as well as name. Bahrain 2026 used Sepang.
+      const aliases = {losail:['Losail','Lusail'],madring:['Madrid','Madring'],bahrain:['Sakhir'],portimao:['Algarve International Circuit','Portimão'],istanbul:['Istanbul']};
+      for (const year of new Set([data.year-1, 2026, 2025, 2021])) {
+        if (year >= data.year || !Object.values(previews).includes(null)) continue;
+        const prior = await loadTrackProfiles(year);
+        for (const r of missing) {
+          if (previews[r.name]) continue;
+          const profile = Object.values(prior?.tracks || {}).find(p => p.circuit &&
+            (aliases[r.circuit_id] || [r.circuit, r.locality]).includes(p.circuit));
+          if (!profile) continue;
+          previews[r.name] = profile;
+          years[r.name] = year;
+        }
+      }
+      return {...current, previews, years};
+    }
     const [previous, previousSeason] = await Promise.all([
       loadTrackProfiles(data.year - 1),
       load('season', data.year - 1).catch(() => null),
@@ -1523,8 +1598,8 @@
       return [bar, picker, round ? circuitProfile(data, round) : empty('No race history for this circuit.')];
     if (!t)
       return [bar, picker, card(round?.circuit || pick, empty(`Waiting for qualifying telemetry for the ${data.year} ${pick}.`))];
-    const lapNote = previewing ? profiles.previewYear + ' qualifying lap' : 'Fastest qualifying lap';
-    const previewNote = previewing ? el('p', 'season-muted', 'Showing ' + profiles.previewYear + ' qualifying telemetry until the ' + data.year + ' profile is published.') : null;
+    const lapNote = previewing ? (profiles.years?.[pick] || profiles.previewYear) + ' qualifying lap' : 'Fastest qualifying lap';
+    const previewNote = previewing ? el('p', 'season-muted', 'Showing ' + (profiles.years?.[pick] || profiles.previewYear) + ' qualifying telemetry until the ' + data.year + ' profile is published.') : null;
     // Keep race identity and lap provenance legible when names wrap on phones.
     const head = el('section', 'season-card season-track-head');
     const title = el('div', 'season-track-title'), f = round && flag(round); if (f) title.append(f);
@@ -1859,7 +1934,7 @@
     const links = el('span', 'season-next-links'); links.append(trackGo);
     const ics = calendarLink([next], 'Add to calendar', `${next.name.replace(/\W+/g, '-')}-${data.year}.ics`); if (ics) links.append(ics);
     titleRow.append(links);
-    const meta = el('p', 'season-muted', `Round ${next.round} · ${next.circuit} · ${next.locality}, ${next.country}${next.sprint_weekend ? ' · Sprint weekend' : ''}`);
+    const meta = el('p', 'season-muted', `Round ${next.round} · ${next.circuit} · ${[...new Set([next.locality,next.country])].join(', ')}${next.sprint_weekend ? ' · Sprint weekend' : ''}`);
     const count = el('div', 'season-countdown'); count.setAttribute('aria-live', 'off');
     const countLabel = el('span', 'season-muted'), countValue = el('b');
     count.append(countLabel, countValue);
@@ -2464,7 +2539,7 @@
       if (!event || typeof request !== 'function') return null;
       const [session, pits] = await Promise.all([
         request('/api/session?' + new URLSearchParams({year, gp: event.name, session: 'Race', round})).catch(() => null),
-        request('/api/performance/pits?' + new URLSearchParams({year, gp: event.name, source: 'dhl-fallback-v2'}) + '&schema=3').catch(() => null)]);
+        request('/api/performance/pits?' + new URLSearchParams({year, gp: event.name, source: Number(year) >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3').catch(() => null)]);
       return session?.drivers?.length ? {session, pits} : null;
     })();
     reportCache[key].then(v => { if (!v) delete reportCache[key]; }, () => { delete reportCache[key]; });
@@ -2702,7 +2777,10 @@
       if(round.sprint.length)parts.push('Sprint '+signed(sprint,1));
       if(valid&&Math.abs(change-race-sprint)>.001)parts.push('Other '+signed(change-race-sprint,1));
       parts.push((valid?'Swing ':'Scored ')+signed(change,1)+' pts');
-      swing.textContent=parts.join('  ·  ');
+      const key = parts.join('  ·  ');
+      if (swing.getAttribute('aria-label') === key) return;
+      swing.setAttribute('aria-label', key);
+      swing.replaceChildren(el('strong', null, parts[0]), el('span', null, parts.slice(1,-1).join(' · ')), el('b', null, parts.at(-1)));
     };
     layout.lastChild.prepend(swing);
     updateSwing();
@@ -3421,12 +3499,22 @@
     return den ? num / den : null;
   }
   // A tiny line of a driver's gap at each round (lower is quicker), the latest point marked.
-  function sparkline(values, colour) {
-    const w = 64, h = 18, hi = Math.max(...values, 0.2);
-    const xy = values.map((v, k) => [values.length < 2 ? w / 2 : k / (values.length - 1) * w, 2 + v / hi * (h - 4)]);
-    return htmlNode(`<svg class="season-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">`
-      + `<path d="${xy.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')}" style="stroke:${esc(colour)}"/>`
-      + `<circle cx="${xy.at(-1)[0].toFixed(1)}" cy="${xy.at(-1)[1].toFixed(1)}" r="2" style="fill:${esc(colour)}"/></svg>`);
+  // Shared scales across drivers. Leave absent or excluded weekends blank.
+  function sparkline(points, rounds, hi, colour) {
+    const values = new Map(points);
+    let path = '', dots = '';
+    rounds.forEach((round, i) => {
+      if (!values.has(round)) return;
+      const x = (2 + i / Math.max(1, rounds.length - 1) * 60).toFixed(1);
+      const y = (3 + values.get(round) / hi * 16).toFixed(1);
+      const joined = values.has(rounds[i - 1]);
+      path += (joined ? 'L' : 'M') + x + ' ' + y;
+      const latest = i === rounds.length - 1;
+      if (latest || (!joined && !values.has(rounds[i + 1]))) {
+        dots += `<circle cx="${x}" cy="${y}" r="${latest ? 2 : 1.4}" style="fill:${esc(colour)}"/>`;
+      }
+    });
+    return htmlNode(`<svg class="season-spark" viewBox="0 0 64 22" width="64" height="22" aria-hidden="true"><path d="${path}" style="stroke:${esc(colour)}"/>${dots}</svg>`);
   }
   function renderForm(data, form) {
     const done = data.rounds.filter(r => r.race?.length);
@@ -3454,6 +3542,8 @@
       const bestRoll = Math.min(...rows.map(r => r.roll)), bestSeason = Math.min(...rows.map(r => r.season));
       for (const r of rows) { r.raw = r.roll; r.roll -= bestRoll; r.season -= bestSeason; }
       const worst = Math.max(...rows.map(r => r.roll), 0.001);
+      const trendMax = Math.max(0.2, ...rows.flatMap(r => r.secs.map(([, v]) => v)));
+      const trendRounds = done.map(r => r.round);
       const tbl = el('table', 'season-table season-form');
       const head = el('tr');
       head.append(el('th', 'num', '#'), el('th', null, 'Driver'), el('th', null, 'Rolling, s'), el('th', 'num', 'Season'), el('th', null, 'Trend'), el('th', 'num', 'Move'));
@@ -3466,10 +3556,14 @@
         const cell = el('td', 'season-form-pace'); cell.title = `On average +${r.raw.toFixed(3)} s (+${r.pct.toFixed(2)}%) to each round’s quickest, weighted to recent rounds (${r.n} rounds)${r.dropped.length ? `
 Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFixed(2)}%`).join(', ')}` : ''}`;
         cell.append(el('b', null, r.roll < 0.0005 ? 'quickest' : `+${r.roll.toFixed(3)}`), bar);
-        const trend = el('td', 'season-form-trend'); trend.append(sparkline(r.secs.map(([, v]) => v), colour));
+        const trend = el('td', 'season-form-trend'); trend.append(sparkline(r.secs, trendRounds, trendMax, colour));
         trend.title = [`${driverCode(data, r.id)} · gap to each round’s quickest`, ...r.secs.map(([n, v]) => `${code(n)}  ${v < 0.0005 ? 'quickest' : '+' + v.toFixed(3) + ' s'}`)].join('\n');
+        trend.setAttribute('aria-label', trend.title);
         const move = el('td', `num season-form-move${r.move > 0 ? ' is-up' : r.move < 0 ? ' is-down' : ''}`, r.move > 0 ? `▲${r.move}` : r.move < 0 ? `▼${-r.move}` : '–');
-        const name = el('td'); name.append(who(data, r.id, {team: false}));
+        const name = el('td'), driver = who(data, r.id, {team: false});
+        driver.append(el('strong', 'form-code', driverCode(data, r.id)));
+        driver.setAttribute('aria-label', driverName(data, r.id));
+        name.append(driver);
         tr.append(el('td', 'num season-muted', String(i + 1)), name, cell, el('td', 'num', r.season < 0.0005 ? 'quickest' : `+${r.season.toFixed(3)}`), trend, move);
         tb.append(tr);
       });
@@ -3810,7 +3904,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
     }
     const a = state.a, b = state.b, sa = data.driver_stats[a], sb = data.driver_stats[b];
     const repaint = () => { window.ApexUrl?.write('season', urlParams()); paint(() => renderH2H(data)); };
-    const toolbar = el('div', 'season-toolbar season-h2h-toolbar');   // view pills on their own row, then driver ⇄ driver
+    const toolbar = el('div', 'season-toolbar season-h2h-toolbar');
     // Between the pickers, a swap: the second driver becomes the first (left side, first colour) and the other way round.
     const swap = el('button', 'season-swap'); swap.type = 'button'; swap.setAttribute('aria-label', 'Swap the two drivers'); swap.title = 'Swap drivers';
     swap.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h10M10.5 3 13 5.5 10.5 8M13 10.5H3M5.5 8 3 10.5 5.5 13"/></svg>';

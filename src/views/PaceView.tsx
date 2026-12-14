@@ -8,7 +8,7 @@ import {ValueNote} from '../components/ValueNote';
 type Row = TeamLike & Record<string, unknown>;
 type Note = {value: string; note?: string} | null;
 export type PaceViewProps = {
-  regulatory: boolean; note: string;
+  regulatory: boolean; regulationYear?: number; note: string;
   stat: {show: boolean; value: 'mean' | 'median'};
   qualyMode: 'overall' | 'adjusted' | 'condition'; qualyBadge: string;
   qualyChart: {rows: Row[]; options: BarChartOptions}; raceChart: {rows: Row[]; options: BarChartOptions};
@@ -79,8 +79,8 @@ export function PaceView(p: PaceViewProps) {
   return (
     <>
       {p.regulatory ? (
-        <details className="perf-regulatory-badge"><summary>2026 telemetry limits</summary>
-          <div className="reg-title">2026 regulations · active aerodynamics and stronger electrical deployment</div>
+        <details className="perf-regulatory-badge"><summary>{p.regulationYear || 2026} telemetry limits</summary>
+          <div className="reg-title">Regulations since 2026 · active aerodynamics and stronger electrical deployment</div>
           <div className="reg-body">Public traces do not show each car’s active-aero position or ERS state. Straight-line results include those unknown choices.</div>
           <div className="reg-note">Event-specific limits are shown only after the exact FIA event document and session version are verified. <a href="https://www.fia.com/regulation/fia-formula-1-technical-regulations" target="_blank" rel="noopener">FIA regulations ↗</a></div>
         </details>

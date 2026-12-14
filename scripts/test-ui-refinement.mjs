@@ -26,7 +26,7 @@ test('sector differences precede their measured times, with labelled weather rea
 
 test('lap chooser uses an unscrolled driver grid above its lap cards',()=>{
   postcss.parse(css);
-  assert.match(css,/#lapSelectionBody > #driverSidebar \{ grid-area: 1 \/ 1/);
+  assert.match(css,/#lapSelectionBody > #driverSidebar \{ grid-area: auto/);
   assert.match(css,/#lapSelectionBody > #stintPanels \{ grid-area: 2 \/ 1/);
 });
 

@@ -26,7 +26,8 @@ from start_archive import START_SESSIONS, capture_start
 spec = importlib.util.spec_from_file_location('apex_mirror', ROOT / 'scripts' / 'mirror-openf1.py')
 mirror = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mirror)
-WANTED = set(mirror.SESSIONS) | {'Practice 1', 'Practice 2', 'Practice 3'}
+from season_rollover import calendar_for, publication_gaps, TEST_DAYS
+WANTED = TEST_DAYS | set(mirror.SESSIONS) | {'Practice 1', 'Practice 2', 'Practice 3'}
 COMPUTE_STATE = 'local-compute-state.json'
 # One check per session, this long after it was scheduled to end. OpenF1's free tier is locked from 30 minutes before a
 # session starts until 30 minutes after it ends, so this leaves ten minutes of margin. Sessions that were missed (the PC was
@@ -181,7 +182,7 @@ def sync_prepared():
 
 
 def publish_prepared(node=None, env=None, flags=None):
-    """Publish prepared data to the live Site's R2 (scripts/publish-data.mjs), when this PC holds the signing key.
+    """Merge validated session and derived data into R2 when this PC holds the signing key.
     Uploads only what the Site lacks; a failure is logged and the next run publishes again."""
     key = Path(os.environ.get('APEX_PUBLISH_KEY') or Path.home() / 'apex-data' / 'publish-key.json')
     if not key.is_file():
@@ -189,7 +190,7 @@ def publish_prepared(node=None, env=None, flags=None):
         return False
     node = node or shutil.which('node.exe') or shutil.which('node')
     try:
-        subprocess.run([node, str(ROOT / 'scripts' / 'publish-data.mjs')], cwd=ROOT, env=env or os.environ.copy(), check=True,
+        subprocess.run([node, str(ROOT / 'scripts' / 'publish-prepared-delta.mjs'), '--scheduled', '--publish'], cwd=ROOT, env=env or os.environ.copy(), check=True,
                        stdout=sys.stdout, stderr=sys.stderr, creationflags=flags if flags is not None else getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         print('Published prepared data to the live Site.', flush=True)
         return True
@@ -201,11 +202,16 @@ def publish_prepared(node=None, env=None, flags=None):
 def prepare_session(session, final):
     """Export native laps, then warm the same local calculations the site uses."""
     year = int(session['year'])
-    event, name = event_for_session(session, server.event_calendar(year))
+    event, name = event_for_session(session, calendar_for(year, server.event_calendar))
     node = shutil.which('node.exe') or shutil.which('node')
     if not node:
         raise RuntimeError('Node.js is unavailable')
     env = {**os.environ, 'APEX_LAUNCHER_NO_BROWSER': '1'}
+    # The scheduled job must not block on FastF1's interactive sign-in. The
+    # current-season OpenF1 pipeline still has its native saved streams.
+    from live_timing import stored_token_status
+    if not stored_token_status().get('available'):
+        env.setdefault('APEX_F1_ARCHIVE', 'off')
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     subprocess.run([node, str(ROOT / 'scripts' / 'launch-local.mjs'), 'apex-local://start'],
                    cwd=ROOT, env=env, check=True, stdout=sys.stdout, stderr=sys.stderr, creationflags=flags)
@@ -227,7 +233,8 @@ def prepare_session(session, final):
     try:
         if name in {'Qualifying', 'Race'}:
             command = [node, str(ROOT / 'scripts' / 'precompute-local.mjs'), '--year', str(year),
-                       '--gp', event['name'], '--capture', '--fresh', '--require-complete']
+                       '--gp', event['name'], '--capture', '--fresh', '--require-complete',
+                       '--confirmed-local-qualifying', '--confirmed-local-race']
             command += ['--race'] if name == 'Race' else ['--qualifying-only']
             subprocess.run(command, cwd=ROOT, env=env, check=True, stdout=sys.stdout, stderr=sys.stderr, creationflags=flags)
     finally:
@@ -246,7 +253,7 @@ def prepare_session(session, final):
         publish_prepared(node, env, flags)
     if profile_error:
         raise profile_error
-    print(f'Prepared {event["name"]} {name} ({"settled" if final else "provisional"}); local only.', flush=True)
+    print(f'Prepared {event["name"]} {name} ({"settled" if final else "provisional"}).', flush=True)
     from urllib.parse import urlencode
     key='/api/session?'+urlencode(sorted({'year':year,'gp':event['name'],'round':event['round'],'session':name}.items()))
     folder=ROOT/'assets/data/local-captures'
@@ -275,7 +282,7 @@ def run_due(sessions, now):
             year = int(session.get('year') or now.year)
             try:
                 captured = captured_sessions() if captured is None else captured
-                calendar = calendars.setdefault(year, server.event_calendar(year))
+                calendar = calendars.setdefault(year, calendar_for(year, server.event_calendar))
                 event, name = event_for_session(session, calendar)
             except Exception:
                 continue
@@ -329,7 +336,7 @@ def capture_due_starts(sessions, now, calendars):
         try:
             year = int(session['year'])
             if year not in calendars:
-                calendars[year] = server.event_calendar(year)
+                calendars[year] = calendar_for(year, server.event_calendar)
             event, _ = event_for_session(session, calendars[year])
             if capture_start(session, event, data, server.openf1):
                 print(f'Recorded {event["name"]} {name} launches.', flush=True)
@@ -361,7 +368,23 @@ def main():
         # Reconcile work prepared before this scheduler update, or after an
         # interrupted sync or publish. A failure must be visible to Task Scheduler.
         sync_prepared()
-        publish_prepared()
+        if not publish_prepared():
+            failures.append({'stage': 'publish', 'error': 'Automatic publication did not complete'})
+        if now.year >= 2027:
+            try:
+                calendar = calendar_for(now.year, server.event_calendar)
+                checked = []
+                for session in sessions:
+                    if session.get('session_name') not in WANTED or session.get('is_cancelled'):
+                        continue
+                    try:
+                        event, name = event_for_session(session, calendar)
+                        checked.append({**session, 'apex_event':event['name'], 'session_name':name})
+                    except ValueError:
+                        checked.append(session)
+                failures.extend(publication_gaps(checked, now))
+            except Exception as error:
+                failures.append({'stage':'coverage', 'error':str(error)})
         health = {'checked_at': now.isoformat(), 'failures': failures}
         from capture_storage import atomic_bytes
         atomic_bytes(server.RAW_ROOT / 'pipeline-health.json', json.dumps(health).encode())

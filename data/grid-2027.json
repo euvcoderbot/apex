@@ -1,0 +1,286 @@
+{
+  "source": "https://www.formula1.com/en/latest/article/2027-f1-line-ups-confirmed-in-full-who-is-on-the-grid-for-next-season.4CSw0BzYUotJ459iJ8jEGX",
+  "drivers": {
+    "antonelli": {
+      "id": "antonelli",
+      "code": "ANT",
+      "number": "",
+      "name": "Andrea Kimi Antonelli",
+      "family": "Antonelli",
+      "nationality": "Italian",
+      "team": "mercedes"
+    },
+    "russell": {
+      "id": "russell",
+      "code": "RUS",
+      "number": "",
+      "name": "George Russell",
+      "family": "Russell",
+      "nationality": "British",
+      "team": "mercedes"
+    },
+    "hamilton": {
+      "id": "hamilton",
+      "code": "HAM",
+      "number": "",
+      "name": "Lewis Hamilton",
+      "family": "Hamilton",
+      "nationality": "British",
+      "team": "ferrari"
+    },
+    "leclerc": {
+      "id": "leclerc",
+      "code": "LEC",
+      "number": "",
+      "name": "Charles Leclerc",
+      "family": "Leclerc",
+      "nationality": "Monegasque",
+      "team": "ferrari"
+    },
+    "max_verstappen": {
+      "id": "max_verstappen",
+      "code": "VER",
+      "number": "",
+      "name": "Max Verstappen",
+      "family": "Verstappen",
+      "nationality": "Dutch",
+      "team": "red_bull"
+    },
+    "hadjar": {
+      "id": "hadjar",
+      "code": "HAD",
+      "number": "",
+      "name": "Isack Hadjar",
+      "family": "Hadjar",
+      "nationality": "French",
+      "team": "red_bull"
+    },
+    "norris": {
+      "id": "norris",
+      "code": "NOR",
+      "number": "",
+      "name": "Lando Norris",
+      "family": "Norris",
+      "nationality": "British",
+      "team": "mclaren"
+    },
+    "piastri": {
+      "id": "piastri",
+      "code": "PIA",
+      "number": "",
+      "name": "Oscar Piastri",
+      "family": "Piastri",
+      "nationality": "Australian",
+      "team": "mclaren"
+    },
+    "lawson": {
+      "id": "lawson",
+      "code": "LAW",
+      "number": "",
+      "name": "Liam Lawson",
+      "family": "Lawson",
+      "nationality": "New Zealander",
+      "team": "rb"
+    },
+    "arvid_lindblad": {
+      "id": "arvid_lindblad",
+      "code": "LIN",
+      "number": "",
+      "name": "Arvid Lindblad",
+      "family": "Lindblad",
+      "nationality": "British",
+      "team": "rb"
+    },
+    "gasly": {
+      "id": "gasly",
+      "code": "GAS",
+      "number": "",
+      "name": "Pierre Gasly",
+      "family": "Gasly",
+      "nationality": "French",
+      "team": "alpine"
+    },
+    "colapinto": {
+      "id": "colapinto",
+      "code": "COL",
+      "number": "",
+      "name": "Franco Colapinto",
+      "family": "Colapinto",
+      "nationality": "Argentine",
+      "team": "alpine"
+    },
+    "bearman": {
+      "id": "bearman",
+      "code": "BEA",
+      "number": "",
+      "name": "Oliver Bearman",
+      "family": "Bearman",
+      "nationality": "British",
+      "team": "haas"
+    },
+    "rafael_camara": {
+      "id": "rafael_camara",
+      "code": "CAM",
+      "number": "",
+      "name": "Rafael Camara",
+      "family": "Camara",
+      "nationality": "Brazilian",
+      "team": "haas"
+    },
+    "hulkenberg": {
+      "id": "hulkenberg",
+      "code": "HUL",
+      "number": "",
+      "name": "Nico Hülkenberg",
+      "family": "Hülkenberg",
+      "nationality": "German",
+      "team": "audi"
+    },
+    "bortoleto": {
+      "id": "bortoleto",
+      "code": "BOR",
+      "number": "",
+      "name": "Gabriel Bortoleto",
+      "family": "Bortoleto",
+      "nationality": "Brazilian",
+      "team": "audi"
+    },
+    "sainz": {
+      "id": "sainz",
+      "code": "SAI",
+      "number": "",
+      "name": "Carlos Sainz",
+      "family": "Sainz",
+      "nationality": "Spanish",
+      "team": "williams"
+    },
+    "albon": {
+      "id": "albon",
+      "code": "ALB",
+      "number": "",
+      "name": "Alexander Albon",
+      "family": "Albon",
+      "nationality": "Thai",
+      "team": "williams"
+    },
+    "alonso": {
+      "id": "alonso",
+      "code": "ALO",
+      "number": "",
+      "name": "Fernando Alonso",
+      "family": "Alonso",
+      "nationality": "Spanish",
+      "team": "aston_martin"
+    },
+    "stroll": {
+      "id": "stroll",
+      "code": "STR",
+      "number": "",
+      "name": "Lance Stroll",
+      "family": "Stroll",
+      "nationality": "Canadian",
+      "team": "aston_martin"
+    },
+    "perez": {
+      "id": "perez",
+      "code": "PER",
+      "number": "",
+      "name": "Sergio Pérez",
+      "family": "Pérez",
+      "nationality": "Mexican",
+      "team": "cadillac"
+    },
+    "bottas": {
+      "id": "bottas",
+      "code": "BOT",
+      "number": "",
+      "name": "Valtteri Bottas",
+      "family": "Bottas",
+      "nationality": "Finnish",
+      "team": "cadillac"
+    }
+  },
+  "teams": {
+    "mercedes": {
+      "id": "mercedes",
+      "name": "Mercedes",
+      "nationality": "German"
+    },
+    "ferrari": {
+      "id": "ferrari",
+      "name": "Ferrari",
+      "nationality": "Italian"
+    },
+    "mclaren": {
+      "id": "mclaren",
+      "name": "McLaren",
+      "nationality": "British"
+    },
+    "red_bull": {
+      "id": "red_bull",
+      "name": "Red Bull",
+      "nationality": "Austrian"
+    },
+    "haas": {
+      "id": "haas",
+      "name": "Haas",
+      "nationality": "American"
+    },
+    "rb": {
+      "id": "rb",
+      "name": "Racing Bulls",
+      "nationality": "Italian"
+    },
+    "audi": {
+      "id": "audi",
+      "name": "Audi",
+      "nationality": "German"
+    },
+    "alpine": {
+      "id": "alpine",
+      "name": "Alpine",
+      "nationality": "French"
+    },
+    "williams": {
+      "id": "williams",
+      "name": "Williams",
+      "nationality": "British"
+    },
+    "cadillac": {
+      "id": "cadillac",
+      "name": "Cadillac",
+      "nationality": "American"
+    },
+    "aston_martin": {
+      "id": "aston_martin",
+      "name": "Aston Martin",
+      "nationality": "British"
+    }
+  },
+  "circuits": {
+    "63": "bahrain",
+    "149": "jeddah",
+    "10": "albert_park",
+    "46": "suzuka",
+    "49": "shanghai",
+    "151": "miami",
+    "23": "villeneuve",
+    "22": "monaco",
+    "147": "portimao",
+    "2": "silverstone",
+    "19": "red_bull_ring",
+    "7": "spa",
+    "4": "hungaroring",
+    "39": "monza",
+    "153": "madring",
+    "144": "baku",
+    "59": "istanbul",
+    "61": "marina_bay",
+    "9": "americas",
+    "65": "rodriguez",
+    "14": "interlagos",
+    "152": "vegas",
+    "150": "losail",
+    "70": "yas_marina"
+  }
+}

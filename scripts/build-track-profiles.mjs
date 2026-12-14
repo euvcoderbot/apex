@@ -33,7 +33,7 @@ import {trackPedals} from '../lib/track-pedals.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const data = path.join(root, 'assets/data');
 const captureData = process.env.APEX_TRACK_CAPTURE_DATA || data;
-const year = Number(process.argv[2]) || 2026;
+const year = Number(process.argv[2]) || new Date().getUTCFullYear();
 const gpIndex = process.argv.indexOf('--gp');
 const wanted = gpIndex === -1 ? null : process.argv[gpIndex + 1];
 if (gpIndex !== -1 && !wanted) throw new Error('--gp requires a Grand Prix name');

@@ -5,6 +5,7 @@ export type StintPlotModel = {
   title: string; teamColor?: string; empty: boolean; noTrend: boolean; caption: string;
   exclusions: {pressed: boolean; label: string} | null;
   axis: {lo: number; hi: number; grid: {y: number; label: string}[]};
+  envelope?: string | null;
   curve: string | null;                 // SVG path, already in plot coordinates
   points: {cx: number; cy: number; title: string}[];
   excluded: {cx: number; cy: number; title: string}[];
@@ -36,6 +37,7 @@ export function TyreStintPlot({model: m}: {model: StintPlotModel}) {
         {m.axis.grid.map((g, i) => (
           <g key={i}><line className="grid" x1="55" x2="645" y1={g.y} y2={g.y} /><text className="axis" x="48" y={g.y + 4} textAnchor="end">{g.label}</text></g>
         ))}
+        {m.envelope && <polygon points={m.envelope} fill={stroke} opacity=".18" pointerEvents="none" />}
         {m.curve ? <path className="fit" d={m.curve} stroke={stroke} fill="none" /> : null}
         {m.points.map((p, i) => <circle key={'p' + i} cx={p.cx} cy={p.cy} className="pt" r="3.5" fill={stroke} tabIndex={i === 0 ? 0 : -1} role="img" data-chart-value={`${m.title}:${p.title}`} aria-label={p.title}><title>{p.title}</title></circle>)}
         {m.excluded.map((p, i) => <circle key={'x' + i} cx={p.cx} cy={p.cy} className="pt is-excluded" r="4" fill="none" stroke={stroke} tabIndex={!m.points.length && i === 0 ? 0 : -1} role="img" data-chart-value={`${m.title}:excluded:${p.title}`} aria-label={p.title}><title>{p.title}</title></circle>)}
@@ -43,6 +45,7 @@ export function TyreStintPlot({model: m}: {model: StintPlotModel}) {
         <text className="axis" x="645" y="201" textAnchor="middle">{m.axis.hi}</text>
         <text className="axis axis-title" x="350" y="223" textAnchor="middle">Tyre age (laps) · vertical scale: seconds above this run's best lap</text>
       </svg>
+      {m.envelope && <small>Shaded band · same laps adjusted at 0.03–0.09 s per lap, from the first used lap.</small>}
       {laps}
     </div>
   );

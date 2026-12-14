@@ -32,6 +32,8 @@ async function open(page, path = '/apex/session') {
 test('the session view stays inside its download, DOM and layout budgets', async ({page}, info) => {
   const {errors} = await open(page);
   await page.waitForLoadState('networkidle');
+  await expect(page.locator('.select-shell:not(.is-open) .select-menu [role=option]')).toHaveCount(0);
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/session-overview.js')))).toBe(false);
   const report = await page.evaluate(() => {
     const kb = bytes => Math.round(bytes / 1024);
     const resources = performance.getEntriesByType('resource'), early = resources.filter(entry => entry.startTime < window.__metrics.loadAt);

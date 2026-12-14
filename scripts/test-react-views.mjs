@@ -229,6 +229,18 @@ test('speed view: cornering evidence, straight-line pills and pending charts', (
   assert.match(corners, /<summary>Bahrain Grand Prix<\/summary>/, 'several GPs: one disclosure per GP');
   assert.match(corners, /<strong>T1<\/strong><br\/><small>low · 300 m · field 6\.10 s<\/small>/);
   assert.match(corners, /Low confidence/);
+  const balance = high => render(views.SpeedView, {...head, metric:'corners', events,
+    charts: [[0, .31],high].map((vs,i)=>({title:i?'High-speed corners':'Low-speed corners',options:{unit:' s',digits:3},
+      rows:vs.map((value,j)=>({team:j?'Ferrari':'Mercedes',value}))})),
+    traction:{chart:{title:'Exit',empty:'Unavailable'},events}});
+  const flat = balance([0,0]);
+  assert.match(flat,/High-speed gaps are identical/);
+  assert.doesNotMatch(flat,/corner-scatter-pt/);
+  assert.equal((flat.match(/High-speed: rank 1 of 2/g)||[]).length,4);
+  const small = balance([.003,0]);
+  assert.match(small,/High-speed deficit .s./);
+  assert.match(small,/>0.003<\/text>/);
+  assert.equal((small.match(/corner-scatter-pt/g)||[]).length,2);
   const straight = render(views.SpeedView, {...head, retry: 0, metric: 'straight', pill: 'energy', note: 'n', events,
     pills: [{key: 'straight', label: 'Speed', hint: 'a'}, {key: 'energy', label: 'Energy', hint: 'b'}], chart: {title: 'Energy', rows: [{...team, value: 2}], options: {unit: ' km/h', digits: 0}}});
   assert.match(straight, /data-straight-pill="energy" aria-pressed="true" title="b">Energy/);

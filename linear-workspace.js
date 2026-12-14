@@ -117,6 +117,15 @@
     const index = document.createElement('nav');
     index.className = 'report-index';
     index.setAttribute('aria-label', 'Charts on this page');
+    // Mark every visible chart, including a side-by-side pair. The rail never
+    // steals focus or scrolls when charts arrive during a background update.
+    const visible = new Map();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const link = visible.get(entry.target);
+        if (link) link.classList.toggle('in-view', entry.isIntersecting);
+      }
+    }, {rootMargin: '-60px 0px -12% 0px'});
     const refresh = () => {
       frame = 0;
       const charts = report.offsetWidth && !rail.hidden && innerWidth > 760
@@ -124,6 +133,8 @@
       if (charts.length === headings.length && charts.every((h, i) =>
         h === headings[i] && h.textContent.trim() === index.children[i + 1]?.textContent)) return;
       headings = charts;
+      observer.disconnect();
+      visible.clear();
       if (charts.length < 2) { index.remove(); return; }
       const title = document.createElement('strong');
       title.textContent = 'On this page';
@@ -138,6 +149,9 @@
           heading.focus({preventScroll: true});
           heading.scrollIntoView({block: 'start'});
         });
+        const card = heading.closest('.performance-chart-card') || heading;
+        visible.set(card, link);
+        observer.observe(card);
         index.append(link);
       });
       if (!index.isConnected) rail.append(index);
@@ -169,7 +183,23 @@
     });
     document.querySelector('.site-header').before(rail);
     reportIndex();
-    rail.querySelector('.linear-search').addEventListener('click', openCommands);
+    const brand = rail.querySelector('.linear-workspace-brand');
+    const find = rail.querySelector('.linear-search');
+    const top = find.parentElement;
+    find.addEventListener('click', openCommands);
+    // Keep a single set of controls and keyboard targets as the rail folds.
+    const compact = matchMedia('(max-width: 760px)');
+    const placeTools = () => {
+      const header = document.querySelector('.site-header');
+      if (compact.matches) {
+        header.querySelector('.toolbar-leading').prepend(brand);
+        header.querySelector('.workspace-tools').prepend(find);
+      } else {
+        top.append(brand, find);
+      }
+    };
+    compact.addEventListener('change', placeTools);
+    placeTools();
     // The whole filter chip opens its menu ("Season 2026 ⌄"), not only the value part.
     document.addEventListener('click', event => {
       const chip = event.target.closest?.('.app-sidebar .control-field');
