@@ -31,10 +31,8 @@
 :root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary-compare:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):not(:disabled) { background: var(--ui-action); color: white; box-shadow: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-button.live-primary-compare:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):not(:disabled):hover { background: color-mix(in srgb, var(--ui-action) 90%, black); }
 /* Choosing comparison laps belongs to Session analysis. */
-:root[data-skin="linear"][data-skin] body.live-view #linearWorkspace #lapWorkspaceToggle { display: none; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-badge[data-kind="live"] { background: var(--ui-action); box-shadow: none; color: #fff; }
 :root[data-skin="linear"][data-skin] #liveTiming .live-meta .live-badge[data-kind="replay"] { background: var(--ui-selection-tint); color: var(--ui-accent); }
-:root[data-skin="linear"] body.live-view #linearWorkspace .linear-rail-section[data-section="drivers"] { display: none; }
 :root[data-skin="linear"] #liveTiming .live-meta { font-variant-numeric: tabular-nums; gap: 4px; align-items: center; }
 :root[data-skin="linear"] #liveTiming .live-meta .live-chip { font-weight: 500; color: var(--ui-label); }
 :root[data-skin="linear"] #liveTiming .live-head { align-items: center; }

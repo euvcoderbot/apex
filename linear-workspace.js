@@ -21,8 +21,8 @@
       {group: 'Navigation', label: 'Car performance', detail: 'Explore team and driver measurements', action: () => document.querySelector('[data-analysis-view="performance"]')?.click()},
       {group: 'Session', label: 'Choose comparison laps', detail: 'Open lap selector', action: () => { document.querySelector('[data-analysis-view="session"]')?.click(); document.getElementById('lapWorkspaceToggle')?.click(); }},
       ...(sessionLoaded ? [
-        {group: 'Session', label: 'Expand telemetry charts', detail: 'Full-window trace focus', action: () => document.querySelector('[data-trace-focus="open"]')?.click()},
-        {group: 'Session', label: 'Corners and track map', detail: 'Jump to corner inspector', action: () => document.getElementById('sessionInspector')?.scrollIntoView({behavior: 'smooth', block: 'start'})},
+        {group: 'Session', label: 'Expand telemetry charts', detail: 'Full-window trace focus', action: () => { document.querySelector('[data-session-pane="telemetry"]')?.click(); document.querySelector('[data-trace-focus="open"]')?.click(); }},
+        {group: 'Session', label: 'Corners and track map', detail: 'Jump to corner inspector', action: () => { document.querySelector('[data-session-pane="telemetry"]')?.click(); document.getElementById('sessionInspector')?.scrollIntoView({behavior: 'smooth', block: 'start'}); }},
       ] : []),
       {group: 'Session', label: 'Load selected session', detail: 'Fetch lap data', action: () => document.getElementById('loadSession')?.click()},
       // Each appearance is its own command, applied at once (as the Appearance menu's options are).
@@ -207,6 +207,81 @@
         node.matches?.('.perf-chart-heading') || node.querySelector?.('.perf-chart-heading')))) schedule();
     }).observe(report, {childList: true, characterData: true, subtree: true});
   }
+  // Session analysis toolbar: the loaded event as the title, then the views (Telemetry and the overview's own views,
+  // each delegated to the overview's buttons) and Choose laps. One pane shows at a time: Telemetry is the lap cards,
+  // traces and track map; the others are the overview (its tiles and chart) at the full width.
+  let sessionTabs, sessionPaneChosen = null, overviewClickAt = 0, lastLapCount = 0;
+  function sessionToolbar() {
+    const bar = document.querySelector('#sessionSidebar .session-controls');
+    if (!bar || sessionTabs) return;
+    const actions = document.createElement('div'); actions.className = 'session-toolbar-actions';
+    sessionTabs = document.createElement('div'); sessionTabs.className = 'session-view-tabs'; sessionTabs.setAttribute('role', 'group'); sessionTabs.setAttribute('aria-label', 'Session view');
+    actions.append(sessionTabs); bar.append(actions);
+    const toggle = document.getElementById('lapWorkspaceToggle');
+    if (toggle) { move(toggle, actions); toggle.classList.replace('comparison-choose', 'is-toolbar-action'); toggle.dataset.uiPrimary = ''; }
+    sessionTabs.addEventListener('click', event => {
+      const button = event.target.closest('button[data-session-pane]'); if (!button) return;
+      const pane = button.dataset.sessionPane;
+      sessionPaneChosen = pane === 'telemetry' ? 'telemetry' : 'overview';
+      if (pane !== 'telemetry') document.querySelector(`#sessionOverview [data-overview-view="${CSS.escape(pane)}"]`)?.click();
+      syncSessionPane();
+      sessionTabs.querySelector(`[data-session-pane="${CSS.escape(pane)}"]`)?.focus({preventScroll: true});
+    });
+    const overview = document.getElementById('sessionOverview');
+    overview?.addEventListener('click', () => { overviewClickAt = Date.now(); }, true);
+    if (overview) new MutationObserver(() => requestAnimationFrame(syncSessionPane)).observe(overview, {childList: true, attributes: true, attributeFilter: ['hidden']});
+    const laps = document.getElementById('loadedLaps');
+    if (laps) new MutationObserver(() => requestAnimationFrame(syncSessionPane)).observe(laps, {childList: true});
+    const context = document.getElementById('loadedSessionContext');
+    if (context) new MutationObserver(() => requestAnimationFrame(sessionTitle)).observe(context, {childList: true, characterData: true, subtree: true, attributes: true});
+    sessionTitle(); syncSessionPane();
+  }
+  // "2026 · Bahrain Grand Prix · Qualifying" (session-corners.js renderAll) becomes the toolbar title: flag and event,
+  // then the season and session beside the data status.
+  function sessionTitle() {
+    const context = document.getElementById('loadedSessionContext'), title = document.querySelector('.window-title');
+    if (!context || !title) return;
+    let event = title.querySelector('.session-event');
+    const [year, name, session] = (context.hidden ? '' : context.textContent).split(' · ').map(part => part.trim());
+    if (!name) { event?.remove(); title.classList.remove('has-event'); return; }
+    if (!event) { event = document.createElement('span'); event.className = 'session-event'; title.prepend(event); }
+    const flag = context.querySelector('.title-flag')?.cloneNode();
+    const strong = document.createElement('strong'); strong.textContent = name;
+    const meta = document.createElement('span'); meta.className = 'session-event-meta'; meta.textContent = [year, session].filter(Boolean).join(' / ');
+    event.replaceChildren(...(flag ? [flag] : []), strong, meta);
+    title.classList.add('has-event');
+  }
+  function syncSessionPane() {
+    if (!sessionTabs) return;
+    const overview = document.getElementById('sessionOverview');
+    const lapCount = document.querySelectorAll('#loadedLaps .loaded-lap-pill').length;
+    const views = overview && !overview.hidden ? [...overview.querySelectorAll('[data-overview-view]')] : [];
+    // Without a choice, laps decide: none loaded shows the overview; the first laps loaded (other than by picking points
+    // on the overview's own chart) show their telemetry.
+    if (lapCount && !lastLapCount) {
+      if (Date.now() - overviewClickAt > 800) sessionPaneChosen = 'telemetry';
+      else if (!sessionPaneChosen) sessionPaneChosen = 'overview';   // picking points on the lap chart stays on the chart
+    }
+    lastLapCount = lapCount;
+    const pane = !views.length ? 'telemetry' : sessionPaneChosen || (lapCount ? 'telemetry' : 'overview');
+    document.body.dataset.sessionPane = pane;
+    const wanted = [['telemetry', 'Telemetry', lapCount], ...views.map(b => [b.dataset.overviewView, b.textContent.trim(), 0, b.getAttribute('aria-pressed') === 'true'])];
+    const current = [...sessionTabs.children].map(b => b.dataset.sessionPane + '|' + b.dataset.count).join(',');
+    if (current !== wanted.map(([key, , count]) => key + '|' + (count || '')).join(',') || [...sessionTabs.children].some((b, i) => b.firstChild?.textContent !== wanted[i][1])) {
+      sessionTabs.replaceChildren(...wanted.map(([key, label, count]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.sessionPane = key; b.dataset.count = count || '';
+        b.append(label);
+        if (count) { const n = document.createElement('span'); n.className = 'session-tab-count'; n.textContent = count; n.setAttribute('aria-label', `${count} lap${count === 1 ? '' : 's'}`); b.append(n); }
+        return b;
+      }));
+    }
+    for (const b of sessionTabs.children) {
+      const on = b.dataset.sessionPane === 'telemetry' ? pane === 'telemetry'
+        : pane === 'overview' && overview?.querySelector(`[data-overview-view="${CSS.escape(b.dataset.sessionPane)}"]`)?.getAttribute('aria-pressed') === 'true';
+      b.setAttribute('aria-pressed', String(!!on));
+    }
+    sessionTabs.hidden = wanted.length < 2;
+  }
   function mount() {
     rail = document.createElement('header'); rail.id = 'linearWorkspace'; rail.setAttribute('aria-label', 'Apex workspace'); rail.hidden = true;
     // Static authored markup only; labels from data always use textContent.
@@ -264,20 +339,11 @@
     rail.hidden = false; lapHeader.hidden = false;
     move(document.querySelector('.performance-tabs'), rail.querySelector('.linear-navigation'));
     move(document.getElementById('lapWorkspaceActions'), lapHeader.querySelector('.linear-lap-actions'));
-    placeChooseLaps();
+    sessionToolbar();
     syncView(); requestAnimationFrame(() => window.ApexUI?.decorate(document));
     // The driver list's placement belongs to dashboard-ui.js (arrangeDriverRail); a resize makes it re-place the list now that the rail exists.
     window.dispatchEvent(new Event('resize'));
   }
-  // Choose laps sits under the driver list while the list is in the rail: pick drivers, then choose their laps, in one column.
-  // Anywhere else (a folded rail, phones) it returns to the Comparison bar.
-  function placeChooseLaps() {
-    const toggle = document.getElementById('lapWorkspaceToggle'), card = document.querySelector('#linearWorkspace .linear-drivers .driver-control-card');
-    if (!toggle) return;
-    if (card) { if (toggle.parentElement !== card) move(toggle, card); toggle.classList.add('is-rail-pill'); }
-    else { toggle.classList.remove('is-rail-pill'); const anchor = anchors.get(toggle); if (anchor && toggle.previousSibling !== anchor) anchor.after(toggle); }
-  }
-  addEventListener('resize', () => requestAnimationFrame(placeChooseLaps), {passive: true});
   addEventListener('DOMContentLoaded', () => { mount(); reconcile(); });
   addEventListener('apex-skin', reconcile);
 })();

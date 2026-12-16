@@ -266,7 +266,10 @@ for (const width of [1440,390]) {
         await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
         await tray.screenshot({path:testInfo.outputPath(`comparison-${theme}.png`)});
         await lapCards.screenshot({path:testInfo.outputPath(`sectors-${theme}.png`)});
+        // The overview is its own view in the toolbar (Telemetry · Lap times · …).
+        await page.locator('.session-view-tabs [data-session-pane="laps"]').click();
         await page.locator('#sessionOverview .overview-chart').screenshot({path:testInfo.outputPath(`overview-${theme}.png`)});
+        await page.locator('.session-view-tabs [data-session-pane="telemetry"]').click();
         await page.locator('#timeSummary .time-summary-disclosure > summary').screenshot({path:testInfo.outputPath(`time-summary-${theme}.png`)});
         await page.locator('#charts .speed-chart').screenshot({path:testInfo.outputPath(`speed-${theme}.png`)});
       }
@@ -274,21 +277,16 @@ for (const width of [1440,390]) {
     }
     const toggle=page.locator('#lapWorkspaceToggle');
     const dialog=page.getByRole('dialog',{name:'Choose laps'});
-    const driverList=width===1440?page.locator('#linearWorkspace .linear-drivers'):dialog;
-    if (width===390) {
-      await toggle.click();
-      await expect(dialog.getByRole('button',{name:'Close lap chooser'})).toBeInViewport();
-    }
+    // Drivers are chosen in the lap sheet at every width (the top bar has no rail to hold them).
+    const driverList=dialog;
+    await toggle.click();
+    await expect(dialog.getByRole('button',{name:'Close lap chooser'})).toBeInViewport();
     const driver=driverList.locator('.driver-pill[data-code="VER"]');
     await expect(driver).toBeVisible();
     await driver.click();
     await expect(driver).toHaveAttribute('aria-pressed','false');
     await driver.click();
     await expect(driver).toHaveAttribute('aria-pressed','true');
-    if (width===1440) {
-      await toggle.click();
-      await expect(dialog.locator('#driverPills')).toHaveCount(0);
-    }
     await expect(dialog.getByRole('searchbox',{name:'Find a driver'})).toHaveCount(0);
     const fastest=dialog.locator('#compareAllFastest');
     if (await fastest.getAttribute('aria-pressed')==='false') await fastest.click();
@@ -439,7 +437,9 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   await summary.screenshot({path: test.info().outputPath('time-summary-phone.png')});
   await page.setViewportSize(desktop);
   await page.locator('#sectorRows').screenshot({path: test.info().outputPath('sectors.png')});
+  await page.locator('.session-view-tabs [data-session-pane="laps"]').click();
   await page.locator('#sessionOverview').screenshot({path: test.info().outputPath('overview.png')});
+  await page.locator('.session-view-tabs [data-session-pane="telemetry"]').click();
   const index = await action.getAttribute('data-inspect-zone');
   await action.focus();
   await action.press('Enter');

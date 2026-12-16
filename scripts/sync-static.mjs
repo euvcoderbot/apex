@@ -64,6 +64,7 @@ const staticFiles = [
   "session-hover.js",
   "session-corners.js",
   "session-map.js",
+  "track-pedals.js",
   "session-init.js",
   "session-tyres.js",
   "session-overview.js",

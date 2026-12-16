@@ -150,8 +150,9 @@
               </div>
               <div class="map-view-row">
               <div class="map-view-switch" role="group" aria-label="Map view">
+                <button type="button" data-map-view="comparison" aria-pressed="false">Dominance</button>
+                <button type="button" data-map-view="inputs" aria-pressed="false">Inputs</button>
                 <button type="button" data-map-view="guide" aria-pressed="true">Guide</button>
-                <button type="button" data-map-view="comparison" aria-pressed="false">Lap comparison</button>
               </div>
               </div>
               <canvas id="dominanceCanvas" aria-label="Track map showing the fastest loaded lap in each mini-sector"></canvas>
@@ -309,6 +310,7 @@
   <script src="session-capture.js"></script>
   <script src="session-hover.js"></script>
   <script src="session-corners.js"></script>
+  <script src="track-pedals.js"></script>
   <script src="session-map.js"></script>
   <script src="session-init.js"></script>
   <script src="lap-sheet.js"></script>

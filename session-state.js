@@ -45,6 +45,7 @@ const hiddenTraceKeys = new Set();
 let dominanceMapHitPoints = [];
 let dominanceMapGeometryCache = null;
 let mapView = 'guide';
+let mapInputsLap = null;   // telemetryKey of the lap the map's Inputs view shows (null: the reference lap)
 const apiCircuitGuides = new Map();
 const apiCircuitGuideRequests = new Set();
 

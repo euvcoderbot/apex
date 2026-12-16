@@ -68,8 +68,23 @@ function traceSmoothPath(ctx, points) {
   ctx.lineTo(last.x, last.y);
 }
 
+// The pedal states in the Tracks page's colours (season.css [data-pedal]), read from the look's tokens as canvasTheme does.
+function pedalColours() {
+  const css = typeof getComputedStyle === 'function' && document.documentElement.dataset.skin ? getComputedStyle(document.documentElement) : null;
+  const v = (name, fallback) => css?.getPropertyValue(name).trim() || fallback;
+  return {f: v('--ui-positive', '#4cb782'), p: v('--ui-warning', '#f2c94c'), b: v('--ui-negative', '#eb5757'), c: v('--ui-rain', '#64b5ff')};
+}
+
+// The Inputs key, after the map canvas (created on first use; empty in the other modes).
+function mapInputKey(canvas) {
+  let key = document.getElementById('mapInputKey');
+  if (!key && canvas?.after) { key = document.createElement('div'); key.id = 'mapInputKey'; key.className = 'legend map-input-key'; canvas.after(key); }
+  return key || {innerHTML: ''};
+}
+
 function renderMiniSectorMap() {
   mapStaticLayer=null;
+  if (document.getElementById?.('mapInputKey')) document.getElementById('mapInputKey').innerHTML = '';
   const canvas = $('#dominanceCanvas');
   const empty = $('#dominanceEmpty');
   const legend = $('#dominanceLegend');
@@ -77,11 +92,16 @@ function renderMiniSectorMap() {
   if (!canvas || !empty || !legend || !title) return;
   if ($('#cornerAnalysis')?.hidden) return;
   if (!loaded.length) mapView = 'guide';
+  // Dominance needs two laps with telemetry; Inputs needs one. A choice that cannot be shown falls back without being
+  // forgotten: Dominance returns as soon as a second lap arrives.
+  const withTrace = loaded.length ? visibleTraceLaps().filter(({lap})=>telemetryCache.get(telemetryKey(lap))?.length) : [];
+  const shownView = mapView === 'guide' || !loaded.length ? 'guide' : mapView === 'comparison' && withTrace.length < 2 ? (withTrace.length ? 'inputs' : 'comparison') : mapView;
   document.querySelectorAll('[data-map-view]').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.mapView === mapView));
-    button.disabled = button.dataset.mapView === 'comparison' && !loaded.length;
+    button.setAttribute('aria-pressed', String(button.dataset.mapView === shownView));
+    button.disabled = (button.dataset.mapView === 'comparison' && withTrace.length < 2) || (button.dataset.mapView === 'inputs' && !withTrace.length);
+    button.title = button.disabled ? (button.dataset.mapView === 'comparison' ? 'Dominance compares two or more laps with telemetry' : 'Inputs needs a lap with telemetry') : '';
   });
-  if (mapView === 'guide' || !loaded.length) {
+  if (shownView === 'guide') {
     // Every map title has the same two lines, so switching Guide / Lap comparison never moves the map or the panels below it.
     title.innerHTML = 'Circuit guide <small>sectors and corners</small>';
     dominanceMapHitPoints = [];
@@ -90,15 +110,20 @@ function renderMiniSectorMap() {
     return;
   }
 
-  const mapEntries = visibleTraceLaps().filter(({lap})=>telemetryCache.get(telemetryKey(lap))?.length);
-  const comparative = mapEntries.length >= 2;
+  const mapEntries = withTrace;
+  const inputs = shownView === 'inputs';
+  const comparative = !inputs && mapEntries.length >= 2;
+  // Inputs shows one lap: the one chosen in its legend, else the reference (first) lap.
+  const inputEntry = inputs ? (mapEntries.find(({lap}) => telemetryKey(lap) === mapInputsLap) || mapEntries[0]) : null;
   canvas.setAttribute('aria-label', comparative
     ? 'Track map showing the fastest loaded lap in each mini-sector'
+    : inputs ? `Track map showing pedal use on ${lapName(inputEntry.lap)} lap ${inputEntry.lap.lap}`
     : 'Circuit map for the visible telemetry trace');
   title.innerHTML = !mapEntries.length
     ? 'Track map <small>no lap loaded</small>'
     : comparative
       ? 'Mini-sector dominance <small>25 m segments</small>'
+      : inputs ? 'Driver inputs <small>pedal use on the selected lap</small>'
       : 'Track map <small>single trace</small>';
   if (!mapEntries.length) {
     clearDominanceMapCanvas(canvas);
@@ -313,6 +338,36 @@ function renderMiniSectorMap() {
     ctx.setLineDash([]);
     ctx.restore();
   }
+  let inputCodes = '';
+  if (inputs) {
+    // Each sample's pedal state (track-pedals.js, the Tracks page's definition) from its aligned position to the next
+    // sample's; equal neighbours are one stroke. Unknown stretches are dashed over the outline, never given a state.
+    const series = telemetryCache.get(telemetryKey(inputEntry.lap));
+    const last = +series[series.length - 1]?.Distance || totalDistance;
+    const at = point => Math.max(0, Math.min(1, Number.isFinite(point.AlignedFraction) ? point.AlignedFraction : (+point.Distance || 0) / last));
+    const COLOURS = pedalColours();
+    const runs = [];
+    for (let i = 0; i < series.length - 1; i++) {
+      const code = ApexPedals.pedalCode(series, i), start = at(series[i]), end = at(series[i + 1]);
+      if (!(end > start)) continue;
+      inputCodes += code;
+      const run = runs[runs.length - 1];
+      if (run && run.code === code && Math.abs(run.end - start) < 1e-9) run.end = end; else runs.push({start, end, code});
+    }
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const {start, end, code} of runs) {
+      ctx.lineCap = 'butt';
+      ctx.setLineDash(code === '?' ? [3, 4] : []);
+      ctx.lineWidth = code === '?' ? 2 : 7;
+      ctx.strokeStyle = code === '?' ? theme.gridStrong : COLOURS[code];
+      ctx.beginPath();
+      traceSmoothPath(ctx, miniSectorGeometryPoints(canvasGeometry, start, end, pointAt));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   if (highlightedCornerWindows.length) {
     ctx.save();
@@ -377,11 +432,12 @@ function renderMiniSectorMap() {
   // Ball Tracker indicator when hovering (telemetry charts or track map)
   const staticMap=document.createElement('canvas');staticMap.width=canvas.width;staticMap.height=canvas.height;
   staticMap.getContext('2d').drawImage(canvas,0,0);
-  mapStaticLayer={image:staticMap,canvas,rect,dpr,pointAt,color:getLapColor(mapEntries[0].lap)};
+  const cursorLap = (inputEntry || mapEntries[0]).lap;
+  mapStaticLayer={image:staticMap,canvas,rect,dpr,pointAt,color:getLapColor(cursorLap)};
   if (hoverFraction !== null) {
     const hPoint = pointAt(hoverFraction);
     if (hPoint) {
-      const refColor = getLapColor(mapEntries[0].lap);
+      const refColor = getLapColor(cursorLap);
       ctx.fillStyle = hexToRgba(refColor, 0.35);
       ctx.beginPath();
       ctx.arc(hPoint.x, hPoint.y, 10, 0, 2 * Math.PI);
@@ -411,8 +467,24 @@ function renderMiniSectorMap() {
   }
 
   empty.style.display = 'none';
+  const north = `<span class="map-north" aria-label="North is up"><svg viewBox="0 0 16 20" width="12" height="16" aria-hidden="true"><path d="M8 1 14 18 8 14 2 18Z" fill="currentColor"/></svg>N</span>${windText}`;
+  if (inputs) {
+    // The lap is chosen here: one button per visible lap, the shown one pressed. Then the key, states present only.
+    legend.innerHTML = north + `<span class="map-input-laps" role="group" aria-label="Lap shown">${mapEntries.map(({lap}) =>
+      `<button type="button" class="map-input-lap" data-input-lap="${escapeUI(telemetryKey(lap))}" aria-pressed="${lap === inputEntry.lap}"><i class="legend-color" style="--team:${getLapColor(lap)}"></i>${lapName(lap)} L${lap.lap}</button>`).join('')}</span>`;
+    // The key sits under the map, so switching modes never moves the map itself.
+    mapInputKey(canvas).innerHTML = Object.entries(ApexPedals.PEDAL_KEY).filter(([code]) => inputCodes.includes(code))
+      .map(([code, label]) => `<span class="legend-item"><i class="legend-color is-pedal" data-pedal="${code}" aria-hidden="true"></i>${label}</span>`).join('');
+    legend.onclick = event => {
+      const button = event.target.closest?.('[data-input-lap]');
+      if (!button) return;
+      mapInputsLap = button.dataset.inputLap; renderMiniSectorMap();
+      legend.querySelector?.(`[data-input-lap="${CSS.escape(mapInputsLap)}"]`)?.focus();
+    };
+    return;
+  }
   const legendIndexes = comparative ? mapEntries.map((_, index) => index) : [0];
-  legend.innerHTML = `<span class="map-north" aria-label="North is up"><svg viewBox="0 0 16 20" width="12" height="16" aria-hidden="true"><path d="M8 1 14 18 8 14 2 18Z" fill="currentColor"/></svg>N</span>${windText}` + legendIndexes.map(index => {
+  legend.innerHTML = north + legendIndexes.map(index => {
     const lap = mapEntries[index]?.lap;
     if (!lap) return '';
     return `<span class="legend-item"><i class="legend-color" style="--team:${getLapColor(lap)}"></i>${lapName(lap)} L${lap.lap}</span>`;

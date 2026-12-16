@@ -533,7 +533,7 @@ body > #carPerformance > #performanceResults { overflow-x: clip; overflow-clip-m
 #sessionInspector .inspector-corners .corner-detail-card { padding: 0; overflow: hidden; }
 #sessionInspector .inspector-corners .dominance-map-header { margin: 0 0 10px; padding: 0; }
 #sessionInspector .inspector-corners .map-view-row { margin: 0 0 10px; padding: 0; }
-#sessionInspector .inspector-corners .map-view-switch[data-ui-group="segments"] { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin: 0; }
+#sessionInspector .inspector-corners .map-view-switch[data-ui-group="segments"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin: 0; }
 #sessionInspector .inspector-corners #dominanceCanvas { display: block; height: clamp(200px,25dvh,250px); margin: 0; }
 #sessionInspector .inspector-corners .dominance-map-header .legend { justify-content: flex-start; margin-top: 8px; }
 
