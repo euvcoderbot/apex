@@ -207,6 +207,60 @@
         node.matches?.('.perf-chart-heading') || node.querySelector?.('.perf-chart-heading')))) schedule();
     }).observe(report, {childList: true, characterData: true, subtree: true});
   }
+  // Car performance: a headline strip under the category's title. For each ranked chart on screen (up to five), the entrant
+  // it lists first and the next one, read from the rows' own readings (data-tip, as the chart shows them): no value is
+  // computed here, and a chart's ordering is its own.
+  function performanceHighlights() {
+    const report = document.getElementById('performanceResults');
+    if (!report) return;
+    const strip = document.createElement('div'); strip.className = 'performance-highlights';
+    strip.setAttribute('role', 'list'); strip.setAttribute('aria-label', 'First in each chart');
+    let last = '';
+    const read = row => { const tip = row.dataset.tip || '', at = tip.lastIndexOf(': '); return at > 0 ? {name: tip.slice(0, at), value: tip.slice(at + 2)} : null; };
+    const refresh = () => {
+      const panel = document.getElementById('performanceMetricPanel');
+      if (!panel) { strip.remove(); return; }
+      const items = [], charts = [];
+      for (const card of panel.querySelectorAll('.performance-chart-card')) {
+        if (!card.offsetParent) continue;
+        const rows = [...card.querySelectorAll('.performance-bar-row[data-tip]:not(.pace-compare-row)')].filter(row => row.offsetParent);
+        const title = card.querySelector('.perf-chart-heading')?.textContent.trim();
+        if (title && rows.length > 1 && !charts.some(chart => chart.title === title)) charts.push({title, rows});
+      }
+      const colour = row => row.querySelector('.performance-team')?.style.getPropertyValue('--team-color');
+      if (charts.length > 1) {
+        for (const {title, rows} of charts.slice(0, 5)) {
+          const first = read(rows[0]), next = read(rows[1]);
+          if (first && next) items.push({label: title, name: first.name, detail: `${first.value} · then ${next.name} ${next.value}`, colour: colour(rows[0])});
+        }
+      } else if (charts.length === 1) {
+        // One ranked chart: its first three and its last, in its own order.
+        const {title, rows} = charts[0];
+        const picks = [[0, '1st'], [1, '2nd'], [2, '3rd'], [rows.length - 1, `Last of ${rows.length}`]].filter(([i], k, all) => i < rows.length && all.findIndex(([j]) => j === i) === k);
+        for (const [i, place] of picks) { const r = read(rows[i]); if (r) items.push({label: `${place} · ${title}`, name: r.name, detail: r.value, colour: colour(rows[i])}); }
+      }
+      const signature = JSON.stringify(items);
+      const heading = panel.querySelector('.metric-heading');
+      if (signature === last && (items.length < 2 || strip.previousElementSibling === heading)) return;
+      last = signature;
+      if (items.length < 2) { strip.remove(); return; }
+      strip.replaceChildren(...items.map(({label: text, name: who, detail: reading, colour}) => {
+        const tile = document.createElement('div'); tile.className = 'performance-highlight'; tile.setAttribute('role', 'listitem');
+        if (colour) tile.style.setProperty('--team', colour);
+        const label = document.createElement('small'); label.textContent = text; label.title = text;
+        const name = document.createElement('strong'); name.textContent = who;
+        const detail = document.createElement('span'); detail.textContent = reading;
+        tile.append(label, name, detail); return tile;
+      }));
+      if (heading) heading.after(strip); else panel.prepend(strip);
+    };
+    // Placed in the same task as the charts (an observer runs before the next paint), so it never pushes them down
+    // after they are drawn. Its own changes and tooltip text are ignored.
+    new MutationObserver(records => {
+      if (records.every(record => strip.contains(record.target) || record.target.closest?.('[role="tooltip"], .chart-value-tip, .performance-tooltip'))) return;
+      refresh();
+    }).observe(report, {childList: true, subtree: true});
+  }
   // Session analysis toolbar: the loaded event as the title, then the views (Telemetry and the overview's own views,
   // each delegated to the overview's buttons) and Choose laps. One pane shows at a time: Telemetry is the lap cards,
   // traces and track map; the others are the overview (its tiles and chart) at the full width.
@@ -299,7 +353,7 @@
       document.getElementById(heading.getAttribute('aria-controls')).hidden = !open;
     });
     document.querySelector('.site-header').before(rail);
-    reportIndex();
+    reportIndex(); performanceHighlights();
     const find = rail.querySelector('.linear-search');
     find.addEventListener('click', openCommands);
     move(document.querySelector('.site-header .workspace-tools'), rail.querySelector('.linear-header-tools'));

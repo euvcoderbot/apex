@@ -422,7 +422,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 }
 :root[data-skin="linear"] #seasonHub .season-body { gap: 14px; }
 :root[data-skin="linear"] #seasonHub :is(.season-two, .season-stack, .season-columns, .season-column) { gap: 12px; }
-:root[data-skin="linear"] #seasonHub .season-title h1 { font: 600 24px/32px var(--ui-font); letter-spacing: -.16px; }
+:root[data-skin="linear"] #seasonHub .season-title h1 { font: 600 20px/28px var(--ui-font); letter-spacing: -.02em; }
 /* The season is chosen in the top bar; the page title keeps its Copy link. */
 :root[data-skin="linear"] #seasonHub .season-title :is(.season-year, .season-year-step) { display: none; }
 :root[data-skin="linear"] #seasonHub :is(.season-card:not(.season-data-section, .season-stats > *), .season-rounds, .season-h2h-hero, .home-glance-card) { border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
@@ -1996,3 +1996,27 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 }
 /* With the overview, the weekend's name is the page's visible title; "Home" stays for assistive technology. */
 #seasonHub.is-home:has(.home-overview) .season-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- Season toolbar: the page title with the data status under it, the Season pages on the right; one ~68 px row, as
+   Session analysis and Car performance (the pages wrap below it under 1180 px). ---- */
+#seasonHub .season-title .season-saved { order: 9; flex-basis: 100%; margin: 0; color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); }
+@media (min-width: 1181px) {
+  #seasonHub .season-head { flex-wrap: nowrap; min-height: 68px; }
+  #seasonHub .season-head > .season-title { width: auto; flex: 0 1 auto; row-gap: 0; }
+  #seasonHub .season-head > .season-tabs { flex: 0 1 auto; justify-content: flex-end; }
+}
+
+/* ---- Tracks: the circuit as a title line (as Home's weekend), its nine facts as one headline strip across the page,
+   then the map beside the sector and full-throttle tables. ---- */
+:root[data-skin="linear"] #seasonHub .season-card.season-track-head { padding: 4px 0; background: none; box-shadow: none; border: 0; border-radius: 0; }
+#seasonHub .season-track-head .season-flag { width: 28px; height: auto; border-radius: 2px; }
+#seasonHub .season-track-head h2 { font: 600 20px/28px var(--ui-font); letter-spacing: -.02em; }
+@media (min-width: 1400px) {
+  #seasonHub .season-track-two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  #seasonHub .season-track-two > .season-stack { display: contents; }
+  #seasonHub .season-track-two .season-tiles.season-track-tiles { grid-template-columns: repeat(9, minmax(0, 1fr)); grid-column: 1 / -1; grid-row: 1; }
+  #seasonHub .season-track-two > .season-track-map-card { grid-column: 1; grid-row: 2 / span 3; }
+  #seasonHub .season-track-two > .season-stack > .season-card { grid-column: 2; margin: 0; }
+}
+#seasonHub .season-track-tiles .season-tile { padding: 12px 14px; }
+#seasonHub .season-track-tiles .season-tile b { font: 600 20px/26px var(--ui-font); }
