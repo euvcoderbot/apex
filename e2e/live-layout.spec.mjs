@@ -231,3 +231,23 @@ test('the Race view charts the gaps lap by lap and each driver\'s tyre stints, r
   await expect(stints.getByRole('img', {name: /^NOR: medium laps 1–17, hard laps 18–34$/})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Live indicator never intercepts workspace navigation', async ({page}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({width: 2042, height: 900});
+  await openLive(page, 'dark');
+  const live = page.locator('#liveViewButton');
+  // Simulate Live loading before the workspace has moved the original tabs.
+  await live.evaluate(button => document.querySelector('.performance-tabs').append(button));
+  await expect(page.locator('#linearWorkspace .live-dot')).toHaveCSS('pointer-events', 'none');
+  await page.locator('#homeViewButton').click();
+  await expect(page.locator('#liveTiming')).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('apex-navigation-ready')));
+  await expect(page.locator('.linear-navigation > #liveViewButton')).toBeVisible();
+  for (const id of ['analysis-tab-session', 'analysis-tab-performance', 'seasonViewButton', 'tracksViewButton']) {
+    await live.click();
+    await expect(page.locator('#liveTiming')).toBeVisible();
+    await page.locator('#' + id).click();
+    await expect(page.locator('#liveTiming')).toBeHidden();
+  }
+});

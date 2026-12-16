@@ -2099,6 +2099,7 @@
   // On the published site this runs after the PC connects, when the page has long finished loading.
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot();
   addEventListener('apex-skin', () => button && place());
+  addEventListener('apex-navigation-ready', () => button && place());
   addEventListener('apex-theme', queueDraw);
   window.ApexLive = Object.freeze({enter, leave});
 })();

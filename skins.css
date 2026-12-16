@@ -1779,12 +1779,12 @@
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button:hover::before,
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button[aria-selected="true"]::before { opacity: 1; }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .season-view-button svg { width: 14px; height: 14px; margin: 0 1px; color: currentColor; }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button .live-dot {
-  position: relative; width: 4px; height: 4px; flex: none; margin: 5px 6px; border-radius: 50%; opacity: 1;
+:root[data-skin="linear"] #linearWorkspace .live-view-button .live-dot {
+  position: relative; pointer-events: none; width: 4px; height: 4px; flex: none; margin: 5px 6px; border-radius: 50%; opacity: 1;
 }
 :root[data-skin="linear"] #linearWorkspace .live-dot::before,
 :root[data-skin="linear"] #linearWorkspace .live-dot::after {
-  content: ""; position: absolute; inset: -3px; border: 1px solid currentColor;
+  content: ""; position: absolute; pointer-events: none; inset: -3px; border: 1px solid currentColor;
   border-block-color: transparent; border-radius: 50%;
 }
 :root[data-skin="linear"] #linearWorkspace .live-dot::after { inset: -5px; }
@@ -2366,7 +2366,7 @@
   /* Phones: the top bar wraps to two rows, the tools beside the brand and the sections below as equal icon tabs. */
   :root[data-skin="linear"] { --linear-rail: 0px; --linear-content-pad: 12px; --linear-header: 0px; }
   :root[data-skin="linear"] #linearWorkspace { position: relative; height: auto; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px 6px; border-bottom: 1px solid var(--lin-hairline); }
-  :root[data-skin="linear"] .linear-workspace-top { order: 1; flex: 1 1 auto; min-width: 0; }
+  :root[data-skin="linear"] .linear-workspace-top { order: 1; flex: 1 1 0; min-width: 0; }
   :root[data-skin="linear"] .linear-header-tools { order: 2; gap: 4px; }
   :root[data-skin="linear"] .linear-rail-section[data-section="analysis"] { order: 3; flex: 1 1 100%; }
   :root[data-skin="linear"] #linearWorkspace .linear-search { width: 32px; padding: 0; justify-content: center; }
@@ -2385,9 +2385,38 @@
   :root[data-skin="linear"] .app-sidebar .session-controls > #loadSession { flex: 0 0 auto; margin: 0; }
   :root[data-skin="linear"] #sessionSidebar .session-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   :root[data-skin="linear"] #sessionSidebar .window-title { grid-area: 1 / 1 / 2 / -1; }
-  /* The views scroll sideways on their own row; Choose laps takes the row below at full width. */
+  @media (max-width: 382px) {
+    :root[data-skin="linear"] #linearWorkspace .linear-workspace-brand strong { display: none; }
+  }
+  :root[data-skin="linear"] #sessionSidebar .session-event { flex-wrap: wrap; gap: 4px 8px; line-height: 22px; }
+
+  :root[data-skin="linear"] #sessionSidebar .session-controls { gap: 8px; }
+  :root[data-skin="linear"] #sessionSidebar .session-event-meta { margin-inline-start: auto; white-space: nowrap; }
+  @media (max-width: 360px) {
+    :root[data-skin="linear"] #sessionSidebar .session-event-meta { flex-basis: 100%; }
+  }
+  :root[data-skin="linear"] #sessionSidebar :is(.control-field, #loadSession) { min-height: 32px; }
+  /* The count changes width as laps load. Keep the four views on equal tracks. */
   :root[data-skin="linear"] #sessionSidebar .session-toolbar-actions { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; margin: 2px 0 0; }
-  :root[data-skin="linear"] #sessionSidebar .session-view-tabs { flex: 1 1 100%; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  :root[data-skin="linear"] #sessionSidebar .session-view-tabs:not([hidden]) {
+    display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%;
+  }
+  :root[data-skin="linear"] #sessionSidebar .session-view-tabs > button { min-width: 0; min-height: 32px; justify-content: center; }
+  @media (min-width: 550px) {
+    :root[data-skin="linear"] #sessionSidebar .session-view-tabs:not([hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  :root[data-skin="linear"] #telemetryCard .comparison-tray-heading { display: flex; width: 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 6px; }
+  :root[data-skin="linear"] #telemetryCard .comparison-tray-heading small { order: 3; flex-basis: 100%; }
+  :root[data-skin="linear"] #telemetryCard .comparison-actions { width: auto; flex: 0 0 auto; margin-left: auto; }
+  :root[data-skin="linear"] #telemetryCard .comparison-picker:not(:has(button:not([hidden]))) { display: none; }
+  :root[data-skin="linear"] #telemetryCard #loadedLaps .loaded-lap-pill { min-height: 30px; }
+  :root[data-skin="linear"] #telemetryCard #loadedLaps .loaded-lap-pill button[data-ui-kind="icon"] { min-width: 28px; min-height: 28px; }
+  :root[data-skin="linear"] #performanceSidebar #performanceTrackTray.is-collapsed { flex: 1 1 174px; margin: 0; }
+  :root[data-skin="linear"] #performanceSidebar .report-index-menu { margin-inline-start: auto; }
+  @media (max-width: 473px) {
+    :root[data-skin="linear"] .performance-highlight + .performance-highlight { box-shadow: inset 0 1px var(--lin-hairline); }
+    :root[data-skin="linear"] .performance-highlight small { white-space: normal; }
+  }
   :root[data-skin="linear"] #sessionSidebar .session-toolbar-actions #lapWorkspaceToggle { flex: 1 1 100%; justify-content: center; }
   :root[data-skin="linear"] #sessionSidebar .control-field:has(#gp) { grid-area: 2 / 1 / 3 / -1; }
   :root[data-skin="linear"] #sessionSidebar .control-field:has(#session) { grid-area: 3 / 1; }
@@ -3230,7 +3259,7 @@
 :root[data-skin="linear"] .team-logo:has(> .team-logo-fallback) { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: 0 0 14px; }
 :root[data-skin="linear"] .team-logo > .team-logo-fallback { width: 9px; height: 9px; }
 :root[data-skin="linear"] #seasonHub .season-legend span[data-tone]::before { border-radius: 50%; }
-@media (min-width: 761px) { :root[data-skin="linear"] .linear-rail-section.is-plain { margin-top: 6px; } }
+
 /* Car performance categories: pills on their own, like the Season pills; no box drawn around the row of round pills. */
 :root[data-skin="linear"] #performanceResults > .performance-toolbar > .performance-mode { border: 0; background: none; border-radius: 0; padding: 0; }
 /* Timing cards follow reading order from the driver to the total. */
@@ -3331,7 +3360,19 @@
   :root[data-skin="linear"] .sector-cards .lap-summary-card .sector-time-pair { column-gap: 2px; }
   :root[data-skin="linear"] .sector-cards .lap-summary-card .sector-delta-slot .summary-delta { font-size: 10px; }
 }
-@container sectorcards (width <= 300px) {
+@container sectorcards (width < 500px) {
+  :root[data-skin="linear"] .sector-cards .lap-summary-card {
+    grid-template: "identity time" "conditions conditions" "sectors sectors" / minmax(0, 1fr) auto;
+    padding: 10px 12px; gap: 8px;
+  }
+  :root[data-skin="linear"] .sector-cards .lap-summary-card .summary-lap-time { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+  :root[data-skin="linear"] .sector-cards .lap-summary-card .summary-conditions {
+    grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 8px; padding-block: 8px;
+    border-block: 1px solid var(--lin-hairline);
+  }
+  :root[data-skin="linear"] .sector-cards .lap-summary-card .summary-condition:nth-child(n + 3) { grid-column: auto; }
+}
+@container sectorcards (width < 260px) {
   :root[data-skin="linear"] .sector-cards .lap-summary-card {
     grid-template: "identity" "conditions" "sectors" "time" / minmax(0, 1fr);
   }
@@ -3444,16 +3485,19 @@
 :root[data-skin="linear"] #timeSummary .data-trust-note span:not(.explanation-only) {font-variant-numeric:tabular-nums}
 :root[data-skin="linear"] #sessionOverview .session-summary-table :is(td,th):nth-child(-n+4) {padding-inline:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:760px){
- :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) {display:grid;grid-template-columns:1fr auto auto;gap:4px;align-items:center}
+ :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center}
  :root[data-skin="linear"] #charts .trace-chart-actions {display:contents}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-focus-button {grid-area:3/1; width:100%}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-capture-menu {grid-area:3/2}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-capture-menu summary {width:100%;justify-content:center}
  :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 {display:block;font-size:13px;line-height:16px;white-space:nowrap}
  :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 small {display:block;font-size:11px;line-height:12px;margin:0}
  :root[data-skin="linear"] #charts .trace-zoom-cluster:not(.delta-zoom-cluster) {display:contents}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools {display:flex;gap:1px;grid-area:1/2}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools button {min-width:24px;width:24px;padding:0}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools {display:flex;justify-content:space-between;gap:2px;grid-area:2/1/3/-1}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools button {min-width:32px;flex:1;min-height:32px;padding:0}
  :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools .trace-reset {width:38px;font-size:11px}
- :root[data-skin="linear"] #charts .trace-chart-actions > .trace-display-menu:not(.trace-capture-menu) {grid-area:1/3}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-zoom-readout {grid-area:2/1;padding:0;border:0;font-size:11px}
+ :root[data-skin="linear"] #charts .trace-chart-actions > .trace-display-menu:not(.trace-capture-menu) {grid-area:1/2;justify-self:end}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-zoom-readout {order:-1;padding:0;border:0;font-size:11px;grid-area:4/1/5/-1;justify-self:center}
 }
 @media(prefers-reduced-motion:no-preference) {
  :root[data-skin="linear"] :is(.season-segment,.season-view-pills,.live-tower-mode) button {transition:background-color 120ms ease,color 100ms ease}

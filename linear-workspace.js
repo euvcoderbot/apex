@@ -392,6 +392,8 @@
     if (!rail) return;
     rail.hidden = false; lapHeader.hidden = false;
     move(document.querySelector('.performance-tabs'), rail.querySelector('.linear-navigation'));
+    // The PC service can attach Live to the original tabs before the header mounts.
+    if (rail.querySelector('.performance-tabs #liveViewButton')) window.dispatchEvent(new Event('apex-navigation-ready'));
     move(document.getElementById('lapWorkspaceActions'), lapHeader.querySelector('.linear-lap-actions'));
     sessionToolbar();
     syncView(); requestAnimationFrame(() => window.ApexUI?.decorate(document));

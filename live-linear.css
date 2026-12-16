@@ -193,7 +193,11 @@
 }
 @media (max-width: 760px) {
   :root[data-skin="linear"] #liveTiming .live-seek { display: flex; flex-wrap: wrap; gap: 6px; }
+  :root[data-skin="linear"] #liveTiming .live-seek .live-clock { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; }
   :root[data-skin="linear"] #liveTiming .live-seek .live-elapsed { margin-inline-start: auto; }
+  :root[data-skin="linear"] #liveTiming .live-seek > button { flex: 1; }
+  :root[data-skin="linear"] #liveTiming .live-card-head .live-tower-mode { flex: 1 0 100%; margin: 0; }
+  :root[data-skin="linear"] #liveTiming .live-card-head .live-tower-mode button { flex: 1; }
   :root[data-skin="linear"] #liveTiming .live-seek .select-shell:not(:has(#liveSpeed)) { flex: 1 0 128px; }
   :root[data-skin="linear"] #liveTiming .live-seek .live-progress { flex: 1 0 100%; order: -1; }
   :root[data-skin="linear"] #liveTiming .live-seek [data-live="pause"] { min-width: 72px; }
