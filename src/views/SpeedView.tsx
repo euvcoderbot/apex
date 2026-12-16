@@ -1,6 +1,6 @@
 import {Fragment, useState} from 'react';
 import {finite, fmt} from '../../performance-format.js';
-import {BarChart, type BarChartOptions} from '../components/BarChart';
+import {BarChart, barDomain, type BarChartOptions} from '../components/BarChart';
 import {Card} from '../components/Card';
 import {DataTable} from '../components/DataTable';
 import {TeamLabel, type TeamLike} from '../components/TeamLabel';
@@ -35,6 +35,15 @@ function Chart({chart}: {chart: SpeedChart}) {
 }
 
 /** One row of bands (low, medium, high speed). A row with nothing measured is one quiet line, not three empty cards. */
+function aligned(a: SpeedChart, b?: SpeedChart): SpeedChart {
+  if(!b || 'empty' in a || 'empty' in b)return a;
+  const key=(o:BarChartOptions)=>JSON.stringify([o.unit??'%',o.signedValue??true,o.preserveSignedValues??false,o.benchmark,o.invertBest??false,o.zeroBaseline??true]);
+  if(key(a.options)!==key(b.options))return a;
+  const x=barDomain(a.rows,a.options), y=barDomain(b.rows,b.options);
+  if(!x.valid.length||!y.valid.length)return a;
+  return {...a,options:{...a.options,sharedDomain:[Math.min(x.lo,y.lo),Math.max(x.hi,y.hi)]}};
+}
+
 function Bands({charts, subject}: {charts: SpeedChart[]; subject: string}) {
   const notes = charts.flatMap(c => ('empty' in c ? [c.empty] : []));
   if (notes.length === charts.length) {
@@ -80,21 +89,22 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
   // that band is missing from the paired sample. Compare at table precision.
   const scale = (values: number[], digits: number) => {
     const distinct = new Set(values.map(v => v.toFixed(digits)));
-    const peak = Math.max(0, ...values);
+    const peak = Math.max(...values.map(Math.abs));
     const quantum = 10 ** -digits;
     const raw = Math.max(quantum, peak / 4);
     const magnitude = 10 ** Math.floor(Math.log10(raw));
     const step = ([1,2,2.5,5,10].find(n => n*magnitude >= raw) ?? 10) * magnitude;
-    const count = Math.max(1, Math.ceil(peak/step - 1e-10));
-    return {flat: distinct.size < 2, top: step*count, ticks: Array.from({length:count+1}, (_,i)=>step*i),
+    const bottom=Math.min(0,Math.floor(Math.min(...values)/step));
+    const count=Math.max(0,Math.ceil(Math.max(...values)/step))-bottom;
+    return {flat: distinct.size < 2, bottom: step*bottom, top: step*(bottom+count), ticks: Array.from({length:count+1}, (_,i)=>step*(i+bottom)),
       precision: Math.max(0, -Math.floor(Math.log10(step)) + (step === 2.5*magnitude ? 1 : 0))};
   };
   const ax = scale(points.map(p=>p.vx),colX.digits), ay = scale(points.map(p=>p.vy),colY.digits);
   const maxX = ax.top, maxY = ay.top;
   const flatBands = [ax.flat && colX.label, ay.flat && colY.label].filter(Boolean).join(' and ');
   const W = 360, H = 260, L = 50, R = 38, T = 26, B = 36;
-  const px = (v: number) => L + (v / maxX) * (W - L - R);
-  const py = (v: number) => H - B - (v / maxY) * (H - T - B);
+  const px = (v: number) => L + ((v-ax.bottom) / (maxX-ax.bottom||1)) * (W - L - R);
+  const py = (v: number) => H - B - ((v-ay.bottom) / (maxY-ay.bottom||1)) * (H - T - B);
   const diagEnd = Math.min(maxX, maxY);
   // Each code takes the first of right, left, above, below (then the diagonals) that clears every dot and
   // every label already placed; only as a last resort does it overlap, at its right.
@@ -147,12 +157,12 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
             <svg className="trade-off-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${colX.label} against ${colY.label} corner deficit scatter plot`}>
               <text className="axis-title" x={L} y={13}>{colY.label} deficit ({colY.unit.trim()})</text>
               {ay.ticks.map(t => <Fragment key={'y'+t}>
-                <line className="grid" x1={L} x2={W-R} y1={py(t)} y2={py(t)} />
-                <text className="axis" x={L-6} y={py(t)+3.5} textAnchor="end">{t.toFixed(ay.precision)}</text>
+                <line className="grid" style={t===0?{stroke:"var(--ui-tertiary)"}:undefined} x1={L} x2={W-R} y1={py(t)} y2={py(t)} />
+                <text className="axis" x={L-6} y={py(t)+3.5} textAnchor="end">{t===0?'0':(t>0?'+':'−')+Math.abs(t).toFixed(ay.precision)}</text>
               </Fragment>)}
               {ax.ticks.map(t => <Fragment key={'x'+t}>
-                <line className="grid" x1={px(t)} x2={px(t)} y1={T} y2={H-B} />
-                <text className="axis" x={px(t)} y={H-18} textAnchor="middle">{t.toFixed(ax.precision)}</text>
+                <line className="grid" style={t===0?{stroke:'var(--ui-tertiary)'}:undefined} x1={px(t)} x2={px(t)} y1={T} y2={H-B} />
+                <text className="axis" x={px(t)} y={H-18} textAnchor="middle">{t===0?'0':(t>0?'+':'−')+Math.abs(t).toFixed(ax.precision)}</text>
               </Fragment>)}
               <line x1={px(0)} y1={py(0)} x2={px(diagEnd)} y2={py(diagEnd)} stroke="var(--lin-hairline)" strokeDasharray="3 3" />
               {points.map((pt, i) => {
@@ -190,7 +200,7 @@ function ChartPair({chart, driverChart}: {chart: SpeedChart; driverChart?: Speed
     return <><div className="subject-pair is-single"><Chart chart={filled} /></div>
       <p className="subject-band-empty" role="status"><strong>{lone.title}</strong> · {lone.empty}</p></>;
   }
-  return <div className="subject-pair"><Chart chart={chart} /><Chart chart={driverChart} /></div>;
+  return <div className="subject-pair"><Chart chart={aligned(chart,driverChart)} /><Chart chart={aligned(driverChart,chart)} /></div>;
 }
 
 function EvidenceSubject({subject}: {subject: string}) {
@@ -329,8 +339,8 @@ export function SpeedView(p: SpeedViewProps) {
         <GapBasis basis={p.basis} section="corners" />
         <CornerProfile charts={p.charts} />
         {p.driverCharts
-          ? <><Bands charts={p.charts} subject="Teams" />
-              <Bands charts={p.driverCharts} subject="Drivers" /></>
+          ? <><p className="subject-band-empty">Matched bands share a scale · gaps relative to each field’s best</p><Bands charts={p.charts.map((c,i)=>aligned(c,p.driverCharts?.[i]))} subject="Teams" />
+              <Bands charts={p.driverCharts.map((c,i)=>aligned(c,p.charts[i]))} subject="Drivers" /></>
           : p.charts.map((c, i) => <Chart key={i} chart={c} />)}
         {p.corners && <CornerMatrix corners={p.corners} />}
         {p.phases ? <PhaseSplit phases={p.phases} /> : null}

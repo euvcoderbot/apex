@@ -6,11 +6,11 @@
   const kit = globalThis.ApexChartKit; // chart-kit.js: statistics, ticks, lap times, tyre colours, chart keys
   // The rail lists the sections (Home, Session analysis, Car performance, Season, Tracks); a section's pages are the small
   // pills at the top of its page. Season's pills: Calendar to Reliability. Form is part of Drivers (?tab=form opens it).
-  const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['testing', 'Testing'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
+  const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
     ['h2h', 'Head-to-head'], ['upgrades', 'Development'], ['units', 'Reliability']];
   const FIA_DOCUMENTS_FROM = {upgrades: 2022, units: 2019};   // server.py: car presentations from 2022, power-unit usage from 2019
   const SECTION_TABS = ['home'];   // its own row in the rail, not a Season pill (Tracks is a Season pill, so Season stays lit there)
-  const TAB_ALIASES = {form: 'drivers'};
+  const TAB_ALIASES = {form: 'drivers', testing: 'schedule'};
   // Teams' formula1.com colours (team-colours.js maps the feed's shades to these and handles light mode).
   const TEAM_HEX = {mercedes: '#27f4d2', ferrari: '#e8002d', red_bull: '#3671c6', mclaren: '#ff8000', rb: '#6692ff', alpine: '#00a1e8',
     aston_martin: '#229971', williams: '#1868db', haas: '#dee1e2', audi: '#ff2d00', sauber: '#52e252', cadillac: '#aaaaad'};
@@ -269,7 +269,7 @@
   // Sprint pole: the driver who started the sprint from P1 (the sprint's own grid, set by sprint qualifying).
   const sprintPole = r => r.sprint?.find(x => x.grid === 1)?.driver;
   const notRunNote = r => `${r.name}: ${r.status === 'awaiting' ? 'awaiting results' : 'not run yet'}`;
-  function upcomingCell(r, tag = 'td', cls = 'num') { const c = el(tag, `${cls} is-upcoming`); c.title = notRunNote(r); return c; }
+  function upcomingCell(r, tag = 'td', cls = 'num') { const c = el(tag, `${cls} is-upcoming`); c.title = notRunNote(r); if(tag==='td')c.append(el('span',null,'TBC')); return c; }
   function who(data, id, {code = false, team = true, family = false} = {}) {
     const span = el('span', 'season-who'); span.dataset.driver = id;
     const t = data.drivers[id]?.team;
@@ -460,7 +460,7 @@
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       icon.setAttribute('viewBox', '0 0 16 16'); icon.setAttribute('aria-hidden', 'true');
       const glyph = document.createElementNS(icon.namespaceURI, 'path');
-      glyph.setAttribute('d', seasonIcons[id]); icon.append(glyph); b.prepend(icon);
+      glyph.setAttribute('d', seasonIcons[id] || 'M2 8h12'); icon.append(glyph); b.prepend(icon);
     }
   }
 
@@ -562,6 +562,8 @@
   function show(tab, params = {}, fromHistory = false) {
     loadSeasonStyle();
     window.ApexLive?.leave?.();
+    if (tab === 'testing') params = {...params, part:'testing'};
+    if (tab === 'schedule' && params.round) params = {...params, part:'all'};
     const aliased = Boolean(TAB_ALIASES[tab]);
     tab = TAB_ALIASES[tab] || tab;
     state.tab = TABS.some(([id]) => id === tab) ? tab : 'schedule';
@@ -690,13 +692,47 @@
     next();
   }
   let renderToken = 0;
+  const SCHEDULE_VIEWS = [['all', 'All'], ['upcoming', 'To come'], ['done', 'Completed'], ['testing', 'Testing']];
+  function calendarToolbar() {
+    const bar = el('div','season-toolbar');
+    bar.append(viewPills('schedule',SCHEDULE_VIEWS,render));
+    return bar;
+  }
+  function pickZone(event){
+    const target=event.target.closest?.('[data-zone-pick]');
+    if(!target)return;
+    if(event.type==='keydown'){
+      if(event.key!=='Escape' && (target.tagName==='BUTTON'||!['Enter',' '].includes(event.key)))return;
+      event.preventDefault();
+    }
+    const hub=target.closest('#seasonHub');
+    if(!hub)return;
+    const key=event.key==='Escape'||target.getAttribute('aria-pressed')==='true'?'':target.dataset.zonePick;
+    if(key && !hub.querySelector('path[data-zone-pick]')){
+      hub.querySelector('button[data-track-map="zones"]')?.click();
+      Array.from(hub.querySelectorAll('button[data-zone-pick]')).find(b=>b.dataset.zonePick===key)?.focus({preventScroll:true});
+    }
+    hub.querySelectorAll('[data-zone-pick]').forEach(node=>{
+      const selected=node.dataset.zonePick===key;
+      node.setAttribute('aria-pressed',String(selected));
+      node.closest('tr')?.classList.toggle('zone-active',selected);
+    });
+    const map=hub.querySelector('.season-track-map-wrap');
+    if(map){
+      map.querySelector('.zone-caption')?.remove();
+      if(key)map.append(el('span','zone-caption',key));
+    }
+  }
+  document.addEventListener('click',pickZone);
+  document.addEventListener('keydown',pickZone);
+
   async function testingView(year, token) {
     const events = await window.apexTestingEvents(+year);
     if (token !== renderToken) return;
     const days = events.flatMap(event => event.sessions.map(day => ({
       event, day, date:event.session_dates[day].slice(0,10)
     })));
-    if (!days.length) return paint(()=>[empty('No testing dates announced for this season.')]);
+    if (!days.length) return paint(()=>[calendarToolbar(),empty('No testing dates announced for this season.')]);
     const selected = days.find(d=>d.date===state.testDate) ||
       days.filter(d=>d.event.packs?.[d.day] || (+year>=2027 && d.date<=new Date().toISOString().slice(0,10))).at(-1) || days[0];
     const {event, day, date} = selected;
@@ -726,7 +762,13 @@
       choices.append(button);
     }
     const track=event.country==='Bahrain'?'Bahrain International Circuit':event.location==='Barcelona'?'Circuit de Barcelona-Catalunya':event.location;
-    const heading = card(track+' · '+year,events.length>1?weeks:null,choices);
+    const heading=el('section','test-heading');
+    const line=el('div','season-toolbar');
+    line.append(el('h3',null,track+' · '+year));
+    const tools=el('div','season-toolbar test-pickers');
+    if(events.length>1) tools.append(weeks);
+    tools.append(choices);
+    heading.append(line,tools);
     let data;
     if (event.packs?.[day] || (+year>=2027 && Date.parse(event.session_dates[day])<=Date.now())) {
       try {
@@ -736,12 +778,12 @@
       }
     }
     if (token!==renderToken) return;
-    if (!data?.drivers?.length) return paint(()=>[heading,empty(event.private?'Private shakedown window · No public timing feed.':+year<2027 ?
+    if (!data?.drivers?.length) return paint(()=>[calendarToolbar(),heading,empty(event.private?'Private shakedown window · No public timing feed.':+year<2027 ?
       'Calendar only · No recorded laps or telemetry available for this test day.' :
       'Laps and telemetry will appear when this test day is published.')]);
     const link=el('a','season-track-source-link','Open in Session analysis');
     link.href='/apex/session?'+params;
-    heading.append(link);
+    line.append(link);
     const tableFor=(title,headers,rows,note)=>{
       const table=el('table','season-table season-testing-table');
       table.setAttribute('aria-label',title);
@@ -752,7 +794,61 @@
         const tr=rowsBody.insertRow();
         values.forEach(value=>{tr.insertCell().textContent=value??'—';});
       }
-      return card(title,rows.length?wrap(table):empty('No matching laps recorded.'),el('p','season-footnote',note));
+      const frame=wrap(table);
+      const box=card(title,rows.length?frame:empty('No matching laps recorded.'),el('p','season-footnote',note));
+      if (!rows.length) return box;
+      if (title==='Long runs') {
+        const toggle=el('button','season-button','Stint view');
+        const chart=el('div','test-stints');
+        const max=Math.max(...rows.map(r=>r[3]));
+        chart.append(el('small','season-muted','Stint length · median · last three against first three (observed)'));
+        for(const [code,id,tyre,laps,median,change] of rows){
+          const line=el('div','test-stint'), track=el('span'), fill=el('i');
+          fill.style.width=100*laps/max+'%';
+          track.append(fill);
+          line.append(el('b',null,code+' · '+id),el('span',null,tyre),track,el('span',null,laps+' laps'),el('b',null,median),el('span',null,change));
+          chart.append(line);
+        }
+        chart.hidden=true;
+        toggle.setAttribute('aria-pressed','false');
+        toggle.onclick=()=>{
+          chart.hidden=!chart.hidden;
+          frame.hidden=!chart.hidden;
+          toggle.setAttribute('aria-pressed',String(!chart.hidden));
+          toggle.textContent=chart.hidden?'Stint view':'Table view';
+        };
+        frame.before(toggle,chart);
+      }
+      if(title==='Track evolution' && rows.length>1){
+        const strip=el('div','test-trends');
+        const hours=rows.map(r=>parseInt(r[0],10));
+        const x=i=>12+376*(hours[i]-hours[0])/Math.max(1,hours.at(-1)-hours[0]);
+        for(const [column,label] of [[2,'Median lap'],[4,'Track temperature']]){
+          const values=rows.map(r=>{
+            const parts=String(r[column]).split(':');
+            return parts.length===2?60*Number(parts[0])+Number(parts[1]):parseFloat(parts[0]);
+          });
+          const valid=values.filter(Number.isFinite);
+          if(!valid.length)continue;
+          const lo=Math.min(...valid),hi=Math.max(...valid);
+          const y=v=>hi===lo?22:39-34*(v-lo)/(hi-lo);
+          let marks='';
+          values.forEach((v,i)=>{
+            if(!Number.isFinite(v))return;
+            if(Number.isFinite(values[i-1]) && hours[i]-hours[i-1]===1)
+              marks+='<line x1="'+x(i-1)+'" x2="'+x(i)+'" y1="'+y(values[i-1])+'" y2="'+y(v)+'" stroke="currentColor"/>';
+            marks+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="2.4" fill="currentColor"><title>'+esc(rows[i][0]+' · '+rows[i][column])+'</title></circle>';
+          });
+          const caption=el('div',null,label);
+          caption.append(el('small',null,rows[values.indexOf(lo)][column]+' – '+rows[values.indexOf(hi)][column]));
+          strip.append(caption,htmlNode('<svg aria-hidden="true" viewBox="0 0 400 44">'+marks+'</svg>'));
+        }
+        const ticks=el('div','test-hours');
+        rows.forEach((r,i)=>{const t=el('span',null,String(r[0]).slice(0,2));t.style.left=x(i)/4+'%';ticks.append(t);});
+        strip.append(el('small',null,'Hour · UTC'),ticks);
+        frame.before(strip);
+      }
+      return box;
     };
     const power=team=>{
       if (/mercedes|mclaren|williams/i.test(team)) return 'Mercedes';
@@ -809,12 +905,17 @@
       group.append(btn);
     }
     const rows=[...groups].sort((a,b)=>b[1].laps-a[1].laps).map(([key,g])=>[
-      key,g.laps,
-      event.country==='Bahrain'?(g.laps*5.412).toFixed(1):'—',timeText(g.best),g.longest||'—',
+      key,timeText(g.best),g.laps,
+      event.country==='Bahrain'?(g.laps*5.412).toFixed(1):'—',g.longest||'—',
       data.traces?g.traces.length+'/'+g.drivers.length:'—',g.stops||'—',by==='Driver'?data.drivers.find(d=>d.code===key).team:g.drivers.join(' · ')]);
-    const mileage=tableFor('Running by '+by.toLowerCase(),[by,'Timed laps','Est. km','Best','Longest stint','Drivers with traces','Reported retirements',by==='Driver'?'Team':'Drivers'],rows,
+    const mileage=tableFor('Running by '+by.toLowerCase(),[by,'Best','Timed laps','Est. km','Longest stint','Drivers with traces','Reported retirements',by==='Driver'?'Team':'Drivers'],rows,
       'Timed laps exclude deletions. Distance uses the nominal circuit length. Longest stint counts timed flying laps on one stint. Unreported retirements are unknown. Gaps in running do not establish a failure.');
     mileage.querySelector('h3').after(group);
+    const reveal=el('button',null,'Details');
+    reveal.type='button'; reveal.setAttribute('aria-pressed','false');
+    reveal.onclick=()=>reveal.setAttribute('aria-pressed',String(mileage.classList.toggle('show-testing-details')));
+    mileage.classList.add('test-mileage');
+    group.append(reveal);
     const hourly=[...hours].sort(([a],[b])=>a.localeCompare(b)).map(([hour,laps])=>{
       const temp=key=>{
         const readings=laps.map(l=>l.conditions?.[key]).filter(Number.isFinite);
@@ -823,7 +924,7 @@
       const wet=laps.map(l=>l.conditions?.rainfall).filter(v=>typeof v==='boolean');
       return [hour,laps.length,timeText(medianTime(laps.map(l=>l.time))),temp('air_temperature'),temp('track_temperature'),wet.length?wet.some(Boolean)?'Yes':'No':'—'];
     });
-    paint(()=>[heading,mileage,
+    paint(()=>[calendarToolbar(),heading,mileage,
       tableFor('Long runs',['Driver','Stint','Tyre','Laps','Median','Last 3 vs first 3'],runs.sort((a,b)=>b[3]-a[3]),
         'At least six timed flying laps. Median change includes fuel use, traffic and track evolution. It cannot isolate tyre wear.'),
       tableFor('Track evolution',['UTC','Flying laps','Median','Air','Track','Rain'],hourly,
@@ -863,7 +964,7 @@
       return;
     }
     try {
-      if (tab === 'testing') return await testingView(year,token);
+      if (tab === 'schedule' && state.views.schedule === 'testing') return await testingView(year,token);
       // Decorative assets hydrate existing nodes; they must not delay the season's numbers or reset interactions.
       void loadPhotos().then(hydrateImagery);
       if (tab === 'schedule' || tab === 'home') void loadCircuits().then(hydrateImagery);
@@ -1264,9 +1365,9 @@
     if (allIcs) progress.append(allIcs);
     out.push(progress);
     // Views: every round, the rounds still to come, or the completed ones (twenty finished rounds no longer bury the next).
-    const SCHEDULE_VIEWS = [['all', 'All'], ['upcoming', 'To come'], ['done', 'Completed']];
+
     const scheduleView = pageView('schedule', SCHEDULE_VIEWS);
-    const bar = el('div', 'season-toolbar'); bar.append(viewPills('schedule', SCHEDULE_VIEWS, () => paint(() => renderSchedule(data))));
+    const bar = calendarToolbar();
     const search = el('input', 'season-calendar-search');
     search.type = 'search'; search.placeholder = 'Find a Grand Prix'; search.setAttribute('aria-label', 'Find a Grand Prix');
     search.setAttribute('aria-controls', 'seasonCalendarRounds');
@@ -1534,7 +1635,7 @@
         let d = `M${f(c0[0])} ${f(c0[1])}${secondHalf(from)}`;
         for (let i = (from + 1) % n, k = 0; k <= n; i = (i + 1) % n, k++) { if (i === z.i_to) { d += firstHalf(i); break; } d += piece(i); }
         const name = z.zone || `DRS ${z.number ?? ''}`.trim();
-        svg += `<path class="track-zone${mode==='zones'?'':' is-overlay'}" d="${d}"/>`;
+        svg += `<path data-zone-pick="${esc(name)}" tabindex="0" role="button" aria-label="${esc(name)}" aria-pressed="false" class="track-zone${mode==='zones'?'':' is-overlay'}" d="${d}"/>`;
         zoneMarks.push({i: from, cls: 'track-zone-start', tip: `${o.kind === 'drs' ? 'DRS activation' : `Straight mode ${name}`}\n${(z.normal || z).text}${z.length ? `\n${z.ends === 'data gap' ? 'at least ' : ''}${z.length} m flat out · top ${z.top_speed} km/h` : ''}`});
       }
       const points = o?.kind === 'drs' ? (o.detection || []).map(p => ['DRS detection', p]) : o?.overtake ? [['Overtake detection', o.overtake.detection], ['Overtake activation', o.overtake.activation]] : [];
@@ -1579,6 +1680,7 @@
     svg += compassMark(W - 18, 30, 1.2);
     svg += '</svg>';
     const wrapEl = el('div', 'season-track-map-wrap'); wrapEl.append(htmlNode(svg));
+    if(wrapEl.querySelector('[data-zone-pick]'))wrapEl.firstChild.setAttribute('role','group');
     const key = el('div', 'season-track-key');
     const swatch = (cls, label) => { const s = el('span'); s.append(el('i', cls), label); key.append(s); };
     if (mode === 'zones') {
@@ -1648,7 +1750,9 @@
     const tb = el('tbody'), longest = Math.max(1, ...pick.zones.map(z => z.length || 0));
     for (const z of pick.zones) {
       const a = drs ? z : z.normal, tr = el('tr');
-      const chip = el('td'); chip.append(el('span', 'season-zone-chip', drs ? `DRS ${z.number ?? ''}`.trim() : z.zone));
+      const chip = el('td'); chip.append(el('button', 'season-zone-chip', drs ? `DRS ${z.number ?? ''}`.trim() : z.zone));
+      chip.firstChild.dataset.zonePick=chip.textContent;
+      chip.firstChild.setAttribute('aria-pressed','false');
       const act = el('td', 'season-track-act', a?.text || 'n/a');
       if (!drs) act.append(el('small', 'season-muted', z.low?.text ? `Low grip: ${z.low.text}` : 'Unavailable in low grip'));
       // Align measured distances before their bars; the longest zone fills its track.
@@ -2100,7 +2204,7 @@
       countLabel.textContent = upcoming.name === 'Race' ? 'Race in' : `${upcoming.name} in`;
       countValue.textContent = fmtLeft(new Date(upcoming.start) - now());
     };
-    const timer = setInterval(tick, 30000); tick();
+    const timer = setInterval(()=>{tick();refreshClock();}, 30000); tick();
     const title = el('div'); title.append(titleRow, meta);
     top.append(title, count);
     const list = el('ol', 'season-sessions');
@@ -2139,6 +2243,7 @@
       if (li.dataset.state === 'next') name.append(el('em', null, 'Next'));
       const stamp = el('time', null, clock(x)); stamp.dateTime = x.start;
       li.append(name, stamp);
+      li.dataset.weather=done?'observed':'forecast';
       if (done) {
         const observedWet = Number(data.year) === 2026 && next.circuit_id === 'vegas' && x.name === 'Practice 1';
         const w = el('span', 'season-session-weather');
@@ -2166,10 +2271,17 @@
       }
       list.append(li);
     }
+    const nextClock=el('span','next-clock');
+    const refreshClock=()=>{
+      const session=next.sessions.find(x=>sessionEnd(x)>now());
+      nextClock.textContent=session?(Date.parse(session.start)<=now()?'Live · ':'Next · ')+session.name+' · '+clock(session):'';
+    };
+    refreshClock();
     let zoneToggle = null;
     if (offset != null) {
       zoneToggle = el('div', 'season-segment season-zone-toggle'); zoneToggle.setAttribute('role', 'group'); zoneToggle.setAttribute('aria-label', 'Session times');
       const paint = () => {
+        refreshClock();
         list.querySelectorAll('time').forEach((t, i) => { t.textContent = clock(next.sessions[i]); });
         zoneToggle.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.zone === 'track') === trackTime)));
         note.textContent = trackTime ? `Times at the circuit (UTC${offset >= 0 ? '+' : '−'}${Math.abs(offset / 3600)}).` : 'Times in your time zone.';
@@ -2328,7 +2440,10 @@
     }
     const note = el('span', null, 'Times in your time zone.');
     const foot = el('p', 'season-footnote'); foot.append(note, ' Circuit outline and facts: f1-circuits (MIT); history: Jolpica; forecast: Open-Meteo.');
-    if (zoneToggle) top.insertBefore(zoneToggle, count);
+    const timing=el('div','weekend-clock');
+    timing.append(nextClock);
+    if(zoneToggle) timing.append(zoneToggle);
+    top.insertBefore(timing,count);
     hero.append(top, list, body, foot);
     return hero;
   }
@@ -2916,6 +3031,9 @@
       const change=valid?gap(after)-gap(before):race+sprint;
       const parts=['R'+chosenRound+' · '+pair.map(id=>drivers?driverCode(data,id):teamName(data,id)).join(' − '),
         'Race '+signed(race,1)];
+      if(pins.size===2 && after.every(Number.isFinite)){
+        parts[0]='R'+chosenRound+' · '+pair.map((id,i)=>(drivers?driverCode(data,id):teamName(data,id))+' '+after[i]).join(' / ')+' · Gap '+Math.abs(gap(after))+' pts';
+      }
       if(round.sprint.length)parts.push('Sprint '+signed(sprint,1));
       if(valid&&Math.abs(change-race-sprint)>.001)parts.push('Other '+signed(change-race-sprint,1));
       parts.push((valid?'Swing ':'Scored ')+signed(change,1)+' pts');
@@ -2931,6 +3049,7 @@
       if(hit)chosenRound=Number(hit.dataset.syncedRound);
       if(hit||type==='click')updateSwing();
     });
+    layout.addEventListener('pinscleared',updateSwing);
     entrant.addEventListener('change',updateSwing);
     return [controls, layout];
   }
@@ -3109,7 +3228,15 @@
           td.textContent = pts ? String(pts) : ran ? '0' : '';
           if (!pts && ran) td.classList.add('is-zero');
           if (pts) { td.classList.add('is-heat'); td.style.setProperty('--heat', String(.12 + .7 * pts / maxPoints)); td.style.setProperty('--team', teamColour(drivers ? data.drivers[e.id]?.team : e.id)); }
-          td.title = `${r.name}: ${pts} point${pts === 1 ? '' : 's'}`;
+          td.title = ran || pts ? `${r.name}: ${pts} point${pts === 1 ? '' : 's'}` : '';
+
+        }
+        if(!td.textContent.trim()){
+          const entered=r.race.some(x=>drivers?x.driver===e.id:x.team===e.id);
+          td.classList.add('result-empty');
+          td.textContent=entered?'—':'NE';
+          td.title=r.name+(entered?' · Not measured':' · No result entry');
+          td.classList.add('season-muted');
         }
         tr.append(td);
       }
@@ -3124,7 +3251,10 @@
       tb.append(tr);
     }
     t.append(tb);
-    return wrap(t);
+    const frame=wrap(t);
+    const statusKey=el('caption','season-muted','NE · no result entry   — · not measured   DNF · retired');
+    t.prepend(statusKey);
+    return frame;
   }
 
   // Hover or focus previews an entrant. Leaving the layout restores the explicit selection.
@@ -3159,6 +3289,7 @@
       if (!scope.isConnected) { document.removeEventListener('keydown', clearPins); return; }
       if (event.key !== 'Escape' || !pinned.size || event.defaultPrevented || event.target.closest?.('dialog, [popover], input, select, textarea')) return;
       pinned.clear(); current = null; highlight();
+      scope.dispatchEvent(new Event('pinscleared'));
     };
     document.addEventListener('keydown', clearPins);
     scope.addEventListener('pointerover', event => highlight(idOf(event.target)));
@@ -3687,8 +3818,11 @@
       const trendMax = Math.max(0.2, ...rows.flatMap(r => r.secs.map(([, v]) => v)));
       const trendRounds = done.map(r => r.round);
       const tbl = el('table', 'season-table season-form');
+      tbl.createCaption().append('Earlier rounds ×'+ROLLING_DECAY+' each · Move since previous round');
       const head = el('tr');
       head.append(el('th', 'num', '#'), el('th', null, 'Driver'), el('th', null, 'Rolling, s'), el('th', 'num', 'Season'), el('th', null, 'Trend'), el('th', 'num', 'Move'));
+      head.children[2].title='Recent rounds weighted more heavily · ◆ quickest';
+      head.children[5].title='Rank movement since the previous round';
       head.children[3].title = 'Plain average over the season, seconds per lap';
       const thead = el('thead'); thead.append(head); tbl.append(thead);
       const tb = el('tbody');
@@ -3697,16 +3831,17 @@
         const bar = el('span', 'season-form-bar'); bar.style.setProperty('--w-n', (r.roll / worst).toFixed(3)); bar.style.setProperty('--team', colour);
         const cell = el('td', 'season-form-pace'); cell.title = `On average +${r.raw.toFixed(3)} s (+${r.pct.toFixed(2)}%) to each round’s quickest, weighted to recent rounds (${r.n} rounds)${r.dropped.length ? `
 Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFixed(2)}%`).join(', ')}` : ''}`;
-        cell.append(el('b', null, r.roll < 0.0005 ? 'quickest' : `+${r.roll.toFixed(3)}`), bar);
+        cell.append(el('b', null, r.roll < 0.0005 ? '◆ 0.000' : `+${r.roll.toFixed(3)}`), bar);
         const trend = el('td', 'season-form-trend'); trend.append(sparkline(r.secs, trendRounds, trendMax, colour));
         trend.title = [`${driverCode(data, r.id)} · gap to each round’s quickest`, ...r.secs.map(([n, v]) => `${code(n)}  ${v < 0.0005 ? 'quickest' : '+' + v.toFixed(3) + ' s'}`)].join('\n');
         trend.setAttribute('aria-label', trend.title);
+        cell.setAttribute('aria-label',r.roll<0.0005?'Quickest':cell.textContent);
         const move = el('td', `num season-form-move${r.move > 0 ? ' is-up' : r.move < 0 ? ' is-down' : ''}`, r.move > 0 ? `▲${r.move}` : r.move < 0 ? `▼${-r.move}` : '–');
         const name = el('td'), driver = who(data, r.id, {team: false});
         driver.append(el('strong', 'form-code', driverCode(data, r.id)));
         driver.setAttribute('aria-label', driverName(data, r.id));
         name.append(driver);
-        tr.append(el('td', 'num season-muted', String(i + 1)), name, cell, el('td', 'num', r.season < 0.0005 ? 'quickest' : `+${r.season.toFixed(3)}`), trend, move);
+        tr.append(el('td', 'num season-muted', String(i + 1)), name, cell, el('td', 'num', r.season < 0.0005 ? '◆ 0.000' : `+${r.season.toFixed(3)}`), trend, move);
         tb.append(tr);
       });
       tbl.append(tb);
@@ -4131,6 +4266,10 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
         if (cls.includes('is-right')) cell.prepend(r); else cell.append(r);
         return cell;
       };
+      if (better===0 && va!=null && vb!=null) {
+        bar.classList.add('is-tied');
+        name.append(el('small','tie-label','Equal'));
+      }
       row.append(valueCell(va, `season-h2h-value${better < 0 ? ' is-better' : ''}`), name,
         valueCell(vb, `season-h2h-value is-right${better > 0 ? ' is-better' : ''}`), bar);
       rows.append(row);
@@ -4731,6 +4870,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
           drill.setAttribute('aria-label', td.title); td.replaceChildren(drill);
           drill.addEventListener('click', () => { state.team = t; state.type = ''; delete state.views.upgrades; state.expandedUpdate = r; repaint(); requestAnimationFrame(() => document.querySelector(`#seasonHub .season-update-group[data-round="${r}"]`)?.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})); });
         }
+        if(!n){td.textContent='—';td.title='No development reported';td.classList.add('season-muted');}
         tr.append(td);
       }
       for (const r of ahead) tr.append(upcomingCell(r));
@@ -5059,7 +5199,11 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
           const {first, n} = cell(h, g), td = el('td', 'num');
           if (first != null && first > 0) { td.textContent = num(first); td.classList.add('is-first'); td.title = `${h.round_name}: starting total, ${num(first)} elements${perCar ? ' per car' : ''} (the first FIA table listing ${who_})`; }
           else if (n > 0) { td.textContent = num(n); td.classList.add('is-heat'); td.style.setProperty('--team', 'var(--ui-accent)'); td.style.setProperty('--heat', String(.15 + .7 * n / maxNew)); td.title = `${h.round_name}: ${num(n)} new element${n === 1 ? '' : 's'}${perCar ? ' per car' : ''}`; }
-          else td.title = `${h.round_name}: no new elements`;
+          else {
+            td.textContent='—';
+            td.title=h.round_name+' · No new elements reported';
+            td.classList.add('season-muted');
+          }
           tr.append(td);
         });
         for (const r of ahead) tr.append(upcomingCell(r));

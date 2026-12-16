@@ -1,6 +1,6 @@
 # Pre-season testing
 
-Season → Testing selects a season, week and day. Session analysis lists testing before R1. Load the second day on the same circuit to retain compared laps from the first. The week and day belong to the comparison identity. The Barcelona private window in 2026 does not change Bahrain's week numbering.
+Season → Calendar → Testing selects a season, week and day. Session analysis lists testing before R1. Load the second day on the same circuit to retain compared laps from the first. The week and day belong to the comparison identity. The Barcelona private window in 2026 does not change Bahrain's week numbering.
 
 ## Coverage and sources
 

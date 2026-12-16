@@ -2111,7 +2111,7 @@
 :root[data-skin="linear"] .lap-diagnostic .diagnostic-dot { display:inline-block; height:8px; width:8px; border-radius:50%; }
 :root[data-skin="linear"] .lap-diagnostic output { display:block; min-height:18px; font-variant-numeric:tabular-nums; }
 :root[data-skin="linear"] .lap-diagnostic circle:focus-visible { stroke:var(--ui-label); stroke-width:2px; }
-:root[data-skin="linear"] .lap-diagnostic svg { display: block; width: 100%; max-width: 660px; }
+:root[data-skin="linear"] .lap-diagnostic svg { display: block; width: 100%; max-width: 420px; }
 :root[data-skin="linear"] .step-strip { display: flex; overflow-x: auto; gap: 2px; padding-block: 6px; }
 :root[data-skin="linear"] .step-strip button { flex: 1 0 68px; height: auto; padding: 4px; display: grid; gap: 4px; font-size: 12px; background: var(--ui-control); border-radius: 6px; }
 :root[data-skin="linear"] .step-strip button:hover { background: var(--ui-selected); }
@@ -3423,3 +3423,30 @@
 :root[data-skin="linear"] .trace-range[open] { padding-block:6px; }
 :root[data-skin="linear"] .trace-overview { margin-block:6px; }
 :root[data-skin="linear"] body.chart-capturing .trace-range { display:none; }
+
+:root[data-skin="linear"] .time-summary-disclosure[open] .compact-split {display:none}
+:root[data-skin="linear"] .compact-split {display:block;font-size:12px;font-weight:450;color:var(--ui-secondary);font-variant-numeric:tabular-nums}
+:root[data-skin="linear"] #timeSummary .data-trust-note {display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 10px;font-size:12px}
+:root[data-skin="linear"] #timeSummary .data-trust-note span:not(.explanation-only) {font-variant-numeric:tabular-nums}
+:root[data-skin="linear"] #sessionOverview .session-summary-table :is(td,th):nth-child(-n+4) {padding-inline:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:760px){
+ :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) {display:grid;grid-template-columns:1fr auto auto;gap:4px;align-items:center}
+ :root[data-skin="linear"] #charts .trace-chart-actions {display:contents}
+ :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 {display:block;font-size:13px;line-height:16px;white-space:nowrap}
+ :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 small {display:block;font-size:11px;line-height:12px;margin:0}
+ :root[data-skin="linear"] #charts .trace-zoom-cluster:not(.delta-zoom-cluster) {display:contents}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools {display:flex;gap:1px;grid-area:1/2}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools button {min-width:24px;width:24px;padding:0}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools .trace-reset {width:38px;font-size:11px}
+ :root[data-skin="linear"] #charts .trace-chart-actions > .trace-display-menu:not(.trace-capture-menu) {grid-area:1/3}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-zoom-readout {grid-area:2/1;padding:0;border:0;font-size:11px}
+}
+@media(prefers-reduced-motion:no-preference) {
+ :root[data-skin="linear"] :is(.season-segment,.season-view-pills,.live-tower-mode) button {transition:background-color 120ms ease,color 100ms ease}
+ :root[data-skin="linear"] details[open] > .trace-settings {animation:apex-menu-in 120ms ease-out}
+ @keyframes apex-menu-in {from {opacity:0}to {opacity:1}}
+}
+:root[data-skin="linear"] #seasonHub .season-view-pills {
+  --lin-pill-selected-ring: color-mix(in srgb,var(--ui-accent) 68%,var(--ui-border-strong));
+  --lin-pill-selected: color-mix(in srgb,var(--ui-accent) 16%,var(--ui-selected));
+}

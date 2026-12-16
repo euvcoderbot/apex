@@ -48,7 +48,12 @@
   // Session summary: every driver in one table. Representative laps are timed, not in/out laps and within 107% of that
   // driver's best (a lap behind a safety car or in traffic is not their pace). Consistency is the spread of the middle half
   // of those laps (interquartile range): smaller is steadier.
-  let timeSummaryOpen = true;    // Where the time went starts open; folding it holds while laps change.
+  const compactPhone=typeof matchMedia==='function'?matchMedia('(max-width: 700px)'):null;
+  let timeSummaryOpen;
+  compactPhone?.addEventListener?.('change',()=>{
+    const details=document.querySelector('#timeSummary .time-summary-disclosure');
+    if(details && timeSummaryOpen===undefined)details.open=!compactPhone.matches;
+  });
   const summarySortLabels = {best: 'Best', ideal: 'Ideal', spread: 'Consistency', trap: 'Trap km/h', median: 'Median', clean: 'Clean', laps: 'Laps', stints: 'Stints'};
   let summarySort = {key: 'best', descending: false};
   function sessionSummary() {
@@ -82,7 +87,7 @@
         labels[key] = rounds.length ? phaseLabel(key) : key.toUpperCase();
         top[key] = best(key);
       }
-      labels.gap = rounds.length ? 'Round gap' : 'Gap';
+      labels.gap = rounds.length ? 'Phase gap' : 'Gap';
       labels.left = 'To ideal';
       for (const row of rows) {
         row.gap = !rounds.length ? row.best - lead : rounds.includes(row.phase) ? row.best - top[row.phase] : null;
@@ -133,7 +138,7 @@
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
       ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}`}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="session-summary-note">${qualifying ? 'Ranked by fastest lap across qualifying. ' + (rounds.length ? 'Round gap compares that lap with the fastest in the same round. ' : '') : ''}Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">${qualifying ? 'Ideal combines personal best sectors. To ideal shows seconds left across multiple complete laps.' : `Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).`}</span></p></section>`;
+      <p class="session-summary-note">${qualifying ? 'Ranked by fastest lap across qualifying. ' + (rounds.length ? 'Phase gap compares that lap with the fastest in the same qualifying phase. ' : '') : ''}Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">${qualifying ? 'Ideal combines personal best sectors. To ideal shows seconds left across multiple complete laps.' : `Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).`}</span></p></section>`;
   }
 
   function readout(rows) {
@@ -677,7 +682,7 @@
       if (!samples?.length || lap.real?.out_lap || loaded[0].real?.out_lap) return [];
       const parts = timeBreakdown(reference, samples, zones);
       if (!parts.length) return [];
-      const explain = part => ({...part, why: gapIn(zones[part.index], [loaded[0], lap]) ? ['gap in the car data here: read with care']
+      const explain = part => ({...part, why: gapIn(zones[part.index], [loaded[0], lap]) ? ['⚠ Data gap']
         : sectionReasons(reference, samples, zones[part.index], totalDistance).filter(reason => reason.good === part.delta < 0).slice(0, 2).map(reason => reason.text)});
       const losses = parts.filter(p => p.delta > 0.005).sort((a, b) => b.delta - a.delta).slice(0, 3).map(explain);
       const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3).map(explain);
@@ -743,15 +748,16 @@
       const where = !place ? '' : /^(before|after) /.test(place) ? ` ${place}` : place.includes('–') ? ` on ${place}` : ` at ${place}`;
       return `${lapName(lap)} L${lap.lap} ${gap.interval.toFixed(1)} s${where}`;
     }));
-    const trust = gapNotes.length ? `<p class="data-trust-note" role="note"><b>Gaps in the car data</b> ${esc(gapNotes.join(' · '))}. Traces are dashed across them; a brake point or slowest point inside may be missed.</p>` : '';
-    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went</summary><div class="time-summary-cards">${cards.join('')}</div>${lapDiagnostics(loaded,zones,totalDistance,gapIn)}<p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    const compact = readouts.map(({lap,corners,straights})=>`<span class="compact-split">${esc(lapName(lap))} L${lap.lap} · Corners ${signedS(corners)} · Straights ${signedS(straights)}</span>`).join('');
+    const trust = gapNotes.length ? `<p class="data-trust-note" role="note"><b>⚠ Data gaps · dashed trace</b> ${gapNotes.map(note=>'<span>'+esc(note)+'</span>').join(' ')}<span class="explanation-only">A brake point or minimum may be missed.</span></p>` : '';
+    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went${compact}</summary><div class="time-summary-cards">${cards.join('')}</div>${lapDiagnostics(loaded,zones,totalDistance,gapIn)}<p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
     if (root.dataset.summaryHtml !== html) {
       root.dataset.summaryHtml = html;
       root.innerHTML = html;
       const disclosure = root.querySelector('.time-summary-disclosure');
       if (disclosure) {
-        disclosure.open = timeSummaryOpen;
-        disclosure.addEventListener('toggle', event => { if (event.target.isConnected) timeSummaryOpen = event.target.open; });
+        disclosure.open = timeSummaryOpen ?? !compactPhone?.matches;
+        disclosure.querySelector('summary').addEventListener('click',()=>{timeSummaryOpen=!disclosure.open;});
       }
     }
   }

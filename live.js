@@ -123,7 +123,7 @@
           <button type="button" class="live-button" data-live="rewind" aria-label="Back 30 seconds">−30 s</button>
           <input class="live-progress" data-live="progress" type="range" min="0" max="0" step="any" value="0" aria-label="Replay position">
           <button type="button" class="live-button" data-live="forward" aria-label="Forward 30 seconds">+30 s</button>
-          <output data-live="elapsed" class="live-elapsed"></output>
+          <span class="live-clock"><span data-live="transportStatus"></span><output data-live="elapsed" class="live-elapsed"></output></span>
           <select data-live="jumpLap" aria-label="Jump to a lap"></select>
           <select id="liveSpeed" data-live="speed" aria-label="Replay speed"></select>
         </div>
@@ -770,6 +770,9 @@
       if (pause.textContent !== label) pause.textContent = label;
       pause.disabled = !source.duration;
       const speed = $(page, 'speed');
+      const transport=$(page,'transportStatus');
+      const status=source.error?'Replay error':source.ended?'Replay ended':paused?'Replay paused':running?'Replay playing':'Replay ready';
+      if(transport.textContent!==status)transport.textContent=status;
       const playbackSpeed = replayQueued?.speed ?? source.speed;
       if (SPEEDS.includes(playbackSpeed) && Number(speed.value) !== playbackSpeed) {
         speed.value = String(playbackSpeed);
@@ -950,6 +953,13 @@
         const sector = d.sectors?.[i];
         const previousS3 = i === 2 && !sector?.time && sector?.previous_time;
         timeCell(row, previousS3 || sector?.time, previousS3 ? {} : sector);
+        if(previousS3)row.lastChild.classList.add('previous-split');
+        else if(!sector?.time){
+          const started=sector?.segments?.some(status=>MINI[status] && MINI[status]!=='none');
+          row.lastChild.textContent=started?'…':'—';
+          row.lastChild.title=started?'Sector in progress':'No sector time';
+          row.lastChild.classList.add('split-pending');
+        }
         if (previousS3) {
           row.lastChild.title = 'Last completed sector 3';
           row.lastChild.firstChild?.remove();

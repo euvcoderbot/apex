@@ -36,9 +36,16 @@ for(const width of [1440,390]) for(const theme of ['light','dark']){
     await isolate(page);
     await page.setViewportSize({width,height:850});
     await page.addInitScript(value=>localStorage.setItem('apex-theme',value),theme);
-    await page.goto('/apex/season/testing?year=2026');
+    await page.goto('/apex/season/schedule?year=2026');
+    await page.getByRole('button',{name:'Testing',exact:true}).click();
+    await expect(page).toHaveURL(/part=testing/);
     await page.getByRole('button',{name:'Power unit',exact:true}).click();
     await expect(page.getByText('Running by power unit')).toBeVisible();
+    if(width===1440){
+      const icons=page.locator('[data-season-tab] svg path');
+      await expect(page.locator('[data-season-tab="testing"]')).toHaveCount(0);
+      expect(await icons.evaluateAll(paths=>paths.every(path=>path.getTotalLength()>0))).toBe(true);
+    }
     await expect(page.locator('.season-testing-table')).toHaveCount(3);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(await page.locator('.season-testing-table td').evaluateAll(cells=>cells.filter(c=>c.scrollWidth>c.clientWidth+1).length)).toBe(0);

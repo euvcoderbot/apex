@@ -99,11 +99,11 @@
       categoryList.dataset.signature=signature;
       const rows=sources.map(tab=>{
         const key=tab.dataset.performanceMetric,[,title,description]=metrics[key]||['',tab.textContent.trim(),''];
-        const row=document.createElement('button');row.type='button';row.className='category-tab';row.dataset.sidebarMetric=key;row.setAttribute('aria-label',title);row.title=description;row.disabled=tab.disabled;
+        const row=document.createElement('button');row.type='button';row.className='category-tab';row.dataset.sidebarMetric=key;row.title=description;row.disabled=tab.disabled;
         row.id='category-tab-'+key;row.setAttribute('role','tab');row.setAttribute('aria-controls','performanceMetricPanel');
         row.insertAdjacentHTML('afterbegin',`<svg class="ui-symbol category-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${categoryIcons[key]||''}</svg>`);
         const label=document.createElement('span');label.className='category-label';label.textContent=title;
-        const short=document.createElement('span');short.className='category-short';short.setAttribute('aria-hidden','true');short.textContent=shortTitles[key]||title;
+        const short=document.createElement('span');short.className='category-short';short.textContent=shortTitles[key]||title;
         row.append(label,short);
         return row;
       });

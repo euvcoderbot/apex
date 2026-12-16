@@ -10,6 +10,7 @@ export type BarChartOptions = {
   preserveSignedValues?: boolean; invertBest?: boolean;
   /** Describe zero for a signed comparison whose values already have a benchmark. */
   benchmark?: string;
+  sharedDomain?: [number,number];
   /** Row key holding a [low, high] range for the value (same units, before rebasing): drawn as a whisker. */
   intervalKey?: string;
   evidenceSummary?: string;
@@ -31,31 +32,9 @@ function evidenceNote(rows: {evidenceLabel?: string}[]) {
  * renderHorizontalBarChart in car-performance.js: same scaling, rebasing to
  * the best entrant, and unranked rows for missing values (never zero).
  */
-export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartOptions}) {
-  const explanations = useExplanations();
-  const {title = '', subtitle = '', valueKey = 'value', labelKey = 'team', colorKey = 'color', unit = '%', digits = 3,
-    signedValue = true, zeroBaseline = true, preserveSignedValues = false, invertBest = false, intervalKey, perLapSeconds = null,
-    evidenceSummary} = options;
-  // A long unit ('% of lap') is said once, under the title; each value carries only its short form ('%').
-  const shortUnit = unit.replace(/ of .*$/, ''), unitNote = shortUnit !== unit ? unit : '';
-  const evidence = evidenceNote(rows || []);
+export function barDomain(rows: Row[], options: BarChartOptions) {
+  const {valueKey='value',signedValue=true,zeroBaseline=true,preserveSignedValues=false,invertBest=false,intervalKey}=options;
   const valid = (rows || []).filter(r => r && finite(r[valueKey] as number)).map((r): Row & {chart: number} => ({...r, chart: 0}));
-  const missing = (rows || []).filter(r => r && !finite(r[valueKey] as number));
-  const unranked = missing.map((r, i) => (
-    <div key={'missing' + i} className="performance-bar-row is-unranked" title={explanations ? r.missingReason : undefined}
-      role="img" data-chart-value={`${title}:${String(r[labelKey] || r.team || r.name || '')}`} tabIndex={!valid.length && i === 0 ? 0 : -1}
-      aria-label={`${String(r.displayName || r.team || r.name || r[labelKey] || '')} Unranked`} aria-description={explanations && r.missingReason ? r.missingReason : undefined}>
-      <div className="performance-bar-label"><TeamLabel team={r} /></div>
-      <div className="performance-bar-track" />
-      <span className="performance-bar-val">Unranked</span>
-    </div>
-  ));
-  if (!valid.length) return missing.length ? (
-    <div className="performance-chart-card"><h4 className="perf-chart-heading">{title}</h4>
-      {evidenceSummary ? <p className="performance-quality-status" data-inline-evidence="">{evidenceSummary}</p> : null}
-      <div className="performance-bars">{unranked}</div></div>
-  ) : null;
-
   const values = valid.map(r => r[valueKey] as number);
   // Whiskers move with the bar: shifted to best when rebased, or kept exact when preserving signed / raw units.
   const range = (r: Row, shift: number, clampZero: boolean): [number, number] | null => {
@@ -82,6 +61,36 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
   const ends = [...ranges.values()];
   const lo = Math.min(zeroBaseline ? 0 : barLo, barLo, ...ends.map(w => Math.max(w[0], barLo - reach)));
   const hi = Math.max(lo + 0.001, barHi, ...ends.map(w => Math.min(w[1], barHi + reach)), preserveSignedValues ? 0 : -Infinity);
+  return {lo,hi,ranges,valid,ends};
+}
+
+export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartOptions}) {
+  const explanations = useExplanations();
+  const {title = '', subtitle = '', valueKey = 'value', labelKey = 'team', colorKey = 'color', unit = '%', digits = 3,
+    signedValue = true, preserveSignedValues = false, perLapSeconds = null,
+    evidenceSummary} = options;
+  // A long unit ('% of lap') is said once, under the title; each value carries only its short form ('%').
+  const shortUnit = unit.replace(/ of .*$/, ''), unitNote = shortUnit !== unit ? unit : '';
+  const evidence = evidenceNote(rows || []);
+  const computed=barDomain(rows,options), {valid}=computed;
+  const missing = (rows || []).filter(r => r && !finite(r[valueKey] as number));
+  const unranked = missing.map((r, i) => (
+    <div key={'missing' + i} className="performance-bar-row is-unranked" title={explanations ? r.missingReason : undefined}
+      role="img" data-chart-value={`${title}:${String(r[labelKey] || r.team || r.name || '')}`} tabIndex={!valid.length && i === 0 ? 0 : -1}
+      aria-label={`${String(r.displayName || r.team || r.name || r[labelKey] || '')} Unranked`} aria-description={explanations && r.missingReason ? r.missingReason : undefined}>
+      <div className="performance-bar-label"><TeamLabel team={r} /></div>
+      <div className="performance-bar-track" />
+      <span className="performance-bar-val">Unranked</span>
+    </div>
+  ));
+  if (!valid.length) return missing.length ? (
+    <div className="performance-chart-card"><h4 className="perf-chart-heading">{title}</h4>
+      {evidenceSummary ? <p className="performance-quality-status" data-inline-evidence="">{evidenceSummary}</p> : null}
+      <div className="performance-bars">{unranked}</div></div>
+  ) : null;
+
+  const {ranges,ends,lo: localLo,hi: localHi}=computed;
+  const lo=options.sharedDomain?.[0] ?? localLo, hi=options.sharedDomain?.[1] ?? localHi;
   const span = Math.max(0.0001, hi - lo);
   const zero = (-lo / span) * 100;
 

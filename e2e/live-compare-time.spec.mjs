@@ -45,7 +45,7 @@ test('Live Compare explains where the time went between the compared laps', asyn
   for (const code of ['NOR', 'PIA']) await page.locator('[data-live="chartDrivers"] button', {hasText: code}).click();
   const frame = page.frameLocator('iframe.live-telemetry-frame');
   const summary = frame.locator('#timeSummary');
-  await expect(summary.locator('.time-summary-disclosure > summary')).toHaveText('Where the time went', {timeout: 20000});
+  await expect(summary.locator('.time-summary-disclosure > summary')).toHaveText(/^Where the time went.*Corners [^·]+· Straights /, {timeout: 20000});
   const worst = summary.locator('.is-loss [data-inspect-zone]').first();
   await expect(worst).toContainText(`T${corner}`);
   await expect(summary.locator('.is-loss .time-summary-why').first()).toContainText('slower at the slowest point');

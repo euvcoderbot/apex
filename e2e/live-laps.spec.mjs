@@ -92,6 +92,10 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     await expect(mode).toHaveAttribute('aria-pressed', 'true');
     const thirdSector = tower.locator('tr[data-number="3"] td').nth(8);
     await expect(thirdSector).toContainText(name === 'Best sectors' ? '30.850' : '31.000');
+    if(name==='Current sectors'){
+      await expect(thirdSector).toHaveClass(/previous-split/);
+      await expect(tower.locator('tr[data-number="3"] td').nth(6)).toContainText('—');
+    }else await expect(thirdSector).not.toHaveClass(/previous-split/);
   }
   await expect(page.getByText('Pit lane open', {exact:true})).toBeVisible();
   const retryConnection = page.getByRole('button', {name:'Retry connection'});

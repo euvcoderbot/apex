@@ -92,7 +92,7 @@ test('driver summary sorts the same field and toggles a fastest lap', async ({pa
   const errors = await loaded(page);
   await page.getByRole('button', {name: 'Driver summary', exact: true}).click();
   const table = page.getByRole('region', {name: 'Session summary'});
-  for (const title of ['Q1', 'Q2', 'Q3', 'Round gap', 'To ideal']) {
+  for (const title of ['Q1', 'Q2', 'Q3', 'Phase gap', 'To ideal']) {
     const sort = table.getByRole('button', {name: new RegExp('^' + title)});
     await sort.click();
     await expect(table.locator('th[aria-sort]')).toContainText(title);
@@ -399,7 +399,7 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
   }
   // Where the time went sits above the traces, open, with each line's reason from the two laps.
   await expect(page.locator('#telemetryContent > #timeSummary + .telemetry-analysis-grid')).toHaveCount(1);
-  await expect(page.locator('#timeSummary .time-summary-disclosure > summary')).toHaveText('Where the time went');
+  await expect(page.locator('#timeSummary .time-summary-disclosure > summary')).toHaveText(/^Where the time went.*Corners [^·]+· Straights /);
   await expect(page.locator('#timeSummary details.time-summary-disclosure')).toHaveAttribute('open', '');
   await expect(action).toBeVisible();
   const summary = page.locator('#timeSummary');

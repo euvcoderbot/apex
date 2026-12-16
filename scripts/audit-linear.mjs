@@ -137,7 +137,7 @@ const LAYOUT = () => {
 
 const session = async page => {
   await isolate(page); await replayFixture(page, 'session-view.json.gz');
-  await page.goto(origin + '/apex?year=2026'); await page.waitForSelector('#gp option', {state: 'attached'});
+  await page.goto(origin + '/apex?year=2026'); await page.waitForSelector('#gp option[value="16"]', {state: 'attached'});
   await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); }; set('gp', '16'); set('session', 'Qualifying'); });
   await page.evaluate(() => document.getElementById('loadSession').click());
   await page.waitForFunction(() => document.querySelectorAll('#driverPills button').length > 4, null, {timeout: 60000});

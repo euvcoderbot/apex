@@ -239,7 +239,7 @@ test('speed view: cornering evidence, straight-line pills and pending charts', (
   assert.equal((flat.match(/High-speed: rank 1 of 2/g)||[]).length,4);
   const small = balance([.003,0]);
   assert.match(small,/High-speed deficit .s./);
-  assert.match(small,/>0.003<\/text>/);
+  assert.match(small,/>\+0\.003<\/text>/);
   assert.equal((small.match(/corner-scatter-pt/g)||[]).length,2);
   const straight = render(views.SpeedView, {...head, retry: 0, metric: 'straight', pill: 'energy', note: 'n', events,
     pills: [{key: 'straight', label: 'Speed', hint: 'a'}, {key: 'energy', label: 'Energy', hint: 'b'}], chart: {title: 'Energy', rows: [{...team, value: 2}], options: {unit: ' km/h', digits: 0}}});
