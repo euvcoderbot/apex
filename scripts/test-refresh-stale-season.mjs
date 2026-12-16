@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {lacksMinis, staleWork} from './refresh-stale-season.mjs';
+
+const lap = extra => ({lap: 3, time: 92.1, ...extra});
+test('a session lacks minis only when it has laps and none carries the field', () => {
+  assert.equal(lacksMinis({drivers: [{laps: [lap({})]}]}), true);
+  assert.equal(lacksMinis({drivers: [{laps: [lap({}), lap({minis: null})]}]}), false);
+  assert.equal(lacksMinis({drivers: [{laps: [lap({minis: [[2049]]})]}]}), false);
+  assert.equal(lacksMinis({drivers: []}), false);
+});
+
+test('stale sessions and retired backend results are grouped per event of the season', async () => {
+  const files = {old: {drivers: [{laps: [lap({})]}]}, fresh: {drivers: [{laps: [lap({minis: null})]}]}};
+  const index = {sourceRevision: 'S', backendRevision: 'B', entries: {
+    '/api/session?gp=Bahrain+Grand+Prix&round=4&session=Qualifying&year=2026': {file: 'old'},
+    '/api/session?gp=Bahrain+Grand+Prix&round=4&session=Practice+1&year=2026': {file: 'old'},
+    '/api/session?gp=Bahrain+Grand+Prix&round=4&session=Race&year=2026': {file: 'fresh'},
+    '/api/performance?gp=Bahrain+Grand+Prix&session=Q&year=2026': {file: 'x', backendRevision: 'old-backend'},
+    '/api/performance?gp=Singapore+Grand+Prix&session=Q&year=2026': {file: 'x'},
+    '/api/session?gp=Singapore+Grand+Prix&round=18&session=Race&year=2026': {file: 'fresh', sourceRevision: 'unknown'},
+    '/api/session?gp=Bahrain+Grand+Prix&round=4&session=Race&year=2025': {file: 'old'},
+    '/api/qualifying-corners?gp=Monaco+Grand+Prix&subject=team&year=2026': {file: 'x', measurementRevision: 'old'},
+  }};
+  const compatible = (family, stored) => stored === {sourceRevision: 'S', backendRevision: 'B'}[family];
+  const work = await staleWork({index, year: 2026, payload: entry => files[entry.file], compatible, rounds: {'Singapore Grand Prix': 18}});
+  assert.deepEqual(work, [
+    {gp: 'Bahrain Grand Prix', round: 4, sessions: ['Practice 1', 'Qualifying'], backend: true},
+    {gp: 'Singapore Grand Prix', round: 18, sessions: ['Race'], backend: false},
+  ]);
+  assert.deepEqual(await staleWork({index, year: 2026, gp: 'Singapore Grand Prix', payload: entry => files[entry.file], compatible}),
+    [{gp: 'Singapore Grand Prix', round: 18, sessions: ['Race'], backend: false}]);
+});
