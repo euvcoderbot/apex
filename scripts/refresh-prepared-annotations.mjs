@@ -20,11 +20,14 @@ if(process.argv.includes('--fetch-missing-controls')){
     if(!Number.isSafeInteger(item.session)||item.session<=0)throw Error('Invalid metadata session');
     const url=`https://api.openf1.org/v1/race_control?session_key=${item.session}`;
     const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+    // OpenF1 answers 404 when a session has no race-control messages: leave that session as it is and annotate the rest.
+    if(response.status===404){console.warn('No race-control metadata published for session '+item.session+'; left unannotated.');continue;}
     if(!response.ok)throw Error('Race-control metadata HTTP '+response.status);
     const bytes=Buffer.from(await response.arrayBuffer());
     if(bytes.length>1024*1024)throw Error('Race-control metadata exceeds budget');
     const rows=JSON.parse(bytes);
-    if(!Array.isArray(rows)||!rows.length||rows.some(row=>Number(row.session_key)!==item.session))throw Error('Wrong race-control session');
+    if(Array.isArray(rows)&&!rows.length){console.warn('No race-control metadata published for session '+item.session+'; left unannotated.');continue;}
+    if(!Array.isArray(rows)||rows.some(row=>Number(row.session_key)!==item.session))throw Error('Wrong race-control session');
     const name=createHash('sha256').update(url).digest('hex')+'.json.gz';
     await atomicBytes(path.join(os.homedir(),'apex-data/openf1',name),gzipSync(bytes,{level:9}));
     console.log('Retained race-control metadata only: '+item.session);
