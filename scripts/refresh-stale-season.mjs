@@ -5,6 +5,10 @@
 //   node scripts/refresh-stale-season.mjs --year 2026 --gp "Singapore Grand Prix"   # one event
 //   node scripts/refresh-stale-season.mjs --no-publish     # refresh only
 //   node scripts/refresh-stale-season.mjs --refresh        # also redownload OpenF1 streams (source corrections)
+//   node scripts/refresh-stale-season.mjs --publish-only   # skip the recomputation; drop retired results and publish
+//
+// Before publishing, results no current policy accepts (any season) are dropped from the capture index and listed: the
+// browser already ignores them, and the release gate refuses to upload an index that still holds them.
 //
 // Two kinds of staleness, each fixed by the pipeline that already prepares a weekend:
 // - Session summaries captured before the per-lap "minis" field existed (F1 mini-sector statuses, c181faaa): the lap
@@ -32,6 +36,27 @@ export function lacksMinis(payload) {
   return laps.length > 0 && !laps.some(lap => lap && Object.hasOwn(lap, 'minis'));
 }
 
+// The release gate's family for a capture key (scripts/check-release.mjs).
+export const captureFamily = key => /^\/api\/(events|session)\?/.test(key) ? 'sourceRevision'
+  : /^\/api\/(qualifying|race)-corners\?/.test(key) ? 'measurementRevision' : 'backendRevision';
+const raceResult = url => url.pathname === '/api/performance' && ['r', 'race'].includes((url.searchParams.get('session') || '').toLowerCase());
+
+// Entries the browser and the release gate both refuse: a calculation revision the snapshot policy no longer accepts,
+// or a race result without current retirement labels. They serve nothing, and one of them blocks every upload.
+// Session and calendar captures are never dropped here (a refused one is reported by the gate instead).
+export async function retiredEntries({index, payload, compatible}) {
+  const top = Object.fromEntries(['sourceRevision', 'backendRevision', 'measurementRevision'].map(k => [k, index[k]]));
+  const retired = [];
+  for (const [key, raw] of Object.entries(index.entries || {})) {
+    const family = captureFamily(key), entry = {...top, ...raw};
+    if (family === 'sourceRevision') continue;
+    if (!compatible(family, entry[family])) { retired.push(key); continue; }
+    if (raceResult(new URL(key, 'http://local.invalid'))
+      && !compatible('retirementRevision', (await payload(entry))?.retirement_annotation_revision)) retired.push(key);
+  }
+  return retired;
+}
+
 // What needs refreshing, per event: {gp, round, sessions:[names], backend:boolean}. `payload(entry)` returns the
 // stored JSON of a capture entry; `compatible(family, stored)` is the snapshot policy for the current revisions.
 export async function staleWork({index, year, gp = null, payload, compatible, rounds = {}}) {
@@ -49,7 +74,8 @@ export async function staleWork({index, year, gp = null, payload, compatible, ro
     if (url.pathname === '/api/session') {
       const stale = !compatible('sourceRevision', entry.sourceRevision) || lacksMinis(await payload(entry));
       if (stale) at(q.get('gp'), q.get('round') ? Number(q.get('round')) : null).sessions.push(q.get('session'));
-    } else if (BACKEND_ROUTE.test(url.pathname) && !compatible('backendRevision', entry.backendRevision)) {
+    } else if (BACKEND_ROUTE.test(url.pathname) && (!compatible('backendRevision', entry.backendRevision)
+      || (raceResult(url) && !compatible('retirementRevision', (await payload(entry))?.retirement_annotation_revision)))) {
       at(q.get('gp'), q.get('round') ? Number(q.get('round')) : null).backend = true;
     }
   }
@@ -60,12 +86,14 @@ export async function staleWork({index, year, gp = null, payload, compatible, ro
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const {SOURCE_REVISION, BACKEND_REVISION, RACE_REVISION} = await import('../lib/cache-revision.mjs');
+  const {SOURCE_REVISION, BACKEND_REVISION, RACE_REVISION, RETIREMENT_REVISION} = await import('../lib/cache-revision.mjs');
+  const {captureLock} = await import('../lib/atomic-json.mjs');
   const {snapshotCompatible} = await import('../lib/snapshot-policy.mjs');
   const args = process.argv.slice(2), value = name => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
   const year = Number(value('--year') || new Date().getUTCFullYear()), only = value('--gp');
   const dry = args.includes('--dry-run');
-  const current = {sourceRevision: SOURCE_REVISION, backendRevision: BACKEND_REVISION, measurementRevision: RACE_REVISION};
+  const current = {sourceRevision: SOURCE_REVISION, backendRevision: BACKEND_REVISION, measurementRevision: RACE_REVISION,
+    retirementRevision: RETIREMENT_REVISION};
   const folder = path.join(root, 'assets/data/local-captures');
   const read = async () => JSON.parse(await readFile(path.join(folder, 'index.json'), 'utf8'));
   const payload = async entry => JSON.parse(gunzipSync(await readFile(path.join(folder, entry.file))));
@@ -85,7 +113,7 @@ async function main() {
     child.once('exit', code => resolve(code === 0));
   });
   const failed = [];
-  for (const event of work) {
+  for (const event of args.includes('--publish-only') ? [] : work) {
     if (event.backend) {
       const ok = await run('scripts/precompute-local.mjs', ['--year', String(year), '--gp', event.gp, '--capture', '--practice',
         '--confirmed-local-qualifying', '--confirmed-local-race']);
@@ -105,7 +133,22 @@ async function main() {
     console.warn(`Still stale: ${event.gp}: ${[event.backend && 'car performance', ...event.sessions].filter(Boolean).join(', ')}`);
   for (const item of failed) console.warn(`Failed: ${item}`);
   if (args.includes('--no-publish')) return;
-  if (!work.length && !args.includes('--publish-anyway')) return;
+
+  // Drop the dead entries (any season) so the release gate can pass; list them per event, since those events show no
+  // car performance until recomputed (node scripts/refresh-stale-season.mjs --year <season>).
+  const dropped = await captureLock(root, async commitJson => {
+    const index = await read(), keys = await retiredEntries({index, payload, compatible});
+    if (!keys.length) return keys;
+    const top = Object.fromEntries(['sourceRevision', 'backendRevision', 'measurementRevision'].map(k => [k, index[k]]));
+    index.entries = Object.fromEntries(Object.entries(index.entries).filter(([key]) => !keys.includes(key)).map(([key, e]) => [key, {...top, ...e}]));
+    index.generated = new Date().toISOString();
+    await commitJson(path.join(folder, 'index.json'), index);
+    return keys;
+  });
+  const byEvent = {};
+  for (const key of dropped) { const q = new URL(key, 'http://local.invalid').searchParams; const name = `${q.get('year')} ${q.get('gp')}`; byEvent[name] = (byEvent[name] || 0) + 1; }
+  for (const [name, count] of Object.entries(byEvent).sort()) console.warn(`Dropped ${count} retired result${count > 1 ? 's' : ''} (not usable by the site): ${name}`);
+
   const published = await run('scripts/publish-data.mjs', []);
   if (!published) throw Error('Publishing failed; the refreshed captures remain on this PC.');
   console.log(`Published. Refreshed ${work.length - left.length} of ${work.length} events fully${left.length ? '; see "Still stale" above' : ''}.`);

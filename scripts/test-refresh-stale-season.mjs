@@ -31,3 +31,20 @@ test('stale sessions and retired backend results are grouped per event of the se
   assert.deepEqual(await staleWork({index, year: 2026, gp: 'Singapore Grand Prix', payload: entry => files[entry.file], compatible}),
     [{gp: 'Singapore Grand Prix', round: 18, sessions: ['Race'], backend: false}]);
 });
+
+test('retired results are found in any season; sessions and accepted results are kept', async () => {
+  const {retiredEntries} = await import('./refresh-stale-season.mjs');
+  const index = {sourceRevision: 'S', backendRevision: 'B', measurementRevision: 'M', entries: {
+    '/api/session?gp=A&round=1&session=Race&year=2024': {file: 'x', sourceRevision: 'old'},
+    '/api/performance?gp=A&session=Q&year=2025': {file: 'x', backendRevision: 'old'},
+    '/api/performance?gp=A&session=Q&year=2026': {file: 'x'},
+    '/api/performance?gp=A&session=R&year=2026': {file: 'stale-labels'},
+    '/api/performance?gp=B&session=R&year=2026': {file: 'labelled'},
+    '/api/race-corners?gp=A&subject=team&year=2026': {file: 'x', measurementRevision: 'old'},
+  }};
+  const files = {x: {}, 'stale-labels': {retirement_annotation_revision: 'old'}, labelled: {retirement_annotation_revision: 'T'}};
+  const current = {sourceRevision: 'S', backendRevision: 'B', measurementRevision: 'M', retirementRevision: 'T'};
+  const retired = await retiredEntries({index, payload: e => files[e.file], compatible: (f, v) => v === current[f]});
+  assert.deepEqual(retired, ['/api/performance?gp=A&session=Q&year=2025', '/api/performance?gp=A&session=R&year=2026',
+    '/api/race-corners?gp=A&subject=team&year=2026']);
+});
