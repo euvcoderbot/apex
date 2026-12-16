@@ -1257,6 +1257,93 @@
     return card(test.name + ' · ' + test.circuit + ' · your time',rows);
   }
 
+  // Home once a season is under way: the chosen weekend (the latest, unless the strip or the round controls pick another)
+  // as the title line; five headline figures; its race classification beside both championships after that round; the
+  // championship so far; then (renderHome) the next weekend, the season strip and the weekend's qualifying, facts and links.
+  // Every value is read from the season data as the Results and Standings pages show it; nothing is computed afresh.
+  function homeOverview(data, done, review) {
+    const root = el('div', 'home-overview');
+    const head = el('header', 'home-head'), title = el('div', 'home-head-title');
+    const controls = review.querySelector('.weekend-review-controls'), picker = controls.querySelector('select');
+    const calendar = el('button', 'season-link home-calendar', 'Calendar'); calendar.type = 'button';
+    calendar.addEventListener('click', () => show('schedule'));
+    controls.append(calendar);
+    head.append(title, controls);
+    const stats = el('div', 'home-stats'), tables = el('div', 'home-tables'), progression = el('div', 'home-progression'), chartSlot = el('div', 'home-progression-chart');
+    progression.append(chartSlot);   // renderHome adds Rolling race pace beside the chart
+    root.append(head, stats, tables, progression);
+    const tile = (label, value, detail, person) => {
+      const t = el('div', 'home-stat'); t.setAttribute('role', 'listitem');
+      if (person) t.append(person);
+      const copy = el('div', 'home-stat-copy'); copy.append(el('small', null, label));
+      const line = el('div', 'home-stat-value'); line.append(value); if (detail) line.append(el('span', null, detail));
+      copy.append(line); t.append(copy); return t;
+    };
+    const tableCard = (heading, note, action, body) => {
+      const box = el('section', 'season-card home-table-card'), top = el('header');
+      top.append(el('h3', null, heading));
+      if (note) top.append(el('span', 'season-muted', note));
+      if (action) { const b = el('button', 'season-link', action[0]); b.type = 'button'; b.addEventListener('click', action[1]); top.append(b); }
+      box.append(top, body); return box;
+    };
+    const standingsTable = (rows, drivers) => {
+      const t = el('table', 'season-table season-mini home-standings');
+      t.setAttribute('aria-label', drivers ? 'Drivers’ championship' : 'Constructors’ championship');
+      t.innerHTML = `<thead><tr><th scope="col" class="num">Pos</th><th scope="col">${drivers ? 'Driver' : 'Team'}</th><th scope="col" class="num">Wins</th><th scope="col" class="num">Gap</th><th scope="col" class="num">Pts</th></tr></thead>`;
+      const tb = el('tbody'), leader = rows[0]?.points ?? 0;
+      for (const e of rows) {
+        const tr = el('tr'), name = el('td'); tr.dataset.id = e.id;
+        name.append(drivers ? who(data, e.id, {team: false, family: true}) : teamTag(data, e.id));
+        tr.append(el('td', 'num', String(e.position)), name, el('td', 'num', String(e.wins ?? 0)),
+          el('td', 'num season-muted', e.position === 1 ? '—' : `−${(leader - e.points).toFixed(0)}`), el('td', 'num season-strong', String(e.points)));
+        tb.append(tr);
+      }
+      t.append(tb); return wrap(t);
+    };
+    const draw = r => {
+      const total = data.rounds.length, date = new Date(r.start || r.date + 'T12:00:00');
+      const name = el('div', 'home-head-name'); name.append(...[flag(r), el('h2', null, r.name)].filter(Boolean));
+      const meta = el('p', 'home-head-meta');
+      for (const part of [r.circuit || r.locality, `Round ${r.round} of ${total}`, date.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})]) if (part) meta.append(el('span', null, part));
+      meta.append(el('span', 'season-chip is-done', 'Finished'));
+      title.replaceChildren(name, meta);
+      const race = r.race.filter(x => x.position > 0).sort((a, b) => a.position - b.position);
+      const quali = (r.qualifying || []).filter(q => q.position > 0).sort((a, b) => a.position - b.position);
+      const best = q => { const k = ['q3', 'q2', 'q1'].find(k => Number.isFinite(q?.[k]) && q[k] > 0); return k ? lapTime(q[k]) : null; };
+      const won = data.winners.find(w => w.round === r.round), winner = race[0], second = race[1];
+      const pole = quali[0]?.driver || won?.pole;
+      const afterDrivers = data.standings.drivers.find(s => s.round === r.round)?.table || [];
+      const afterTeams = data.standings.teams.find(s => s.round === r.round)?.table || [];
+      const named = id => el('strong', null, data.drivers[id]?.family || driverName(data, id));
+      const tiles = [];
+      if (winner) tiles.push(tile('Race winner', named(winner.driver), teamName(data, winner.team || data.drivers[winner.driver]?.team), avatar(data, winner.driver)));
+      if (pole) tiles.push(tile('Pole position', el('strong', null, best(quali[0]) || driverName(data, pole)), driverCode(data, pole), avatar(data, pole)));
+      const margin = Number.isFinite(won?.margin) ? `${won.margin.toFixed(3)} s` : won?.margin || (second?.gap && /^\+\d/.test(second.gap) ? `${second.gap.slice(1)} s` : second?.gap);
+      if (margin && second) tiles.push(tile('Winning margin', el('strong', null, margin), `to ${driverCode(data, second.driver)}`, avatar(data, second.driver)));
+      if (afterDrivers[0]) tiles.push(tile('Drivers’ leader', el('strong', null, `${afterDrivers[0].points} pts`), driverCode(data, afterDrivers[0].id), avatar(data, afterDrivers[0].id)));
+      if (afterTeams[0]) { const mark = el('span', 'home-stat-team'); mark.style.setProperty('--team', teamColour(afterTeams[0].id)); tiles.push(tile('Constructors’ leader', el('strong', null, `${afterTeams[0].points} pts`), teamName(data, afterTeams[0].id), mark)); }
+      stats.replaceChildren(...tiles);
+      stats.setAttribute('role', 'list'); stats.setAttribute('aria-label', `${r.name}: headline results`);
+      const laps = race[0]?.laps;
+      tables.replaceChildren(
+        tableCard('Race results', laps ? `${laps} laps` : '', ['Full results', () => openResult(data, r.round)], classification(data, r)),
+        tableCard('Drivers', `after R${r.round}`, ['Championship', () => show('standings', {round: r.round, part: 'drivers'})], standingsTable(afterDrivers, true)),
+        tableCard('Constructors', `after R${r.round}`, ['Championship', () => { state.standings = 'teams'; show('standings', {round: r.round, part: 'teams'}); }], standingsTable(afterTeams, false)));
+      // The championship to this round: the Standings page's points chart, its leading drivers labelled at the line ends.
+      const history = data.standings.drivers.filter(s => s.round <= r.round);
+      const ids = afterDrivers.map(e => e.id);
+      if (history.length > 1 && ids.length) {
+        const chart = lineChart(history.map(s => s.round), ids.map(id => ({id, colour: teamColour(data.drivers[id]?.team), label: driverName(data, id), short: driverCode(data, id),
+          values: history.map(s => s.table.find(x => x.id === id)?.points ?? null)})), {title: 'Points after each round', format: value => `${value} pts`, endLabels: 4, height: 250, width: 900});
+        chartSlot.replaceChildren(card('Championship progression', chart));
+      } else chartSlot.replaceChildren();
+    };
+    const roundOf = value => done.find(r => String(r.round) === String(value));
+    picker.addEventListener('change', () => draw(roundOf(picker.value)));
+    draw(roundOf(picker.value) || done.at(-1));
+    return root;
+  }
+
   function renderHome(data) {
     const out = [];
     const done = data.rounds.filter(r => r.race?.length);
@@ -1267,8 +1354,12 @@
       out.push(el('p','season-muted','OpenF1 schedule · provisional session times'));
       for (const test of data.testing) if (Date.parse(test.sessions.at(-1).end) > Date.now()) out.push(testingCard(test));
     }
-    if (next) out.push(nextRaceHero(data, next));
     const review = done.length ? weekendReview(data, done) : null;
+    const reviewPicker = review?.querySelector('select');   // the round chooser (homeOverview moves it into the page's title line)
+    // A season under way leads with the chosen weekend (homeOverview); before the first race, with the coming one.
+    const overview = review && !data.preseason ? homeOverview(data, done, review) : null;
+    if (overview) out.push(overview);
+    if (next) out.push(nextRaceHero(data, next));
     // The season strip: every round as its flag and code, done / next / to come.
     const strip = el('div', 'home-season-strip'); strip.setAttribute('role', 'group'); strip.setAttribute('aria-label', 'Grand Prix rounds');
     for (const r of data.rounds) {
@@ -1279,11 +1370,11 @@
       cell.append(el('small', null, r.status === 'done' ? (driverCode(data, winner) || 'Done') : r.status === 'next' ? 'Next' : new Date(r.date + 'T12:00:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short'})));
       cell.title = `R${r.round} · ${r.name}${winner ? ` · won by ${driverName(data, winner)}` : ''}`;
       if (review && r.race?.length) {
-        const picker = review.querySelector('select');
+        const picker = reviewPicker;
         cell.dataset.round = String(r.round); cell.setAttribute('aria-pressed', String(cell.dataset.round === picker.value));
         cell.addEventListener('click', () => {
           picker.value = cell.dataset.round; picker.dispatchEvent(new Event('change')); window.syncSelectUI?.(picker);
-          review.scrollIntoView({block:'nearest'});
+          (overview || review).scrollIntoView({block: overview ? 'start' : 'nearest'});
         });
       } else cell.addEventListener('click', () => r.race?.length ? openResult(data, r.round) : show('schedule', {round: r.round, part: 'all'}));
       strip.append(cell);
@@ -1296,11 +1387,13 @@
     timeline.append(timelineHead, strip);
     if (!review) out.push(card(null, timeline));
     if (review) {
-      const picker = review.querySelector('select');
+      const picker = reviewPicker;
       picker.addEventListener('change', () => {
         for (const cell of strip.querySelectorAll('[data-round]')) cell.setAttribute('aria-pressed', String(cell.dataset.round === picker.value));
       });
       review.prepend(timeline); out.push(review);
+      // Under the overview the card keeps the weekend's qualifying, facts and links; the round is named (and chosen) above.
+      if (overview) review.classList.add('is-home-weekend');
       revealSelectedRound(strip);
     }
     if (!review) out.push(timeline);
@@ -1322,11 +1415,13 @@
       }
       box.append(ol); glance.append(box); return box;
     };
-    const table = data.standings.drivers.at(-1)?.table || [];
-    list('Standings', table.slice(0, 5).map(e => [who(data, e.id, {team: false, family: true}), String(e.points), teamColour(data.drivers[e.id]?.team)]), 'standings', 'points');
-    // Both championships use the same season snapshot.
-    const teamsNow = data.standings.teams.at(-1)?.table || [];
-    if (teamsNow.length) list('Constructors', teamsNow.slice(0, 5).map(e => [teamTag(data, e.id), String(e.points), teamColour(e.id)]), () => { state.standings = 'teams'; show('standings'); }, 'points');
+    // The top five of each championship, unless the overview already lists both in full.
+    if (!overview) {
+      const table = data.standings.drivers.at(-1)?.table || [];
+      list('Standings', table.slice(0, 5).map(e => [who(data, e.id, {team: false, family: true}), String(e.points), teamColour(data.drivers[e.id]?.team)]), 'standings', 'points');
+      const teamsNow = data.standings.teams.at(-1)?.table || [];
+      if (teamsNow.length) list('Constructors', teamsNow.slice(0, 5).map(e => [teamTag(data, e.id), String(e.points), teamColour(e.id)]), () => { state.standings = 'teams'; show('standings'); }, 'points');
+    }
     const formBox = list('Rolling race pace', [], ['drivers', 'field'], 'gap to the quickest');
     formBox.querySelector('ol').append(el('li', 'season-muted', 'Loading race pace…'));
     loadForm(data.year, data).then(form => {
@@ -1346,7 +1441,9 @@
       }
       if (!rows.length) ol.append(el('li', 'season-muted', 'Race analysis not available yet.'));
     }).catch(() => { formBox.querySelector('ol').replaceChildren(el('li', 'season-muted', 'Race pace could not be loaded.')); });
-    out.push(glance);
+    // Beside the championship chart when the overview has one; otherwise its own row.
+    const beside = overview?.querySelector('.home-progression');
+    if (beside) beside.append(glance); else out.push(glance);
     return out;
   }
 
