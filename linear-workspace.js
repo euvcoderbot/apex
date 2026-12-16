@@ -30,7 +30,6 @@
         ['black', 'Black appearance', 'Dark on true black, for OLED screens'], ['system', 'System appearance', 'Follow the device’s light or dark setting']]
         .map(([value, label, detail]) => ({group: 'Appearance', label, detail, action: () => window.applyTheme?.(value)})),
       {group: 'Workspace', label: 'Toggle explanations', detail: 'Show or hide measurement guidance', action: () => document.getElementById('explanationsToggle')?.click()},
-      {group: 'Workspace', label: 'Toggle sidebar', detail: 'Collapse or expand rail', shortcut: '[', action: () => document.getElementById('windowSidebarToggle')?.click()},
       ...(perfActive || document.querySelectorAll('#performanceCategoryList button:not(:disabled)').length ? [...document.querySelectorAll('#performanceCategoryList button:not(:disabled)')].map(button => ({group: 'Car performance', label: button.getAttribute('aria-label') || button.textContent.trim(), detail: 'Car performance category', action: () => { document.querySelector('[data-analysis-view="performance"]')?.click(); button.click(); }})) : []),
       // Season pages, and once typing starts its drivers, teams and circuits (season.js).
       ...(window.ApexSeasonCommands?.(query) || []).map(item => ({group: 'Season', ...item})),
@@ -71,7 +70,7 @@
   function ensureDialog() {
     if (dialog) return;
     dialog = document.createElement('dialog'); dialog.id = 'linearCommandMenu'; dialog.setAttribute('aria-label', 'Search Apex commands');
-    dialog.innerHTML = '<div class="linear-command-input"><svg class="linear-command-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><label for="linearCommandSearch">Search commands</label><input id="linearCommandSearch" type="search" placeholder="Type a command or search…" autocomplete="off"><button type="button" aria-label="Close command search">Esc</button></div><div class="linear-command-results" aria-label="Commands"></div><div class="linear-command-footer"><span>↑ ↓ navigate · ↵ run</span><span>[ toggle sidebar · Esc close</span></div>';
+    dialog.innerHTML = '<div class="linear-command-input"><svg class="linear-command-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><label for="linearCommandSearch">Search commands</label><input id="linearCommandSearch" type="search" placeholder="Type a command or search…" autocomplete="off"><button type="button" aria-label="Close command search">Esc</button></div><div class="linear-command-results" aria-label="Commands"></div><div class="linear-command-footer"><span>↑ ↓ navigate · ↵ run</span><span>Esc close</span></div>';
     document.body.append(dialog);
     search = dialog.querySelector('input'); results = dialog.querySelector('.linear-command-results');
     dialog.querySelector('[aria-label="Close command search"]').addEventListener('click', () => dialog.close());
@@ -107,6 +106,34 @@
     if (!rail) return;
     const performance = document.querySelector('[data-analysis-view="performance"]')?.getAttribute('aria-selected') === 'true';
     rail.dataset.view = performance ? 'performance' : 'session';
+    placeTitle(); syncYear();
+  }
+  // The page title ("Compare laps", with the data status under it) leads the active page's toolbar.
+  function placeTitle() {
+    const title = document.querySelector('.window-title');
+    const view = document.body?.dataset.view;
+    const bar = view === 'performance' ? document.querySelector('#performanceSidebar .performance-controls')
+      : view === 'session' ? document.querySelector('#sessionSidebar .session-controls') : null;
+    if (title && bar && title.parentElement !== bar) { move(title, bar); bar.prepend(title); }
+  }
+  // One season control in the header. It drives the active page's own season select (value + change event),
+  // so each page keeps sole ownership of what a season change does.
+  let yearProxy = null;
+  function yearTarget() {
+    const body = document.body;
+    if (body.classList.contains('live-view')) return null;
+    if (body.classList.contains('season-view')) return document.getElementById('seasonYear');
+    return document.getElementById(body.dataset.view === 'performance' ? 'performanceYear' : 'year');
+  }
+  function syncYear() {
+    if (!yearProxy) return;
+    const target = yearTarget(), shell = yearProxy.closest('.linear-year');
+    shell.hidden = !target || !target.options.length;
+    if (shell.hidden) return;
+    const options = [...target.options].map(o => [o.value, o.textContent]);
+    if (options.length !== yearProxy.options.length || options.some(([v, t], i) => yearProxy.options[i].value !== v || yearProxy.options[i].textContent !== t))
+      yearProxy.replaceChildren(...options.map(([v, t]) => new Option(t, v)));
+    if (yearProxy.value !== target.value) { yearProxy.value = target.value; yearProxy.dispatchEvent(new Event('apex-sync')); }
   }
   // The report is replaced as the selected events arrive. Observe only its
   // headings, without rebuilding the links on hover, focus or chart animation.
@@ -114,9 +141,22 @@
     const report = document.getElementById('performanceResults');
     if (!report) return;
     let frame, headings = [];
+    // A menu on the Car performance toolbar ("On this page ⌄"), listing every chart of the report in order.
     const index = document.createElement('nav');
-    index.className = 'report-index';
+    index.className = 'report-index'; index.id = 'reportIndex'; index.popover = 'auto';
     index.setAttribute('aria-label', 'Charts on this page');
+    const menu = document.createElement('div'); menu.className = 'report-index-menu'; menu.hidden = true;
+    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'report-index-toggle';
+    toggle.setAttribute('popovertarget', 'reportIndex'); toggle.setAttribute('aria-expanded', 'false');
+    toggle.innerHTML = '<span>On this page</span><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>';
+    menu.append(toggle, index);
+    index.addEventListener('toggle', event => {
+      const open = event.newState === 'open'; toggle.setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      const r = toggle.getBoundingClientRect();
+      index.style.top = `${Math.round(r.bottom + 6)}px`;
+      index.style.left = `${Math.round(Math.max(8, Math.min(r.right - index.offsetWidth, innerWidth - index.offsetWidth - 8)))}px`;
+    });
     // Mark every visible chart, including a side-by-side pair. The rail never
     // steals focus or scrolls when charts arrive during a background update.
     const visible = new Map();
@@ -128,23 +168,25 @@
     }, {rootMargin: '-60px 0px -12% 0px'});
     const refresh = () => {
       frame = 0;
-      const charts = report.offsetWidth && !rail.hidden && innerWidth > 760
+      const charts = report.offsetWidth
         ? [...report.querySelectorAll('.perf-chart-heading')].filter(h => h.offsetHeight && h.textContent.trim()) : [];
       if (charts.length === headings.length && charts.every((h, i) =>
         h === headings[i] && h.textContent.trim() === index.children[i + 1]?.textContent)) return;
       headings = charts;
       observer.disconnect();
       visible.clear();
-      if (charts.length < 2) { index.remove(); return; }
+      if (charts.length < 2) { menu.hidden = true; return; }
       const title = document.createElement('strong');
       title.textContent = 'On this page';
       index.replaceChildren(title);
+      menu.hidden = false;
       charts.forEach((heading, i) => {
         const link = document.createElement('button');
         link.type = 'button';
         link.dataset.index = String(i + 1).padStart(2, '0');
         link.textContent = heading.textContent.trim();
         link.addEventListener('click', () => {
+          if (index.matches(':popover-open')) index.hidePopover();
           heading.tabIndex = -1;
           heading.focus({preventScroll: true});
           heading.scrollIntoView({block: 'start'});
@@ -154,7 +196,8 @@
         observer.observe(card);
         index.append(link);
       });
-      if (!index.isConnected) rail.append(index);
+      const bar = document.querySelector('#performanceSidebar .performance-controls');
+      if (bar && menu.parentElement !== bar) bar.append(menu);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
     new ResizeObserver(schedule).observe(report);
@@ -165,16 +208,15 @@
     }).observe(report, {childList: true, characterData: true, subtree: true});
   }
   function mount() {
-    rail = document.createElement('aside'); rail.id = 'linearWorkspace'; rail.setAttribute('aria-label', 'Apex workspace'); rail.hidden = true;
+    rail = document.createElement('header'); rail.id = 'linearWorkspace'; rail.setAttribute('aria-label', 'Apex workspace'); rail.hidden = true;
     // Static authored markup only; labels from data always use textContent.
-    // Linear's sidebar: a workspace row with a compact search trigger + shortcut hint, 28 px rows, and collapsible section headings.
-    rail.innerHTML = '<div class="linear-workspace-top"><div class="linear-workspace-brand"><span class="apex-mark" aria-hidden="true"></span><strong>Apex Data</strong></div>'
-      + `<button type="button" class="linear-search" aria-haspopup="dialog" aria-label="Search commands · ${modKey}" title="Search commands · ${modKey}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><kbd class="linear-kbd">${modKey}</kbd></button></div>`
-      // The sections (Home, Session analysis, Car performance, Season, Tracks): a plain list, no heading over it.
-      + '<div class="linear-rail-section is-plain" data-section="analysis"><div id="linearSection-analysis" class="linear-section-body"><div class="linear-navigation"></div></div></div>'
-      + section('categories', 'Measurements', '<div class="linear-categories"></div>', 'linear-category-heading')
-      + section('drivers', 'Drivers', '<div class="linear-drivers"></div>', 'linear-drivers-heading')
-      ;
+    // One 56 px bar: the brand, the sections, then search, the season and the display tools.
+    rail.innerHTML = '<div class="linear-workspace-top"><div class="linear-workspace-brand"><span class="apex-mark" aria-hidden="true"></span><strong>Apex Data</strong></div></div>'
+      + '<div class="linear-rail-section is-plain" data-section="analysis"><nav id="linearSection-analysis" class="linear-section-body" aria-label="Sections"><div class="linear-navigation"></div></nav></div>'
+      + '<div class="linear-header-tools">'
+      + `<button type="button" class="linear-search" aria-haspopup="dialog" aria-label="Search commands · ${modKey}" title="Search commands · ${modKey}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><span class="linear-search-label">Search</span><kbd class="linear-kbd">${modKey}</kbd></button>`
+      + '<div class="linear-year select-shell" hidden><select aria-label="Season"></select></div>'
+      + '</div>';
     rail.addEventListener('click', event => {
       const heading = event.target.closest('.linear-section-toggle'); if (!heading) return;
       const open = heading.getAttribute('aria-expanded') !== 'true';
@@ -183,23 +225,20 @@
     });
     document.querySelector('.site-header').before(rail);
     reportIndex();
-    const brand = rail.querySelector('.linear-workspace-brand');
     const find = rail.querySelector('.linear-search');
-    const top = find.parentElement;
     find.addEventListener('click', openCommands);
-    // Keep a single set of controls and keyboard targets as the rail folds.
-    const compact = matchMedia('(max-width: 760px)');
-    const placeTools = () => {
-      const header = document.querySelector('.site-header');
-      if (compact.matches) {
-        header.querySelector('.toolbar-leading').prepend(brand);
-        header.querySelector('.workspace-tools').prepend(find);
-      } else {
-        top.append(brand, find);
-      }
-    };
-    compact.addEventListener('change', placeTools);
-    placeTools();
+    move(document.querySelector('.site-header .workspace-tools'), rail.querySelector('.linear-header-tools'));
+    yearProxy = rail.querySelector('.linear-year select');
+    yearProxy.addEventListener('change', () => {
+      const target = yearTarget(); if (!target || target.value === yearProxy.value) return;
+      target.value = yearProxy.value; target.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    // Any page's own season change (a stepper, a link, history) is mirrored back.
+    document.addEventListener('change', event => { if (event.target !== yearProxy && event.target.matches?.('#year, #performanceYear, #seasonYear')) requestAnimationFrame(syncYear); }, true);
+    new MutationObserver(() => requestAnimationFrame(syncView)).observe(document.body, {attributes: true, attributeFilter: ['class', 'data-view']});
+    for (const id of ['year', 'performanceYear']) { const select = document.getElementById(id); if (select) new MutationObserver(() => requestAnimationFrame(syncYear)).observe(select, {childList: true}); }
+    // There is no sidebar to fold in the top bar: a fold saved by an earlier version is undone.
+    if (document.body.classList.contains('is-sidebar-hidden')) document.getElementById('windowSidebarToggle')?.click();
     // The whole filter chip opens its menu ("Season 2026 ⌄"), not only the value part.
     document.addEventListener('click', event => {
       const chip = event.target.closest?.('.app-sidebar .control-field');
@@ -210,11 +249,6 @@
     document.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); if (dialog?.open) dialog.close(); else openCommands();
-      }
-      // "[" folds the sidebar, as in Linear; never while typing or with a modifier held.
-      const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
-      if (event.key === '[' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey && !dialog?.open) {
-        event.preventDefault(); document.getElementById('windowSidebarToggle')?.click();
       }
     });
     new MutationObserver(syncView).observe(document.querySelector('.performance-tabs'), {subtree: true, attributes: true, attributeFilter: ['aria-selected']});
@@ -229,7 +263,6 @@
     if (!rail) return;
     rail.hidden = false; lapHeader.hidden = false;
     move(document.querySelector('.performance-tabs'), rail.querySelector('.linear-navigation'));
-    move(document.getElementById('performanceCategoryList'), rail.querySelector('.linear-categories'));
     move(document.getElementById('lapWorkspaceActions'), lapHeader.querySelector('.linear-lap-actions'));
     placeChooseLaps();
     syncView(); requestAnimationFrame(() => window.ApexUI?.decorate(document));

@@ -423,6 +423,8 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 :root[data-skin="linear"] #seasonHub .season-body { gap: 14px; }
 :root[data-skin="linear"] #seasonHub :is(.season-two, .season-stack, .season-columns, .season-column) { gap: 12px; }
 :root[data-skin="linear"] #seasonHub .season-title h1 { font: 600 24px/32px var(--ui-font); letter-spacing: -.16px; }
+/* The season is chosen in the top bar; the page title keeps its Copy link. */
+:root[data-skin="linear"] #seasonHub .season-title :is(.season-year, .season-year-step) { display: none; }
 :root[data-skin="linear"] #seasonHub :is(.season-card:not(.season-data-section, .season-stats > *), .season-rounds, .season-h2h-hero, .home-glance-card) { border-radius: var(--lin-card-radius); background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border), var(--lin-faint-shadow); }
 :root[data-skin="linear"] #seasonHub .season-data-section { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 :root[data-skin="linear"] #seasonHub .season-data-section > h3 { padding-block: 4px 12px; margin: 0; }
@@ -465,12 +467,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 :root[data-skin="linear"] #seasonHub .season-big { font-weight: 600; }
 :root[data-skin="linear"] #seasonHub :is(.season-hero-id h2, .season-h2h-score b) { font-weight: 600; letter-spacing: -.02em; }
 /* the rail: the Season row, and while it is open its pages listed underneath, as the other views' sections */
-:root[data-skin="linear"] body.season-view #linearWorkspace .season-rail-pages { display: grid; gap: 1px; margin: 2px 0 4px 18px; padding-left: 8px; border-left: 1px solid var(--lin-hairline, var(--ui-border)); }
-:root[data-skin="linear"][data-skin] #linearWorkspace .season-rail-pages button { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 28px; padding: 0 9px 0 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--lin-nav-text); font: 500 13px/1 var(--ui-font); text-align: left; cursor: pointer; }
-:root[data-skin="linear"][data-skin] #linearWorkspace .season-rail-pages button:hover { color: var(--ui-label); background: var(--lin-nav-hover); }
-:root[data-skin="linear"][data-skin] #linearWorkspace .season-rail-pages button[aria-pressed="true"] { color: var(--ui-label); background: var(--lin-nav-active); }
 /* the session view's Drivers section (and its Choose laps button) means nothing on the season pages */
-:root[data-skin="linear"][data-skin] body.season-view #linearWorkspace .linear-rail-section:has(> .linear-drivers-heading) { display: none; }
 /* teammate battles are buttons: the look's generic button height must not clip their (wrapping) rows */
 :root[data-skin="linear"][data-skin] #seasonHub .season-battle:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *) { height: auto; min-height: 0; padding: 8px 10px; border-radius: 8px; background: none; box-shadow: none; }
 :root[data-skin="linear"][data-skin] #seasonHub .season-battle:not(#loadSession):not(#performanceLoad):not(#linearWorkspace *):hover { background: color-mix(in oklch, var(--ui-label) 4%, transparent); }
@@ -680,16 +677,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* Route navigation uses one list. On a wide screen it lives in the rail.
    The phone page selector shares a line with the year. */
 #seasonHub .season-page-picker { display: none; }
-#linearWorkspace > .season-tabs[hidden] { display: none; }
-#linearWorkspace > .season-tabs:not([hidden]) { display: grid; align-content: start; gap: 2px; padding: 12px 0; margin: 8px 0; border-top: 1px solid var(--lin-hairline); }
 .season-tabs button svg { display: none; }
-#linearWorkspace > .season-tabs button svg { display: block; flex: 0 0 16px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-#linearWorkspace > .season-tabs button { display: flex; align-items: center; gap: 8px; text-align: left; justify-content: flex-start; padding-inline: 8px; background: transparent; box-shadow: none; color: var(--lin-nav-text); border-radius: 8px; }
-#linearWorkspace > .season-tabs button[aria-pressed="true"] { color: var(--ui-label); background: var(--lin-nav-active); box-shadow: var(--nav-indicator); }
-#linearWorkspace > .season-tabs button:hover { color: var(--ui-label); }
-:root[data-skin="linear"] #linearWorkspace:has(> .season-tabs:not([hidden])) .linear-navigation > #seasonViewButton[aria-pressed="true"] {
-  color: var(--ui-label); background: transparent; box-shadow: none;
-}
 #seasonHub .home-round[aria-pressed="true"] { box-shadow: inset 0 -3px var(--ui-accent); background: var(--lin-pill-selected); }
 @media (max-width: 760px) {
   #seasonHub:not(.is-home) .season-page-picker { display: inline-flex; max-width: 52%; }

@@ -1671,8 +1671,8 @@
 
 /* ---- Tokens (spec §1–§4; [A] verified in the signed-in Linear app, [P] published) ---- */
 :root[data-skin="linear"] {
-  /* Frame [A]: rail 244; the panel inset 8 from the top and right, 12 px corners, a 1 px #1a1b1d border and a faint shadow. */
-  --nav-indicator: inset 2px 0 var(--ui-accent); --linear-rail: 244px; --linear-gap: 8px; --linear-view-radius: 10px; --linear-header: 52px; --linear-content-pad: 20px;
+  /* Frame: a 56 px top bar on the canvas; the view below it inset 8 at the sides and bottom, 12 px corners, a 1 px border and a faint shadow. */
+  --nav-indicator: none; --linear-rail: var(--linear-gap); --linear-gap: 8px; --linear-view-radius: 12px; --linear-header: 56px; --linear-content-pad: 20px;
   --lin-frame-border: var(--ui-border); --lin-faint-shadow: 0 1px 1px #00000014;
   /* Use the generated surfaces, with a single inset edge to separate each chart. */
   --lin-card: var(--ui-well); --lin-card-border: var(--ui-border); --lin-card-radius: 8px; --lin-card-pad: 12px; --lin-outline-border: var(--ui-border-strong);
@@ -1718,75 +1718,58 @@
   /* The base text: primary colour in Inter (spec §2); nothing inherits from the browser default. */
   color: var(--ui-label); font-family: var(--ui-font); }
 
-/* ---- Frame: the inverted L. The rail sits on the canvas; header, view bar and content share one raised view with 10 px corners,
+/* ---- Frame: the top bar sits on the canvas; the page toolbar and content share one raised view with 12 px corners,
    a hairline and Linear's 2 px outer ring. A fixed mask outside the view's rounded edge keeps scrolled content inside it. ---- */
 @media (min-width: 761px) {
   :root[data-skin="linear"] body:where(:not(.ui-catalog-page))::before {
-    content: ""; position: fixed; z-index: -1; top: var(--linear-gap); right: var(--linear-gap); bottom: var(--linear-gap); left: var(--linear-rail);
+    content: ""; position: fixed; z-index: -1; top: var(--linear-header); right: var(--linear-gap); bottom: var(--linear-gap); left: var(--linear-rail);
     border-radius: var(--linear-view-radius); background: var(--ui-panel);
   }
   :root[data-skin="linear"] body:where(:not(.ui-catalog-page))::after {
-    content: ""; position: fixed; z-index: 110; top: var(--linear-gap); right: var(--linear-gap); bottom: var(--linear-gap); left: var(--linear-rail);
+    content: ""; position: fixed; z-index: 110; top: var(--linear-header); right: var(--linear-gap); bottom: var(--linear-gap); left: var(--linear-rail);
     border-radius: var(--linear-view-radius); pointer-events: none;
     box-shadow: 0 0 0 1px var(--lin-frame-border), var(--lin-faint-shadow), 0 0 0 100vmax var(--ui-canvas);
   }
   :root[data-skin="linear"] body.trace-focus::after, :root[data-skin="linear"] body.trace-focus::before { display: none; }
-  :root[data-skin="linear"] .site-header.window-toolbar {
-    position: sticky; top: var(--linear-gap); z-index: 100; margin: var(--linear-gap) var(--linear-gap) 0 var(--linear-rail);
-    border-radius: var(--linear-view-radius) var(--linear-view-radius) 0 0;
-  }
   :root[data-skin="linear"] body > :is(main#top, #carPerformance) { width: auto; margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header) - 2 * var(--linear-gap)); }
   :root[data-skin="linear"] body > footer { margin: 0 var(--linear-gap) var(--linear-gap) var(--linear-rail); background: transparent; border-radius: 0 0 var(--linear-view-radius) var(--linear-view-radius); }
 }
 
-/* ---- Workspace rail ---- */
+/* ---- Top bar: 56 px on the canvas. Brand, the sections as one row of 32 px items, then search, season and display tools. ---- */
 :root[data-skin="linear"] #linearWorkspace {
-  position: fixed; inset: 0 auto 0 0; z-index: 121; display: flex; flex-direction: column; gap: 0;
-  width: var(--linear-rail); box-sizing: border-box; padding: 8px 8px 12px; overflow-y: auto; scrollbar-width: none;
+  position: sticky; top: 0; z-index: 121; display: flex; flex-direction: row; align-items: center; gap: 20px;
+  height: var(--linear-header); box-sizing: border-box; padding: 0 14px 0 20px; overflow: visible;
   background: var(--ui-canvas); color: var(--ui-secondary); border: 0;
 }
-:root[data-skin="linear"] .linear-workspace-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin: 0 0 10px; padding: 0 2px 6px; border-bottom: 1px solid var(--lin-hairline); }
-:root[data-skin="linear"] .linear-workspace-brand { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; height: 28px; }
+:root[data-skin="linear"] .linear-workspace-top { display: flex; align-items: center; flex: none; min-height: 0; margin: 0; padding: 0; border: 0; }
+:root[data-skin="linear"] .linear-workspace-brand { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 0; height: 32px; cursor: pointer; border-radius: 8px; }
+:root[data-skin="linear"] .linear-workspace-brand:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 :root[data-skin="linear"] .apex-mark { position: relative; width: 30px; height: 22px; flex: none; }
 :root[data-skin="linear"] .apex-mark::before, :root[data-skin="linear"] .apex-mark::after {
   content: ""; position: absolute; inset: 0; background: var(--ui-label); clip-path: path('M0 20 14 2h6L6 20Z');
 }
 :root[data-skin="linear"] .apex-mark::after { background: var(--ui-accent); clip-path: path('M11 20 21 7l9 13h-7l-2.5-4H14Z'); }
-:root[data-skin="linear"] .linear-workspace-brand strong { color: var(--ui-label); font: 600 16px/1 var(--ui-font); letter-spacing: -.035em; white-space: nowrap; }
-:root[data-skin="linear"] #linearWorkspace .linear-search {
-  display: inline-flex; align-items: center; gap: 6px; width: auto; height: 28px; min-height: 28px; padding: 0 7px 0 8px; border-radius: 6px;
-  background: var(--lin-nav-hover); box-shadow: inset 0 0 0 1px var(--lin-hairline); color: var(--ui-tertiary);
-  transition: color var(--lin-hover-out) var(--lin-ease-out-quad), background-color var(--lin-hover-out) var(--lin-ease-out-quad);
-}
-:root[data-skin="linear"] #linearWorkspace .linear-search:hover { background: var(--lin-nav-active); color: var(--ui-label); transition-duration: 0s; }
-:root[data-skin="linear"] .linear-kbd {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px;
-  background: transparent; box-shadow: inset 0 0 0 1px var(--lin-label-border); color: var(--ui-tertiary);
-  font: 500 11px/1 var(--ui-font); font-variant-numeric: tabular-nums;
-}
+:root[data-skin="linear"] .linear-workspace-brand strong { color: var(--ui-label); font: 600 16px/1 var(--ui-font); letter-spacing: -.03em; white-space: nowrap; }
+:root[data-skin="linear"] .linear-rail-section[data-section="analysis"] { flex: 1 1 auto; min-width: 0; }
+:root[data-skin="linear"] #linearWorkspace .linear-section-body { display: block; }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* Order of the sections, whichever script placed its item first. */
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .home-view-button { order: 1; }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .performance-tabs,
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .performance-tabs > button { order: 2; }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button { order: 3; }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > #seasonViewButton { order: 4; }
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .tracks-view-button { order: 5; }
 :root[data-skin="linear"] #linearWorkspace button { font: 500 13px/1.2 var(--ui-font); letter-spacing: -.006em; border: 0; box-shadow: none; }
-:root[data-skin="linear"] #linearWorkspace button:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
-/* Section headings: 12 px, the quaternary colour, a caret that turns when the section folds. */
-:root[data-skin="linear"] #linearWorkspace .linear-nav-heading {
-  display: flex; align-items: center; gap: 4px; width: 100%; height: 24px; min-height: 24px; margin: 14px 0 2px; padding: 4px 0 4px 6px;
-  border-radius: 8px; background: transparent; color: var(--lin-nav-text); font: 500 12px/14px var(--ui-font); letter-spacing: 0; text-align: left;
-}
-:root[data-skin="linear"] #linearWorkspace .linear-nav-heading::after {
-  content: ""; width: 0; height: 0; border-inline: 3.5px solid transparent; border-top: 4px solid currentColor; opacity: .8;
-  transition: transform var(--lin-menu) var(--lin-ease-out-quad);
-}
-:root[data-skin="linear"] #linearWorkspace .linear-nav-heading[aria-expanded="false"]::after { transform: rotate(-90deg); }
-:root[data-skin="linear"] #linearWorkspace .linear-nav-heading:hover { background: transparent; color: var(--ui-tertiary); }
-:root[data-skin="linear"] .linear-rail-section[data-section="analysis"] .linear-nav-heading { margin-top: 2px; }
-:root[data-skin="linear"] #linearWorkspace[data-view="session"] .linear-rail-section[data-section="categories"],
-:root[data-skin="linear"] #linearWorkspace[data-view="performance"] .linear-rail-section[data-section="drivers"] { display: none; }
-/* Navigation rows (spec §5): 28 px, 8 px corners, 500 13 in the nav colour, 16 px icons; the chosen row is filled #232325 with white text. */
-:root[data-skin="linear"] #linearWorkspace .performance-tabs { display: flex; flex-direction: column; width: 100%; padding: 0; gap: 2px; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+:root[data-skin="linear"] #linearWorkspace .performance-tabs { display: flex; flex-direction: row; align-items: center; width: auto; padding: 0; gap: 4px; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 :root[data-skin="linear"] #linearWorkspace .performance-tabs::before { display: none; }
-:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .category-bar .category-tab, .linear-navigation > .season-view-button) {
-  display: flex; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; height: 28px; min-height: 28px; margin: 0; padding: 0 9px 0 8px;
-  border-radius: 8px; background: transparent; color: var(--lin-nav-text); text-align: left; font: 500 13px/1 var(--ui-font);
+/* Section items (spec §5 rows, laid out in a row): 32 px, 8 px corners, 500 13, 14 px icons; the chosen one filled, white text. */
+:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button) {
+  display: inline-flex; justify-content: flex-start; align-items: center; gap: 8px; width: auto; height: 32px; min-height: 32px; margin: 0; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--ui-secondary); text-align: left; white-space: nowrap; font: 500 13px/1 var(--ui-font);
 }
+:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button):hover { background: var(--lin-nav-hover); color: var(--ui-label); }
+:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button[aria-selected="true"], .linear-navigation > .season-view-button[aria-pressed="true"], .linear-navigation > .live-view-button[aria-pressed="true"]) { background: var(--lin-nav-active); color: var(--ui-label); }
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button[data-analysis-view="session"]::before { content: ''; position: static; flex: 0 0 14px; width: 14px; height: 14px; margin: 0 1px; border: 0; border-radius: 0; opacity: .9;
   /* A lap trace: the session view's icon. */
   background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12l3.5-4 3 2.5L14 4'/%3E%3C/svg%3E") center / 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12l3.5-4 3 2.5L14 4'/%3E%3C/svg%3E") center / 14px no-repeat; }
@@ -1795,7 +1778,7 @@
   background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 2.5v11h11M5.5 11V8M8.5 11V5M11.5 11V6.5'/%3E%3C/svg%3E") center / 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 2.5v11h11M5.5 11V8M8.5 11V5M11.5 11V6.5'/%3E%3C/svg%3E") center / 14px no-repeat; }
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button:hover::before,
 :root[data-skin="linear"] #linearWorkspace .performance-tabs > button[aria-selected="true"]::before { opacity: 1; }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button { display: flex; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; height: 28px; min-height: 28px; margin: 0; padding: 0 9px 0 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font: 500 13px/1 var(--ui-font); }   /* Live as a rail row, not a pill */
+:root[data-skin="linear"] #linearWorkspace .linear-navigation > .season-view-button svg { width: 14px; height: 14px; margin: 0 1px; color: currentColor; }
 :root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button .live-dot {
   position: relative; width: 4px; height: 4px; flex: none; margin: 5px 6px; border-radius: 50%; opacity: 1;
 }
@@ -1808,54 +1791,53 @@
 :root[data-skin="linear"] #linearWorkspace .live-view-button[data-state="live"] .live-dot { color: var(--ui-negative); }
 :root[data-skin="linear"] #linearWorkspace .live-view-button[data-state="replay"] .live-dot { color: var(--ui-accent); }
 :root[data-skin="linear"] #liveSetupButton .live-dot { height: 8px; width: 8px; border-radius: 50%; background: var(--ui-tertiary); }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .live-view-button[aria-pressed="true"] { background: var(--lin-nav-active); color: var(--ui-label); box-shadow: var(--nav-indicator); }
-:root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button[aria-selected="true"], .category-bar .category-tab[aria-current="page"], .linear-navigation > .season-view-button[aria-pressed="true"]) { background: var(--lin-nav-active); color: var(--ui-label); box-shadow: var(--nav-indicator); }
-:root[data-skin="linear"] #linearWorkspace .linear-navigation > .season-view-button svg { width: 14px; height: 14px; margin: 0 1px; color: currentColor; }
-:root[data-skin="linear"] #linearWorkspace .category-bar:not([hidden]) { display: flex; flex-direction: column; padding: 0; margin: 0; gap: 2px; background: transparent; width: 100%; }
-:root[data-skin="linear"] #linearWorkspace .category-icon { color: var(--ui-quaternary); width: 16px; height: 16px; flex-basis: 16px; }
-:root[data-skin="linear"] #linearWorkspace .category-tab[aria-current="page"] .category-icon { color: var(--ui-secondary); }
 :root[data-skin="linear"] #linearWorkspace :is(.view-label, .category-label) { display: inline; }
 :root[data-skin="linear"] #linearWorkspace :is(.view-short, .category-short) { display: none; }
-/* Drivers: one per row, as before; position, team mark, name, then points or gap aligned on the right. */
-:root[data-skin="linear"] #linearWorkspace #driverSidebar { display: grid; gap: 10px; padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; }
-:root[data-skin="linear"] #linearWorkspace #driverSidebar .dashboard-card { padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
-:root[data-skin="linear"] #linearWorkspace .driver-control-card > .panel-heading { display: none; }
-:root[data-skin="linear"] #linearWorkspace #raceResultControls:not([hidden]) { margin: 0 0 6px; }
-:root[data-skin="linear"] #linearWorkspace #raceResultControls > button { height: 24px; min-height: 24px; font-size: 12px; }
-:root[data-skin="linear"] #linearWorkspace #driverPills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: none; overflow: visible; padding: 0; }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill[data-ui-kind="list-row"],
-:root[data-skin="linear"] #linearWorkspace #driverPills.has-race-results .driver-pill[data-ui-kind="list-row"] {
-  grid-template-columns: 18px 16px minmax(0, 1fr) auto 12px; gap: 7px; height: 28px; min-height: 28px; padding: 0 6px; border-radius: 8px;
+/* Search, the season and the display tools, right-aligned. */
+:root[data-skin="linear"] .linear-header-tools { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+:root[data-skin="linear"] #linearWorkspace .linear-search {
+  display: inline-flex; align-items: center; gap: 8px; width: 220px; height: 32px; min-height: 32px; padding: 0 6px 0 10px; border-radius: 8px;
+  background: var(--lin-control); box-shadow: inset 0 0 0 1px var(--lin-hairline); color: var(--ui-tertiary);
+  transition: color var(--lin-hover-out) var(--lin-ease-out-quad), background-color var(--lin-hover-out) var(--lin-ease-out-quad);
 }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill .team-logo { width: 16px; height: 16px; }
-/* A car number needs a little more room than a swatch to stay readable in the rail. */
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill .team-logo.has-number { width: 18px; height: 18px; flex-basis: 18px; }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill-identity { font: 500 13px/1.2 var(--ui-font); color: var(--ui-secondary); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill-position { font-size: 12px; color: var(--ui-tertiary); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill.selected .driver-pill-position { color: var(--ui-secondary); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill :is(.driver-pill-code, small, em, b) { font-size: 12px; color: var(--ui-tertiary); font-variant-numeric: tabular-nums; }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill:hover:not([aria-pressed="true"]) { background: var(--lin-nav-hover); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill[aria-pressed="true"] { background: var(--lin-nav-active); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill[aria-pressed="true"] .driver-pill-identity { color: var(--ui-label); }
-:root[data-skin="linear"] #linearWorkspace #driverPills .section-empty { padding: 4px 6px; font-size: 12px; color: var(--ui-tertiary); }   /* readable hint: quaternary is for disabled and decorative text (2.8:1) */
-:root[data-skin="linear"] #linearWorkspace #tireCard .panel-heading h2 { margin: 6px 0 4px; padding-left: 6px; font: 500 12px/14px var(--ui-font); color: var(--lin-nav-text); }
-:root[data-skin="linear"] #linearWorkspace #tireCard .tire-nomination-container { display: grid; gap: 2px; padding-left: 6px; font-size: 12px; color: var(--ui-secondary); }
-
-/* ---- Location header: 52 px (spec §6), a hairline below, breadcrumbs left, view actions right ---- */
-:root[data-skin="linear"] .site-header.window-toolbar {
-  height: var(--linear-header); min-height: var(--linear-header); grid-template-columns: minmax(0, 1fr) auto; padding: 0 12px 0 20px;
-  border: 0; border-bottom: 1px solid var(--lin-hairline); background: var(--ui-panel); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+:root[data-skin="linear"] #linearWorkspace .linear-search .linear-search-label { flex: 1 1 auto; text-align: start; }
+:root[data-skin="linear"] #linearWorkspace .linear-search:hover { background: var(--lin-nav-active); color: var(--ui-label); transition-duration: 0s; }
+:root[data-skin="linear"] .linear-kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px;
+  background: transparent; box-shadow: inset 0 0 0 1px var(--lin-label-border); color: var(--ui-tertiary);
+  font: 500 11px/1 var(--ui-font); font-variant-numeric: tabular-nums;
 }
-:root[data-skin="linear"] .site-header .header-actions, :root[data-skin="linear"] .site-header :is(.brand, #windowSidebarToggle) { display: none; }
-:root[data-skin="linear"] .site-header .window-title { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; padding: 0; border: 0; }
-:root[data-skin="linear"] .window-title strong { font: 500 13px/18px var(--ui-font); color: var(--ui-label); }
-:root[data-skin="linear"] .window-title span { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--ui-font); color: var(--ui-tertiary); }
-:root[data-skin="linear"] .window-title span::after { content: '›'; color: var(--ui-quaternary); font-weight: 450; }
-:root[data-skin="linear"] .site-header .workspace-tools { gap: 2px; padding: 0; background: transparent; box-shadow: none; }
-:root[data-skin="linear"] .site-header .workspace-tools > button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; border-radius: 6px; color: var(--ui-tertiary); }
-:root[data-skin="linear"] .site-header .workspace-tools > button:hover:not(:disabled) { background: var(--lin-nav-active); color: var(--ui-label); }
+:root[data-skin="linear"] .linear-year[hidden] { display: none; }
+:root[data-skin="linear"] .linear-year { flex: none; width: auto; min-width: 0; }
+:root[data-skin="linear"] .linear-year > :is(select, .select-trigger) { width: auto; min-width: 84px; max-width: 120px; }
+:root[data-skin="linear"] .linear-year .select-trigger { height: 32px; min-height: 32px; padding: 0 10px 0 12px; border-radius: 8px; font: 500 13px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] #linearWorkspace .workspace-tools { display: flex; align-items: center; gap: 2px; padding: 0; background: transparent; box-shadow: none; border: 0; }
+:root[data-skin="linear"] #linearWorkspace .workspace-tools > button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 8px; background: transparent; color: var(--ui-tertiary); }
+:root[data-skin="linear"] #linearWorkspace .workspace-tools > button:hover:not(:disabled) { background: var(--lin-nav-active); color: var(--ui-label); }
 
+/* Narrower windows: the search folds to its icon (⌘K still opens it), then the two analysis items use their short names. */
+@media (max-width: 1279px) and (min-width: 761px) {
+  :root[data-skin="linear"] #linearWorkspace { gap: 12px; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search { width: 32px; padding: 0; justify-content: center; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search :is(.linear-search-label, .linear-kbd) { display: none; }
+}
+@media (max-width: 1180px) and (min-width: 761px) {
+  :root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button) { padding: 0 10px; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-label { display: none; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-short { display: inline; }
+}
+
+/* The old location bar: its tools are in the top bar and its title leads the page toolbar, so it takes no space. */
+:root[data-skin="linear"] .site-header.window-toolbar { display: none; }
+/* Page title (Session analysis, Car performance): 20 px, the data status beside it in the tertiary colour. */
+:root[data-skin="linear"] .app-sidebar .window-title { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; margin: 0 8px 0 0; padding: 0; border: 0; }
+:root[data-skin="linear"] .window-title strong { font: 600 20px/24px var(--ui-font); letter-spacing: -.02em; color: var(--ui-label); white-space: nowrap; }
+:root[data-skin="linear"] .window-title span { font: 450 12px/16px var(--ui-font); color: var(--ui-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The season is chosen once, in the top bar (linear-workspace.js drives each page's own select). */
+:root[data-skin="linear"] :is(#sessionSidebar .control-field:has(#year), #performanceSidebar .control-field:has(#performanceYear)) { display: none; }
+/* The measurements are the report's own tabs (and its phone picker); the rail's copy of them has no place in the top-bar shell. */
+:root[data-skin="linear"] #performanceSidebar > #performanceCategoryList { display: none; }
 /* ---- View bar: filters as Linear's chips. Each field reads "Season 2026 ⌄"; the primary action closes the row. ---- */
 :root[data-skin="linear"] body > :is(main#top, #carPerformance) { padding: 0; border: 0; border-radius: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; }
 :root[data-skin="linear"] body > :is(main#top, #carPerformance) > .workspace-intro { display: none; }
@@ -2322,38 +2304,28 @@
 }
 /* ---- Phones: the rail becomes a strip above the view; no frame. ---- */
 @media (max-width: 760px) {
-  :root[data-skin="linear"] { --linear-rail: 0px; --linear-content-pad: 12px; --linear-header: 42px; --nav-indicator: inset 0 -2px var(--ui-accent); }
-  :root[data-skin="linear"] .linear-workspace-top:empty { display: none; }
-  :root[data-skin="linear"] .site-header .linear-workspace-brand { padding: 0; flex: none; }
-  :root[data-skin="linear"] .site-header .linear-workspace-brand strong,
-  :root[data-skin="linear"] .site-header .linear-search kbd,
-  :root[data-skin="linear"] .site-header .linear-search .linear-kbd { display: none; }
-  :root[data-skin="linear"] .site-header .linear-search { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-  :root[data-skin="linear"] .site-header .toolbar-leading { gap: 8px; min-width: 0; }
-  :root[data-skin="linear"] .site-header .window-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  :root[data-skin="linear"] #linearWorkspace { position: relative; inset: auto; width: 100%; padding: 4px 10px 6px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; border-bottom: 1px solid var(--lin-hairline); }
-  :root[data-skin="linear"] .linear-workspace-top { width: 100%; margin: 0; padding: 0; min-height: 28px; border: 0; }
-  :root[data-skin="linear"] :is(.linear-nav-heading, .linear-rail-footer) { display: none !important; }
-  :root[data-skin="linear"] .linear-rail-section { width: 100%; }
-  :root[data-skin="linear"] .linear-rail-section[data-section="drivers"] { display: none; }
-  :root[data-skin="linear"] #linearWorkspace .report-index { display: none; }
-  :root[data-skin="linear"] #linearWorkspace .linear-navigation { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  /* Phones: the top bar wraps to two rows, the tools beside the brand and the sections below as equal icon tabs. */
+  :root[data-skin="linear"] { --linear-rail: 0px; --linear-content-pad: 12px; --linear-header: 0px; }
+  :root[data-skin="linear"] #linearWorkspace { position: relative; height: auto; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px 6px; border-bottom: 1px solid var(--lin-hairline); }
+  :root[data-skin="linear"] .linear-workspace-top { order: 1; flex: 1 1 auto; min-width: 0; }
+  :root[data-skin="linear"] .linear-header-tools { order: 2; gap: 4px; }
+  :root[data-skin="linear"] .linear-rail-section[data-section="analysis"] { order: 3; flex: 1 1 100%; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search { width: 32px; padding: 0; justify-content: center; }
+  :root[data-skin="linear"] #linearWorkspace .linear-search :is(.linear-search-label, .linear-kbd) { display: none; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
   :root[data-skin="linear"] #linearWorkspace .linear-navigation > .performance-tabs { display: contents; }
-  :root[data-skin="linear"] #linearWorkspace .linear-navigation :is(.performance-tabs > button, .season-view-button, .live-view-button) { flex-direction: column; justify-content: center; gap: 4px; width: 100%; height: 48px; min-width: 0; padding: 4px; font: 500 12px/1.2 var(--ui-font); }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation :is(.performance-tabs > button, .season-view-button, .live-view-button) { flex-direction: column; justify-content: center; gap: 4px; width: 100%; height: 48px; min-width: 0; padding: 4px 2px; font: 500 11px/1.2 var(--ui-font); }
   :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-label { display: none; }
   :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-short { display: inline; }
-  :root[data-skin="linear"] .linear-categories { width: 100%; overflow: auto; }
-  :root[data-skin="linear"] #linearWorkspace .category-bar:not([hidden]) { flex-direction: row; width: max-content; }
-  :root[data-skin="linear"] #linearWorkspace .category-bar .category-tab { width: auto; flex: 0 0 auto; }
-  :root[data-skin="linear"] .site-header.window-toolbar { position: sticky; top: 0; z-index: 100; margin: 0; padding-inline: 12px; gap: 8px; border-radius: 0; }
-  :root[data-skin="linear"] .window-title span { display: none; }
+  :root[data-skin="linear"] .app-sidebar .window-title { margin: 0 0 4px; }
+  :root[data-skin="linear"] .window-title strong { font-size: 18px; line-height: 22px; }
   :root[data-skin="linear"] body > :is(main#top, #carPerformance) { margin: 0; width: auto; background: var(--ui-panel); }
   :root[data-skin="linear"] body > :is(main#top, #carPerformance) > .app-sidebar { padding: 8px 12px; }
   :root[data-skin="linear"] .app-sidebar .control-field { flex: 1 1 auto; }
   :root[data-skin="linear"] .app-sidebar .control-field .select-trigger { max-width: none; flex: 1 1 auto; }
   :root[data-skin="linear"] .app-sidebar .session-controls > #loadSession { flex: 0 0 auto; margin: 0; }
   :root[data-skin="linear"] #sessionSidebar .session-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  :root[data-skin="linear"] #sessionSidebar .control-field:has(#year) { grid-area: 1 / 1 / 2 / -1; }
+  :root[data-skin="linear"] #sessionSidebar .window-title { grid-area: 1 / 1 / 2 / -1; }
   :root[data-skin="linear"] #sessionSidebar .control-field:has(#gp) { grid-area: 2 / 1 / 3 / -1; }
   :root[data-skin="linear"] #sessionSidebar .control-field:has(#session) { grid-area: 3 / 1; }
   :root[data-skin="linear"] #sessionSidebar #loadSession { grid-area: 3 / 2; }
@@ -2537,8 +2509,6 @@
   :root[data-skin="linear"] .site-header #windowSidebarToggle:hover { background: var(--lin-nav-active); color: var(--ui-label); }
   :root[data-skin="linear"] .site-header #windowSidebarToggle svg { width: 16px; height: 16px; }
   :root[data-skin="linear"] .site-header .toolbar-leading { display: flex; align-items: center; }
-  :root[data-skin="linear"][data-sidebar="hidden"] { --linear-rail: var(--linear-gap); }
-  :root[data-skin="linear"][data-sidebar="hidden"] #linearWorkspace { display: none; }
 }
 
 /* Car performance progress: one floating surface in the view's corner; long messages wrap instead of clipping. */
@@ -2641,18 +2611,6 @@
 }
 :root[data-skin="linear"] :is(button[data-ui-kind="push"], .comparison-choose, .trace-tools summary, .performance-explain-toggle):not(#loadSession):not(#performanceLoad):not(#compareAllFastest:not(.selected)):not(.linear-lap-header > button):not(#linearWorkspace *):hover:not(:disabled) { background: var(--lin-pill-hover); }
 
-/* ---- Header icon buttons: 28 px circles, transparent until hovered (spec §6) ---- */
-:root[data-skin="linear"] .site-header .workspace-tools > button, :root[data-skin="linear"] .site-header #windowSidebarToggle {
-  border-radius: 9999px; background: var(--lin-icon-btn); box-shadow: none;
-}
-:root[data-skin="linear"] .site-header .workspace-tools { gap: 6px; }
-:root[data-skin="linear"] .site-header .workspace-tools > button:hover:not(:disabled), :root[data-skin="linear"] .site-header #windowSidebarToggle:hover { background: var(--lin-pill-hover); }
-@media (min-width: 761px) {
-  :root[data-skin="linear"] #linearWorkspace .linear-workspace-top { display: grid; grid-template-columns: minmax(0,1fr); flex: none; gap: 8px; padding: 2px 0 10px; margin-bottom: 4px; }
-  :root[data-skin="linear"] #linearWorkspace .linear-search { width: 100%; max-width: none; justify-content: start; height: 28px; gap: 8px; background: var(--ui-panel); box-shadow: inset 0 0 0 1px var(--lin-hairline); }
-  :root[data-skin="linear"] #linearWorkspace .linear-search::after { content: "Search"; order: 1; }
-  :root[data-skin="linear"] #linearWorkspace .linear-search .linear-kbd { order: 2; margin-inline-start: auto; }
-}
 
 @media (prefers-contrast: more) {
   :root[data-skin="linear"] { --lin-pill-ring: var(--ui-border-strong); }
@@ -2685,8 +2643,8 @@
 :root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill:not(.selected) .driver-pill-identity { color: var(--lin-rail-text); }
 :root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .category-bar .category-tab, .live-view-button):hover,
 :root[data-skin="linear"] #linearWorkspace #driverPills .driver-pill:hover .driver-pill-identity { color: var(--ui-label); }
-:root[data-skin="linear"] .site-header :is(.workspace-tools > button, #windowSidebarToggle) svg { width: 16px; height: 16px; color: var(--ui-tertiary); }
-:root[data-skin="linear"] .site-header :is(.workspace-tools > button, #windowSidebarToggle):hover svg { color: var(--ui-label); }
+:root[data-skin="linear"] #linearWorkspace :is(.workspace-tools > button) svg { width: 16px; height: 16px; color: var(--ui-tertiary); }
+:root[data-skin="linear"] #linearWorkspace :is(.workspace-tools > button):hover svg { color: var(--ui-label); }
 :root[data-skin="linear"] :is(#sessionSidebar, #performanceSidebar, .comparison-tray) { border-bottom-color: transparent; }
 :root[data-skin="linear"] .sector-cards .lap-summary-card :is(.summary-lap-time, .summary-sectors, .summary-conditions) { border-left-color: transparent; }
 /* The rail scrolls only when it overflows, and shows a thin bar only while hovered (no permanent track). */
@@ -2708,11 +2666,11 @@
 :root[data-skin="linear"] #computeSettings .compute-actions :is(button, a):hover { background: var(--lin-pill-hover); }
 :root[data-skin="linear"] #computeSettings [data-compute-use], :root[data-skin="linear"] #computeSettings [data-compute-start] { background: var(--ui-action); box-shadow: none; color: #fff; }
 :root[data-skin="linear"] #computeSettings:is([data-state="checking"], [data-state="starting"]) [data-compute-status]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ui-tertiary); animation: lin-pulse 1s ease-in-out infinite alternate; }
-:root[data-skin="linear"] .site-header [popovertarget="computeSettings"] { position: relative; }
-:root[data-skin="linear"] .site-header [popovertarget="computeSettings"]:is([data-compute="local"], [data-compute="outdated"])::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-positive); box-shadow: 0 0 0 2px var(--ui-panel); }
+:root[data-skin="linear"] #linearWorkspace [popovertarget="computeSettings"] { position: relative; }
+:root[data-skin="linear"] #linearWorkspace [popovertarget="computeSettings"]:is([data-compute="local"], [data-compute="outdated"])::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-positive); box-shadow: 0 0 0 2px var(--ui-panel); }
 /* Compute on this PC is a different version from the site: the dot turns to the warning colour. */
-:root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="outdated"]::after { background: var(--ui-warning); }
-:root[data-skin="linear"] .site-header [popovertarget="computeSettings"][data-compute="offline"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-tertiary); }
+:root[data-skin="linear"] #linearWorkspace [popovertarget="computeSettings"][data-compute="outdated"]::after { background: var(--ui-warning); }
+:root[data-skin="linear"] #linearWorkspace [popovertarget="computeSettings"][data-compute="offline"]::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-tertiary); }
 @keyframes lin-pulse { from { opacity: .35; } to { opacity: 1; } }
 
 /* ---- Team profile ranks (car-performance.js teamProfileCard). Here, not in car-performance.css: the table rules above are in this
@@ -2833,7 +2791,7 @@
 :root[data-skin="linear"] .lap-summary-card .summary-tyre-copy small::before { content: "·"; margin-right: 6px; color: var(--ui-quaternary); }
 /* One type style per button role (spec §8): icon buttons carry the pill's 500 12 (their glyph sizes come from the icon), the
    comparison chip's lap label and its remove button read in 500 12 like the other small pills. */
-:root[data-skin="linear"] :is(.site-header #windowSidebarToggle, .site-header .workspace-tools > button, #linearWorkspace .linear-search) { font: 500 12px/1 var(--ui-font); }
+:root[data-skin="linear"] :is(#linearWorkspace .workspace-tools > button, #linearWorkspace .linear-search) { font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > :is(.loaded-lap-main, .remove) { font-family: var(--ui-font); font-weight: 500; font-size: 12px; }
 /* Chart-key pills share one design, the lap chart's legend and the trace toggles above the telemetry alike: Linear's 24 px
    label pill with an inset hairline, a colour dot that opens a colour picker, the driver code and (traces) the lap time.

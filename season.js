@@ -9,7 +9,7 @@
   const TABS = [['home', 'Home'], ['schedule', 'Calendar'], ['tracks', 'Tracks'], ['results', 'Results'], ['standings', 'Standings'], ['drivers', 'Drivers'],
     ['h2h', 'Head-to-head'], ['upgrades', 'Development'], ['units', 'Reliability']];
   const FIA_DOCUMENTS_FROM = {upgrades: 2022, units: 2019};   // server.py: car presentations from 2022, power-unit usage from 2019
-  const SECTION_TABS = ['home'];   // its own row in the rail, not a Season pill (Tracks is a Season pill, so Season stays lit there)
+  const SECTION_TABS = ['home', 'tracks'];   // their own items in the top bar, not Season pages
   const TAB_ALIASES = {form: 'drivers', testing: 'schedule'};
   // Teams' formula1.com colours (team-colours.js maps the feed's shades to these and handles light mode).
   const TEAM_HEX = {mercedes: '#27f4d2', ferrari: '#e8002d', red_bull: '#3671c6', mclaren: '#ff8000', rb: '#6692ff', alpine: '#00a1e8',
@@ -431,8 +431,9 @@
     mobilePages.append(pageSelect); title.querySelector('h1').after(mobilePages);
     pageSelect.addEventListener('change', () => show(pageSelect.value));
     for (const [id, label] of TABS) {
-      if (id === 'home') continue;   // Home is its own page; Tracks is a pill here and a shortcut row in the rail
+      if (id === 'home') continue;   // Home is its own page
       pageSelect.append(new Option(label, id));
+      if (id === 'tracks') continue;   // Tracks is its own item in the top bar (the phone picker still lists it)
       const b = el('button', null, label); b.type = 'button'; b.dataset.seasonTab = id; b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => show(id));
       tabsNav.append(b);
@@ -464,18 +465,13 @@
     }
   }
 
+  // The Season pages are the Season toolbar's tabs, under the page title, at every width.
   function placeSeasonPages() {
     if (!tabsNav) return;
-    const rail = document.getElementById('linearWorkspace');
-    const dock = rail && matchMedia('(min-width: 1024px)').matches && !rail.hidden &&
-      !document.body.classList.contains('is-sidebar-hidden') && document.documentElement.dataset.sidebar !== 'hidden';
-    const parent = dock ? rail : page.querySelector('.season-head');
+    const parent = page.querySelector('.season-head');
     if (tabsNav.parentElement !== parent) parent.append(tabsNav);
-    if (dock && active && !tabsNav.querySelector('svg')) decorateSeasonPages();
-    tabsNav.hidden = !active || (!dock && state.tab === 'home');
+    tabsNav.hidden = !active || SECTION_TABS.includes(state.tab);
   }
-  matchMedia('(min-width: 1024px)').addEventListener('change', placeSeasonPages);
-  new MutationObserver(placeSeasonPages).observe(document.documentElement, {attributes: true, attributeFilter: ['data-sidebar']});
   function buildButton() {
     button = el('button', 'season-view-button'); button.type = 'button'; button.id = 'seasonViewButton';
     button.setAttribute('aria-pressed', 'false'); button.title = 'Season: schedule, results, standings and more';
@@ -523,8 +519,14 @@
     if (rail) {
       placeHome(rail); placeSeasonPages();
       rail.append(button);
-      // Tracks is one of the Season pills (and in the search), so the rail keeps one Season row, not a second Tracks one.
-      tracksRow?.remove();
+      // Tracks: the circuits page, its own item after Season (as in the top bar of the reference).
+      if (!tracksRow) {
+        tracksRow = el('button', 'season-view-button tracks-view-button'); tracksRow.type = 'button'; tracksRow.id = 'tracksViewButton';
+        tracksRow.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">${ICONS.tracks}</svg>`;
+        tracksRow.append(el('span', null, 'Tracks'));
+        tracksRow.addEventListener('click', () => show('tracks'));
+      }
+      button.after(tracksRow);
       // The brand opens Home, as a site's name does.
       const brand = document.querySelector('.linear-workspace-brand');
       if (brand && !brand.dataset.home) {
