@@ -27,7 +27,7 @@ for (const [name, path, action, fixture] of [
   test(`${name}: the primary action lines up with the filter chips`, async ({page}) => {
     await isolate(page); await replayFixture(page, fixture);
     await page.goto(path);
-    const chip = page.locator('.app-sidebar:visible .control-field').first();
+    const chip = page.locator('.app-sidebar:visible .control-field:visible').first();   // the season is chosen in the top bar
     const button = page.locator(action);
     // Car performance builds its view after the calendar arrives: under a busy parallel run that took over 5 s.
     await expect(button).toBeVisible({timeout: 20000});

@@ -2,7 +2,7 @@
    so the published page's stylesheet does not carry it. Every rule is scoped to the Linear look. */
 /* The page sits in the Linear frame beside the rail, as the other views do (skins.css). */
 @media (min-width: 761px) {
-  :root[data-skin="linear"] body > #liveTiming { width: auto; margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header) - 2 * var(--linear-gap)); }
+  :root[data-skin="linear"] body > #liveTiming { width: auto; margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header)); }
 }
 /* The view's own title lives in the header breadcrumb, as on the other views; the page keeps a quieter heading. */
 /* Spacing as the main views: 24 / content pad / 32 around, 12 px between cards (8 compact). */

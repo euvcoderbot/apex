@@ -188,7 +188,7 @@
   });
   syncCategoryList();
   if(performanceRoot&&typeof MutationObserver!=='undefined')new MutationObserver(syncCategoryList).observe(performanceRoot,{childList:true});
-  const viewTitles={session:['Compare laps','Session analysis'],performance:['Compare performance','Car performance']};
+  const viewTitles={session:['Compare laps','Session analysis'],performance:['Car performance','Teams and drivers']};
   function setWindowTitle(view){
     const [title,subtitle]=viewTitles[view]||viewTitles.session;
     const titleEl=document.querySelector('#windowTitle'),subtitleEl=document.querySelector('#windowSubtitle');

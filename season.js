@@ -432,8 +432,7 @@
     pageSelect.addEventListener('change', () => show(pageSelect.value));
     for (const [id, label] of TABS) {
       if (id === 'home') continue;   // Home is its own page
-      pageSelect.append(new Option(label, id));
-      if (id === 'tracks') continue;   // Tracks is its own item in the top bar (the phone picker still lists it)
+      pageSelect.append(new Option(label, id));   // Tracks: a Season pill and also its own item in the top bar
       const b = el('button', null, label); b.type = 'button'; b.dataset.seasonTab = id; b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => show(id));
       tabsNav.append(b);
@@ -470,7 +469,7 @@
     if (!tabsNav) return;
     const parent = page.querySelector('.season-head');
     if (tabsNav.parentElement !== parent) parent.append(tabsNav);
-    tabsNav.hidden = !active || SECTION_TABS.includes(state.tab);
+    tabsNav.hidden = !active || state.tab === 'home';
   }
   function buildButton() {
     button = el('button', 'season-view-button'); button.type = 'button'; button.id = 'seasonViewButton';

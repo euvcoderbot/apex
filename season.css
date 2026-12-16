@@ -418,7 +418,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* ---- Linear look: the main views' surfaces, pills and type ---- */
 :root[data-skin="linear"] body > #seasonHub { width: auto; padding: 14px var(--linear-content-pad) 28px; gap: 10px; }
 @media (min-width: 761px) {
-  :root[data-skin="linear"] body > #seasonHub { margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header) - 2 * var(--linear-gap)); }
+  :root[data-skin="linear"] body > #seasonHub { margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header)); }
 }
 :root[data-skin="linear"] #seasonHub .season-body { gap: 14px; }
 :root[data-skin="linear"] #seasonHub :is(.season-two, .season-stack, .season-columns, .season-column) { gap: 12px; }

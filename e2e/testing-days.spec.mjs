@@ -11,11 +11,11 @@ test('testing weeks precede rounds and keep their own traces on the same day num
   await expect(options.nth(3)).toContainText(/^R\d+/);
   await expect(page.locator('#gp')).toHaveValue('91');
   const drivers=page.locator('#driverPills button');
-  await drivers.first().waitFor();
+  await drivers.first().waitFor({state:'attached'});
   if(!await page.locator('.driver-run-card').count()){
+    await page.locator('#lapWorkspaceToggle').click();   // drivers and laps are chosen in the lap sheet
     await drivers.nth(0).click();
     await drivers.nth(1).click();
-    await page.locator('#lapWorkspaceToggle').click();
     await page.locator('#compareAllFastest').click();
     await page.keyboard.press('Escape');
   }

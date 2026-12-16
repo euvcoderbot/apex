@@ -42,7 +42,9 @@ test('Linear navigation reuses controls, with no other look to switch to', async
   await expect(page.locator('html')).toHaveAttribute('data-skin', 'linear');
   await expect(page.locator('#skinToggle, #glassToggle, #densityToggle')).toHaveCount(0);
   await expect(page.locator('#linearWorkspace [data-analysis-view]')).toHaveCount(2);
-  await expect(page.locator('#linearWorkspace #performanceCategoryList')).toHaveCount(1);
+  // The top bar: the sections (Tracks among them) and the display tools moved in from the old location bar.
+  await expect(page.locator('#linearWorkspace #tracksViewButton')).toHaveCount(1);
+  await expect(page.locator('#linearWorkspace .workspace-tools #themeToggle')).toHaveCount(1);
   // The first click can land before the navigation is wired up (seen in WebKit): click until the view switches.
   await expect(async () => {
     await page.locator('[data-analysis-view="performance"]').click();
@@ -92,10 +94,15 @@ test('report navigation wraps chart names, transfers focus and clears when leavi
   await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   const index = page.getByRole('navigation', {name: 'Charts on this page'});
   const links = index.getByRole('button');
+  // The index is a menu on the Car performance toolbar.
+  const menu = page.getByRole('button', {name: 'On this page'});
+  await menu.click();
   await expect(links.nth(2)).toBeVisible();
   expect(await links.evaluateAll(nodes => nodes.every(n =>
     n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1))).toBe(true);
   const bars = page.locator('#performanceMetricPanel .performance-bar-row[data-entrant]');
+  await page.keyboard.press('Escape');
+  await expect(index).toBeHidden();
   await bars.first().click();
   const selected = page.locator('.performance-bar-row[aria-pressed="true"]');
   await expect(selected).toHaveCount(3);
@@ -103,10 +110,12 @@ test('report navigation wraps chart names, transfers focus and clears when leavi
   expect(await selected.evaluateAll(rows => new Set(rows.map(row => row.dataset.entrant)).size)).toBe(1);
   await bars.first().press('Escape');
   await expect(selected).toHaveCount(0);
+  await menu.click();
   await links.nth(2).press('Enter');
   await expect(page.locator('#performanceResults .perf-chart-heading:visible').nth(2)).toBeFocused();
-  await page.locator('[data-analysis-view="session"]:visible').first().click();
   await expect(index).toBeHidden();
+  await page.locator('[data-analysis-view="session"]:visible').first().click();
+  await expect(menu).toBeHidden();
 });
 
 test('both themes fit desktop and mobile', async ({page}) => {
@@ -134,7 +143,7 @@ test('both themes fit desktop and mobile', async ({page}) => {
           buttons.map(button => {
             const label = [...button.querySelectorAll('span')].find(s => s.offsetWidth && s.innerText.trim());
             const box = label.getBoundingClientRect();
-            return innerWidth === 390 ? box.top : box.left;
+            return box.top;   // one row of sections in the top bar, at every width
           }));
         expect(labels.length).toBeGreaterThanOrEqual(5);
         expect(Math.max(...labels) - Math.min(...labels)).toBeLessThan(1);
@@ -153,12 +162,12 @@ test('real recorded laps load in the redesigned workspace without changing value
     }
   });
   await page.locator('#loadSession').click();
-  // Drivers are listed one per row in the workspace rail (as in the macOS sidebar); laps are then chosen in the sheet.
-  const drivers = page.locator('#linearWorkspace #driverPills button');
-  await expect(drivers.nth(4)).toBeVisible({timeout: 30000});
-  expect(await drivers.nth(0).evaluate(el => el.getBoundingClientRect().left)).toBe(await drivers.nth(4).evaluate(el => el.getBoundingClientRect().left));
-  await drivers.nth(0).click(); await drivers.nth(4).click();
+  // Drivers and their laps are chosen in the lap sheet, opened from Choose laps in the toolbar.
+  const drivers = page.locator('#lapSelectionBody #driverPills button');
+  await expect(drivers.nth(4)).toBeAttached({timeout: 30000});
   await page.locator('#lapWorkspaceToggle').click();
+  await expect(drivers.nth(4)).toBeVisible();
+  await drivers.nth(0).click(); await drivers.nth(4).click();
   await page.locator('#compareAllFastest').click();
   await expect(page.locator('#loadedLaps .loaded-lap-pill')).toHaveCount(2, {timeout: 30000});
   await expect(page.locator('.driver-run-card')).toHaveCount(2, {timeout: 30000});

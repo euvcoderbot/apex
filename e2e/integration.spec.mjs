@@ -62,7 +62,8 @@ test.describe('Car performance with real data', () => {
     test(`${label} shows results for three Grands Prix and nothing is cut off`, async ({page}) => {
       const errors = await open(page, slug);
       expect(errors, 'no uncaught errors').toEqual([]);
-      await expect(page.locator('.category-tab[aria-current="page"]')).toHaveAttribute('aria-label', new RegExp(label.split(' ')[0], 'i'));
+      // The chosen category is the report's own selected tab (the top bar has no rail list).
+      await expect(page.locator('#performanceResults .performance-mode [data-performance-metric][aria-selected="true"]')).toHaveText(new RegExp(label.split(' ')[0], 'i'));
       const panel = page.locator('#performanceMetricPanel');
       expect((await panel.innerText()).replace(/\s+/g, ' ').length, 'the panel has content').toBeGreaterThan(200);
       expect(await page.locator('#performanceMetricPanel .performance-error').count(), 'no failure banner for recorded races').toBe(0);

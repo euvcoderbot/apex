@@ -3,6 +3,7 @@ import {isolate, replayFixture} from './helpers.mjs';
 
 test('overview chart values are available on keyboard focus and dismiss with Escape', async ({page}) => {
   await open(page);
+  await page.locator('.session-view-tabs [data-session-pane="laps"]').click();   // the overview is its own view
   const point = page.locator('#sessionOverview svg[data-hover] .point').first();
   await expect(point).toBeVisible(); await point.focus();
   const tip = page.locator('.overview-tip');
@@ -28,11 +29,12 @@ async function open(page) {
     set('gp', '16'); set('session', 'Qualifying');
   });
   await page.click('#loadSession');
+  // Drivers and laps are both chosen in the lap sheet (the top bar has no rail); close it once both fastest laps are in.
   const pills = page.locator('#driverPills button');
-  await expect(pills.nth(4)).toBeVisible({timeout: 30_000});
-  await pills.nth(0).click(); await pills.nth(4).click();
-  // Laps are chosen in the lap sheet (Linear look); close it once both fastest laps are in.
+  await expect(pills.nth(4)).toBeAttached({timeout: 30_000});
   await page.locator('#lapWorkspaceToggle').click();
+  await expect(pills.nth(4)).toBeVisible();
+  await pills.nth(0).click(); await pills.nth(4).click();
   await page.click('#compareAllFastest');
   await expect(page.locator('.driver-run-card')).toHaveCount(2, {timeout: 30_000});
   await page.keyboard.press('Escape');
@@ -60,6 +62,7 @@ test('layout stays put while the laps load (CLS under 0.1)', async ({page, brows
 
 test('drivers carry their photo on the team colour, or a team-colour chip with their car number, in both appearances', async ({page}) => {
   await open(page);
+  await page.locator('#lapWorkspaceToggle').click();   // the driver list is in the lap sheet
   for (const theme of ['dark', 'light']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     const faces = await page.evaluate(() => [...document.querySelectorAll('#driverPills img.driver-face')].filter(el => el.offsetParent).map(el => ({

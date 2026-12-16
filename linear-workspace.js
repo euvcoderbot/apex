@@ -341,8 +341,24 @@
     move(document.getElementById('lapWorkspaceActions'), lapHeader.querySelector('.linear-lap-actions'));
     sessionToolbar();
     syncView(); requestAnimationFrame(() => window.ApexUI?.decorate(document));
+    revealWhenSettled();
     // The driver list's placement belongs to dashboard-ui.js (arrangeDriverRail); a resize makes it re-place the list now that the rail exists.
     window.dispatchEvent(new Event('resize'));
+  }
+  // The pages are shown once the view the address names is the one on screen, so the first paint is the final layout
+  // (skins.css keeps them invisible until then, and shows them after a second whatever happens).
+  function revealWhenSettled() {
+    const body = document.body;
+    if (body.classList.contains('is-workspace-ready')) return;
+    const view = window.ApexUrl?.read?.().view;
+    const shown = id => { const node = document.getElementById(id) || document.querySelector(id); return !!node && !node.hidden && getComputedStyle(node).display !== 'none'; };
+    const settled = () => view === 'cars' ? shown('carPerformance') && !shown('main#top')
+      : view === 'season' ? shown('seasonHub') : shown('main#top') && !shown('carPerformance');
+    const done = () => { observer.disconnect(); requestAnimationFrame(() => body.classList.add('is-workspace-ready')); };
+    const observer = new MutationObserver(() => { if (settled()) done(); });
+    if (!view || settled()) return done();
+    observer.observe(body, {attributes: true, attributeFilter: ['class', 'data-view', 'hidden'], subtree: true});
+    setTimeout(done, 1000);
   }
   addEventListener('DOMContentLoaded', () => { mount(); reconcile(); });
   addEventListener('apex-skin', reconcile);

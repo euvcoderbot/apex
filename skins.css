@@ -1731,13 +1731,13 @@
     box-shadow: 0 0 0 1px var(--lin-frame-border), var(--lin-faint-shadow), 0 0 0 100vmax var(--ui-canvas);
   }
   :root[data-skin="linear"] body.trace-focus::after, :root[data-skin="linear"] body.trace-focus::before { display: none; }
-  :root[data-skin="linear"] body > :is(main#top, #carPerformance) { width: auto; margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header) - 2 * var(--linear-gap)); }
+  :root[data-skin="linear"] body > :is(main#top, #carPerformance) { width: auto; margin: 0 var(--linear-gap) 0 var(--linear-rail); background: transparent; min-height: calc(100dvh - var(--linear-header)); }
   :root[data-skin="linear"] body > footer { margin: 0 var(--linear-gap) var(--linear-gap) var(--linear-rail); background: transparent; border-radius: 0 0 var(--linear-view-radius) var(--linear-view-radius); }
 }
 
 /* ---- Top bar: 56 px on the canvas. Brand, the sections as one row of 32 px items, then search, season and display tools. ---- */
 :root[data-skin="linear"] #linearWorkspace {
-  position: sticky; top: 0; z-index: 121; display: flex; flex-direction: row; align-items: center; gap: 20px;
+  position: fixed; inset: 0 0 auto 0; z-index: 121; display: flex; flex-direction: row; align-items: center; gap: 20px;
   height: var(--linear-header); box-sizing: border-box; padding: 0 14px 0 20px; overflow: visible;
   background: var(--ui-canvas); color: var(--ui-secondary); border: 0;
 }
@@ -1832,6 +1832,14 @@
   :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-short { display: inline; }
 }
 
+/* The bar is fixed and added by script: its height is held from the first paint, so nothing moves when it arrives.
+   The pages wait (invisible, already laid out) until the workspace has placed their titles and tools; if scripts never run
+   they appear anyway after a second. */
+@keyframes linear-workspace-reveal { to { visibility: visible; } }
+:root[data-skin="linear"] body:not(.is-workspace-ready) > :is(main#top, #carPerformance, #seasonHub, #liveTiming),
+:root[data-skin="linear"] body:not(.is-workspace-ready) > :is(main#top, #carPerformance) > .app-sidebar { visibility: hidden; animation: linear-workspace-reveal 0s 1s forwards; }
+@media (min-width: 761px) { :root[data-skin="linear"] body:where(:not(.ui-catalog-page)) { padding-top: var(--linear-header); } }
+
 /* The old location bar: its tools are in the top bar and its title leads the page toolbar, so it takes no space. */
 :root[data-skin="linear"] .site-header.window-toolbar { display: none; }
 /* Page title (Session analysis, Car performance): 20 px, the data status beside it in the tertiary colour. */
@@ -1852,10 +1860,10 @@
   border: 0; border-bottom: 1px solid var(--lin-hairline); border-radius: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 :root[data-skin="linear"] #carPerformance > .app-sidebar { flex-wrap: wrap; }
-:root[data-skin="linear"] .app-sidebar .session-controls { display: flex; flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; }
+:root[data-skin="linear"] .app-sidebar .session-controls { display: flex; flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; }
 :root[data-skin="linear"] .app-sidebar .session-controls > .panel-heading { display: none; }
 :root[data-skin="linear"] .app-sidebar .control-field {
-  display: flex; flex: 0 1 auto; flex-direction: row; align-items: center; gap: 0; width: auto; min-width: 0; height: 28px; padding: 0 0 0 9px; margin: 0;
+  display: flex; flex: 0 1 auto; flex-direction: row; align-items: center; align-self: center; gap: 0; width: auto; min-width: 0; height: 28px; padding: 0 0 0 9px; margin: 0;
   border-radius: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--lin-label-border);
 }
 :root[data-skin="linear"] .app-sidebar .control-field:hover { background: var(--lin-nav-hover); }
@@ -2241,7 +2249,9 @@
 /* One pane at a time: Telemetry (lap cards, traces, track map) or the overview at the full width. */
 :root[data-skin="linear"] body[data-session-pane="telemetry"] #sessionOverview,
 :root[data-skin="linear"] body[data-session-pane="overview"] #telemetryCard,
-:root[data-skin="linear"] body[data-session-pane="overview"] > main#top > .app-inspector { display: none; }
+:root[data-skin="linear"] body[data-session-pane="overview"] > main#top > .app-inspector > :not(#lapWorkspace) { display: none; }
+/* The inspector also holds the lap sheet (a top-layer popover), so in the overview it stays rendered but takes no space. */
+:root[data-skin="linear"] body[data-session-pane="overview"] > main#top > .app-inspector { position: absolute; width: 0; height: 0; min-height: 0; padding: 0; margin: 0; overflow: visible; box-shadow: none; }
 :root[data-skin="linear"] body[data-session-pane="overview"] > main#top { grid-template-columns: minmax(0, 1fr); }
 :root[data-skin="linear"] #sessionOverview .overview-heading .performance-scope-toggle { display: none; }
 :root[data-skin="linear"] #telemetryCard .analysis-heading #loadedSessionContext { display: none; }
@@ -2799,11 +2809,10 @@
 :root[data-skin="linear"] #performanceCancel:hover { background: var(--lin-pill-hover) !important; }
 /* Count labels above histogram bars need room under the card title. */
 :root[data-skin="linear"] #seasonHub .season-dist { padding-top: 20px; box-sizing: border-box; }
-/* Session toolbar: Load session shares the filter chips' top edge (the row is taller than a chip, so centring offset it). */
-/* Toolbars: the primary action and Stop share the filter chips' top edge (their rows can be taller than a chip, and an old
-   rule pinned Analyse to the bottom of its box). */
-:root[data-skin="linear"] .app-sidebar :is(.session-controls, .performance-controls, .performance-actions) { align-items: flex-start; }
-:root[data-skin="linear"] .app-sidebar :is(#loadSession, #performanceLoad, #performanceCancel, .performance-actions) { align-self: flex-start; }
+/* Toolbars: chips, the primary action and Stop are centred on the title line (all 28 px, so their top edges also match),
+   from the first paint, before the title arrives. */
+:root[data-skin="linear"] .app-sidebar :is(.session-controls, .performance-controls, .performance-actions) { align-items: center; }
+:root[data-skin="linear"] .app-sidebar :is(#loadSession, #performanceLoad, #performanceCancel, .performance-actions) { align-self: center; }
 /* Pressed state for every pill and push button (lap sheet header, compare, toolbar actions): one step brighter than hover, so a click is visible. */
 :root[data-skin="linear"] :is(button[data-ui-kind="push"], .compare-all-btn, .comparison-choose, .trace-tools summary, .performance-explain-toggle, .table-sort, #performanceCancel, #computeSettings .compute-actions :is(button, a)):active:not(:disabled):not(#loadSession):not(#performanceLoad) { background: var(--lin-pill-press) !important; color: var(--ui-label); }
 :root[data-skin="linear"] :is(#loadSession, #performanceLoad):active:not(:disabled) { background: color-mix(in oklch, var(--ui-action), #000 12%); }
