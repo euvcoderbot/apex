@@ -48,3 +48,19 @@ test('retired results are found in any season; sessions and accepted results are
   assert.deepEqual(retired, ['/api/performance?gp=A&session=Q&year=2025', '/api/performance?gp=A&session=R&year=2026',
     '/api/race-corners?gp=A&subject=team&year=2026']);
 });
+
+test('a weekend without a usable qualifying result, or with an unannotated retained session, is refreshed', async () => {
+  const index = {sourceRevision: 'S', backendRevision: 'B', entries: {
+    '/api/session?gp=Monaco+Grand+Prix&round=8&session=Qualifying&year=2026': {file: 'annotated', sourceRevision: 'S-old'},
+    '/api/session?gp=S%C3%A3o+Paulo+Grand+Prix&round=20&session=Qualifying&year=2026': {file: 'bare', sourceRevision: 'S-old'},
+    '/api/performance?gp=S%C3%A3o+Paulo+Grand+Prix&session=Q&year=2026': {file: 'x'},
+    '/api/session?gp=Pre-Season+Testing&round=0&session=Day+1&year=2026': {file: 'annotated'},
+  }};
+  const files = {x: {}, annotated: {openf1_session_key: 1, drivers: [{laps: [lap({minis: null})]}], local_export: {annotation_revision: 'S'}},
+    bare: {openf1_session_key: 2, drivers: [{laps: [lap({minis: null})]}], local_export: {}}};
+  const compatible = (family, stored) => ({sourceRevision: ['S', 'S-old'], backendRevision: ['B']})[family].includes(stored);
+  assert.deepEqual(await staleWork({index, year: 2026, payload: e => files[e.file], compatible, currentSource: 'S'}), [
+    {gp: 'Monaco Grand Prix', round: 8, sessions: [], backend: true},
+    {gp: 'São Paulo Grand Prix', round: 20, sessions: ['Qualifying'], backend: false},
+  ]);
+});

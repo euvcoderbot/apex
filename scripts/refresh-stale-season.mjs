@@ -59,7 +59,8 @@ export async function retiredEntries({index, payload, compatible}) {
 
 // What needs refreshing, per event: {gp, round, sessions:[names], backend:boolean}. `payload(entry)` returns the
 // stored JSON of a capture entry; `compatible(family, stored)` is the snapshot policy for the current revisions.
-export async function staleWork({index, year, gp = null, payload, compatible, rounds = {}}) {
+export async function staleWork({index, year, gp = null, payload, compatible, rounds = {}, currentSource = null}) {
+  const weekends = new Map(), performed = new Set();
   const events = new Map();
   const at = (name, round) => {
     if (!events.has(name)) events.set(name, {gp: name, round: round ?? rounds[name] ?? null, sessions: [], backend: false});
@@ -72,16 +73,48 @@ export async function staleWork({index, year, gp = null, payload, compatible, ro
     const entry = {...top, ...raw}, url = new URL(key, 'http://local.invalid'), q = url.searchParams;
     if (q.get('year') !== String(year) || !q.get('gp') || (gp && q.get('gp') !== gp)) continue;
     if (url.pathname === '/api/session') {
-      const stale = !compatible('sourceRevision', entry.sourceRevision) || lacksMinis(await payload(entry));
+      if (['Qualifying', 'Race'].includes(q.get('session'))) weekends.set(q.get('gp'), q.get('round') ? Number(q.get('round')) : null);
+      const value = await payload(entry);
+      // The release gate also refuses a retained OpenF1 session without current race-control annotations.
+      const unannotated = currentSource && value?.openf1_session_key && entry.sourceRevision !== currentSource
+        && !compatible('sourceRevision', value.local_export?.annotation_revision);
+      const stale = !compatible('sourceRevision', entry.sourceRevision) || lacksMinis(value) || unannotated;
       if (stale) at(q.get('gp'), q.get('round') ? Number(q.get('round')) : null).sessions.push(q.get('session'));
     } else if (BACKEND_ROUTE.test(url.pathname) && (!compatible('backendRevision', entry.backendRevision)
       || (raceResult(url) && !compatible('retirementRevision', (await payload(entry))?.retirement_annotation_revision)))) {
       at(q.get('gp'), q.get('round') ? Number(q.get('round')) : null).backend = true;
-    }
+    } else if (url.pathname === '/api/performance' && (q.get('session') || '').toUpperCase() === 'Q') performed.add(q.get('gp'));
   }
+  // A weekend with sessions but no usable qualifying result (never computed, or dropped as retired) needs car performance.
+  for (const [name, round] of weekends) if (!performed.has(name)) at(name, round).backend = true;
   const order = ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Practice 1', 'Practice 2', 'Practice 3', 'Sprint Qualifying', 'Sprint', 'Qualifying', 'Race'];
   for (const event of events.values()) event.sessions.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return [...events.values()].sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
+}
+
+// The car-performance step needs the local compute server. Use a running one (it must match this checkout), or start
+// one for this run and stop it afterwards.
+async function localServer(root, current) {
+  const port = Number(process.env.APEX_LOCAL_PORT || 54123), origin = `http://127.0.0.1:${port}`;
+  const status = () => fetch(origin + '/api/local-status', {signal: AbortSignal.timeout(3000)}).then(r => r.json()).catch(() => null);
+  const matches = s => s?.mode === 'local' && ['sourceRevision', 'backendRevision', 'measurementRevision'].every(k => s[k] === current[k]);
+  let found = await status();
+  if (found) {
+    if (!matches(found)) throw Error(`The local server on port ${port} runs other code. Stop it (close its window), then run this again.`);
+    console.log('Using the running local server.');
+    return {stop: async () => {}};
+  }
+  console.log('Starting the local server for this run...');
+  const child = spawn(process.execPath, [path.join(root, 'scripts/start-local.mjs')], {cwd: root, stdio: 'inherit', windowsHide: true});
+  const deadline = Date.now() + 180000;
+  while (!matches(found = await status())) {
+    if (child.exitCode !== null || Date.now() > deadline) throw Error('The local server did not start; run npm run local to see why.');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return {stop: async () => {
+    await fetch(origin + '/api/local-stop', {method: 'POST', headers: {Origin: origin}, signal: AbortSignal.timeout(5000)}).catch(() => null);
+    await new Promise(resolve => { if (child.exitCode !== null) return resolve(); const t = setTimeout(() => { child.kill(); resolve(); }, 15000); child.once('exit', () => { clearTimeout(t); resolve(); }); });
+  }};
 }
 
 async function main() {
@@ -101,19 +134,22 @@ async function main() {
   const calendar = await readFile(path.join(root, `assets/data/events/${year}.json`), 'utf8').then(JSON.parse).catch(() => []);
   const rounds = Object.fromEntries((Array.isArray(calendar) ? calendar : calendar.events || []).map(e => [e.name, e.round]));
 
-  const work = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds});
+  const work = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
   if (!work.length) console.log(`Season ${year}: every captured session has mini-sector statuses and every backend result is current.`);
   for (const event of work)
     console.log(`${event.gp} (round ${event.round ?? '?'}): ${[event.backend && 'car performance', event.sessions.length && 'sessions ' + event.sessions.join(', ')].filter(Boolean).join('; ')}`);
   if (dry) return;
 
+  const venv = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const env = {...process.env, APEX_PYTHON: process.env.APEX_PYTHON || venv};
   const run = (script, more) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(root, script), ...more], {cwd: root, stdio: 'inherit', windowsHide: true});
+    const child = spawn(process.execPath, [path.join(root, script), ...more], {cwd: root, stdio: 'inherit', windowsHide: true, env});
     child.once('error', reject);
     child.once('exit', code => resolve(code === 0));
   });
-  const failed = [];
-  for (const event of args.includes('--publish-only') ? [] : work) {
+  const failed = [], refreshing = !args.includes('--publish-only');
+  const server = refreshing && work.some(event => event.backend) ? await localServer(root, current) : {stop: async () => {}};
+  for (const event of refreshing ? work : []) {
     if (event.backend) {
       const ok = await run('scripts/precompute-local.mjs', ['--year', String(year), '--gp', event.gp, '--capture', '--practice',
         '--confirmed-local-qualifying', '--confirmed-local-race']);
@@ -128,11 +164,16 @@ async function main() {
   }
 
   // Report what is still stale (for example a session OpenF1 never gave statuses for), then publish what improved.
-  const left = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds});
+  await server.stop();
+  const left = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
   for (const event of left)
     console.warn(`Still stale: ${event.gp}: ${[event.backend && 'car performance', ...event.sessions].filter(Boolean).join(', ')}`);
   for (const item of failed) console.warn(`Failed: ${item}`);
   if (args.includes('--no-publish')) return;
+
+  // Sessions kept at an older (accepted) revision need current race-control annotations to pass the release gate;
+  // the existing offline migration adds them without touching times or samples.
+  if (!await run('scripts/refresh-prepared-annotations.mjs', [root, '--fetch-missing-controls'])) console.warn('Failed: race-control annotations');
 
   // Drop the dead entries (any season) so the release gate can pass; list them per event, since those events show no
   // car performance until recomputed (node scripts/refresh-stale-season.mjs --year <season>).
