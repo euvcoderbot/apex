@@ -41,3 +41,22 @@ test('race progress: gaps to the car leading at the line, and the running order'
   const gapFill = raceProgress([{code: 'X', laps: [{lap: 1, lap_end_seconds: null}, {lap: 2, lap_start_seconds: 100, lap_end_seconds: 190}]}]);
   assert.equal(gapFill.rows[0].positions.get(1), 1);
 });
+
+test('published UTC starts rank laps and include the measured finish without mixing clocks', () => {
+  const {raceProgress} = overview();
+  const driver = (code, start, time) => ({code, laps: [
+    {lap:1, date_start:'2026-12-06T13:03:31.436000+00:00'},
+    {lap:2, date_start:start, time}
+  ]});
+  const {laps, rows:[a,b,c]} = raceProgress([
+    driver('A','2026-12-06T13:05:05.037000+00:00',90),
+    driver('B','2026-12-06T13:05:04.275000+00:00',91),
+    {code:'C',laps:[{lap:1,lap_end_seconds:10},{lap:2,date_start:'invalid',display_time:90}]}
+  ]);
+  assert.equal(laps,2);
+  assert.equal(a.gaps.get(1),.762);
+  assert.equal(b.positions.get(1),1);
+  assert.equal(a.positions.get(2),1);
+  assert.equal(b.gaps.get(2),.238);
+  assert.equal(c.positions.size,0);
+});

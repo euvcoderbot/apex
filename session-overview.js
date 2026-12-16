@@ -414,25 +414,33 @@
 
   // ---------- race: gap to the leader and position, lap by lap ----------
   // When each driver finished each lap, on the session clock: the lap's own end, or the next lap's start.
-  function lapEnds(driver) {
+  function lapEnds(driver, utc) {
     const laps = [...(driver.laps || [])].sort((x, y) => x.lap - y.lap), out = new Map();
     laps.forEach((l, i) => {
-      const end = Number.isFinite(l.lap_end_seconds) ? l.lap_end_seconds : Number.isFinite(laps[i + 1]?.lap_start_seconds) && laps[i + 1].lap === l.lap + 1 ? laps[i + 1].lap_start_seconds : null;
+      const next = laps[i + 1]?.lap === l.lap + 1 ? laps[i + 1] : null;
+      const start = row => utc ? Date.parse(row?.date_start) : row?.lap_start_seconds;
+      let end = utc ? null : l.lap_end_seconds;
+      if (!Number.isFinite(end)) end = start(next);
+      // The last lap has no following start. Use only a measured duration.
+      if (!Number.isFinite(end) && Number.isFinite(start(l)) && Number.isFinite(l.time) && l.time > 0)
+        end = start(l) + (utc ? Math.round(l.time * 1000) : l.time);
       if (Number.isFinite(end)) out.set(l.lap, end);
     });
     return out;
   }
   /** {laps, rows: [{code, gaps: Map(lap -> s behind the leader), positions: Map(lap -> place)}]}. Exported for tests. */
   function raceProgress(driverList) {
-    const ends = driverList.map(d => ({code: d.code, ends: lapEnds(d)}));
-    const maxLap = Math.max(0, ...ends.flatMap(e => [...e.ends.keys()]));
+    // Published snapshots use UTC dates. Never subtract a session offset from a UTC timestamp.
+    const ends = driverList.map(d => ({code: d.code, ends: lapEnds(d, false), utc: lapEnds(d, true)}));
+    const maxLap = Math.max(0, ...ends.flatMap(e => [...e.ends.keys(), ...e.utc.keys()]));
     const rows = ends.map(e => ({code: e.code, gaps: new Map(), positions: new Map()}));
     for (let lap = 1; lap <= maxLap; lap++) {
       // Running order at the line: more laps first is implicit (only drivers who completed this lap are ranked).
-      const done = ends.map((e, i) => [i, e.ends.get(lap)]).filter(([, t]) => Number.isFinite(t)).sort((x, y) => x[1] - y[1]);
+      const utc = ends.filter(e => e.utc.has(lap)).length > ends.filter(e => e.ends.has(lap)).length;
+      const done = ends.map((e, i) => [i, (utc ? e.utc : e.ends).get(lap)]).filter(([, t]) => Number.isFinite(t)).sort((x, y) => x[1] - y[1]);
       if (!done.length) continue;
       const leader = done[0][1];
-      done.forEach(([i, t], place) => { rows[i].gaps.set(lap, t - leader); rows[i].positions.set(lap, place + 1); });
+      done.forEach(([i, t], place) => { rows[i].gaps.set(lap, (t - leader) / (utc ? 1000 : 1)); rows[i].positions.set(lap, place + 1); });
     }
     return {laps: maxLap, rows};
   }
