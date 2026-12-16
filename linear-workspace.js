@@ -289,7 +289,7 @@
     rail.innerHTML = '<div class="linear-workspace-top"><div class="linear-workspace-brand"><span class="apex-mark" aria-hidden="true"></span><strong>Apex Data</strong></div></div>'
       + '<div class="linear-rail-section is-plain" data-section="analysis"><nav id="linearSection-analysis" class="linear-section-body" aria-label="Sections"><div class="linear-navigation"></div></nav></div>'
       + '<div class="linear-header-tools">'
-      + `<button type="button" class="linear-search" aria-haspopup="dialog" aria-label="Search commands · ${modKey}" title="Search commands · ${modKey}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><span class="linear-search-label">Search</span><kbd class="linear-kbd">${modKey}</kbd></button>`
+      + `<button type="button" class="linear-search" aria-haspopup="dialog" aria-label="Search ${modKey}" title="Search commands · ${modKey}"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3" stroke-linecap="round"/></svg><span class="linear-search-label">Search</span> <kbd class="linear-kbd">${modKey}</kbd></button>`
       + '<div class="linear-year select-shell" hidden><select aria-label="Season"></select></div>'
       + '</div>';
     rail.addEventListener('click', event => {

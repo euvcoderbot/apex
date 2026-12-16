@@ -1,3 +1,14 @@
+> **Current shell (hybrid redesign, December 2026):** the left rail is replaced by a fixed 56 px top bar
+> (linear-workspace.js builds it from the original controls; skins.css "Top bar" owns its look). Left to right: brand
+> (opens Home), sections in one row of 32 px items (Home, Session analysis, Car performance, Live, Season, Tracks;
+> short labels under 1180 px, two rows on phones), then search (⌘/Ctrl K; icon only under 1366 px), the Season select
+> (drives the active page's own season select) and the display tools (compute, explanations, appearance). Each page's
+> filter bar is its ~68 px toolbar: the page title (Session: the loaded event) leads it; Session adds its views
+> (Telemetry · Lap times · Distribution · Driver summary) and Choose laps; Car performance adds the "On this page" menu.
+> The view below the bar is inset 8 px with 12 px corners. Drivers are chosen in the lap sheet at every width. Pages
+> stay invisible until the view the address names is on screen (no layout shift); see docs/redesign/ledger.md for the
+> migration record. Rail measurements below are history.
+>
 > Historical research: numerical values in this document describe the earlier public-site study. For implementation, use docs/linear-design-spec.md and docs/linear-components.md. The signed-in app was measured on 2026-11-10; its 244 px rail, 450/500/600 weights and measured surfaces supersede the provisional values below.
 
 # Linear workspace redesign

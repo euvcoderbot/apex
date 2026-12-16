@@ -25,7 +25,7 @@ const decisions = existsSync(decisionsFile) ? JSON.parse(readFileSync(decisionsF
 const rule = k => decisions.find(d => d.match.startsWith('/') ? new RegExp(d.match.slice(1, d.match.lastIndexOf('/')), d.match.slice(d.match.lastIndexOf('/') + 1)).test(k) : d.match === k);
 const esc = t => String(t).replace(/\|/g, '\\|');
 const counts = {};
-const unaccounted = [];
+const unaccounted = [], foldedNow = [];
 const lines = readFileSync(ledgerFile, 'utf8').split('\n').map(line => {
   if (!line.startsWith('| `')) return line;
   const k = line.slice(3, line.indexOf('` |')).replace(/\\\|/g, '|');
@@ -35,11 +35,15 @@ const lines = readFileSync(ledgerFile, 'utf8').split('\n').map(line => {
   if (decided) cells = [decided.location, decided.status, `decision: ${decided.why}`];
   else if (found) {
     const same = then && [...then.routes].every(r => found.routes.has(r));
-    cells = [[...found.routes].sort().join(', '), same ? 'retained' : 'moved', 'parity'];
+    // Shown before on its page, only folded after (a pane, a sheet or a menu now holds it): say so, for review.
+    const folded = then?.shown && !found.shown;
+    if (folded) foldedNow.push(k);
+    cells = [[...found.routes].sort().join(', '), same ? 'retained' : 'moved', folded ? 'parity · now behind a view, sheet or menu' : 'parity'];
   } else { cells = ['—', 'UNACCOUNTED', '—']; unaccounted.push(k); }
   counts[cells[1]] = (counts[cells[1]] || 0) + 1;
   return `${head} | ${esc(cells[0])} | ${cells[1]} | ${esc(cells[2])} |`;
 });
 writeFileSync(ledgerFile, lines.join('\n'));
 console.log(JSON.stringify(counts));
-if (unaccounted.length) { console.log(unaccounted.join('\n')); process.exitCode = 1; }
+if (foldedNow.length) console.log(`shown before, folded after (${foldedNow.length}):\n  ` + foldedNow.join('\n  '));
+if (unaccounted.length) { console.log('unaccounted:\n  ' + unaccounted.join('\n  ')); process.exitCode = 1; }
