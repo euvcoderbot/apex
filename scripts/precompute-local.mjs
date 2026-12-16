@@ -26,6 +26,7 @@ if(status?.mode!=='local')throw new Error('Start start-local.cmd (or npm run loc
 if(capturing&&Object.entries(revisions).some(([k,v])=>status[k]!==v))throw new Error('Local server revisions do not match the checkout. Restart local compute before capturing.');
 async function capture(route,data){
   if(!capturing)return;
+  if(args.includes('--backend-only') && /^\/api\/(events|session)\?/.test(route))return;
   if(!data||data.detail||data.error||data.lap_data_complete===false||data.position_complete===false)throw new Error('Refusing to publish an invalid capture: '+route.split('?')[0]);
   if(isRacePerformanceRoute(route))
     data={...data,retirement_annotation_revision:RETIREMENT_REVISION};
@@ -63,7 +64,17 @@ if(capturing){
     for(const event of targets)event.session_statuses={...Object.fromEntries((event.sessions||[]).map(n=>[n,'completed'])),...event.session_statuses};
     console.log(`Season ${year} has ended: its ${targets.length} events' sessions count as completed.`);
   }
+  const savedCalendar = args.includes('--backend-only')
+    ? JSON.parse(await readFile(path.join(root,'assets/data/events',year+'.json'),'utf8')) : [];
+  const retained = Array.isArray(savedCalendar) ? savedCalendar : savedCalendar.events || [];
   for(const event of targets){
+    const saved = retained.find(e=>e.name===event.name && e.round===event.round);
+    for(const name of ['Qualifying','Race']) {
+      const ended = Date.parse(saved?.session_end_dates?.[name]);
+      if(saved?.session_statuses?.[name]==='completed' && ended<Date.now() &&
+         saved.session_dates?.[name] && Date.parse(saved.session_dates[name])===Date.parse(event.session_dates?.[name]))
+        event.session_statuses={...event.session_statuses,[name]:'completed'};
+    }
     const status=event.session_statuses||{};
     if(status.Qualifying!=='completed'||(!args.includes('--qualifying-only')&&status.Race!=='completed'))
       throw new Error('Only sessions confirmed complete by the source calendar can be captured.');
@@ -76,17 +87,27 @@ const gp=event.name;
 try{
 const round=event.round||'';
 const get=async route=>{const result=await request('/api/data',{path:route});console.log(JSON.stringify({route:route.split('?')[0],cache:result.cache}));await capture(route,result.data);return result.data;};
-const q=await get('/api/performance?'+new URLSearchParams({year,gp,session:'Q'}));
+const qualifyingRoute='/api/performance?'+new URLSearchParams({year,gp,session:'Q'});
+let q;
+try {
+  q=await get(qualifyingRoute);
+} catch(error) {
+  if(!args.includes('--backend-only') || !error.message.includes('Performance data is incomplete')) throw error;
+  const {execFileSync}=await import('node:child_process');
+  execFileSync(process.env.APEX_PYTHON||'python',[path.join(root,'scripts/recover-qualifying-feeds.py'),year,gp],
+    {cwd:root,stdio:'inherit',windowsHide:true});
+  q=await get(qualifyingRoute);
+}
 // Qualifying can be prepared and published before the race exists.
 // Pass --qualifying-only for a weekend where the race has not run yet.
 if(!args.includes('--qualifying-only'))await get('/api/performance?'+new URLSearchParams({year,gp,session:'R'}));
-const session=await get('/api/session?'+new URLSearchParams({year,gp,round,session:'Q'}));
+const session=async()=>get('/api/session?'+new URLSearchParams({year,gp,round,session:'Q'}));
 // Use the browser's exact representative-selection function and property order.
 const windows=fastestTeamTelemetrySelections(q.teams);
 batch=await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp,windows:JSON.stringify(windows),measures:'speed'}));
 // The page's own driver rule and window builder (qualifying-telemetry.js), so the cached batch is the one it requests.
 const picked=driverPhaseSelections(q.teams);
-const driverWindows=picked?driverPhaseWindows(picked):representativeWindows(qualifyingRepresentatives({...session,year,event:gp},'driver',q.teams));
+const driverWindows=picked?driverPhaseWindows(picked):representativeWindows(qualifyingRepresentatives({...await session(),year,event:gp},'driver',q.teams));
 await get('/api/performance/trace-batch?'+new URLSearchParams({year,gp,windows:JSON.stringify(driverWindows),measures:'speed'}));
 for(const subject of ['team','driver']){
   const expanded=repeatQualifyingTelemetrySelections(q.teams,subject);
@@ -124,7 +145,7 @@ if(!args.includes('--qualifying-only'))try{const pits=await get('/api/performanc
 // Session analysis summaries, with the page's own session names (session-state.js
 // currentQuery; the cache key ignores its data_schema field).
 // --practice adds the practice sessions (Head-to-head's practice pace reads them).
-for(const name of [...(args.includes('--practice')?['Practice 1','Practice 2','Practice 3']:[]),'Qualifying','Sprint Qualifying','Sprint','Race']){
+if(!args.includes('--backend-only')) for(const name of [...(args.includes('--practice')?['Practice 1','Practice 2','Practice 3']:[]),'Qualifying','Sprint Qualifying','Sprint','Race']){
   if(args.includes('--qualifying-only') && name==='Race')continue;
   // Preserve the independently confirmed, richer native session capture. The
   // generic API summary does not carry its completion provenance or coverage.

@@ -64,3 +64,19 @@ test('a weekend without a usable qualifying result, or with an unannotated retai
     {gp: 'São Paulo Grand Prix', round: 20, sessions: ['Qualifying'], backend: false},
   ]);
 });
+
+test('refresh pins old defaults per entry before writers adopt the new revision', async () => {
+  const {prepareRefreshIndex} = await import('./refresh-stale-season.mjs');
+  const a='/api/performance?session=Q', b='/api/session?session=Race';
+  const index={sourceRevision:'old',backendRevision:'retired',measurementRevision:'M',
+    entries:{[a]:{file:'first'},[b]:{file:'second',sourceRevision:'specific',capturedAt:'original'}}};
+  const current={sourceRevision:'new',backendRevision:'B',measurementRevision:'M2'};
+  const next=prepareRefreshIndex(index,current);
+  assert.equal(next.backendRevision,'B');
+  assert.equal(next.entries[a].backendRevision,'retired');
+  assert.equal(next.entries[b].sourceRevision,'specific');
+  assert.equal(next.entries[b].capturedAt,'original');
+  assert.deepEqual(prepareRefreshIndex(next,current),next);
+  assert.equal(index.backendRevision,'retired');
+  assert.throws(()=>prepareRefreshIndex({...index,backendRevision:null},current),/Missing original/);
+});

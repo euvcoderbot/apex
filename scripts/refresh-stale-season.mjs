@@ -5,9 +5,9 @@
 //   node scripts/refresh-stale-season.mjs --year 2026 --gp "Singapore Grand Prix"   # one event
 //   node scripts/refresh-stale-season.mjs --no-publish     # refresh only
 //   node scripts/refresh-stale-season.mjs --refresh        # also redownload OpenF1 streams (source corrections)
-//   node scripts/refresh-stale-season.mjs --publish-only   # skip the recomputation; drop retired results and publish
+//   node scripts/refresh-stale-season.mjs --publish-only   # skip recomputation and publish validated updates
 //
-// Before publishing, results no current policy accepts (any season) are dropped from the capture index and listed: the
+// Only with --full-archive, results no current policy accepts (any season) are dropped from the capture index and listed: the
 // browser already ignores them, and the release gate refuses to upload an index that still holds them.
 //
 // Two kinds of staleness, each fixed by the pipeline that already prepares a weekend:
@@ -17,10 +17,9 @@
 // - Backend results (car performance, pits, trace batches, sprint) whose revision the snapshot policy does not accept:
 //   the browser retires them. precompute-local.mjs recomputes them; the local data cache is keyed by the backend
 //   revision, so these are fresh computations.
-// Order per event: precompute first, then the session exports, so the richer native session export is the newest
-// capture of each session (precompute's generic summary never replaces it).
+// Repair metadata from retained inputs first. Backend refreshes never replace native session exports.
 //
-// Requires the local server (npm run local) at this checkout's revisions for the backend step.
+// Start a matching local server when needed.
 import {readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {gunzipSync} from 'node:zlib';
@@ -117,6 +116,17 @@ async function localServer(root, current) {
   }};
 }
 
+export function prepareRefreshIndex(index, current) {
+  const fields = ['sourceRevision','backendRevision','measurementRevision'];
+  const defaults = Object.fromEntries(fields.map(k => [k, current[k]]));
+  const entries = Object.fromEntries(Object.entries(index.entries).map(([key, entry]) => {
+    const pinned = Object.fromEntries(fields.map(k => [k, entry[k] ?? index[k]]));
+    if (!pinned[captureFamily(key)]) throw Error('Missing original revision: ' + key);
+    return [key, {...entry, ...pinned}];
+  }));
+  return {...index, ...defaults, entries};
+}
+
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const {SOURCE_REVISION, BACKEND_REVISION, RACE_REVISION, RETIREMENT_REVISION} = await import('../lib/cache-revision.mjs');
@@ -124,6 +134,7 @@ async function main() {
   const {snapshotCompatible} = await import('../lib/snapshot-policy.mjs');
   const args = process.argv.slice(2), value = name => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
   const year = Number(value('--year') || new Date().getUTCFullYear()), only = value('--gp');
+  if (args.includes('--performance-only') && !args.includes('--no-publish')) throw Error('Use --no-publish for a performance-only pass');
   const dry = args.includes('--dry-run');
   const current = {sourceRevision: SOURCE_REVISION, backendRevision: BACKEND_REVISION, measurementRevision: RACE_REVISION,
     retirementRevision: RETIREMENT_REVISION};
@@ -134,12 +145,21 @@ async function main() {
   const calendar = await readFile(path.join(root, `assets/data/events/${year}.json`), 'utf8').then(JSON.parse).catch(() => []);
   const rounds = Object.fromEntries((Array.isArray(calendar) ? calendar : calendar.events || []).map(e => [e.name, e.round]));
 
-  const work = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
-  if (!work.length) console.log(`Season ${year}: every captured session has mini-sector statuses and every backend result is current.`);
+  let work = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
+  if (!work.length) console.log(`Season ${year}: no local session or performance refresh pending.`);
   for (const event of work)
     console.log(`${event.gp} (round ${event.round ?? '?'}): ${[event.backend && 'car performance', event.sessions.length && 'sessions ' + event.sessions.join(', ')].filter(Boolean).join('; ')}`);
   if (dry) return;
 
+  // The writers check index defaults before accepting a new capture. Freeze each
+  // existing entry's provenance before changing defaults for future writes.
+  if (!args.includes('--publish-only') && work.length) {
+    await captureLock(root, async commit => {
+      const index = await read();
+      const updated = prepareRefreshIndex(index, current);
+      await commit(path.join(folder, 'index.json'), updated);
+    });
+  }
   const venv = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const env = {...process.env, APEX_PYTHON: process.env.APEX_PYTHON || venv};
   const run = (script, more) => new Promise((resolve, reject) => {
@@ -147,33 +167,47 @@ async function main() {
     child.once('error', reject);
     child.once('exit', code => resolve(code === 0));
   });
+  const scope = ['--year',String(year),...(only ? ['--gp',only] : [])];
   const failed = [], refreshing = !args.includes('--publish-only');
-  const server = refreshing && work.some(event => event.backend) ? await localServer(root, current) : {stop: async () => {}};
-  for (const event of refreshing ? work : []) {
-    if (event.backend) {
-      const ok = await run('scripts/precompute-local.mjs', ['--year', String(year), '--gp', event.gp, '--capture', '--practice',
-        '--confirmed-local-qualifying', '--confirmed-local-race']);
-      if (!ok) failed.push(`${event.gp}: car performance`);
-    }
-    if (event.round == null) { if (event.sessions.length) failed.push(`${event.gp}: no round in the ${year} calendar`); continue; }
-    for (const session of event.sessions) {
-      const ok = await run('scripts/export-local-session.mjs', ['--year', String(year), '--gp', event.gp, '--round', String(event.round),
-        '--session', session, ...(args.includes('--refresh') ? ['--refresh'] : [])]);
-      if (!ok) failed.push(`${event.gp}: ${session}`);
-    }
+  if (work.length && refreshing && !args.includes('--refresh') && !args.includes('--performance-only')) {
+    if (!await run('scripts/refresh-retained-minis.mjs',[String(year),...(only?[only]:[])])) throw Error('Mini-sector migration failed');
+    if (!await run('scripts/refresh-prepared-annotations.mjs',[root,...scope,'--fetch-missing-controls','--needed-only'])) throw Error('Annotation migration failed');
+    work = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
   }
-
-  // Report what is still stale (for example a session OpenF1 never gave statuses for), then publish what improved.
-  await server.stop();
+  const server = refreshing && work.some(event => event.backend) ? await localServer(root, current) : {stop: async () => {}};
+  try {
+    for (const event of refreshing ? work : []) {
+      if (event.backend) {
+        const ok = await run('scripts/precompute-local.mjs', ['--year', String(year), '--gp', event.gp, '--capture', '--backend-only',
+          '--confirmed-local-qualifying', '--confirmed-local-race']);
+        if (!ok) failed.push(`${event.gp}: car performance`);
+      }
+      if (event.round == null) { if (event.sessions.length) failed.push(`${event.gp}: no round in the ${year} calendar`); continue; }
+      if (args.includes('--performance-only')) continue;
+      for (const session of event.sessions) {
+        const ok = await run('scripts/export-local-session.mjs', ['--year', String(year), '--gp', event.gp, '--round', String(event.round),
+          '--session', session, ...(args.includes('--refresh') ? ['--refresh'] : [])]);
+        if (!ok) failed.push(`${event.gp}: ${session}`);
+      }
+    }
+  } finally { await server.stop(); }
   const left = await staleWork({index: await read(), year, gp: only, payload, compatible, rounds, currentSource: SOURCE_REVISION});
   for (const event of left)
     console.warn(`Still stale: ${event.gp}: ${[event.backend && 'car performance', ...event.sessions].filter(Boolean).join(', ')}`);
   for (const item of failed) console.warn(`Failed: ${item}`);
   if (args.includes('--no-publish')) return;
+  if (failed.length) throw Error('Refresh jobs failed. Prepared captures retained for retry.');
 
+  // Merge validated changes into the latest live index, leaving other seasons untouched.
+  if (!args.includes('--full-archive')) {
+    if (!refreshing && !await run('scripts/refresh-prepared-annotations.mjs',[root,...scope,'--fetch-missing-controls','--needed-only'])) throw Error('Annotation migration failed');
+    if (!await run('scripts/publish-prepared-delta.mjs',['--refresh-year',String(year),...(only?['--gp',only]:[]),'--publish'])) throw Error('Season publication failed');
+    console.log('Season publication complete. Local events still awaiting refresh: '+left.length+'. See publisher report for skipped measurements.');
+    return;
+  }
   // Sessions kept at an older (accepted) revision need current race-control annotations to pass the release gate;
   // the existing offline migration adds them without touching times or samples.
-  if (!await run('scripts/refresh-prepared-annotations.mjs', [root, '--fetch-missing-controls'])) console.warn('Failed: race-control annotations');
+  if (!await run('scripts/refresh-prepared-annotations.mjs', [root, '--fetch-missing-controls', '--needed-only'])) console.warn('Failed: race-control annotations');
 
   // Drop the dead entries (any season) so the release gate can pass; list them per event, since those events show no
   // car performance until recomputed (node scripts/refresh-stale-season.mjs --year <season>).

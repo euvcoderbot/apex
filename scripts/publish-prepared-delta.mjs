@@ -13,7 +13,11 @@ import {SOURCE_REVISION, BACKEND_REVISION, RACE_REVISION, RETIREMENT_REVISION} f
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const site = 'https://f1apexdata.eufrandota14.chatgpt.site';
 const dryRun = !process.argv.includes('--publish');
-const fullLocalScope = process.argv.includes('--scheduled');
+import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
+const seasonArg = process.argv.indexOf('--refresh-year');
+const year = seasonArg<0 ? null : process.argv[seasonArg+1];
+if(seasonArg>=0)assert(/^\d{4}$/.test(year));
+const fullLocalScope = Boolean(year) || process.argv.includes('--scheduled');
 const qualifyingOnly = process.argv.includes('--abu-dhabi-qualifying-corners');
 const performanceOnly = qualifyingOnly || process.argv.includes('--performance');
 const skipped = [];
@@ -60,15 +64,67 @@ for (const folder of folders) {
     const telemetry = folder === 'local-telemetry';
     const parsed = telemetry ? null : new URL(route, 'https://apex.invalid');
     if (telemetry) {
+      if(year && !route.startsWith(year+':'))continue;
+      if(year && process.argv.includes('--gp') && route.split(':')[1]!==process.argv[process.argv.indexOf('--gp')+1])continue;
+      if(year && next.entries[route]===entry)continue;
       if (!fullLocalScope && !route.startsWith('2026:Abu Dhabi Grand Prix:')) continue;
       if ((staged.entrySourceRevisions?.[route] || staged.sourceRevision) !== SOURCE_REVISION) continue;
     } else {
       const kind = parsed.pathname;
+      if(year && process.argv.includes('--gp') && parsed.searchParams.get('gp')!==process.argv[process.argv.indexOf('--gp')+1])continue;
+      if(year && parsed.searchParams.get('year')!==year) continue;
+      if(year && kind==='/api/session' && entry.capturedAt===next.entries[route]?.capturedAt) {
+        const previous=next.entries[route];
+        if(!previous || previous.file===entry.file) continue;
+        // Retained observations can receive metadata only. Compare against the
+        // actual published object, not against a locally generated baseline.
+        assert.equal(entry.capturedAt,previous.capturedAt,'Concurrent capture: '+route);
+        assert.equal(entry.sourceRevision,previous.sourceRevision||next.sourceRevision);
+        assert(snapshotCompatible('sourceRevision',entry.sourceRevision,SOURCE_REVISION));
+        const readSession=async file=>{
+          assert.match(file,/^[a-f0-9]{24}\.json\.gz$/);
+          const bytes=await readFile(path.join(directoryFor(folder),file));
+          assert.equal(createHash('sha256').update(bytes).digest('hex').slice(0,24)+'.json.gz',file);
+          const value=decodeSnapshot(bytes);
+          validatePayload(value,folder,route);
+          return {bytes,value};
+        };
+        const {value:beforeSession}=await readSession(previous.file);
+        const {value,bytes}=await readSession(entry.file);
+        assert.equal(value.event,parsed.searchParams.get('gp'));
+        assert.equal(value.session,parsed.searchParams.get('session')==='Q'?'Qualifying':parsed.searchParams.get('session'));
+        assert(value.openf1_session_key && value.drivers.length);
+        if(entry.sourceRevision!==SOURCE_REVISION)
+          assert(snapshotCompatible('sourceRevision',value.local_export?.annotation_revision,SOURCE_REVISION),route);
+        const observations = d => {
+          const copy=structuredClone(d);
+          for(const driver of copy.drivers) for(const lap of driver.laps) {
+            delete lap.minis;
+            delete lap.red_flag;
+            delete lap.neutralised;
+          }
+          if(copy.local_export) {
+            delete copy.local_export.annotation_revision;
+            delete copy.local_export.annotation_method;
+            if(!Object.keys(copy.local_export).length)delete copy.local_export;
+          }
+          return JSON.stringify(copy);
+        };
+        assert(observations(beforeSession)===observations(value),'Non-metadata change: '+route);
+        next.entries[route]={...previous,file:entry.file,...(entry.annotationRevision?{annotationRevision:entry.annotationRevision}:{})};
+        files.set(folder+'/'+entry.file,{folder,file:entry.file,bytes});
+        sessions.add(value.session);
+        updates++;
+        continue;
+      }
       if (qualifyingOnly && kind !== '/api/qualifying-corners') continue;
       const derived = /^\/api\/(?:performance(?:\/trace-batch|\/pits|\/sprint)?|qualifying-corners|race-corners)$/.test(kind);
       const session = kind === '/api/session' && !performanceOnly &&
         (staged.entries[route]?.sourceRevision === SOURCE_REVISION);
       if (!session && !(derived && (performanceOnly || fullLocalScope))) continue;
+      // A recomputation can reproduce identical bytes under a newer backend.
+      // Still validate the payload and publish its new capture provenance.
+      if(year && Date.parse(next.entries[route]?.capturedAt)>Date.parse(entry.capturedAt)) continue;
       if (derived && entry.measurementRevision !== RACE_REVISION) continue;
       if (!fullLocalScope && (parsed.searchParams.get('gp') !== 'Abu Dhabi Grand Prix' ||
           parsed.searchParams.get('year') !== '2026' || (parsed.searchParams.has('round') && parsed.searchParams.get('round') !== '23'))) continue;
@@ -113,19 +169,20 @@ for (const folder of folders) {
         else if (routeName === '/api/performance/trace-batch' &&
           !Object.keys(payload.speed_domain?.cars||{}).length) reason='no speed measurements';
         else if (routeName === '/api/performance/pits' && payload.stationary_status!=='complete') reason='incomplete stationary pit timing';
-        if (reason) { skipped.push({route:routeName,subject:parsed.searchParams.get('subject'),reason}); continue; }
+        if (reason) { skipped.push({gp:parsed.searchParams.get("gp"),route:routeName,subject:parsed.searchParams.get('subject'),reason}); continue; }
       }
       if (next.entries[route]?.file === file && next.entries[route]?.sourceRevision === SOURCE_REVISION &&
           next.entries[route]?.backendRevision === BACKEND_REVISION && next.entries[route]?.measurementRevision === RACE_REVISION) continue;
     }
+    const alreadyStored = !telemetry && next.entries[route]?.file === file;
     next.entries[route] = entry;
-    files.set(folder + '/' + file, {folder, file, bytes});
+    if(!alreadyStored) files.set(folder + '/' + file, {folder, file, bytes});
     updates++;
   }
   if (updates) changed.push({folder, file:'index.json', before, bytes:Buffer.from(JSON.stringify(next)), updates});
 }
 if (!fullLocalScope && !performanceOnly) assert.deepEqual([...sessions].sort(), ['Practice 1','Practice 2','Practice 3','Qualifying','Race'].sort());
-if (fullLocalScope) {
+if (fullLocalScope && !year) {
   // Season snapshots have per-route timestamps. Merge only newer routes.
   const folder='season', file='index.json';
   const staged=await loadLocal(folder,file);

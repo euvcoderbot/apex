@@ -12,17 +12,43 @@ import {SOURCE_REVISION} from '../lib/cache-revision.mjs';
 const root=path.resolve(process.argv[2]||'.');
 const folder=process.argv.includes('--folder')?process.argv[process.argv.indexOf('--folder')+1]:'local-captures';
 if(!['local-captures','prerendered'].includes(folder))throw Error('Unsupported capture folder');
+import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
+const scope = process.argv.includes('--year') ? ['--year',process.argv[process.argv.indexOf('--year')+1]] : [];
+const inventory = JSON.parse(await readFile(path.join(root,'assets/data',folder,'index.json'),'utf8'));
+const needed = new Set();
+for (const [key, entry] of Object.entries(inventory.entries)) {
+  if (process.argv.includes('--gp') && new URL(key,'http://local').searchParams.get('gp')!==process.argv[process.argv.indexOf('--gp')+1])continue;
+  if (scope.length && new URL(key,'http://local').searchParams.get('year') !== scope[1]) continue;
+  if (!key.startsWith('/api/session?')) continue;
+  if (!process.argv.includes('--needed-only')) { needed.add(key); continue; }
+  if ((entry.sourceRevision || inventory.sourceRevision) === SOURCE_REVISION) continue;
+  const value = JSON.parse(gunzipSync(await readFile(path.join(root,'assets/data',folder,entry.file || entry))));
+  if (value.openf1_session_key && !snapshotCompatible('sourceRevision',value.local_export?.annotation_revision,SOURCE_REVISION))
+    needed.add(key);
+}
 const script=fileURLToPath(new URL('./audit-prepared-annotations.py',import.meta.url));
+if(process.argv.includes('--needed-only') && !needed.size) {
+  console.log('No pending race-control annotations.');
+  process.exit(0);
+}
 if(process.argv.includes('--fetch-missing-controls')){
-  const audit=spawnSync(process.env.APEX_PYTHON||'python',[script,root,'--folder',folder],{encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true});
+  const audit=spawnSync(process.env.APEX_PYTHON||'python',[script,root,'--folder',folder,...scope],{encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true});
   if(audit.status!==0)throw Error(audit.stderr||'Metadata inventory failed');
-  for(const item of JSON.parse(audit.stdout).filter(item=>item.missing_raw)){
+  for(const item of JSON.parse(audit.stdout).filter(item=>item.missing_raw && needed.has(item.route))){
     if(!Number.isSafeInteger(item.session)||item.session<=0)throw Error('Invalid metadata session');
     const url=`https://api.openf1.org/v1/race_control?session_key=${item.session}`;
-    const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+    const response=await fetch(url,{signal:AbortSignal.timeout(30000)}).catch(error=>{
+      console.warn('Race-control fetch failed for '+item.session+': '+error.message);
+      return null;
+    });
+    if (!response) continue;
     // OpenF1 answers 404 when a session has no race-control messages: leave that session as it is and annotate the rest.
     if(response.status===404){console.warn('No race-control metadata published for session '+item.session+'; left unannotated.');continue;}
-    if(!response.ok)throw Error('Race-control metadata HTTP '+response.status);
+    if (!response.ok) {
+      console.warn('Race-control metadata HTTP '+response.status+' for '+item.session);
+      if (response.status===429) break;
+      continue;
+    }
     const bytes=Buffer.from(await response.arrayBuffer());
     if(bytes.length>1024*1024)throw Error('Race-control metadata exceeds budget');
     const rows=JSON.parse(bytes);
@@ -33,13 +59,14 @@ if(process.argv.includes('--fetch-missing-controls')){
     console.log('Retained race-control metadata only: '+item.session);
   }
 }
-const result=spawnSync(process.env.APEX_PYTHON||'python',[script,root,'--patches','--folder',folder],{encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true});
-if(result.status!==0)throw Error(result.stderr||result.stdout||'Offline annotation audit failed');
+const result=spawnSync(process.env.APEX_PYTHON||'python',[script,root,'--patches',...(process.argv.includes('--fetch-missing-controls')?['--available-only']:[]),'--folder',folder,...scope],{encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true});
+if(result.status!==0)throw Error(result.stderr||result.error||'Offline annotation audit failed');
 const patches=JSON.parse(result.stdout),dir=path.join(root,'assets/data',folder);
 await captureLock(root,async commit=>{
   const index=JSON.parse(await readFile(path.join(dir,'index.json'),'utf8'));
   let changed=0;
   for(const patch of patches){
+    if(!needed.has(patch.route)) continue;
     const entry=index.entries[patch.route];
     const filename=typeof entry==='string'?entry:entry.file;
     if(filename!==patch.file)throw Error('Capture changed during annotation audit; retry.');
