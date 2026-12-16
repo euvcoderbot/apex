@@ -825,7 +825,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 }
 /* Weekend cells without colours: flag and code, the place, then a classification line (DNF, DNS…) kept at a fixed height. */
 #seasonHub .season-strip { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
-@media (min-width: 1100px) { #seasonHub .season-strip[style*="--strip-cols"] { grid-template-columns: repeat(var(--strip-cols), minmax(0, 1fr)); } }
+
 #seasonHub .season-strip-cell { gap: 5px; padding: 8px 0 7px; }
 #seasonHub .season-strip-cell small { gap: 5px; }
 #seasonHub .season-strip-cell small::before { content: none; }
@@ -966,10 +966,16 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* Tiles: every value on the same line whether or not a note follows it. */
 #seasonHub .season-tile { align-content: start; }
 /* The whole calendar fits one row of the weekend strip on a desktop. */
-#seasonHub .season-strip { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
-@media (max-width: 760px) {
-  #seasonHub .season-strip { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+#seasonHub .season-strip {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(54px, 1fr);
+  overflow-x: auto; min-width: 0; max-width: 100%; padding: 3px; scroll-padding-inline: 3px;
+  overscroll-behavior-inline: contain; scroll-snap-type: x proximity;
 }
+#seasonHub .season-strip-cell { position: relative; scroll-snap-align: start; min-width: 0; align-content: start; }
+#seasonHub .season-strip-cell .season-strip-status { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+#seasonHub .season-strip-cell small { justify-content: center; }
+#seasonHub .season-strip-cell b { align-self: center; }
+#seasonHub button.season-strip-cell:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 /* The next circuit: the outline fills its column, centred against the facts beside it. */
 #seasonHub .season-next-circuit { grid-template-columns: minmax(88px, 108px) minmax(0, 1fr); align-items: center; }
 #seasonHub .season-next-circuit > .season-track.is-hero { justify-self: center; width: 100%; height: auto; max-height: 150px; aspect-ratio: 1; }
@@ -1172,7 +1178,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* Home: the landing page. The season strip, four at-a-glance lists and one tile per part of the site, in the same table
    and list type as the rest of Season. */
 #seasonHub.is-home .season-tabs { display: none; }
-#seasonHub .home-season-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); overflow-x: auto; gap: 4px; padding: 2px; scroll-snap-type: x mandatory; scroll-padding-inline: 2px; }
+#seasonHub .home-season-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); overflow-x: auto; gap: 4px; padding: 2px; scroll-snap-type: x proximity; scroll-padding-inline: 2px; overscroll-behavior-inline: contain; }
 /* Scrolled, a strip always starts on a whole round: no half-cut tile at its left edge. */
 #seasonHub .home-season-strip > * { scroll-snap-align: start; }
 #seasonHub .home-season-strip > :last-child { scroll-snap-align: end; }
@@ -1186,6 +1192,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
 }
 #seasonHub .home-round { display: grid; justify-items: center; gap: 4px; min-height: 0; padding: 6px 2px; border: 0; border-radius: 6px; background: var(--ui-panel); color: var(--ui-secondary); font: 500 11px/1 var(--ui-font); cursor: pointer; }
+#seasonHub .home-round:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 0; }
 #seasonHub .home-round:hover { background: var(--lin-nav-hover); }
 #seasonHub .home-round.is-next { box-shadow: inset 0 0 0 1px var(--ui-accent); color: var(--ui-label); }
 #seasonHub .home-round.is-upcoming, #seasonHub .home-round.is-awaiting { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ui-tertiary); }
@@ -1319,7 +1326,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 @media (max-width: 1100px) { #seasonHub .season-track-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #seasonHub .season-track-two { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 /* Beside a long table the track map stays in view while the table scrolls. */
-@media (min-width: 901px) { #seasonHub .season-track-two > :first-child { position: sticky; top: 16px; } }
+@media (min-width: 901px) { #seasonHub .season-track-two > :first-child { position: sticky; top: calc(var(--linear-header, 0px) + 16px); } }
 #seasonHub .season-track-map { width: 100%; height: auto; }
 #seasonHub .season-track-map .track-base { fill: none; stroke: var(--ui-well, #1c1c1e); stroke-width: 11; stroke-linejoin: round; }
 #seasonHub .season-track-map .track-seg { stroke-width: 5; stroke-linecap: round; }
@@ -1355,6 +1362,9 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #seasonHub .season-corner-slow { color: #ff8a80; }
 #seasonHub .season-corner-medium { color: #ffd166; }
 #seasonHub .season-corner-fast { color: #7ee0a1; }
+:root[data-theme="light"] #seasonHub .season-corner-slow { color: #aa3126; }
+:root[data-theme="light"] #seasonHub .season-corner-medium { color: #845000; }
+:root[data-theme="light"] #seasonHub .season-corner-fast { color: #15643b; }
 @media (max-width: 640px) {
   #seasonHub .season-track-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
@@ -1399,7 +1409,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 /* Standings: the long table beside two charts; the chart column stays in view while the table scrolls past it. */
 @media (min-width: 1100px) {
   #seasonHub .season-standings-layout { align-items: start; }
-  #seasonHub .season-standings-layout > .season-stack:last-child { position: sticky; top: 16px; }
+  #seasonHub .season-standings-layout > .season-stack:last-child { position: sticky; top: calc(var(--linear-header, 0px) + 16px); }
 }
 /* Zone points: a line across the track (activation turquoise, detection white, Overtake yellow), as the FIA marks them. */
 #seasonHub .season-track-map .track-zone-mark .mark { stroke: var(--ui-accent); stroke-width: 3; stroke-linecap: round; }
@@ -1701,7 +1711,13 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 }
 /* The hovered cell's column header (the round) in the label colour, with a soft pill behind it. */
 #seasonHub :is(.season-grid,.season-units) thead th.is-col-lit { color: var(--ui-label); box-shadow: inset 0 -2px var(--ui-accent); }
-#seasonHub :is(.season-grid,.season-units) tbody td.is-col-lit { outline: 1px solid color-mix(in srgb, var(--ui-accent) 58%, transparent); outline-offset: -2px; }
+#seasonHub :is(.season-grid,.season-units) tbody td.is-col-lit:not(.season-heat-cell),
+#seasonHub .season-units td.is-col-lit .season-heat-value {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  border-radius: 6px;
+}
+#seasonHub .season-units tr:hover td.is-col-lit .season-heat-value { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+#seasonHub .season-units td.season-heat-cell.is-col-lit { outline: none; }
 #seasonHub .season-grid thead th.is-col-lit > :is(.season-round-link, .season-round-mark, span) { background: var(--lin-pill-selected); border-radius: 6px; }
 /* Tracks > Corners: the map (sticky on a wide screen) beside one table of every corner; a hovered corner lit in both. */
 #seasonHub .season-corners-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
@@ -1945,7 +1961,16 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
   #seasonHub .home-head .weekend-review-controls { width: 100%; }
   #seasonHub .home-head .weekend-review-controls .select-shell { flex: 1 1 0; min-width: 0; }
   #seasonHub .home-head .weekend-review-controls .select-trigger { width: 100%; min-width: 0; }
-  #seasonHub .season-title .season-page-picker { flex: 1; }
+  #seasonHub:not(.is-home) .season-title .season-page-picker { flex: 1; max-width: none; min-width: 0; }
+  #seasonHub .season-title .season-page-picker .select-trigger { width: 100%; }
+  #seasonHub .home-head-meta > span:not(.season-chip):not(:nth-last-child(2))::after { content: none; }
+  #seasonHub .home-head-meta > span:first-child { flex-basis: 100%; }
+  #seasonHub .home-head-meta { column-gap: 8px; }
+  #seasonHub .home-head .weekend-review-controls > .season-link { flex-shrink: 0; }
+  #seasonHub .home-head .weekend-review-controls :is(.select-trigger, .season-link) { min-height: 32px; }
+  #seasonHub .season-driver-head > .season-facts { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #seasonHub .season-driver-head > .season-facts > div { min-width: 0; padding: 10px 12px; }
+  #seasonHub .season-driver-head > .season-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #seasonHub.is-home .season-title .season-saved { order: -1; flex: 1; }
   #seasonHub .season-toolbar > .season-segment:has(> button:nth-child(4):last-child) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
 }
@@ -1966,7 +1991,22 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 #seasonHub .home-table-card > header .season-muted { font: 450 12px/1 var(--ui-font); }
 /* Eleven rows show (all constructors); the race and the drivers scroll inside their panel for the rest, headers pinned. */
 #seasonHub .home-table-card .season-table-wrap { max-height: calc(32px + 11 * 36px); overflow: auto; margin: 0; }
-#seasonHub .home-table-card .season-table thead th { position: sticky; top: 0; z-index: 1; background: var(--lin-card); }
+#seasonHub .home-table-card .season-table { border-collapse: separate; border-spacing: 0; }
+:root[data-skin="linear"] #seasonHub .home-table-card .season-table thead th {
+  position: sticky; top: 0; z-index: 4; background: var(--lin-card); box-shadow: inset 0 -1px var(--lin-hairline);
+}
+#seasonHub .home-table-card .season-table-wrap { scroll-padding-top: 36px; scrollbar-gutter: stable; }
+#seasonHub .home-table-card > header { flex-wrap: wrap; row-gap: 6px; padding-block: 6px; }
+@media (max-width: 500px) {
+  #seasonHub .home-table-card > header { padding-inline: 10px; gap: 4px 6px; }
+  #seasonHub .home-table-card > header .season-muted { white-space: nowrap; }
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table :is(th, td) { padding-inline: 5px; }
+  #seasonHub .home-table-card .season-who { gap: 4px; }
+  #seasonHub .home-table-card .season-table-wrap { scrollbar-gutter: auto; }
+}
+@media (max-width: 360px) {
+  #seasonHub .home-table-card > header .season-muted { order: 3; flex-basis: 100%; }
+}
 #seasonHub .home-table-card .season-table :is(td, th) { height: 36px; padding-block: 0; }
 #seasonHub .home-table-card .season-table thead th { height: 32px; }
 #seasonHub .home-progression { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: stretch; }
@@ -2009,7 +2049,12 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
    Session analysis and Car performance (the pages wrap below it under 1180 px). ---- */
 #seasonHub .season-title .season-saved { order: 9; flex-basis: 100%; margin: 0; color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); }
 @media (min-width: 1181px) {
-  #seasonHub .season-head { flex-wrap: nowrap; min-height: 68px; }
+  #seasonHub .season-head { flex-wrap: nowrap; min-height: 52px; }
+  #seasonHub.is-home:has(.home-overview) .season-head { min-height: 0; }
+  #seasonHub.is-home:has(.home-overview) .season-title { flex: 1; gap: 8px; }
+  #seasonHub.is-home:has(.home-overview) .season-saved { flex: 1; order: -1; }
+  #seasonHub.is-home:has(.home-overview) .season-saved[hidden] { display: none; }
+  #seasonHub.is-home:has(.home-overview) .season-copy { margin-inline-start: auto; }
   #seasonHub .season-head > .season-title { width: auto; flex: 0 1 auto; row-gap: 0; }
   #seasonHub .season-head > .season-tabs { flex: 0 1 auto; justify-content: flex-end; }
 }

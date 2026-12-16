@@ -82,6 +82,59 @@ function mapInputKey(canvas) {
   return key || {innerHTML: ''};
 }
 
+// Drawing geometry only. Do not change alignment, timings or the selected laps.
+const mapProfiles = new Map();
+function mapOutline(track) {
+  if (!track?.map?.outline || !(track.length > 0)) return null;
+  const points = [];
+  let distance = 0;
+  for (const [X,Y] of track.map.outline) {
+    if (!Number.isFinite(X) || !Number.isFinite(Y)) return null;
+    const prev = points.at(-1);
+    if (prev) {
+      const step = Math.hypot(X-prev.X, Y-prev.Y);
+      if (step < 1) continue;
+      distance += step;
+    }
+    points.push({X,Y,Distance:distance});
+  }
+  if (points.length < 50 || Math.hypot(points[0].X-points.at(-1).X,points[0].Y-points.at(-1).Y) > distance * .05) return null;
+  for (const p of points) p.AlignedFraction = p.Distance / distance;
+  return {points, length:track.length};
+}
+function mapProfileForSession() {
+  if (typeof sessionYear === 'undefined' || !sessionYear || !sessionEventName) return null;
+  const year = sessionYear, event = sessionEventName;
+  const circuit = sessionCircuitKey;
+  const key = year + ':' + event + ':' + circuit;
+  if (!mapProfiles.has(key)) {
+    mapProfiles.set(key, 'loading');
+    const read = async season => {
+      const r = await fetch('assets/data/track-profiles/' + season + '.json', {signal: AbortSignal.timeout(8000)});
+      const data = r.ok ? await r.json() : null;
+      return +data?.year === +season ? data.tracks?.[event] : null;
+    };
+    const find = async () => {
+      const current = mapOutline(await read(year));
+      if (current) return {...current, year};
+      // The last two 2026 events predate their profile refresh. Never infer a venue from GP name alone.
+      const venue = {70: 'Yas Marina Circuit', 150: 'Losail'}[circuit];
+      if (year === 2026 && venue) {
+        const prior = await read(year - 1);
+        if (prior?.circuit === venue) {
+          const shape = mapOutline(prior);
+          if (shape) return {...shape, year: year - 1};
+        }
+      }
+      return null;
+    };
+    find().then(shape => mapProfiles.set(key, shape))
+      .catch(() => mapProfiles.set(key, null))
+      .finally(() => { if (year === sessionYear && event === sessionEventName && mapView !== 'guide') renderMiniSectorMap(); });
+  }
+  return mapProfiles.get(key);
+}
+
 function renderMiniSectorMap() {
   mapStaticLayer=null;
   if (document.getElementById?.('mapInputKey')) document.getElementById('mapInputKey').innerHTML = '';
@@ -91,6 +144,7 @@ function renderMiniSectorMap() {
   const title = $('#dominanceTitle');
   if (!canvas || !empty || !legend || !title) return;
   if ($('#cornerAnalysis')?.hidden) return;
+  legend.onclick = null;
   if (!loaded.length) mapView = 'guide';
   // Dominance needs two laps with telemetry; Inputs needs one. A choice that cannot be shown falls back without being
   // forgotten: Dominance returns as soon as a second lap arrives.
@@ -138,14 +192,17 @@ function renderMiniSectorMap() {
   const spatial = typeof spatialReferenceTelemetry === 'function'
     ? spatialReferenceTelemetry()
     : null;
-  const reference = spatial?.samples;
+  const reference = spatial?.samples || telemetryCache.get(telemetryKey(mapEntries[0].lap));
+  const profile = spatial?.samples ? null : mapProfileForSession();
+  const outline = profile?.points && Math.abs(profile.length / referenceDistance() - 1) < .05 ? profile.points : null;
   const allSeries = mapEntries.map(({ lap }) => telemetryCache.get(telemetryKey(lap)));
-  const trackSamples = reference?.filter(point => point.X != null && point.Y != null && Number.isFinite(+point.X) && Number.isFinite(+point.Y)) || [];
+  const trackSamples = outline || spatial?.samples?.filter(point => point.X != null && point.Y != null && Number.isFinite(+point.X) && Number.isFinite(+point.Y)) || [];
   if (!reference?.length || !allSeries.every(series => series?.length) || trackSamples.length < 2) {
     clearDominanceMapCanvas(canvas);
     canvas.style.display = 'block';
     empty.style.display = 'grid';
-    empty.textContent = 'Track-position telemetry is unavailable for this comparison.';
+    empty.textContent = profile === 'loading' ? 'Loading circuit outline…'
+      : 'No matching circuit path for these laps. Select Guide for the circuit outline.';
     legend.innerHTML = '';
     dominanceMapHitPoints = [];
     return;
@@ -184,7 +241,7 @@ function renderMiniSectorMap() {
   const geometryKey = `${telemetryKey(loaded[0])}:${reference.length}:${rect.width.toFixed(2)}:${rect.height.toFixed(2)}:${totalDistance.toFixed(1)}`;
   let geometrySteps;
   let canvasGeometry;
-  if (dominanceMapGeometryCache?.key === geometryKey && dominanceMapGeometryCache.reference === reference
+  if (dominanceMapGeometryCache?.key === geometryKey && dominanceMapGeometryCache.reference === reference && dominanceMapGeometryCache.outline === outline
       && dominanceMapGeometryCache.alignment === reference.alignmentInputs
       && dominanceMapGeometryCache.positionRevision === (reference.positionRevision || 0)) {
     ({ geometrySteps, canvasGeometry } = dominanceMapGeometryCache);
@@ -257,7 +314,7 @@ function renderMiniSectorMap() {
       y: rect.height - offsetY - (y - minY) * scale,
     });
     canvasGeometry = mapGeometry.map(point => ({ ...point, ...toCanvas(point.x, point.y) }));
-    dominanceMapGeometryCache = { key: geometryKey, reference, alignment: reference.alignmentInputs,
+    dominanceMapGeometryCache = { key: geometryKey, reference, outline, alignment: reference.alignmentInputs,
       positionRevision: reference.positionRevision || 0, geometrySteps, canvasGeometry };
   }
   const pointAt = fraction => {
@@ -282,12 +339,12 @@ function renderMiniSectorMap() {
   ctx.lineWidth = 7;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  const outline = [];
+  const strokePoints = [];
   for (let index = 0; index <= geometrySteps; index++) {
     const pos = pointAt(index / geometrySteps);
-    if (pos) outline.push(pos);
+    if (pos) strokePoints.push(pos);
   }
-  traceSmoothPath(ctx, outline);
+  traceSmoothPath(ctx, strokePoints);
   ctx.stroke();
 
   // Mark section boundaries without obscuring the track's dominance colours.
@@ -467,7 +524,10 @@ function renderMiniSectorMap() {
   }
 
   empty.style.display = 'none';
-  const north = `<span class="map-north" aria-label="North is up"><svg viewBox="0 0 16 20" width="12" height="16" aria-hidden="true"><path d="M8 1 14 18 8 14 2 18Z" fill="currentColor"/></svg>N</span>${windText}`;
+  empty.textContent = '';
+  const note = outline ? '<small>Approximate positions · ' + profile.year + ' qualifying outline by distance</small>' : '';
+  if (outline) canvas.setAttribute('aria-label', canvas.getAttribute('aria-label') + ', approximate positions by distance');
+  const north = note + `<span class="map-north" aria-label="North is up"><svg viewBox="0 0 16 20" width="12" height="16" aria-hidden="true"><path d="M8 1 14 18 8 14 2 18Z" fill="currentColor"/></svg>N</span>${windText}`;
   if (inputs) {
     // The lap is chosen here: one button per visible lap, the shown one pressed. Then the key, states present only.
     legend.innerHTML = north + `<span class="map-input-laps" role="group" aria-label="Lap shown">${mapEntries.map(({lap}) =>

@@ -378,7 +378,7 @@
       const table = cell?.closest('table');
       const index = cell?.cellIndex;
       const head = table?.tHead?.rows[0]?.cells[index];
-      if (head && head === column[0]) return;
+      if (head && head === column[0] && cell.colSpan === 1) return;
       for (const item of column) item.classList.remove('is-col-lit');
       column = [];
       if (!head || !index || cell.colSpan !== 1) return;
@@ -389,7 +389,8 @@
         item.classList.add('is-col-lit');
       }
     }
-    page.addEventListener('pointerover', event => traceColumn(event.target));
+    page.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') traceColumn(event.target); });
+    page.addEventListener('pointercancel', () => traceColumn(null));
     page.addEventListener('pointerleave', () => traceColumn(page.contains(document.activeElement) ? document.activeElement : null));
     page.addEventListener('focusin', event => traceColumn(event.target));
     page.addEventListener('focusout', event => traceColumn(event.relatedTarget));
@@ -1372,8 +1373,14 @@
         const picker = reviewPicker;
         cell.dataset.round = String(r.round); cell.setAttribute('aria-pressed', String(cell.dataset.round === picker.value));
         cell.addEventListener('click', () => {
+          if (picker.value === cell.dataset.round) return;
+          const top = strip.getBoundingClientRect().top;
+          const left = strip.scrollLeft;
           picker.value = cell.dataset.round; picker.dispatchEvent(new Event('change')); window.syncSelectUI?.(picker);
-          (overview || review).scrollIntoView({block: overview ? 'start' : 'nearest'});
+          strip.scrollLeft = left;
+          // The progression chart above disappears for round one. Keep the clicked round anchored.
+          const shift = strip.getBoundingClientRect().top - top;
+          if (Math.abs(shift) > 0.5) window.scrollBy({top: shift, behavior: 'instant'});
         });
       } else cell.addEventListener('click', () => r.race?.length ? openResult(data, r.round) : show('schedule', {round: r.round, part: 'all'}));
       strip.append(cell);
@@ -1395,7 +1402,7 @@
       if (overview) review.classList.add('is-home-weekend');
       revealSelectedRound(strip);
     }
-    if (!review) out.push(timeline);
+
     if (data.preseason) return [...out, entryGrid(data)];
     // Championship standings and recent pace.
     const glance = el('div', 'home-glance');
@@ -4144,8 +4151,8 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       cell.append(head, el('b', null, '—'), el('span', 'season-strip-status', 'Scheduled'));
       strip.append(cell);
     }
-    // Two even rows on a wide card (12 + 11 rather than 13 + 10); a phone keeps its own wrap.
-    strip.style.setProperty('--strip-cols', String(Math.ceil(strip.children.length / 2)));
+    strip.setAttribute('aria-label', 'Race-by-race results');
+    strip.setAttribute('role', 'group');
     const counts = s.finish_counts, maxCount = Math.max(1, ...Object.values(counts));
     const dist = el('div', 'season-dist'); dist.style.setProperty('--team', teamColour(data.drivers[id]?.team));
     dist.setAttribute('aria-label', 'Race finishing positions');

@@ -380,6 +380,30 @@
         event.preventDefault(); if (dialog?.open) dialog.close(); else openCommands();
       }
     });
+    // The inspector starts below a wrapping toolbar until the page scrolls.
+    const inspector = document.getElementById('sessionInspector');
+    const toolbar = document.getElementById('sessionSidebar');
+    if (inspector && toolbar) {
+      let pending = false;
+      const fitInspector = () => {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          if (!inspector.getClientRects().length || getComputedStyle(inspector).position !== 'sticky') return;
+          const top = Math.ceil(Math.max(inspector.getBoundingClientRect().top, parseFloat(getComputedStyle(inspector).top) || 0));
+          const offset = top + 'px';
+          if (inspector.style.getPropertyValue('--inspector-start') !== offset) inspector.style.setProperty('--inspector-start', offset);
+        });
+      };
+      const layoutObserver = new ResizeObserver(fitInspector);
+      layoutObserver.observe(toolbar);
+      layoutObserver.observe(inspector);
+      new MutationObserver(fitInspector).observe(document.getElementById('cornerAnalysis'), {attributes: true, attributeFilter: ['hidden']});
+      window.addEventListener('scroll', fitInspector, {passive: true});
+      window.addEventListener('resize', fitInspector);
+      fitInspector();
+    }
     new MutationObserver(syncView).observe(document.querySelector('.performance-tabs'), {subtree: true, attributes: true, attributeFilter: ['aria-selected']});
     lapHeader = document.createElement('div'); lapHeader.className = 'linear-lap-header'; lapHeader.hidden = true;
     lapHeader.innerHTML = '<strong>Comparison laps</strong><div class="linear-lap-actions"></div><button type="button" aria-label="Close lap chooser">Done</button>';
