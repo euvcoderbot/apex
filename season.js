@@ -375,7 +375,7 @@
     let column = [];
     function traceColumn(target) {
       const cell = target?.closest?.(':is(.season-grid,.season-units) :is(td,th)');
-      const table = cell?.closest('table');
+      const table = cell?.closest('.season-section-row') ? null : cell?.closest('table');
       const index = cell?.cellIndex;
       const head = table?.tHead?.rows[0]?.cells[index];
       if (head && head === column[0] && cell.colSpan === 1) return;
@@ -384,13 +384,16 @@
       if (!head || !index || cell.colSpan !== 1) return;
       for (const row of table.rows) {
         const item = row.cells[index];
-        if (!item || item.colSpan !== 1) continue;
+        if (!item || item.colSpan !== 1 || row.classList.contains('season-section-row')) continue;
         column.push(item);
         item.classList.add('is-col-lit');
       }
     }
     page.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') traceColumn(event.target); });
     page.addEventListener('pointercancel', () => traceColumn(null));
+    page.addEventListener('scroll', event => {
+      if (column.length && event.target.contains?.(column[0])) traceColumn(null);
+    }, true);
     page.addEventListener('pointerleave', () => traceColumn(page.contains(document.activeElement) ? document.activeElement : null));
     page.addEventListener('focusin', event => traceColumn(event.target));
     page.addEventListener('focusout', event => traceColumn(event.relatedTarget));
@@ -3029,6 +3032,8 @@
       const time = row.position === 1 && row.time_ms ? msTime(row.time_ms) : row.gap || row.status;
       const delta = el('td', `num ${change > 0 ? 'is-up' : change < 0 ? 'is-down' : ''}`, change == null ? '—' : change > 0 ? `+${change}` : String(change));
       const d = el('td'); d.append(who(data, row.driver));
+      const name = d.querySelector('strong');
+      if (name) name.title = name.textContent;
       tr.append(el('td', 'num', row.position_text), d, el('td', 'num', row.grid ? String(row.grid) : 'Pit'), delta, el('td', 'num', time || ''), el('td', 'num', row.points ? String(row.points) : ''));
       tb.append(tr);
     }

@@ -216,7 +216,7 @@
     const strip = document.createElement('div'); strip.className = 'performance-highlights';
     strip.setAttribute('role', 'list'); strip.setAttribute('aria-label', 'First in each chart');
     let last = '';
-    const read = row => { const tip = row.dataset.tip || '', at = tip.lastIndexOf(': '); return at > 0 ? {name: tip.slice(0, at), value: tip.slice(at + 2)} : null; };
+    const read = row => { const tip = row.dataset.tip || '', at = row.dataset.entrant && tip.startsWith(row.dataset.entrant + ': ') ? row.dataset.entrant.length : tip.indexOf(': '); return at > 0 ? {name: tip.slice(0, at), value: tip.slice(at + 2)} : null; };
     const refresh = () => {
       const panel = document.getElementById('performanceMetricPanel');
       if (!panel) { strip.remove(); return; }
@@ -248,7 +248,7 @@
         const tile = document.createElement('div'); tile.className = 'performance-highlight'; tile.setAttribute('role', 'listitem');
         if (colour) tile.style.setProperty('--team', colour);
         const label = document.createElement('small'); label.textContent = text; label.title = text;
-        const name = document.createElement('strong'); name.textContent = who;
+        const name = document.createElement('strong'); name.textContent = who; name.title = who;
         const detail = document.createElement('span'); detail.textContent = reading;
         tile.append(label, name, detail); return tile;
       }));

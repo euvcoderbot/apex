@@ -334,7 +334,7 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 .season-grid td[data-tone="points"] { background: color-mix(in oklch, var(--ui-label) 9%, transparent) content-box; }
 .season-grid td[data-tone="none"] { background: none; color: var(--ui-tertiary); font-weight: 500; }
 .season-grid td[data-tone="out"] { --tone: #ff6961; color: #ff8a84; font-size: 11px; }
-.season-grid td sup { margin-left: 1px; color: var(--ui-tertiary); font-size: 10px; font-weight: 600; vertical-align: 6px; line-height: 0; }
+.season-grid td sup { margin-left: 2px; color: var(--ui-secondary); font-size: 10px; font-weight: 500; vertical-align: 5px; line-height: 0; }
 .season-grid td.season-strong { padding-inline: 8px 4px; text-align: right; }
 :root[data-theme="light"] .season-grid td[data-tone="out"] { color: #d70015; }
 
@@ -1230,8 +1230,9 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #seasonHub .home-glance { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @media (min-width: 900px) {
   #seasonHub .home-glance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #seasonHub .home-glance:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #seasonHub .home-glance:has(> :nth-child(2)):not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+#seasonHub .home-glance-card:only-child { grid-column: 1 / -1; }
 #seasonHub .home-glance-card { padding: 14px 16px; }
 #seasonHub .home-glance-card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 #seasonHub .home-glance-open { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--ui-label); font: 600 14px/1.3 var(--ui-font); cursor: pointer; }
@@ -1545,7 +1546,12 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 #seasonHub .season-round-facts h4 { margin: 0 0 4px; color: var(--ui-secondary); font: 600 13px/1.4 var(--ui-font); }
 #seasonHub .season-round-detail .season-round-rows { margin: 0; }
 #seasonHub .season-round-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-#seasonHub .season-round-actions .season-round-link { margin: 0; }
+#seasonHub .season-round-actions .season-round-link { margin: 0; align-self: center; }
+@media (max-width: 520px) {
+  #seasonHub .season-round-actions { gap: 6px; }
+  #seasonHub .season-round-actions :is(.season-link, .season-round-link) { min-height: 32px; padding-inline: 8px; }
+  #seasonHub .season-round-facts h4 { margin-bottom: 8px; }
+}
 #seasonHub .season-calendar-search { box-sizing: border-box; width: min(100%, 220px); min-height: 28px; margin-inline-start: auto; font-size: 13px; }
 #seasonHub .season-calendar-status { margin: 0; }
 @media (max-width: 760px) {
@@ -1710,15 +1716,24 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
   #seasonHub .season-view-pills { --season-pill-height: 32px; }
 }
 /* The hovered cell's column header (the round) in the label colour, with a soft pill behind it. */
-#seasonHub :is(.season-grid,.season-units) thead th.is-col-lit { color: var(--ui-label); box-shadow: inset 0 -2px var(--ui-accent); }
-#seasonHub :is(.season-grid,.season-units) tbody td.is-col-lit:not(.season-heat-cell),
+#seasonHub :is(.season-grid,.season-units) thead th.is-col-lit { color: var(--ui-label); box-shadow: none; }
+#seasonHub :is(.season-grid,.season-units) tbody tr:not(.season-section-row) td.is-col-lit:not(.season-heat-cell),
 #seasonHub .season-units td.is-col-lit .season-heat-value {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 40%, transparent);
   border-radius: 6px;
 }
 #seasonHub .season-units tr:hover td.is-col-lit .season-heat-value { box-shadow: inset 0 0 0 2px var(--ui-accent); }
 #seasonHub .season-units td.season-heat-cell.is-col-lit { outline: none; }
-#seasonHub .season-grid thead th.is-col-lit > :is(.season-round-link, .season-round-mark, span) { background: var(--lin-pill-selected); border-radius: 6px; }
+#seasonHub .season-grid thead th > :is(.season-round-link, .season-round-mark) {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 100%; min-width: 28px; box-sizing: border-box; padding: 5px 2px; vertical-align: middle; border-radius: 7px;
+}
+#seasonHub .season-grid thead th.is-col-lit > :is(.season-round-link, .season-round-mark) { background: var(--lin-pill-selected); }
+#seasonHub .season-grid thead th.is-col-lit small { color: var(--ui-label); }
+#seasonHub .season-grid thead .season-round-link:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+#seasonHub .season-units thead th.is-col-lit { background: var(--lin-pill-selected); border-radius: 6px; }
+:root[data-skin] #seasonHub .season-grid thead th:has(:is(.season-round-link,.season-round-mark)) { height: 43px; padding-block: 4px; vertical-align: middle; }
+
 /* Tracks > Corners: the map (sticky on a wide screen) beside one table of every corner; a hovered corner lit in both. */
 #seasonHub .season-corners-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
 @media (min-width: 1081px) { #seasonHub .season-corners-map { position: sticky; top: 76px; } }
@@ -1772,13 +1787,13 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 @media (min-width: 1600px) { #seasonHub .season-stat-chase { display: none; } }
 /* Head-to-head race-by-race: each row names its driver and its session. */
 #seasonHub .season-h2h-grid tr.season-gap-row > th { color: var(--ui-secondary); font-weight: 500; }
-#seasonHub .season-h2h-key { margin: 0; padding: 4px 8px 10px; gap: 6px 14px; }
+#seasonHub .season-h2h-key { margin: 0; padding: 4px 6px 8px; gap: 6px 14px; flex-wrap: wrap; }
 #seasonHub .season-h2h-key span[data-tone]::before { flex: none; border-radius: 50%; }
 :root[data-skin] #seasonHub .season-h2h-grid thead th { height: 32px; padding-block: 0; }
 /* Head-to-head race-by-race: Qualifying and Race as their own header rows, a quiet label over each group of three. */
 /* Section labels (Qualifying, Race) are short label rows, not 44 px data rows: they sit just above their rows. */
 :root[data-skin] #seasonHub .season-table.season-h2h-grid tr.season-section-row > :is(th, td) { height: 24px; padding: 10px 0 2px 6px; line-height: 1; }
-:root[data-skin] #seasonHub .season-table.season-h2h-grid tr.season-section-row:first-child > :is(th, td) { height: 16px; padding-top: 2px; padding-left: 6px; }
+:root[data-skin] #seasonHub .season-table.season-h2h-grid tr.season-section-row:first-child > :is(th, td) { height: 20px; padding-top: 4px; padding-left: 6px; }
 #seasonHub .season-h2h-grid tr.season-section-row > th { color: var(--ui-secondary); font: 600 12px/1 var(--ui-font); vertical-align: bottom; }
 /* Only results that mean something are filled (pole or win, podium, retirement, who was ahead); an ordinary place is a plain
    number, bright in Q3 or the points, quiet otherwise. */
@@ -1984,7 +1999,7 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 #seasonHub .home-stat-value { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 #seasonHub .home-stat-value > strong { color: var(--ui-label); font: 600 20px/26px var(--ui-font); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #seasonHub .home-stat-value > span { overflow: hidden; color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); white-space: nowrap; text-overflow: ellipsis; }
-#seasonHub .home-tables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+#seasonHub .home-tables { display: grid; grid-template-columns: minmax(505px, 1.25fr) repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 #seasonHub .home-table-card { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; overflow: hidden; }
 #seasonHub .home-table-card > header { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--lin-hairline); }
 #seasonHub .home-table-card > header h3 { margin: 0 auto 0 0; font: 600 14px/20px var(--ui-font); color: var(--ui-label); }
@@ -2002,6 +2017,9 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
   #seasonHub .home-table-card > header .season-muted { white-space: nowrap; }
   :root[data-skin="linear"] #seasonHub .home-table-card .season-table :is(th, td) { padding-inline: 5px; }
   #seasonHub .home-table-card .season-who { gap: 4px; }
+  #seasonHub .home-table-card .season-table td.num { font-variant-numeric: tabular-nums; }
+  #seasonHub .home-table-card .season-table-wrap { overscroll-behavior-inline: contain; }
+  #seasonHub .home-table-card > header .season-link { min-height: 32px; padding-inline: 8px; }
   #seasonHub .home-table-card .season-table-wrap { scrollbar-gutter: auto; }
 }
 @media (max-width: 360px) {
@@ -2009,6 +2027,19 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 }
 #seasonHub .home-table-card .season-table :is(td, th) { height: 36px; padding-block: 0; }
 #seasonHub .home-table-card .season-table thead th { height: 32px; }
+:root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :first-child {
+  box-sizing: border-box; width: 46px; min-width: 46px; padding-inline: 8px; text-align: right; font-variant-numeric: tabular-nums;
+}
+:root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :nth-child(2) { padding-left: 8px; }
+:root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :last-child { padding-right: 12px; }
+@media (max-width: 520px) {
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table:not(.home-standings) tr > :is(th,td) { padding-inline: 3px; font-size: 12px; }
+  #seasonHub .home-table-card .season-table:not(.home-standings) .season-who strong { line-height: 15px; white-space: normal; max-width: clamp(58px, calc(100vw - 286px), 132px); overflow-wrap: anywhere; }
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table:not(.home-standings) tr > :last-child { padding-right: 6px; }
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :first-child { width: 34px; min-width: 34px; padding-inline: 4px; }
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :nth-child(2) { padding-left: 4px; }
+  :root[data-skin="linear"] #seasonHub .home-table-card .season-table tr > :last-child { padding-right: 6px; }
+}
 #seasonHub .home-progression { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: stretch; }
 #seasonHub .home-progression-chart:empty { display: none; }
 #seasonHub .home-progression-chart:empty + .home-glance { grid-column: 1 / -1; }
@@ -2017,7 +2048,7 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 /* The weekend card under the overview: the round is named above, the race is in Race results; qualifying, facts and links stay. */
 #seasonHub .weekend-review.is-home-weekend > .weekend-review-head { display: none; }
 #seasonHub .weekend-review.is-home-weekend .weekend-review-body > .weekend-order:first-child { display: none; }
-@media (max-width: 1180px) {
+@media (max-width: 1290px) {
   #seasonHub .home-progression { grid-template-columns: minmax(0, 1fr); }
   #seasonHub .home-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #seasonHub .home-tables > :first-child { grid-column: 1 / -1; }

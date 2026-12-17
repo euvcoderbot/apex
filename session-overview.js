@@ -151,12 +151,12 @@
     const execution = quick.sort((a, b) => a.left - b.left)[0];
     const leftOver = rows.filter(r => Number.isFinite(r.left)).sort((a, b) => b.left - a.left)[0];
     const trap = pick('trap', (a, b) => b - a);
-    const tile = (label, row, value, note) => row ? `<div class="overview-tile" style="--entrant:${esc(colourOf(row.code))}"><small>${label}</small><b>${esc(value)}</b><span>${teamLogoMarkup(row.team, row.number)}${esc(row.code)}${note ? `<em>${esc(note)}</em>` : ''}</span></div>` : '';
+    const tile = (label, row, value, note, stat = false) => row ? `<div class="overview-tile" style="--entrant:${esc(colourOf(row.code))}"><small>${label}</small><b>${esc(value)}</b><span>${teamLogoMarkup(row.team, row.number)}${esc(row.code)}${note ? `<em class="${stat ? 'overview-stat' : 'overview-explanation'}">${esc(note)}</em>` : ''}</span></div>` : '';
     return [
       tile('Fastest lap', fastest, fastest && fmtLap(fastest.best)),
       tile('Best ideal lap', ideal, ideal && fmtLap(ideal.ideal), 'sum of best sectors'),
       tile('Best execution', execution, execution && signedS(execution.left).replace('+', ''), 'best lap to ideal'),
-      tile('Most time left', leftOver, leftOver && signedS(leftOver.left).replace('+', ''), leftOver && `ideal ${fmtLap(leftOver.ideal)}`),
+      tile('Most time left', leftOver, leftOver && signedS(leftOver.left).replace('+', ''), leftOver && `ideal ${fmtLap(leftOver.ideal)}`, true),
       tile('Top speed trap', trap, trap && `${Math.round(trap.trap)} km/h`),
     ].join('');
   }
@@ -339,8 +339,8 @@
     const yLo = Math.floor(tLo / step) * step, yHi = Math.ceil(tHi / step) * step;
     // Laps slower than the scale get their own band above it (T), apart from the violins, rather than sitting on their tips.
     const anyBeyond = times.at(-1) > yHi;
-    // On narrow layouts the field gets 30 px a driver and the chart scrolls sideways (22 columns in 340 px ran the codes together).
-    const plotWidth = chartWidth(), required = 60 + distRows.length * 30;
+    // On narrow layouts the field gets 64 px a driver and the chart scrolls sideways (22 columns in 340 px ran the codes together).
+    const plotWidth = chartWidth(), required = 60 + distRows.length * 64;
     const minW = required > plotWidth ? required : 0;
     const W = Math.max(plotWidth, minW), H = 360, L = 52, R = 8, T = anyBeyond ? 30 : 10, B = 8, n = distRows.length, col = (W - L - R) / n, half = Math.min(18, col * .46);
     const y = t => T + (yHi - Math.min(t, yHi)) / ((yHi - yLo) || 1) * (H - T - B);
@@ -390,10 +390,10 @@
     // Under each column the driver's photo on the team colour (the code when there is no photo) and the code.
     const faces = distRows.map(r => {
       const photo = window.apexDriverFaces?.img(realDrivers.get(r.code)?.name) || `<b>${esc(r.code)}</b>`;
-      return `<span class="dist-face${chosen.has(r.code) ? ' is-compared' : ''}" tabindex="${r === distRows[0] ? 0 : -1}" role="img" aria-label="${esc(r.code)} median ${fmtLap(r.median)}, best ${fmtLap(r.best)}"><span class="dist-avatar" style="--team:${esc(r.colour)}">${photo}</span><small>${esc(r.code)}</small></span>`;
+      return `<span class="dist-face${chosen.has(r.code) ? ' is-compared' : ''}" tabindex="${r === distRows[0] ? 0 : -1}" role="img" aria-label="${esc(r.code)} median ${fmtLap(r.median)}, best ${fmtLap(r.best)}"><span class="dist-avatar" style="--team:${esc(r.colour)}">${photo}</span><small>${esc(r.code)}</small><span class="dist-time">${fmtLap(r.median)}</span></span>`;
     }).join('');
     const body = `${svg}<div class="dist-faces" style="padding:0 ${R}px 0 ${L}px;grid-template-columns:repeat(${n},minmax(0,1fr))">${faces}</div>`;
-    return `<div class="overview-legend dist-key">${legend}<span class="dist-key-median">Median</span><span class="dist-key-best">Fastest</span></div>${minW ? `<div class="dist-scroll" tabindex="0" role="region" aria-label="Driver distributions" style="overflow-x:auto"><div style="width:${W}px">${body}</div></div>` : body}<p class="overview-note">Each driver’s representative laps, in classification order: the shape is how their laps spread (wider where more laps fell), each dot a lap in its tyre’s colour, the cyan diamond the median (the dotted line joins them) and the dashed line the session’s fastest representative lap. Laps slower than the scale sit in the Slower band above it as hollow dots. The lap chart’s slow-lap rule applies; safety car and pit laps are left out. Hover a column for the stint averages.</p>`;
+    return `<div class="overview-legend dist-key">${legend}<span class="dist-key-median">Median</span><span class="dist-key-best">Fastest</span></div>${minW ? `<div class="dist-scroll" tabindex="0" role="region" aria-label="Driver distributions" style="overflow-x:auto"><div style="width:${W}px">${body}</div></div>` : body}<p class="overview-note">Each driver’s representative laps, in classification order: the shape is how their laps spread (wider where more laps fell), each dot a lap in its tyre’s colour, the cyan diamond the median (the dotted line joins them) and the dashed line the session’s fastest representative lap. Laps slower than the scale sit in the Slower band above it as hollow dots. The lap chart’s slow-lap rule applies; safety car and pit laps are left out. Median times appear below the driver codes. Hover a column for the stint averages.</p>`;
   }
   function distTip(svg, event) {
     const box = svg.getBoundingClientRect(), g = distGeometry;
@@ -512,12 +512,15 @@
     if (renderedOverview !== html || !root.firstChild) {
       root.innerHTML = html; renderedOverview = html;
       const faces = [...root.querySelectorAll('.dist-face')];
+      root.querySelector('.dist-scroll')?.addEventListener('scroll', () => {
+        if (!document.activeElement?.matches('.dist-face')) hideHover();
+      });
       faces.forEach((face, i) => {
         face.addEventListener('focus', () => {
           face.scrollIntoView({block: 'nearest', inline: 'nearest'});
           const box = face.getBoundingClientRect();
           const svg = root.querySelector('svg[data-dist]');
-          showHover({target: svg, clientX: box.left + box.width / 2, clientY: box.top});
+          showHover({target: svg, clientX: box.left + box.width / 2, clientY: box.top, keyboard: true});
         });
         face.addEventListener('blur', hideHover);
         face.addEventListener('keydown', event => {
@@ -831,7 +834,7 @@
       tip.hidden = false;
       const w = tip.offsetWidth, h = tip.offsetHeight;
       tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, event.clientX + 14 + w > innerWidth - 8 ? event.clientX - 14 - w : event.clientX + 14))}px`;
-      tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, event.clientY - h / 2))}px`;
+      tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, event.keyboard ? event.clientY - h - 8 : event.clientY - h / 2))}px`;
       return;
     }
     const svg = event.target.closest?.('#sessionOverview svg[data-hover]'), spec = svg && hoverCharts.get(svg.dataset.hover);

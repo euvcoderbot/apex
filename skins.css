@@ -2019,7 +2019,7 @@
 :root[data-skin="linear"] .overview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 0; }
 :root[data-skin="linear"] .overview-heading > .performance-scope-toggle { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
 :root[data-skin="linear"] .overview-readout { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-bottom: 8px; border-block: 1px solid var(--lin-hairline); background: transparent; border-radius: 0; }
-:root[data-skin="linear"] .overview-tile > span { display: flex; align-items: center; flex-wrap: wrap; row-gap: 2px; }
+:root[data-skin="linear"] .overview-tile > span { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
 :root[data-skin="linear"] .overview-tile > span em { flex-basis: 100%; margin: 0; }
 @container overview (min-width: 661px) {
   :root[data-skin="linear"] .overview-readout > .overview-tile:first-child { padding-inline-start: 0; }
@@ -2239,13 +2239,14 @@
 
 /* ---- Car performance headline strip (linear-workspace.js performanceHighlights): each ranked chart's first entrant and
    the next, in Home's headline style: one panel, hairlines between, the team colour as a short bar. ---- */
-:root[data-skin="linear"] .performance-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 0 0 16px; border-radius: 10px; background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
-:root[data-skin="linear"] .performance-highlight { display: grid; gap: 2px; min-width: 0; padding: 12px 16px 12px 18px; position: relative; }
+:root[data-skin="linear"] .performance-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0 0 16px; border-radius: 10px; background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
+:root[data-skin="linear"] .performance-highlight { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 16px 12px 18px; position: relative; }
 :root[data-skin="linear"] .performance-highlight + .performance-highlight { box-shadow: inset 1px 0 0 var(--lin-hairline); }
 :root[data-skin="linear"] .performance-highlight::before { content: ""; position: absolute; left: 8px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--team, var(--ui-tertiary)); }
-:root[data-skin="linear"] .performance-highlight small { overflow: hidden; color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); white-space: nowrap; text-overflow: ellipsis; }
-:root[data-skin="linear"] .performance-highlight strong { overflow: hidden; color: var(--ui-label); font: 600 20px/26px var(--ui-font); letter-spacing: -.01em; white-space: nowrap; text-overflow: ellipsis; }
-:root[data-skin="linear"] .performance-highlight span { overflow: hidden; color: var(--ui-secondary); font: 450 12px/16px var(--ui-font); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+:root[data-skin="linear"] .performance-highlight small { color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); white-space: normal; overflow-wrap: anywhere; }
+:root[data-skin="linear"] .performance-highlight strong { overflow: hidden; min-width: 0; color: var(--ui-label); font: 600 20px/26px var(--ui-font); letter-spacing: -.01em; white-space: nowrap; text-overflow: ellipsis; }
+:root[data-skin="linear"] body.is-descriptions-hidden :is(.performance-highlight span, #carPerformance .snapshot-mode-note, #sessionOverview .overview-tile .overview-explanation) { display: none; }
+:root[data-skin="linear"] .performance-highlight span { white-space: normal; overflow-wrap: anywhere; color: var(--ui-secondary); font: 450 12px/16px var(--ui-font); font-variant-numeric: tabular-nums; }
 
 /* ---- Session toolbar: the event as the title, the views as one segmented control, Choose laps as the action ---- */
 :root[data-skin="linear"] .window-title.has-event > #windowTitle { display: none; }
@@ -2273,7 +2274,7 @@
 /* The inspector also holds the lap sheet (a top-layer popover), so in the overview it stays rendered but takes no space. */
 :root[data-skin="linear"] body[data-session-pane="overview"] > main#top > .app-inspector { position: absolute; width: 0; height: 0; min-height: 0; padding: 0; margin: 0; overflow: visible; box-shadow: none; }
 :root[data-skin="linear"] body[data-session-pane="overview"] > main#top { grid-template-columns: minmax(0, 1fr); }
-:root[data-skin="linear"] #sessionOverview .overview-heading .performance-scope-toggle { display: none; }
+:root[data-skin="linear"] body:has(.session-view-tabs [data-session-pane]) #sessionOverview .overview-heading { display: none; }
 :root[data-skin="linear"] #telemetryCard .analysis-heading #loadedSessionContext { display: none; }
 /* The toolbar names the event, so the card's own title is for assistive technology only. */
 :root[data-skin="linear"] #telemetryCard > .analysis-heading #snapshotBadge { display: none; }   /* the toolbar subtitle states it, on the same condition */
@@ -3117,7 +3118,7 @@
 :root[data-skin="linear"] #sessionOverview .overview-dist .dist-dot { fill: var(--c); fill-opacity: .95; stroke: none; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .is-faint { opacity: .62; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .dist-col:hover { opacity: 1; }
-:root[data-skin="linear"] #sessionOverview .dist-key { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--ui-secondary); font: 500 12px/1.4 var(--ui-font); }
+:root[data-skin="linear"] #sessionOverview .dist-key { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; color: var(--ui-secondary); font: 500 12px/1.4 var(--ui-font); }
 :root[data-skin="linear"] #sessionOverview .dist-key-median::before { content: "◆"; margin-right: 5px; color: #22c7e0; }
 :root[data-skin="linear"] #sessionOverview .dist-key-best::before { content: ""; display: inline-block; width: 12px; margin: 0 5px 3px 0; border-top: 2px dashed #c9a227; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .grid { stroke-dasharray: none; }
@@ -3133,8 +3134,8 @@
 :root[data-skin="linear"] #sessionOverview .overview-dist .dist-median-mark { fill: #22c7e0; stroke: var(--ui-panel); stroke-width: 1; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .dist-fastest { stroke: #c9a227; stroke-width: 1; stroke-dasharray: 4 3; opacity: .8; }
 :root[data-skin="linear"] #sessionOverview .overview-dist .dist-fastest-label { fill: #c9a227; font: 500 10px var(--ui-font); }
-:root[data-skin="linear"] #sessionOverview .dist-faces { display: grid; margin-top: 4px; }
-:root[data-skin="linear"] #sessionOverview .dist-face { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+:root[data-skin="linear"] #sessionOverview .dist-faces { display: grid; box-sizing: border-box; margin-top: 8px; }
+:root[data-skin="linear"] #sessionOverview .dist-face { display: grid; padding-block: 4px; scroll-margin-inline: 8px; justify-items: center; gap: 4px; min-width: 0; }
 :root[data-skin="linear"] #sessionOverview .dist-avatar { position: relative; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: color-mix(in oklch, var(--team) 30%, var(--ui-well)); }
 :root[data-skin="linear"] #sessionOverview .dist-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 :root[data-skin="linear"] #sessionOverview .dist-avatar b { color: var(--ui-label); font: 600 10px/1 var(--ui-font); }
@@ -3142,6 +3143,8 @@
 :root[data-skin="linear"] #sessionOverview .dist-face.is-compared small { color: var(--ui-accent); }
 :root[data-skin="linear"] #sessionOverview .dist-scroll { padding-bottom: 6px; overscroll-behavior-x: contain; }
 :root[data-skin="linear"] #sessionOverview .dist-key .overview-swatch { box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+:root[data-skin="linear"] #sessionOverview .dist-time { font: 500 12px/16px var(--ui-font); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ui-secondary); }
+:root[data-skin="linear"] #sessionOverview .dist-face:is(:hover,:focus-visible) { background: var(--lin-pill-hover); border-radius: 6px; }
 :root[data-skin="linear"] #sessionOverview .dist-face small { color: var(--ui-secondary); font: 600 11px/1 var(--ui-font); }
 :root[data-skin="linear"] #seasonHub .season-field-open { display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: none; color: var(--ui-label); font: 500 13px/1 var(--ui-font); cursor: pointer; white-space: nowrap; box-shadow: none; }
 :root[data-skin="linear"] #seasonHub .season-field-open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
@@ -3151,7 +3154,7 @@
 :root[data-skin="linear"] :is(.trace-swatch, .overview-swatch, .driver-face) .driver-face-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 :root[data-skin="linear"] .driver-face { display: inline-block; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--team); object-fit: cover; vertical-align: middle; }
 :root[data-skin="linear"] #driverPills .driver-face { width: 20px; height: 20px; margin-inline-start: -1px; }
-:root[data-skin="linear"] .overview-tile span > .driver-face { margin-inline-end: 6px; }
+:root[data-skin="linear"] .overview-tile span > .driver-face { margin-inline-end: 0; }
 :root[data-skin="linear"] #sessionOverview .dist-avatar { background: var(--team); }
 
 /* The rail in two sections. Analysis: Session analysis and Car performance (the tablist), then Tracks, Development and
