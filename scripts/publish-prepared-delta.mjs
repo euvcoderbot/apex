@@ -1,3 +1,4 @@
+import {preservesPitCoverage} from './timing-recovery.mjs';
 import {qualifyingCoverageIssue} from './qualifying-publish-validation.mjs';
 import assert from 'node:assert/strict';
 import {createHash, webcrypto} from 'node:crypto';
@@ -168,7 +169,16 @@ for (const folder of folders) {
           payload.retirement_annotation_revision!==RETIREMENT_REVISION) reason='stale retirement classification';
         else if (routeName === '/api/performance/trace-batch' &&
           !Object.keys(payload.speed_domain?.cars||{}).length) reason='no speed measurements';
-        else if (routeName === '/api/performance/pits' && payload.stationary_status!=='complete') reason='incomplete stationary pit timing';
+        else if (routeName === '/api/performance/pits' && payload.stationary_status!=='complete') {
+          const previous=next.entries[route]?.file;
+          if (!year || !previous || payload.event!==parsed.searchParams.get('gp') || String(payload.year)!==year) reason='incomplete stationary pit timing';
+          else {
+            assert.match(previous,/^[a-f0-9]{24}\.json\.gz$/);
+            const prior=await readFile(path.join(directoryFor(folder),previous));
+            assert.equal(createHash('sha256').update(prior).digest('hex').slice(0,24)+'.json.gz',previous);
+            if(!preservesPitCoverage(decodeSnapshot(prior),payload)) reason='incomplete stationary pit timing';
+          }
+        }
         if (reason) { skipped.push({gp:parsed.searchParams.get("gp"),route:routeName,subject:parsed.searchParams.get('subject'),reason}); continue; }
       }
       if (next.entries[route]?.file === file && next.entries[route]?.sourceRevision === SOURCE_REVISION &&

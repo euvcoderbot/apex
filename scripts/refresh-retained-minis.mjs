@@ -1,3 +1,4 @@
+import {sameLap} from './timing-recovery.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
@@ -19,7 +20,8 @@ await captureLock(root,async commit=>{
     const id=d.openf1_session_key;
     if(!Number.isSafeInteger(id)||!d.drivers.some(driver=>driver.laps.some(lap=>!Object.hasOwn(lap,'minis'))))continue;
     const file=sha('https://api.openf1.org/v1/laps?session_key='+id)+'.json.gz';
-    const raw=await readFile(path.join(os.homedir(),'apex-data/openf1',file)).catch(err=>{if(err.code!=='ENOENT')throw err});
+    const fresh=process.env.APEX_RECOVERY_INPUTS;
+    const raw=fresh?gzipSync(await readFile(path.join(fresh,'laps'+id+'.json'))):await readFile(path.join(os.homedir(),'apex-data/openf1',file)).catch(err=>{if(err.code!=='ENOENT')throw err});
     if(!raw)continue;
     const rows=new Map(),starts=new Map();
     for(const r of JSON.parse(gunzipSync(raw))){
@@ -40,7 +42,7 @@ await captureLock(root,async commit=>{
       // Some archived lap numbers are shifted after a missing boundary.
       const r=starts.get(number+':'+time) || (byLap?.date_start && Number.isFinite(time) &&
         Math.abs(Date.parse(byLap.date_start)-time)>500 ? null : byLap);
-      if(!r || (lap.time!=null && r.lap_duration!=null && Math.abs(lap.time-r.lap_duration)>.005)){missing++;continue;}
+      if(!sameLap(lap,r)){missing++;continue;}
       const parts=[1,2,3].map(i=>(r['segments_sector_'+i]||[]).map(v=>Number.isInteger(v)?v:null));
       lap.minis=parts.some(a=>a.length)?parts:null;
       count++;
