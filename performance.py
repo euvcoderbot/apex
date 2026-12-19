@@ -41,6 +41,49 @@ def tyre_age_slope(points):
                         for b in points[i+1:] if b[0] != a[0]))
 
 
+def local_tyre_curve(rows, rate):
+    """Within-run interpolation only. Fixed neighbour count adapts age span to data density."""
+    if len(rows) < 10:
+        return None
+    x = np.array([r['age'] for r in rows], float)
+    residual = np.array([r['time'] for r in rows])-rate*x
+    curve = []
+    for age in x:
+        nearest = np.argsort(abs(x-age), kind='stable')[:5]
+        curve.append({'age':float(age), 'time':float(rate*age+np.median(residual[nearest]))})
+    lo, hi = len(x)//4, len(x)-1-len(x)//4
+    trend = (curve[hi]['time']-curve[lo]['time'])/(x[hi]-x[lo])
+    return {'curve':curve, 'net_s_per_lap':float(trend), 'age_span':[float(x[lo]),float(x[hi])],
+            'neighbours':5}
+
+
+def condition_screen(rows, year, event):
+    # Lap numbers are approximate for lapped cars. A lone early switch is
+    # evidence of uncertainty, not sufficient reason to discard the field.
+    groups = defaultdict(list)
+    for r in rows:
+        if r.get('lap'):
+            groups[int(r['lap'])].append(r)
+    rain, mixed, isolated, interrupted, stops = set(), set(), set(), set(), set()
+    for lap, group in groups.items():
+        wet = {r['driver'] for r in group if r.get('compound') in ('INTERMEDIATE','WET','INTER','FULL WET')}
+        if wet:
+            (mixed if len(wet)>=max(2,math.ceil(.2*len(group))) else isolated).add(lap)
+        if any(r.get('rain') is True for r in group):
+            rain.add(lap)
+        if any(r.get('neutralised') or r.get('red_flag') or any(c in str(r.get('track')) for c in '4567') for r in group):
+            interrupted.add(lap)
+        if sum(bool(r.get('pit')) for r in group)>=max(3,math.ceil(.25*len(group))):
+            stops.add(lap)
+    # F1 lap 23 incident video reports light rain despite zero rainfall samples.
+    report = {23} if year==2025 and event=='Dutch Grand Prix' and 23 in groups else set()
+    transitions = {n+1 for n in rain|mixed|interrupted|report if n+1 in groups}
+    strict = rain|mixed|isolated|report|transitions|stops|interrupted
+    return dict(rain=sorted(rain), wet_field=sorted(mixed), isolated_wet=sorted(isolated),
+                reported_rain=sorted(report), neutralised=sorted(interrupted), pit_waves=sorted(stops),
+                sensitivity_exclusions=sorted(strict))
+
+
 def fit_tyre_stint(laps):
     """Fit one driver's uninterrupted green stint, retaining short-run diagnostics.
 
@@ -110,7 +153,7 @@ def fit_tyre_stint(laps):
         late = slope(corrected[middle:])
     return {
         'raw_slope': round(raw, 5), 'fuel_adjusted_slope': round(adjusted, 5),
-        'nonlinear': shape,
+        'nonlinear': shape, 'local_trend': local_tyre_curve(used, raw),
         'fuel_sensitivity': {'formula':'add assumed seconds per race lap to each observed tyre-age derivative',
                             'measured_fuel':False,'identification':'fuel burn and tyre age cannot be separated inside one stint'},
         'fuel_assumption_s_per_lap': TYRE_FUEL_GAIN_S_PER_LAP,
@@ -507,7 +550,7 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
         return {}, {}
     laps = sorted({r['lap'] for r in selected})
     compounds = sorted({r['compound'] for r in selected})
-    age_basis, age_specs = compound_age_basis(selected, compounds) if model=='nonlinear' else (
+    age_basis, age_specs = compound_age_basis(selected, compounds) if model in ('nonlinear','ridge') else (
         [[r['age']/10 if r['compound']==c else 0 for c in compounds] for r in selected],[(c,None) for c in compounds])
     matrix = np.array([
         [float(r['driver'] == d) for d in drivers]
@@ -552,7 +595,13 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
     previous = None
     for iteration in range(60):
         root = np.sqrt(weights)
-        solution = np.linalg.lstsq(matrix*root[:, None], target*root, rcond=None)[0]
+        design, response = matrix*root[:, None], target*root
+        if model == 'ridge':
+            # Light penalty on age columns only. Rank checks use unpenalized data.
+            penalty = np.eye(matrix.shape[1])[-len(age_specs):]
+            design = np.vstack([design,penalty])
+            response = np.r_[response,np.zeros(len(penalty))]
+        solution = np.linalg.lstsq(design, response, rcond=None)[0]
         residual = target-matrix@solution
         scale = max(.05, 1.4826*float(np.median(np.abs(residual-np.median(residual)))))
         weights = np.minimum(1, 1.5*scale/np.maximum(np.abs(residual), 1e-9))
@@ -573,7 +622,8 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
     deletion = defaultdict(list)
     if diagnostics:
         runs = Counter((r['driver'], r.get('stint')) for r in selected)
-        for run, _ in runs.most_common(3):
+        reference_runs = [run for run in runs if run[0]==drivers[anchor]]
+        for run in dict.fromkeys(reference_runs + [key for key,_ in runs.most_common(3)]):
             remaining = [r for r in selected if (r['driver'], r.get('stint')) != run]
             alternative, _ = race_estimates(remaining, diagnostics=False, model=model,
                                             minimum_laps=minimum_laps, traffic_adjusted=traffic_adjusted)
@@ -1129,7 +1179,9 @@ def analyze(data, traffic=2):
             team['pace_condition_adjusted']=conditions['estimates'].get(name)
             team['qualifying_condition_diagnostic']=conditions
     else:
-        valid_all = [r for r in rows if clean(r)]
+        conditions = condition_screen(rows, session_year, event_name)
+        disrupted = set(conditions['wet_field'] + conditions['reported_rain'] + conditions['rain'])
+        valid_all = [r for r in rows if clean(r) and r['lap'] not in disrupted]
         traffic_info = compute_lap_traffic(rows, leader_abbr=leader_abbr)
         gaps = {k: v['gap'] for k, v in traffic_info.items()}
         candidates = [r for r in valid_all if r['lap'] and r['lap'] > 2]
@@ -1196,6 +1248,24 @@ def analyze(data, traffic=2):
         std_estimates = traffic_sensitivities.get(2.0, {})
         recovered_estimates, recovered_support, estimate_basis = recover_race_estimates(candidates, gaps, std_estimates, support)
         linear_estimates,linear_support = race_estimates(valid,diagnostics=False,model='linear') if valid else ({},{})
+        strict = [r for r in valid if r['lap'] not in conditions['sensitivity_exclusions']]
+        stable = race_estimates(strict, diagnostics=False)[0] if len(strict)!=len(valid) else std_estimates
+        ridge = race_estimates(valid, diagnostics=False, model='ridge')[0] if valid else {}
+        variants = {'linear':linear_estimates,'regularized':ridge,'undisrupted':stable}
+        def winner(values):
+            return driver_team.get(min(values,key=values.get)) if values else None
+        leaders = {key:winner(v) for key,v in dict(variants, headline=std_estimates).items()}
+        leaders.update({str(key):winner(v) for key,v in traffic_sensitivities.items()})
+        changed = len(set(leaders.values())-{None})>1
+        anchor = min(std_estimates,key=std_estimates.get) if std_estimates else None
+        fragile = bool(anchor and support.get(anchor,{}).get('stints',0)<2)
+        # Reference vs itself always has zero contrast. Use its runner-up to
+        # detect instability across independently refitted models instead.
+        runner = next((d for d in sorted(std_estimates,key=std_estimates.get) if driver_team.get(d)!=driver_team.get(anchor)),None)
+        margins = [100*((100+v[runner])/(100+v[anchor])-1)
+                   for v in [*variants.values(),*traffic_sensitivities.values()]
+                   if runner and runner in v and anchor in v]
+        conditions['reference_margin_pp'] = [min(margins),max(margins)] if len(margins)>1 else None
         common_drivers = set.intersection(*(set(traffic_sensitivities.get(th, {})) for th in (1.5, 2.0, 2.5)))
         common_anchor = min(common_drivers, key=lambda d: std_estimates[d]) if len(common_drivers) >= 3 else None
 
@@ -1204,11 +1274,14 @@ def analyze(data, traffic=2):
             clean_20 = [r for r in candidates if r.get('team') == name and gaps.get((r['driver'], r['lap'])) is not None and gaps[(r['driver'], r['lap'])] > 2.0]
 
             # Select the fastest eligible teammate within the common model.
-            team_drivers = list({r['driver'] for r in team_candidates if r.get('driver')})
+            team_drivers = sorted({r['driver'] for r in team_candidates if r.get('driver')})
             fastest_driver = None
             if team_drivers:
                 drivers_with_20 = [(d, std_estimates[d]) for d in team_drivers if d in std_estimates]
-                choices = drivers_with_20 or [(d, recovered_estimates[d]) for d in team_drivers if d in recovered_estimates]
+                fallback = [d for d in team_drivers if d in recovered_estimates and
+                            not recovered_support.get(d,{}).get('clear_air_extrapolation')]
+                direct = [d for d in fallback if estimate_basis.get(d)=='sparse-clear-air']
+                choices = drivers_with_20 or [(d,recovered_estimates[d]) for d in (direct or fallback)]
                 if choices:
                     fastest_driver = min(choices, key=lambda x: x[1])[0]
 
@@ -1234,6 +1307,22 @@ def analyze(data, traffic=2):
 
             bracket = [round(min(valid_th_paces), 4), round(max(valid_th_paces), 4)] if valid_th_paces else None
 
+            details = recovered_support.get(fastest_driver,{})
+            comparisons = {key:values.get(fastest_driver) for key,values in variants.items()}
+            paired = [((100+v[fastest_driver])/(100+v[anchor])-1)*100
+                      for v in [*variants.values(),*traffic_sensitivities.values()]
+                      if fastest_driver in v and anchor in v]
+            paired.extend(details.get('leave_stint_out_range') or [])
+            flags = []
+            if changed: flags.append('leader changes')
+            if fragile: flags.append('single-stint reference')
+            if fallback_used: flags.append(basis)
+            if details.get('practical_stability') is False: flags.append('unstable contrast')
+            if headline_pace is not None and fastest_driver not in stable: flags.append('limited stable laps')
+            team['pace_checks'] = dict(**comparisons, leaders=leaders, flags=flags, anchor=anchor,
+                stint_range=details.get('leave_stint_out_range'),
+                contrast_range=[min(paired),max(paired)] if len(paired)>=2 and fastest_driver!=anchor else None)
+            provisional = provisional or bool(flags)
             team['pace'] = headline_pace
             team['race_pace_basis'] = basis
             legacy_drivers=[d for d in team_drivers if d in linear_estimates]
@@ -1406,7 +1495,7 @@ def analyze(data, traffic=2):
             interrupted = False
             for r in sorted(driver_rows, key=lambda r: r['lap']):
                 neutralised = any(code in str(r.get('track', '')) for code in '4567')
-                if neutralised:
+                if neutralised or r.get('neutralised') or r.get('red_flag') or r['lap'] in disrupted:
                     interrupted = True
                 elif interrupted:
                     segment += 1
@@ -1459,7 +1548,7 @@ def analyze(data, traffic=2):
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 14,
+            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15, 'race_conditions': None if qualifying else conditions,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
             'eligible_laps': len(valid)}

@@ -752,6 +752,29 @@ class PerformanceTests(unittest.TestCase):
         self.assertAlmostEqual(res['modelled_shift'], round(res['progression_rate'] * 19.0, 3))
 
 
+
+class TestConditions(unittest.TestCase):
+    def test_wet_threshold_and_restart(self):
+        from performance import condition_screen
+        rows=[lap(str(d),lap=i, compound='INTERMEDIATE' if d<i and i<3 else 'SOFT',
+                  neutralised=i==4,pit=i==6 and d<3) for i in range(1,8) for d in range(10)]
+        c=condition_screen(rows,2026,'Test')
+        self.assertEqual(c['isolated_wet'],[1])
+        self.assertEqual(c['wet_field'],[2])
+        self.assertEqual(c['sensitivity_exclusions'],[1,2,3,4,5,6])
+        self.assertEqual(c['rain'],[])
+        self.assertEqual(condition_screen([lap(lap=23)],2025,'Dutch Grand Prix')['reported_rain'],[23])
+        self.assertFalse(condition_screen([lap(lap=23)],2026,'Dutch Grand Prix')['reported_rain'])
+
+    def test_sparse_and_outlying_tyre_data(self):
+        from performance import local_tyre_curve
+        rows=[lap(age=i,time=90+.03*i+int(i==7)*2) for i in range(1,14)]
+        self.assertIsNone(local_tyre_curve(rows[:9],.03))
+        curve=local_tyre_curve(rows,.03)
+        self.assertAlmostEqual(curve['net_s_per_lap'],.03)
+        self.assertEqual(curve['age_span'],[4,10])
+
+
 if __name__=='__main__':
     unittest.main()
 

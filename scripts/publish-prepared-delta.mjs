@@ -316,8 +316,8 @@ if (!dryRun && changed.length) {
     for(let attempt=1;attempt<=4;attempt++){
       try{
         if(allPerformance&&!stageObjects){
-          const r=await fetch(liveUrl(entry.folder,entry.file),{method:'HEAD',signal:AbortSignal.timeout(30000)});
-          if(r.ok && Number(r.headers.get('content-length'))===entry.bytes.length)return;
+          const r=await fetch(liveUrl(entry.folder,entry.file),{signal:AbortSignal.timeout(30000)});
+          if(r.ok && createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex').slice(0,24)+'.json.gz'===entry.file)return;
         }
         return await upload(entry);
       }catch(error){
@@ -329,7 +329,7 @@ if (!dryRun && changed.length) {
   if(allPerformance)assert.equal(skipped.length,0,'Incomplete performance release');
   const entries = [...files.values()];
   let cursor=0,done=0;
-  await Promise.all(Array.from({length:allPerformance?10:6},async()=>{
+  await Promise.all(Array.from({length:allPerformance?18:6},async()=>{
     while(cursor<entries.length){
       await transfer(entries[cursor++]);
       if(++done%100===0)console.log('Verified or uploaded',done,'of',entries.length);

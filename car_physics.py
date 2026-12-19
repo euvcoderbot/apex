@@ -735,7 +735,26 @@ def common_gates(projected, ranges, *, exit_zone=False, curve=None):
                         inputs = [fuel_input_kw(rpm) for rpm in u[1:-1, 8]]
                         if inputs and all(value is not None for value in inputs):
                             fuel = float(np.mean(inputs))
-                samples.append(dict(min_cap_kw=cap, cap_mj=energy, fuel_input_kw=fuel,
+                # Count only contiguous sustained deceleration under full throttle.
+                clock = np.interp(d, p[i:j+1], t)
+                runs = np.flatnonzero(dv < 0)
+                losses = []
+                for run in np.split(runs, np.where(np.diff(runs) != 1)[0]+1):
+                    if len(run) < 2:
+                        continue
+                    lo_i, hi_i = run[0], run[-1]+1
+                    if v[lo_i]-v[hi_i] >= 5 and clock[hi_i]-clock[lo_i] >= .4:
+                        losses.append((lo_i, hi_i))
+                active = np.isin(u[:, DRS], [10,12,14]) if u.shape[1] > DRS else None
+                state = None
+                if not curve and active is not None and np.isfinite(u[:, DRS]).all():
+                    state = int(active[0]) if np.all(active == active[0]) else -1
+                samples.append(dict(acceleration=(v[-1]-v[0])/(3.6*duration),
+                                    loss_seconds=sum(clock[b]-clock[a] for a,b in losses),
+                                    sustained_drop=sum(v[a]-v[b] for a,b in losses),
+                                    sustained_onset=d[losses[0][0]]-x if losses else None,
+                                    aero_state=state,
+                                    min_cap_kw=cap, cap_mj=energy, fuel_input_kw=fuel,
                                     seconds=duration, entry=v[0], peak=max(v), end=v[-1],
                                     drop=max(v)-v[-1], gain=v[-1]-v[0],
                                     onset=d[onset[0]]-x if len(onset) else None))
@@ -743,14 +762,32 @@ def common_gates(projected, ranges, *, exit_zone=False, curve=None):
                 cars[name] = {k: float(np.median([r[k] for r in samples]))
                               if all(r[k] is not None for r in samples) else None for k in samples[0]}
                 cars[name]['laps'] = len(samples)
+                cars[name]['repeat_drop_range'] = float(np.ptp([r['drop'] for r in samples])) if len(samples)>1 else None
+                if len({r['aero_state'] for r in samples}) > 1:
+                    cars[name]['aero_state'] = -1
         if len(cars) < 3:
             continue
         for name, row in cars.items():
             peers = [v['seconds'] for v in cars.values() if abs(row['entry']-v['entry']) <= 5]
+            matched = [v for v in cars.values() if abs(row['entry']-v['entry']) <= 5
+                       and row['aero_state'] != -1 and v['aero_state'] == row['aero_state']]
+            row['accel_delta'] = row['acceleration']-float(np.median([v['acceleration'] for v in matched])) if len(matched)>=3 else None
+            row['matched_time_delta'] = row['seconds']-float(np.median([v['seconds'] for v in matched])) if len(matched)>=3 else None
             output[name].append(dict(row, gate=number, start=x, metres=z-x, field=len(cars),
                                      matched=len(peers), delta=row['seconds']-float(np.median(peers))
                                      if len(peers)>=3 else None))
     return output
+
+
+def braking_opportunity(a):
+    """Observed kinetic energy decrease per tonne, without a regen efficiency assumption."""
+    dt = np.diff(a[:, T])
+    ok = (dt > 0) & (dt <= .6) & (a[:-1, BRK] >= .5) & (a[1:, BRK] >= .5)
+    if a.shape[1] >= 10:
+        ok &= a[1:, 9] <= .6
+    if not ok.any():
+        return None
+    return float(np.maximum(0., -np.diff((a[:, V]/3.6)**2)[ok]).sum()/2000)
 
 
 def full_throttle_fade(a, pos, accel, straights):
@@ -1377,6 +1414,10 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None, year=None, event=No
             fades[name] = float(np.median(supported))
         results[name]['energy'] = {'fade_kmh': None, 'fade_vs_median_kmh': None,
                                    'laps': len(supported), 'exclusion': 'No paired full-throttle samples'}
+        brake = [braking_opportunity(a) for a, _ in values]
+        results[name]['energy'].update(
+            braking_mj_per_tonne=float(np.median(brake)) if brake and None not in brake else None,
+            fade_range_kmh=float(np.ptp(supported)) if len(supported)>1 else None)
         results[name]['counts'] = {'straight_samples': int(on_straight.sum()), 'exit_samples': int(exiting.sum())}
         results[name]['lap_evidence'] = {
             'laps': len(values),

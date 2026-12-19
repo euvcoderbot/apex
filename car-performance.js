@@ -1130,8 +1130,8 @@ function tyreStintPlotModel(entity,stint){
   const baseline=Math.min(...values),lo=Math.min(...ages),hi=Math.max(...ages);
   const rate=stint.trendValue;
   const intercept=summarize(points.map((p,i)=>values[i]-rate*p.age),'median');
-  const curved=typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'&&stint.nonlinear?.curve?.length;
-  const curve=finite(rate)?curved?stint.nonlinear.curve.map(p=>({age:p.age,time:p.time+fuel*(p.age-points[0].age)})):[{age:lo,time:intercept+rate*lo},{age:hi,time:intercept+rate*hi}]:[];
+  const curved=typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'&&(stint.local_trend?.curve?.length||stint.nonlinear?.curve?.length);
+  const curve=finite(rate)?curved?(stint.local_trend?.curve||stint.nonlinear.curve).map(p=>({age:p.age,time:p.time+fuel*(p.age-points[0].age)})):[{age:lo,time:intercept+rate*lo},{age:hi,time:intercept+rate*hi}]:[];
   const envelope=fuel && points.length>1 ? [.03,.09].map(rate=>points.map(p=>({age:p.age,time:p.time+rate*(p.lap-origin)}))) : [];
   const fit=[...curve,...envelope.flat()].map(p=>p.time);
   const min=Math.min(baseline,...fit,...excludedValues),max=Math.max(...values,...fit,...excludedValues),span=Math.max(.1,max-min);
@@ -1160,6 +1160,7 @@ function tyreAgeView(teams) {
   const stintFit=stint=>tyreLapMode==='clear'?stint.clean_air:stint;
   const curveFit=fit=>typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'&&finite(fit?.nonlinear?.steady_slope);
   const observedSlope=fit=>{
+    if(finite(fit?.local_trend?.net_s_per_lap))return fit.local_trend.net_s_per_lap;
     if(curveFit(fit))return fit.nonlinear.steady_slope;
     if(finite(fit?.raw_slope))return fit.raw_slope;
     return finite(fit?.fuel_adjusted_slope)?fit.fuel_adjusted_slope-(fit.fuel_assumption_s_per_lap??.060):null;
@@ -1257,12 +1258,12 @@ function tyreAgeView(teams) {
   const selectedFit=selectedRun?stintFit(selectedRun.stint.original||selectedRun.stint):null;
   const observed=observedSlope(selectedFit);
   const scenarios=finite(observed)?[.03,.06,.09].map(rate=>({rate,slope:observed+rate})):[];
-  const fuelSensitivity=scenarios.length?{observed,scenarios,steady:curveFit(selectedFit),
+  const fuelSensitivity=scenarios.length?{observed,scenarios,steady:curveFit(selectedFit)&&!selectedFit.local_trend,
     changesSign:scenarios[0].slope < -1e-10 && scenarios.at(-1).slope > 1e-10}:null;
   return {compound:{choices,value:tyreView,overallLabel:'All C grades'},correction:tyreCorrection,
     correctionText:tyreCorrection==='fuel'?'Assumes 0.060 s/lap fuel gain; not measured fuel or isolated tyre degradation.':'Observed lap-time change includes fuel burn and track conditions.',
     note:`The number is the change in lap time for each additional lap on the tyre: +0.050 s/lap means a 0.500-second loss over ten tyre-age steps if the trend continues. Each driver's stint is fitted separately over its observed ages; pit, wet and neutralised laps are excluded. Runs are split at SC/VSC/red flags and unusual laps are screened around the fitted trend. ${tyreLapMode==='clear'?'Clean air requires more than 2 seconds to the car ahead at timing checkpoints.':'All usable laps includes traffic and race management.'} ${tyreCorrection==='fuel'?`The rate adds an assumed ${tyreFuelRate.toFixed(3)} s per race lap for fuel burn. This fixed sensitivity assumption is not a measured fuel load or a calibrated value for any season.`:'Observed rates include the benefit of burning fuel.'} ${tyreWeighting==='balanced'?'Median stints describe each driver, then both drivers receive equal weight within each GP and C grade.':'Stints receive weight proportional to their usable laps within each GP and C grade.'} Each GP receives equal weight in the season summary. Overall averages only the C grades observed in each GP, so differing compound and circuit coverage can affect comparisons. Track evolution, temperature, driving targets and energy management can still influence these estimates.`,
-    quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'The headline uses the steady segment; warm-up and supported late falloff remain in the plotted curve. Short runs use a labelled linear diagnostic.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
+    quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'Runs with ten usable laps use the middle age range of a locally corrected curve. Each point uses the five closest tyre ages. Shorter runs use the fitted slope. Phase estimates appear below.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
     commonCoverage:commonTyreCoverage?`Same observed GP + grade pairs: ${commonTyreCoverage.events.join(', ')||'none'} · ${commonTyreCoverage.teams.length} comparable entrants. These are still own-run absolute slopes, not rival-subtracted or rebased scores.`:null,
     coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,joint:jointRanking,
     chart:scored.length?{title:`Tyre-age lap-time change · ${tyreView==='OVERALL'?'verified C grades':tyreView}`,rows:scored.map(r=>({...r,evidenceLabel:`${r.events} GPs`})),extent}:null,
@@ -2173,12 +2174,30 @@ function accuracyEvidence(){
   const number=(x,d=3)=>finite(x)?x.toFixed(d).replace(/^-0[.]0+$/,v=>v.slice(1)):'—';
   const field=events.flatMap(e=>Object.entries(e.speedDomain?.[telemetrySubject]?.cars||{}).map(([name,c])=>({e,name,c})));
   if(activeMetric==='pace'){
-    return grid(['GP','Team','Best race gap %','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
+    const laps=values=>{
+      const spans=[];
+      for(const lap of values||[]){
+        const last=spans.at(-1);
+        if(last&&last[1]+1===lap)last[1]=lap;
+        else spans.push([lap,lap]);
+      }
+      return spans.map(([a,b])=>a===b?a:a+'–'+b).join(', ')||'—';
+    };
+    const conditions=events.filter(e=>e.R?.race_conditions).map(e=>{
+      const c=e.R.race_conditions,leaders=e.R.teams[0]?.pace_checks?.leaders||{};
+      return [e.name,leaders.headline,leaders.linear,leaders.undisrupted,c.reference_margin_pp?.map(x=>number(x)).join(" to "),laps(c.rain),laps(c.reported_rain),laps(c.wet_field),laps(c.isolated_wet),laps(c.pit_waves),laps(c.neutralised)];
+    });
+    return (conditions.length?grid(['GP','Leader','Linear leader','Stable leader','Reference margin · pp','Rain feed','Reported rain','Wet tyre group','Isolated wet tyres','Pit waves','Neutralised'],conditions)+
+      '<p class="performance-note">Lap numbers are approximate for lapped cars. Wet tyre group requires at least two drivers and 20% of the field on intermediates or wets. Reported rain includes light rain on lap 23 of the 2025 Dutch GP. The reference margin measures the runner-up against the original leader across fits. Negative values indicate a reversal. The stable fit also removes isolated wet tyre choices, pit waves and restart or transition laps. The range compares models, traffic screens and stint removals against the same reference where possible. Each model column uses its own fastest eligible driver.</p>':'')+
+      grid(['GP','Team','Race gap %','Driver','Confidence','Linear %','Regularized %','Stable laps %','Range vs reference · pp','Stint omission · pp','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
       events.flatMap(e=>(e.Q?.teams||e.R?.teams||[]).map(({team})=>{
         const q=e.Q?.teams?.find(t=>t.team===team),r=e.R?.teams?.find(t=>t.team===team);
         const drivers=(r?.race_drivers||[]).filter(d=>d.estimate_basis==='clear-air'&&finite(d.pace));
         const gaps=Object.values(r?.traffic_common_cohort?.values||{}).filter(finite);
-        return [e.name,team,number(r?.pace),number(drivers.length===2?avg(drivers.map(d=>d.pace)):null),
+        const check=r?.pace_checks;
+        return [e.name,team,number(r?.pace),r?.fastest_race_driver,check?.flags.join(' · ')||(finite(r?.pace)?r.race_pace_basis:null),
+          number(check?.linear),number(check?.regularized),number(check?.undisrupted),
+          check?.contrast_range?.map(x=>number(x)).join(' to '),check?.stint_range?.map(x=>number(x)).join(' to '),number(drivers.length===2?avg(drivers.map(d=>d.pace)):null),
           number(gaps.length===3?Math.max(...gaps)-Math.min(...gaps):null),
           number(q?.ideal_samples>=2?q.ideal_vs_complete_gap_s:null),q?.ideal_sector_laps?.join(' / ')];
       })))+'<p class="performance-note">Both drivers requires two standard clear-air estimates. Traffic range spans the 1.5, 2 and 2.5 s screens. The sector envelope combines separate laps whose tyre and energy states can differ.</p>';
@@ -2227,12 +2246,44 @@ function accuracyEvidence(){
   const exit=activeMetric==='corners';
   const power=!exit && Number(context.year)===2026;
   const rows=field.flatMap(({e,name,c})=>(c[exit?'exit_gates':'gates']||[]).map(g=>[
-    e.name,name,g.gate,number(g.start,0),number(g.metres,0),number(g.seconds),number(g.delta),g.matched+'/'+g.field,
+    e.name,name,g.gate,number(g.start,0),number(g.metres,0),number(g.seconds),number(g.delta),g.matched+'/'+g.field,number(g.matched_time_delta),number(g.acceleration),number(g.accel_delta),
+    number(g.sustained_onset,0),number(g.sustained_drop,1),number(g.loss_seconds,2),number(g.repeat_drop_range,1),
     ...[g.entry,g.peak,g.end,g.gain,g.drop,g.onset].map(v=>number(v,1)),...(power?[number(g.min_cap_kw,0),number(g.cap_mj),number(g.fuel_input_kw,0)]:[]),g.laps]));
-  return '<p class="performance-note">'+(Number(context.year)>=2026?'The qualifying ERS ceiling follows the FIA speed curve. Its integral assumes maximum permitted power throughout the section without charge constraints. Fuel input is the RPM-based chemical power ceiling, before engine losses. Actual deployment, active aero and battery state are unknown. ':'DRS and tow can affect speed. ')+
+  const energy=exit?'':grid(['GP','Entrant','Full-throttle loss km/h','Lap range km/h','Braking MJ/t','Laps'],
+    field.map(({e,name,c})=>[e.name,name,number(c.energy?.fade_kmh,1),number(c.energy?.fade_range_kmh,1),number(c.energy?.braking_mj_per_tonne,2),c.energy?.laps]));
+  return energy+'<p class="performance-note">Braking shows kinetic energy lost per tonne between brake samples. Drag, gradient and friction brakes affect the result. Recovered electricity is unknown. Sustained loss requires two or more consecutive drops totalling at least 5 km/h over at least 0.4 s. Matches use entry speed and, through 2025, separate known DRS states. Unknown states, tow, gear changes and wind can affect the comparison.</p>'+'<p class="performance-note">'+(Number(context.year)>=2026?'The qualifying ERS ceiling follows the FIA speed curve. Its integral assumes maximum permitted power throughout the section without charge constraints. Fuel input is the RPM-based chemical power ceiling, before engine losses. Actual deployment, active aero and battery state are unknown. ':'DRS and tow can affect speed. ')+
     'Δ compares at least three entrants within 5 km/h at entry. Drop is peak to end. Onset marks two consecutive losses totalling at least 5 km/h from the start of the section. Missing results require supported native samples.</p>'+
-    grid(['GP','Entrant','Section','Start m','Length m','Time s','Δ s','Matched','Entry km/h','Peak','End','Gain','Drop','Onset m',...(power?['Min ERS cap kW','Cap integral MJ','Mean fuel input cap kW']:[]),'Laps'],rows);
+    grid(['GP','Entrant','Section','Start m','Length m','Time s','Δ s','Matched',power?'Entry Δ s':'DRS Δ s','Accel m/s²','Accel Δ m/s²','Sustained onset m','Loss km/h','Loss s','Repeat range km/h','Entry km/h','Peak','End','Gain','Drop','Onset m',...(power?['Min ERS cap kW','Cap integral MJ','Mean fuel input cap kW']:[]),'Laps'],rows);
 }
+
+// 2026 qualifying benchmark. Each prediction uses only the other 22 events.
+// OLS with intercept, qualifying recharge limit, power-limited km and reduction
+// rate against median single-lap team fade. Bound predictions at zero.
+const circuitLoss2026 = {
+  "Abu Dhabi Grand Prix": 18.6,
+  "Miami Grand Prix": 27.4,
+  "Belgian Grand Prix": 36.1,
+  "Japanese Grand Prix": 31.8,
+  "Chinese Grand Prix": 25.7,
+  "Australian Grand Prix": 22.4,
+  "Qatar Grand Prix": 20.5,
+  "Spanish Grand Prix": 27.5,
+  "São Paulo Grand Prix": 7.9,
+  "Las Vegas Grand Prix": 35.1,
+  "Mexico City Grand Prix": 8.4,
+  "Barcelona Grand Prix": 9.5,
+  "Dutch Grand Prix": 11.8,
+  "Canadian Grand Prix": 10.8,
+  "Bahrain Grand Prix": 30.6,
+  "Monaco Grand Prix": 0,
+  "British Grand Prix": 25.5,
+  "Austrian Grand Prix": 19.1,
+  "Singapore Grand Prix": 12.9,
+  "Azerbaijan Grand Prix": 30.0,
+  "Italian Grand Prix": 27.5,
+  "Hungarian Grand Prix": 5.9,
+  "United States Grand Prix": 19.0
+};
 
 function renderMetricBoundaryEvidence(kind){
   if(kind==='limits'){
@@ -2244,15 +2295,16 @@ function renderMetricBoundaryEvidence(kind){
       rows.push([evidenceGP(e.name),escape((data.qualifying_curve||'—').replace('-',' ') + (data.qualifying_enabled_assumption?'*':'')),...[data.qualifying_recharge_mj,data.race_recharge_mj,data.race_overtake_recharge_mj,
         data.practice_recharge_mj,data.out_lap_recharge_mj].map(v=>fmt(v,1)),fmt(data.power_limited_distance_m,0),
         fmt(data.power_reduction_kw_s,0),fmt(data.race_standard_at_300_kw,0),fmt(data.race_overtake_at_300_kw,0),values.length>=3?fmt(median(values),1):'—',
+        Number(e.Q?.year)===2026?fmt(circuitLoss2026[e.name],1):'—',
         '<a target="_blank" rel="noopener noreferrer" class="perf-link" href="'+escape(data.source_url)+'">FIA ↗</a>']);
     }
-    return '<p class="performance-quality-status">Recharge limits in MJ per lap · race ERS ceilings at 300 km/h in main overtaking zones · * assumes overtake enabled in qualifying</p><p class="performance-note"> Power reduction is the regulatory rate limit. The last measurement is median cumulative speed loss at full throttle in qualifying, in km/h. The 4 MJ charge window limits net change. Recharge and discharge can happen repeatedly during a lap. No battery state or actual energy use is measured.</p>'+
-      table(['GP','Q curve','Q','Race','Overtake','Practice','Out lap','Power limited m','kW/s','Standard kW','Overtake kW','Field loss km/h','Document'],rows);
+    return '<p class="performance-quality-status">Recharge limits in MJ per lap · race ERS ceilings at 300 km/h in main overtaking zones · * assumes overtake enabled in qualifying</p><p class="performance-note"> Power reduction is the regulatory rate limit. Field loss is median cumulative speed loss at full throttle in qualifying. Expected loss is a circuit benchmark from the other 22 rounds of 2026 using qualifying recharge limits, power-limited distance and reduction rate. It estimates the field median on one lap per team, with about 9 km/h mean absolute error. Differences can also reflect gradient, drag and wind. The 4 MJ charge window limits net change. Recharge and discharge can happen repeatedly during a lap. No battery state or actual energy use is measured.</p>'+
+      table(['GP','Q curve','Q','Race','Overtake','Practice','Out lap','Power limited m','kW/s','Standard kW','Overtake kW','Field loss km/h','Expected km/h','Document'],rows);
   }
   if(kind==='audit')return accuracyEvidence();
 
   if(kind==='tyres')return '<p class="performance-note">These derivatives describe fitted pace inside each run’s observed age range. A late slope increase can reflect wear, management or conditions; it is not a certified physical tyre cliff. Fuel adds the selected assumption to every slope. No curve is extrapolated into remaining tyre life.</p>'+table(
-    ['Team','GP','Driver / stint','C grade','Age support','Warm-up slope','Steady slope','Late slope','Change age','Model'],aggregate().flatMap(t=>(t.tyreAgeStints||[]).map(s=>{const f=tyreLapMode==='clear'?s.clean_air:s,n=f?.nonlinear,add=tyreCorrection==='fuel'?tyreFuelRate:0;return [teamLabel(t),evidenceGP(s.event),`${escape(s.driver)} · ${s.stint}`,escape(s.compound_grade||'Unmapped'),n?.range?.join('–')||'—',fmt(finite(n?.warmup_slope)?n.warmup_slope+add:null,3,' s/lap'),fmt(finite(n?.steady_slope)?n.steady_slope+add:null,3,' s/lap'),fmt(finite(n?.late_slope)?n.late_slope+add:null,3,' s/lap'),n?.change_age??'No supported change',escape(n?.status||'Previous source · refresh')];})));
+    ['Team','GP','Driver / stint','C grade','Age support','Local trend s/lap','Local age span','Warm-up slope','Steady slope','Late slope','Change age','Model'],aggregate().flatMap(t=>(t.tyreAgeStints||[]).map(s=>{const f=tyreLapMode==='clear'?s.clean_air:s,n=f?.nonlinear,add=tyreCorrection==='fuel'?tyreFuelRate:0;return [teamLabel(t),evidenceGP(s.event),`${escape(s.driver)} · ${s.stint}`,escape(s.compound_grade||'Unmapped'),n?.range?.join('–')||'—',fmt(finite(f?.local_trend?.net_s_per_lap)?f.local_trend.net_s_per_lap+add:null,3),f?.local_trend?.age_span?.join('–')||'—',fmt(finite(n?.warmup_slope)?n.warmup_slope+add:null,3,' s/lap'),fmt(finite(n?.steady_slope)?n.steady_slope+add:null,3,' s/lap'),fmt(finite(n?.late_slope)?n.late_slope+add:null,3,' s/lap'),n?.change_age??'No supported change',escape(n?.status||'Previous source · refresh')];})));
   return '';
 }
 function deferPerformanceEvidence(html) {
@@ -2513,6 +2565,8 @@ function renderContent() {
   const teams=telemetryMode?[]:aggregate();
   const errorMarkup = errors.map(e=>`<div class="performance-error"><span class="error-dot"></span><span>${escape(e.event.name)} · ${e.session==='Q'?'Qualifying':e.session==='R'?'Race':'Telemetry'}: ${escape(e.message)}</span></div>`).join('');
   const provisional=provisionalPerformanceSessions(events);
+  const sensitive=activeMetric==='pace'?events.filter(e=>e.R?.teams?.some(t=>t.pace_checks?.flags?.includes('leader changes'))):[];
+  const warning=sensitive.length?'<p class="performance-quality-status">Model-sensitive race leader · '+sensitive.map(e=>escape(e.name.replace(/ Grand Prix$/,''))).join(', ')+' · See pace checks below.</p>':'';
   const provisionalNotice=provisional.length?`<p class="performance-note explanation-only">Provisional · live, incomplete or unconfirmed session data: ${provisional.map(escape).join('; ')}. Results may change. ${snapshotMode?'A new publication is needed for later observations.':'Use Refresh data for the latest available observations.'}</p>`:'';
   const recordedNotices=events.flatMap(e=>['Q','R','pits'].filter(s=>e[s]?.source_cache).map(s=>`${e.name} ${s==='Q'?'qualifying':s==='pits'?'pit visits':'race'}${e[s].source_cache.refresh_failed||e[s].source_cache.stale?' (live refresh unavailable)':''}`));
   const snapshotNotice=window.APEX_SNAPSHOT_MODE&&!window.APEX_LOCAL_MODE?'<p class="snapshot-mode-note" role="status">Published snapshot, not live · updated after local preparation and publication.</p>':'';
@@ -2523,7 +2577,7 @@ function renderContent() {
   const methodToggle='';
   const telemetryControls=telemetryMode?`<div class="performance-actions">${speedMode?'':telemetrySubjectControls()}${methodToggle}${activeMetric==='corners'?cornerSessionControls():''}${qualifyingMetricsRunning?'<button type="button" data-qualifying-stop>Stop telemetry</button>':''}</div>`:'';
   let content = speedMode?renderSpeedDomain():(activeMetric==='pace'?renderPace(teams):activeMetric==='corners'&&cornerSession==='race'?renderRaceCorners():activeMetric==='tyres'?renderRace(teams):activeMetric==='results'?renderResults(teams):activeMetric==='pits'?renderPits(teams):renderTrend(teams));
-  const label={pace:'Both drivers, traffic and ideal sectors',pits:'GP-relative service times',tyres:'Relative tyre trends · experimental',
+  const label={pace:'Pace checks, conditions and ideal sectors',pits:'GP-relative service times',tyres:'Relative tyre trends · experimental',
     straight:'Matched straight times and speed loss',corners:cornerSession==='race'?'Alignment and tyre-age sensitivity':'Matched corner exits',
     braking:'Brake onset and approach speed'}[activeMetric];
   const limits=activeMetric==='straight'&&events.some(e=>e.Q?.regulatory_energy_envelope?.is_competition_specific)?
@@ -2546,7 +2600,7 @@ function renderContent() {
     year: context.year, events: supported.size, selected: context.requestedEvents || events.length,
     subject: telemetrySubject, session: cornerSession, coverage, coverageOpen,
   }) || '';
-  root.innerHTML = deferPerformanceEvidence(modeBar + `<div id="performanceMetricPanel" role="tabpanel" data-metric="${activeMetric}" aria-label="${escape(modes.find(([key])=>key===activeMetric)?.[1]||'Performance')} measurements">`+metricHeading+'<p class="performance-definition">'+escape(window.ApexAnalysis.definitions[activeMetric].description)+'</p>'+telemetryControls + provisionalNotice+sourceNotice+errorMarkup+content+diagnostics+limits+metricEvidence+'</div>');
+  root.innerHTML = deferPerformanceEvidence(modeBar + `<div id="performanceMetricPanel" role="tabpanel" data-metric="${activeMetric}" aria-label="${escape(modes.find(([key])=>key===activeMetric)?.[1]||'Performance')} measurements">`+metricHeading+'<p class="performance-definition">'+escape(window.ApexAnalysis.definitions[activeMetric].description)+'</p>'+telemetryControls + warning + provisionalNotice+sourceNotice+errorMarkup+content+diagnostics+limits+metricEvidence+'</div>');
 }
 
 // ---------------------------------------------------------------------------

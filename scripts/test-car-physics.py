@@ -475,5 +475,36 @@ class FadeTests(unittest.TestCase):
         self.assertIsNone(loss([(0, 60)]))
 
 
+
+class TestRecovery(unittest.TestCase):
+    def test_sustained_drop_and_no_interpolation_across_gap(self):
+        from car_physics import common_gates,T,V,THR
+        a=np.zeros((14,10))
+        a[:,T]=np.arange(14)*.24
+        a[:,V]=[260,270,280,290,300,298,295,293,294,295,296,297,298,299]
+        a[:,THR]=100
+        p=np.arange(14)*18.
+        runs={k:[(a,p),(a,p)] for k in 'ABC'}
+        row=common_gates(runs,[(0,234)])['A'][0]
+        self.assertAlmostEqual(row['sustained_drop'],7)
+        self.assertAlmostEqual(row['loss_seconds'],.72)
+        self.assertAlmostEqual(row['sustained_onset'],67)
+        self.assertEqual(row['repeat_drop_range'],0)
+        self.assertEqual(row['matched_time_delta'],0)
+        a[6,9]=.9
+        self.assertEqual(common_gates(runs,[(0,234)])['A'],[])
+
+
+    def test_braking_only_and_missing_intervals(self):
+        from car_physics import braking_opportunity,T,V,BRK
+        a=np.zeros((4,10))
+        a[:,T]=[0,.24,.48,1.6]
+        a[:,V]=[360,324,288,180]
+        a[:,BRK]=[0,1,1,1]
+        self.assertAlmostEqual(braking_opportunity(a),(90**2-80**2)/2000)
+        a[2,9]=1.
+        self.assertIsNone(braking_opportunity(a))
+
+
 if __name__ == '__main__':
     unittest.main()

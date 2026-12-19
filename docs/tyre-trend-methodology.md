@@ -30,3 +30,13 @@ Retirement supplies no favourable score. A shortened run is only included if it 
 ## Validation
 
 Deterministic checks cover slow-lap mistakes, real late-stint falloff, short runs, corrupt tyre ages, neutralisation splits, traffic sensitivity and unequal driver samples. UI checks exercise fuel, weighting and traffic toggles, sparse P75 results and finite three-decimal stint plots. A real-data check on Japan 2025 retained 41 supported runs across ten teams and 959 usable laps. This confirms coverage and numerical operation, not agreement with private team tyre models.
+
+## Local estimates and weather evidence
+
+For at least ten usable observations, subtract the robust linear trend and use the median residual of the five closest observed ages at each age. Restore the trend and report the secant across the middle half of the observations. Shorter fits retain the supported phase or linear estimate. The phase table and local trend use the same selected fuel correction.
+
+A held-out comparison on 3,328 lap predictions in 2025 and 2026 withheld adjacent pairs around one-third and two-thirds of eligible race runs of at least ten observations. The five-neighbour candidate reduced mean absolute lap-time error from 0.223 to 0.205 seconds in 2025 and from 0.239 to 0.222 in 2026 against the phase curve, weighting each event equally. This tests interpolation of lap times. True tread loss and the accuracy of the estimated slope remain unknown.
+
+The dry sample excludes recorded rain and laps on which at least two drivers and at least one fifth of reporting cars used intermediates or wets. The stable pace check also excludes isolated switches, neutralisations, concentrated pit activity and transition laps. A pit wave requires at least three pit markers and a quarter of reporting cars. Markers can cover pit entry and exit. These thresholds are sensitivity checks. Lapped cars may encounter different conditions at the same lap number.
+
+[Formula 1 reported light rain](https://www.formula1.com/en/video/2025-dutch-grand-prix-hamilton-crashes-out-of-the-race.1841980414307308992) on lap 23 at Zandvoort in 2025. The archive has slicks and no positive rainfall samples. Keep the report separate and exclude that lap without assigning rain to the rest of the race.
