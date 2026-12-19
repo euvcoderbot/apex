@@ -33,12 +33,15 @@ export function matchedRivalScores(series, minimum, estimate = median) {
   for (const [i, own] of series.entries()) {
     for (let j=i+1; j<series.length; j++) {
       const other = series[j];
-      const gaps = [];
-      for (const [event, value] of own) if (other.has(event)) gaps.push(value-other.get(event));
+      const gaps = [], events = [];
+      for (const [event, value] of own) if (other.has(event)) {
+        events.push(event);
+        gaps.push(value-other.get(event));
+      }
       if (gaps.length < minimum) return null;
       minimumOverlap = Math.min(minimumOverlap, gaps.length);
       maximumOverlap = Math.max(maximumOverlap, gaps.length);
-      const gap = estimate(gaps);
+      const gap = estimate(gaps, events);
       contrasts[i].push(gap);
       contrasts[j].push(-gap);
     }
@@ -53,6 +56,22 @@ export function sharedPace(entries, mode, draws = 600) {
   const measured = entries.map(entry => new Map(entry.filter(row => finite(row.value)&&row.value>-100).map(row => [row.event, row])));
   // An entrant measured in fewer than half of the GPs anyone was measured in stays unranked: it would otherwise shrink the
   // shared set for everyone (one missing team at nine of ten GPs would leave a single race to compare).
+  // All teams get the same weight per GP, including in bootstrap draws.
+  const weights = new Map(entries.flat().filter(r=>finite(r.weight)&&r.weight>0).map(r=>[r.event,r.weight]));
+  const centre = (values,events) => {
+    if (!weights.size) return summarize(values,mode);
+    const pairs=values.map((v,i)=>[v,weights.get(events[i])??1]);
+    const total=pairs.reduce((sum,[,w])=>sum+w,0);
+    if(mode==='mean')return pairs.reduce((sum,[v,w])=>sum+v*w,0)/total;
+    pairs.sort((a,b)=>a[0]-b[0]);
+    let cumulative=0;
+    for(const [i,[v,w]] of pairs.entries()){
+      cumulative+=w;
+      if(Math.abs(cumulative-total/2)<1e-10)return (v+pairs[i+1][0])/2;
+      if(cumulative>total/2)return v;
+    }
+    return pairs.at(-1)[0];
+  };
   const seen = new Set(measured.flatMap(series => [...series.keys()])).size;
   const eligible = measured.map((series, index) => ({series, index})).filter(row => row.series.size && row.series.size >= seen / 2);
   const shared = [...(eligible[0]?.series.keys() || [])].filter(event => eligible.every(row => row.series.has(event)));
@@ -61,7 +80,7 @@ export function sharedPace(entries, mode, draws = 600) {
   if (seen>=4 && shared.length<minimum) {
     // Logs make relative lap-time ratios symmetric when a pair is reversed.
     const ratios = eligible.map(({series}) => new Map([...series].map(([gp,row])=>[gp,Math.log1p(row.value/100)])));
-    const estimateFn = mode==='mean'?avg:median;
+    const estimateFn = centre;
     const matched = matchedRivalScores(ratios,minimum,estimateFn);
     if (!matched) return result;
     const best = Math.min(...matched.values);
@@ -77,10 +96,10 @@ export function sharedPace(entries, mode, draws = 600) {
         let ok = true;
         for (let i = 0; i < ratios.length && ok; i++) {
           for (let j = i + 1; j < ratios.length && ok; j++) {
-            const gaps = [];
-            for (const gp of picked) if (ratios[i].has(gp) && ratios[j].has(gp)) gaps.push(ratios[i].get(gp) - ratios[j].get(gp));
+            const events=picked.filter(gp=>ratios[i].has(gp)&&ratios[j].has(gp));
+            const gaps=events.map(gp=>ratios[i].get(gp)-ratios[j].get(gp));
             if (gaps.length < bootMin) ok = false;
-            else { const g = estimateFn(gaps); contrasts[i].push(g); contrasts[j].push(-g); }
+            else { const g = estimateFn(gaps,events); contrasts[i].push(g); contrasts[j].push(-g); }
           }
         }
         if (!ok) continue;
@@ -101,7 +120,7 @@ export function sharedPace(entries, mode, draws = 600) {
   if (!shared.length || eligible.length < 2) return result;
   const rows = eligible.map(({series}) => shared.map(event => series.get(event)));
   const score = indices => {
-    const centres = rows.map(series => summarize(indices.map(index => series[index].value), mode));
+    const centres = rows.map(series => centre(indices.map(index => series[index].value),indices.map(index=>shared[index])));
     const best = Math.min(...centres);
     return centres.map(value => ((value - best) / (100 + best)) * 100);
   };

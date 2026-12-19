@@ -198,3 +198,15 @@ test('an empty automatic race queue never changes loading state or recursively r
   box.events=[{name:'Test',R:{}}];box.raceCornerAttempts.set('2026:Test:team',2);
   await box.loadRaceCorners(true);assert.equal(renders,0);assert.equal(restarts,0);
 });
+
+test('race reliability weights the same weekends for both teams and all draws',()=>{
+  const rows=values=>values.map((value,event)=>({event,value,weight:event===2 ? .05 : 1}));
+  const data=[rows([0,.5,15]),rows([1,1,0])];
+  for(const mode of ['mean','median']){
+    const [first,second]=sharedPace(data,mode);
+    assert.equal(first.value,0);
+    assert.ok(second.value>0);
+  }
+  const unweighted=data.map(series=>series.map(({event,value})=>({event,value})));
+  assert.equal(sharedPace(unweighted,'mean')[1].value,0);
+});

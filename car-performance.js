@@ -96,7 +96,14 @@ let pitMeasure='stop'; // 'stop' | 'lane'
 let pitChartMetric='median'; // 'mean' | 'median' | 'spread'
 let pitLaneBasis='raw'; // 'raw' | 'event'
 let paceSeasonStat='median'; // 'mean' | 'median': the median keeps one wet, red-flagged or crash-hit GP from deciding a season
-const racePaceModel='nonlinear';
+let racePaceModel='dry';
+function selectedRace(team){
+  if(!team||racePaceModel==='dry')return team;
+  return {...team,...(team.pace_views?.[racePaceModel]??{
+    pace:null,samples:0,race_drivers:[],pace_checks:null,fastest_race_driver:null,
+    race_pace_basis:'unavailable',traffic_common_cohort:null,pace_weight:0
+  })};
+}
 const telemetrySeasonStat='mean'; // 'mean' | 'median'
 let cornerGraphBand='all';
 let cornerSession='qualy',telemetrySubject='team',qualifyingMetricsRunning=false,qualifyingMetricsController=null;
@@ -734,7 +741,8 @@ function calculateAggregate() {
   }
 
   for(const e of [...events].sort((a,b)=>a.round-b.round)) for(const session of ['Q','R']) {
-    for(const t of e[session]?.teams || []) {
+    for(const original of e[session]?.teams || []) {
+      const t=session==='R'&&typeof selectedRace==='function'?selectedRace(original):original;
       if(!map.has(t.team)) {
         map.set(t.team,{
           team:t.team,color:t.color,q:[],r:[],
@@ -776,10 +784,10 @@ function calculateAggregate() {
         const adjDef = eventAdjDeficits.get(e.name)?.get(t.team);
         if (finite(adjDef)) item.adjDeficits.push(adjDef);
       } else {
-        const raceValue=typeof racePaceModel!=='undefined'&&racePaceModel==='linear'?t.race_linear_diagnostic?.pace:t.pace;
+        const raceValue=t.pace;
         item.r.push(raceValue);
         item.samples+=t.samples;
-        item.raceCoverage.push({event:e.name,value:raceValue,supported:finite(t.pace),basis:t.race_pace_basis||'clear-air',
+        item.raceCoverage.push({event:e.name,value:raceValue,weight:t.pace_weight,supported:finite(t.pace),basis:t.race_pace_basis||'clear-air',
           provisional:!!t.provisional,samples:t.samples||0});
         if(finite(t.pace)&&t.sample_tier) item.sampleTiers.push(t.sample_tier);
         if(t.traffic_sensitivity_bracket) item.sensitivityBrackets.push(t.traffic_sensitivity_bracket);
@@ -1081,12 +1089,13 @@ function renderPace(teams) {
     : qualyPaceMode==='condition'?'Timestamp / set diagnostic':'Evolution-adjusted deficit';
   // Rendered by src/views/PaceView.tsx; data-pace-stat / data-qualy-mode buttons are handled below.
   const profile=teamProfileCard(paceTeams);
-  return reactView('pace',{regulatory:!!is2026,regulationYear:Number(context?.year || events[0]?.year || regEnv?.year),note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
+  const raceTitle={dry:'Representative dry pace',wet:'Wet-weather pace',all:'All-condition pace'}[racePaceModel];
+  return reactView('pace',{raceMode:racePaceModel,regulatory:!!is2026,regulationYear:Number(context?.year || events[0]?.year || regEnv?.year),note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
     stat:{show:loadedR>2||loadedQ>2,value:paceSeasonStat},
     qualyMode:qualyPaceMode,qualyBadge:qualyPaceMode==='overall'?'Best delivered lap · Q1–Q3':qualyPaceMode==='condition'?'Estimated within common observed time support':'Estimated phase evolution',
     qualyChart:{rows:chartRows(ordered,paceKey),options:{title:chartMeta.title,subtitle:chartMeta.subtitle,evidenceSummary:summaryLabel(paceKey),valueKey:paceKey,unit:'%',digits:loadedQ>1?2:3,intervalKey:paceKey+'Range',perLapSeconds:lapSeconds}},
-    raceChart:{rows:chartRows(paceTeams,'race'),options:{title:'Estimated race pace deficit (% to benchmark)',
-      subtitle:'Shared race-lap, compound and tyre-age model',evidenceSummary:summaryLabel('race'),valueKey:'race',unit:'%',digits:loadedR>1?2:3,intervalKey:'raceRange',perLapSeconds:lapSeconds}},
+    raceChart:{rows:chartRows(paceTeams,'race'),options:{title:raceTitle+' · gap to fastest',
+      subtitle:'Reliability-weighted across GPs · shared race-lap, compound and tyre-age model',evidenceSummary:summaryLabel('race'),valueKey:'race',unit:'%',digits:loadedR>1?2:3,intervalKey:'raceRange',perLapSeconds:lapSeconds}},
     sort:{team:sortHeaderModel('team','Team'),pace:sortHeaderModel(paceKey,qualyColLabel),race:sortHeaderModel('race','Estimated race pace deficit'),samples:sortHeaderModel('samples','Modelled race laps',-1)},
     rows:ordered.map(t=>{
       return {team:t,samples:t.samples,
@@ -1094,7 +1103,7 @@ function renderPace(teams) {
         race:{value:fmt(t.race,3,'%'),provisional:t.raceProvisional>0,note:evidence(t,'race')}};
     }),
     coverage:teams.flatMap(t=>t.raceDrivers.filter(r=>r.selected).map(r=>{
-      const result=events.find(e=>e.name===r.event)?.R?.teams?.find(row=>row.team===t.team);
+      const result=selectedRace(events.find(e=>e.name===r.event)?.R?.teams?.find(row=>row.team===t.team));
       const range=result?.traffic_sensitivity_bracket,model=r.model_diagnostics||result?.race_model_diagnostics||{},common=result?.traffic_common_cohort;
       return {team:t,event:r.event,driver:r.driver,laps:r.race_lap_range?.join('–')||'—',stints:r.stints??'—',compounds:r.compounds?.join(', ')||'—',
         range:range?`${fmt(range[0],3,'%')}–${fmt(range[1],3,'%')}`:'—',
@@ -2184,14 +2193,15 @@ function accuracyEvidence(){
       return spans.map(([a,b])=>a===b?a:a+'–'+b).join(', ')||'—';
     };
     const conditions=events.filter(e=>e.R?.race_conditions).map(e=>{
-      const c=e.R.race_conditions,leaders=e.R.teams[0]?.pace_checks?.leaders||{};
-      return [e.name,leaders.headline,leaders.linear,leaders.undisrupted,c.reference_margin_pp?.map(x=>number(x)).join(" to "),laps(c.rain),laps(c.reported_rain),laps(c.wet_field),laps(c.isolated_wet),laps(c.pit_waves),laps(c.neutralised)];
+      const c=e.R.race_conditions,leaders=selectedRace(e.R.teams[0])?.pace_checks?.leaders||{};
+      const sample=racePaceModel==='dry'?c:c[racePaceModel];
+      return [e.name,leaders.headline,leaders.linear,leaders.undisrupted,number(sample?.weight,2),sample?.clear_laps,laps(sample?.included_laps),laps(c.settling),sample?.reference_margin_pp?.map(x=>number(x)).join(" to "),laps(c.rain),laps(c.reported_rain),laps(c.wet_field),laps(c.isolated_wet),laps(c.pit_waves),laps(c.neutralised)];
     });
-    return (conditions.length?grid(['GP','Leader','Linear leader','Stable leader','Reference margin · pp','Rain feed','Reported rain','Wet tyre group','Isolated wet tyres','Pit waves','Neutralised'],conditions)+
-      '<p class="performance-note">Lap numbers are approximate for lapped cars. Wet tyre group requires at least two drivers and 20% of the field on intermediates or wets. Reported rain includes light rain on lap 23 of the 2025 Dutch GP. The reference margin measures the runner-up against the original leader across fits. Negative values indicate a reversal. The stable fit also removes isolated wet tyre choices, pit waves and restart or transition laps. The range compares models, traffic screens and stint removals against the same reference where possible. Each model column uses its own fastest eligible driver.</p>':'')+
+    return (conditions.length?grid(['GP','Leader','Linear leader','Stable leader','GP weight','Clear laps','Candidate laps','Settling','Reference margin · pp','Rain feed','Reported rain','Wet tyre group','Isolated wet tyres','Pit waves','Neutralised'],conditions)+
+      '<p class="performance-note">Lap numbers are approximate for lapped cars. Wet tyre group requires at least two drivers and 20% of the field on intermediates or wets. Reported rain includes light rain on lap 23 of the 2025 Dutch GP. The reference margin measures the runner-up against the original leader across fits. Negative values indicate a reversal. Dry pace excludes rain, wet tyre changes, mass stops and unsettled restarts. Wet pace requires consecutive laps with a wet tyre group. All conditions includes valid green laps through transitions. Each GP gets up to 20 clear laps per fitted driver toward a 200-lap target. A single-stint reference multiplies its weight by 0.6 and a leader change by 0.75. The range compares models, traffic screens and stint removals against the same reference where possible. Each model column uses its own fastest eligible driver.</p>':'')+
       grid(['GP','Team','Race gap %','Driver','Confidence','Linear %','Regularized %','Stable laps %','Range vs reference · pp','Stint omission · pp','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
       events.flatMap(e=>(e.Q?.teams||e.R?.teams||[]).map(({team})=>{
-        const q=e.Q?.teams?.find(t=>t.team===team),r=e.R?.teams?.find(t=>t.team===team);
+        const q=e.Q?.teams?.find(t=>t.team===team),r=selectedRace(e.R?.teams?.find(t=>t.team===team));
         const drivers=(r?.race_drivers||[]).filter(d=>d.estimate_basis==='clear-air'&&finite(d.pace));
         const gaps=Object.values(r?.traffic_common_cohort?.values||{}).filter(finite);
         const check=r?.pace_checks;
@@ -2565,7 +2575,7 @@ function renderContent() {
   const teams=telemetryMode?[]:aggregate();
   const errorMarkup = errors.map(e=>`<div class="performance-error"><span class="error-dot"></span><span>${escape(e.event.name)} · ${e.session==='Q'?'Qualifying':e.session==='R'?'Race':'Telemetry'}: ${escape(e.message)}</span></div>`).join('');
   const provisional=provisionalPerformanceSessions(events);
-  const sensitive=activeMetric==='pace'?events.filter(e=>e.R?.teams?.some(t=>t.pace_checks?.flags?.includes('leader changes'))):[];
+  const sensitive=activeMetric==='pace'?events.filter(e=>e.R?.teams?.some(t=>selectedRace(t)?.pace_checks?.flags?.includes('leader changes'))):[];
   const warning=sensitive.length?'<p class="performance-quality-status">Model-sensitive race leader · '+sensitive.map(e=>escape(e.name.replace(/ Grand Prix$/,''))).join(', ')+' · See pace checks below.</p>':'';
   const provisionalNotice=provisional.length?`<p class="performance-note explanation-only">Provisional · live, incomplete or unconfirmed session data: ${provisional.map(escape).join('; ')}. Results may change. ${snapshotMode?'A new publication is needed for later observations.':'Use Refresh data for the latest available observations.'}</p>`:'';
   const recordedNotices=events.flatMap(e=>['Q','R','pits'].filter(s=>e[s]?.source_cache).map(s=>`${e.name} ${s==='Q'?'qualifying':s==='pits'?'pit visits':'race'}${e[s].source_cache.refresh_failed||e[s].source_cache.stale?' (live refresh unavailable)':''}`));
@@ -2907,6 +2917,13 @@ root.addEventListener('click',event=>{
   if(tyreSubjectButton){tyreSubject=tyreSubjectButton.dataset.tyreSubject;render();return;}
 
 
+  const raceModeBtn=event.target.closest('[data-race-mode]');
+  if(raceModeBtn){
+    racePaceModel=raceModeBtn.dataset.raceMode;
+    render();
+    root.querySelector('[data-race-mode][aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
   const qualyModeBtn=event.target.closest('[data-qualy-mode]');
   if(qualyModeBtn){qualyPaceMode=qualyModeBtn.dataset.qualyMode;render();}
   if(sort) {

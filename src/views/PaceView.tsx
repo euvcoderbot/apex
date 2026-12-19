@@ -8,6 +8,7 @@ import {ValueNote} from '../components/ValueNote';
 type Row = TeamLike & Record<string, unknown>;
 type Note = {value: string; note?: string} | null;
 export type PaceViewProps = {
+  raceMode?: 'dry' | 'wet' | 'all';
   regulatory: boolean; regulationYear?: number; note: string;
   stat: {show: boolean; value: 'mean' | 'median'};
   qualyMode: 'overall' | 'adjusted' | 'condition'; qualyBadge: string;
@@ -86,12 +87,21 @@ export function PaceView(p: PaceViewProps) {
         </details>
       ) : null}
       <Card title="Qualifying & race pace" note={p.note}>
+        <div className="performance-stat-toggle performance-actions">
+          <div className="performance-scope-toggle" role="group" aria-label="Race conditions">
+            {(['dry','wet','all'] as const).map(mode => (
+              <button type="button" key={mode} data-race-mode={mode} aria-pressed={(p.raceMode ?? 'dry') === mode}>
+                {{dry:'Dry',wet:'Wet',all:'All conditions'}[mode]}
+              </button>
+            ))}
+          </div>
         {p.stat.show ? (
-          <div className="performance-scope-toggle performance-stat-toggle" role="group" aria-label="Pace across GPs">
+          <div className="performance-scope-toggle" role="group" aria-label="Pace across GPs">
             <button type="button" data-pace-stat="median" aria-pressed={p.stat.value === 'median'}>Median gap</button>
             <button type="button" data-pace-stat="mean" aria-pressed={p.stat.value === 'mean'}>Mean gap</button>
           </div>
         ) : null}
+        </div>
         <div className="performance-metric-toolbar">
           <div className="performance-scope-toggle" role="radiogroup" aria-label="Qualifying pace comparison mode">
             <button type="button" data-qualy-mode="overall" aria-pressed={p.qualyMode === 'overall'}>Fastest lap</button>
@@ -103,6 +113,9 @@ export function PaceView(p: PaceViewProps) {
           <BarChart rows={p.qualyChart.rows} options={p.qualyChart.options} />
           <BarChart rows={p.raceChart.rows} options={p.raceChart.options} />
         </div>
+        {!p.rows.some(row => finite(row.team.race)) && <p role="status" className="performance-quality-status">
+          Insufficient comparable laps for this race pace selection.
+        </p>}
         <PaceComparison qualy={p.qualyChart} race={p.raceChart} />
       </Card>
       <details className="performance-evidence">
@@ -122,7 +135,7 @@ export function PaceView(p: PaceViewProps) {
         <p className="performance-note">Only the fastest valid lap across the whole qualifying session counts for each team. P25–P75 describes variation in the GP deficits, not uncertainty in the season rank.</p>
         <DataTable headers={['Team', 'Event', 'Phase', 'Driver', 'Selected lap (s)']}
           rows={p.laps.map(r => [<TeamLabel team={r.team} />, <EventLabel event={r.event} />, r.phase, r.driver, fmt(r.time, 3)])} />
-        <p className="performance-note">Standard race pace needs ten clear-air laps. Five to nine can support a provisional fit. Otherwise, known-traffic laps may support a provisional fit with a shared linear proximity effect below two seconds, anchored to at least three standard drivers. This assumes a common traffic response; clear-air extrapolation is flagged. Unknown gaps, wet/pit laps and disconnected fits stay excluded. Residual error is not a confidence interval.</p>
+        <p className="performance-note">Standard race pace needs ten clear-air laps. Five to nine can support a provisional fit. Otherwise, known-traffic laps may support a provisional fit with a shared linear proximity effect below two seconds, anchored to at least three standard drivers. This assumes a common traffic response; clear-air extrapolation is flagged. Unknown gaps, pit laps, neutralisations and disconnected fits stay excluded. Dry pace also removes weather transitions, pit waves and unsettled restarts. Wet pace uses intermediates and wets during established wet running. All conditions is a broader diagnostic. Residual error is not a confidence interval.</p>
         <DataTable headers={['Team', 'Event', 'Driver', 'Estimate', 'Modelled laps', 'Basis / residual']}
           rows={p.drivers.map(r => [<TeamLabel team={r.team} />, <EventLabel event={r.event} />, r.driver, r.estimate, r.samples, <ValueNote value={r.basis} note={r.residual} />])} />
       </details>

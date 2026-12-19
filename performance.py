@@ -66,7 +66,7 @@ def condition_screen(rows, year, event):
             groups[int(r['lap'])].append(r)
     rain, mixed, isolated, interrupted, stops = set(), set(), set(), set(), set()
     for lap, group in groups.items():
-        wet = {r['driver'] for r in group if r.get('compound') in ('INTERMEDIATE','WET','INTER','FULL WET')}
+        wet = {r['driver'] for r in group if r.get('compound') in WET_TYRES}
         if wet:
             (mixed if len(wet)>=max(2,math.ceil(.2*len(group))) else isolated).add(lap)
         if any(r.get('rain') is True for r in group):
@@ -822,6 +822,222 @@ VERIFIED_RETIREMENT_REASONS = {
 }
 
 
+WET_TYRES = {'INTERMEDIATE', 'WET', 'INTER', 'FULL WET'}
+
+
+def pace_samples(rows, conditions):
+    # All views require a valid individual green lap. Mask overlapping race
+    # control periods field-wide as clocks can differ for lapped cars.
+    interrupted = set(conditions['neutralised'])
+    wet = set(conditions['wet_field'])
+    green = [r for r in rows if r.get('lap') and r['lap'] > 2 and r['lap'] not in interrupted
+             and r['track']=='1' and not r['pit'] and not r['deleted'] and r['accurate']
+             and r.get('time') and r['time']>0 and r['compound'] in DRY_COMPOUNDS | WET_TYRES]
+    # Follow same-driver changes on unchanged tyres. A field-wide move of
+    # 1% per lap after disruption suggests the track has not settled yet.
+    exclude = set(conditions['sensitivity_exclusions'])
+    waves = set(conditions['pit_waves'])
+    resets = interrupted | wet | set(conditions['rain']) | set(conditions['reported_rain']) | set(conditions['isolated_wet'])
+    times = defaultdict(dict)
+    for r in green:
+        times[int(r['lap'])][r['driver'],r['compound'],r.get('stint')] = r['time']
+    settling = set()
+    for lap in sorted(times):
+        if lap in resets:
+            continue
+        if lap-1 in resets:
+            settling.add(lap)
+        elif lap-1 in settling:
+            last = times[lap-1]
+            changes = [t/last[key]-1 for key,t in times[lap].items() if key in last]
+            if len(changes)>=4 and abs(median(changes))>.01:
+                settling.add(lap)
+    exclude.update(settling)
+    conditions.update(settling=sorted(settling),sensitivity_exclusions=sorted(exclude))
+    restart = {lap+1 for lap in interrupted}
+    # Require established wet running, avoiding crossover laps in either direction.
+    return {'dry':[r for r in green if clean(r) and r['lap'] not in exclude],
+            'wet':[r for r in green if r['compound'] in WET_TYRES and r['lap'] in wet
+                   and r['lap']-1 in wet and r['lap'] not in waves|restart],
+            'all':green}
+
+
+def fit_race_view(candidates, gaps, conditions, names, traffic):
+    teams = {name:{} for name in names}
+    valid = [r for r in candidates if gaps.get((r['driver'],r['lap'])) is not None
+             and gaps[r['driver'],r['lap']] > traffic]
+    support = {}
+
+    # Multi-threshold traffic sensitivity (Loose 1.5s, Standard 2.0s, Strict 2.5s)
+    traffic_sensitivities = {}
+    for t_thresh in (1.5, 2.0, 2.5):
+        t_valid = [r for r in candidates if gaps.get((r['driver'], r['lap'])) is not None
+                   and gaps[(r['driver'], r['lap'])] > t_thresh]
+        if t_valid:
+            try:
+                t_est, t_support = race_estimates(t_valid, diagnostics=t_thresh == 2.0)
+                if t_thresh == 2.0:
+                    support = t_support
+                traffic_sensitivities[t_thresh] = t_est
+            except Exception:
+                traffic_sensitivities[t_thresh] = {}
+        else:
+            traffic_sensitivities[t_thresh] = {}
+
+    # Rebase each sensitivity threshold so the fastest driver is 0.00%
+    for th, t_est in traffic_sensitivities.items():
+        if t_est:
+            min_v = min(t_est.values())
+            traffic_sensitivities[th] = {
+                d: round(max(0.0, ((100 + v) / (100 + min_v) - 1) * 100), 4)
+                for d, v in t_est.items()
+            }
+
+    driver_team = {r['driver']: r['team'] for r in candidates if r.get('driver') and r.get('team')}
+
+    # Headline race pace uses one 2.0s model and one shared baseline.
+    # The 1.5s and 2.5s models are diagnostics only.
+    std_estimates = traffic_sensitivities.get(2.0, {})
+    recovered_estimates, recovered_support, estimate_basis = recover_race_estimates(candidates, gaps, std_estimates, support)
+    linear_estimates,linear_support = race_estimates(valid,diagnostics=False,model='linear') if valid else ({},{})
+    strict = [r for r in valid if r['lap'] not in conditions['sensitivity_exclusions']]
+    stable = race_estimates(strict, diagnostics=False)[0] if len(strict)!=len(valid) else std_estimates
+    ridge = race_estimates(valid, diagnostics=False, model='ridge')[0] if valid else {}
+    variants = {'linear':linear_estimates,'regularized':ridge,'undisrupted':stable}
+    def winner(values):
+        return driver_team.get(min(values,key=values.get)) if values else None
+    leaders = {key:winner(v) for key,v in dict(variants, headline=std_estimates).items()}
+    leaders.update({str(key):winner(v) for key,v in traffic_sensitivities.items()})
+    changed = len(set(leaders.values())-{None})>1
+    anchor = min(std_estimates,key=std_estimates.get) if std_estimates else None
+    fragile = bool(anchor and support.get(anchor,{}).get('stints',0)<2)
+    # Reference vs itself always has zero contrast. Use its runner-up to
+    # detect instability across independently refitted models instead.
+    runner = next((d for d in sorted(std_estimates,key=std_estimates.get) if driver_team.get(d)!=driver_team.get(anchor)),None)
+    margins = [100*((100+v[runner])/(100+v[anchor])-1)
+               for v in [*variants.values(),*traffic_sensitivities.values()]
+               if runner and runner in v and anchor in v]
+    conditions['reference_margin_pp'] = [min(margins),max(margins)] if len(margins)>1 else None
+    common_drivers = set.intersection(*(set(traffic_sensitivities.get(th, {})) for th in (1.5, 2.0, 2.5)))
+    common_anchor = min(common_drivers, key=lambda d: std_estimates[d]) if len(common_drivers) >= 3 else None
+
+    # A common event weight preserves like-for-like comparisons across teams.
+    # Saturate at 20 clear laps per car for ten cars. Penalise fragile anchors.
+    depth = sum(min(n,20) for d,n in Counter(r['driver'] for r in valid
+                if r.get('age') is not None).items() if d in std_estimates)
+    weight = min(1.,depth/200) * (.6 if fragile else 1.) * (.75 if changed else 1.)
+    conditions.update(weight=round(weight,4), clear_laps=len(valid),
+                      included_laps=sorted({int(r['lap']) for r in candidates}))
+    for name, team in teams.items():
+        team_candidates = [r for r in candidates if r.get('team') == name]
+        clean_20 = [r for r in candidates if r.get('team') == name and gaps.get((r['driver'], r['lap'])) is not None and gaps[(r['driver'], r['lap'])] > 2.0]
+
+        # Select the fastest eligible teammate within the common model.
+        team_drivers = sorted({r['driver'] for r in team_candidates if r.get('driver')})
+        fastest_driver = None
+        if team_drivers:
+            drivers_with_20 = [(d, std_estimates[d]) for d in team_drivers if d in std_estimates]
+            fallback = [d for d in team_drivers if d in recovered_estimates and
+                        not recovered_support.get(d,{}).get('clear_air_extrapolation')]
+            direct = [d for d in fallback if estimate_basis.get(d)=='sparse-clear-air']
+            choices = drivers_with_20 or [(d,recovered_estimates[d]) for d in (direct or fallback)]
+            if choices:
+                fastest_driver = min(choices, key=lambda x: x[1])[0]
+
+        # Determine sample counts for headline driver
+        basis = estimate_basis.get(fastest_driver, 'unavailable')
+        model_laps = team_candidates if basis == 'traffic-adjusted' else clean_20
+        d_laps_20 = [r for r in model_laps if r['driver'] == fastest_driver and r['age'] is not None
+                     and gaps.get((r['driver'], r['lap'])) is not None] if fastest_driver else []
+        n_20 = len(d_laps_20)
+        headline_pace = recovered_estimates.get(fastest_driver)
+        sample_tier = 'normal' if basis == 'clear-air' else 'insufficient' if basis == 'unavailable' else basis
+        provisional = basis != 'clear-air'
+        fallback_used = basis in ('sparse-clear-air', 'traffic-adjusted')
+        model_threshold = 2.0
+
+        # Non-monotonic traffic sensitivity bracket [min, max]
+        valid_th_paces = [
+            traffic_sensitivities[th][fastest_driver]
+            for th in (1.5, 2.0, 2.5)
+            if th in traffic_sensitivities and fastest_driver in traffic_sensitivities[th]
+            and traffic_sensitivities[th][fastest_driver] is not None
+        ] if fastest_driver else []
+
+        bracket = [round(min(valid_th_paces), 4), round(max(valid_th_paces), 4)] if valid_th_paces else None
+
+        details = recovered_support.get(fastest_driver,{})
+        comparisons = {key:values.get(fastest_driver) for key,values in variants.items()}
+        paired = [((100+v[fastest_driver])/(100+v[anchor])-1)*100
+                  for v in [*variants.values(),*traffic_sensitivities.values()]
+                  if fastest_driver in v and anchor in v]
+        paired.extend(details.get('leave_stint_out_range') or [])
+        flags = []
+        if details.get('stints') == 1: flags.append('single stint')
+        if changed: flags.append('leader changes')
+        if fragile: flags.append('single-stint reference')
+        if fallback_used: flags.append(basis)
+        if details.get('practical_stability') is False: flags.append('unstable contrast')
+        if headline_pace is not None and fastest_driver not in stable: flags.append('limited stable laps')
+        team['pace_checks'] = dict(**comparisons, leaders=leaders, flags=flags, anchor=anchor,
+            stint_range=details.get('leave_stint_out_range'),
+            contrast_range=[min(paired),max(paired)] if len(paired)>=2 and fastest_driver!=anchor else None)
+        provisional = provisional or bool(flags)
+        team['pace_weight'] = conditions['weight']
+        team['pace'] = headline_pace
+        team['race_pace_basis'] = basis
+        legacy_drivers=[d for d in team_drivers if d in linear_estimates]
+        team['race_linear_diagnostic'] = {'pace':min((linear_estimates[d] for d in legacy_drivers),default=None),
+            'drivers':[{ 'driver':d,'pace':linear_estimates[d], 'diagnostics':linear_support.get(d,{})} for d in legacy_drivers]}
+        team['fastest_race_driver'] = fastest_driver
+        team['sample_tier'] = sample_tier
+        team['provisional'] = provisional
+        team['fallback_used'] = fallback_used
+        team['model_threshold'] = model_threshold
+        team['traffic_sensitivity_bracket'] = bracket
+        team['samples'] = n_20
+        team['race_residual_spread'] = recovered_support.get(fastest_driver, {}).get('residual_spread') if fastest_driver else None
+        team['race_model_diagnostics'] = recovered_support.get(fastest_driver, {})
+        if fastest_driver and not recovered_support.get(fastest_driver, {}).get('practical_stability', True):
+            team['provisional'] = True
+        eligible_drivers = [(d, recovered_estimates[d]) for d in team_drivers if d in recovered_estimates and not recovered_support.get(d,{}).get('clear_air_extrapolation')]
+        team['race_drivers'] = [
+            {
+                'driver': d,
+                'pace': pace,
+                'samples': recovered_support.get(d, {}).get('samples', 0),
+                'estimate_basis': estimate_basis[d],
+                'residual_spread': recovered_support.get(d, {}).get('residual_spread'),
+                'stints': recovered_support.get(d, {}).get('stints'),
+                'compounds': recovered_support.get(d, {}).get('compounds'),
+                'race_lap_range': recovered_support.get(d, {}).get('race_lap_range'),
+                'model_diagnostics': recovered_support.get(d, {}),
+            }
+            for d, pace in sorted(eligible_drivers, key=lambda item: item[1])
+        ]
+        team['teammate_spread'] = (max(p for _, p in eligible_drivers) - min(p for _, p in eligible_drivers)) if len(eligible_drivers) >= 2 else None
+
+        team['traffic_sensitivity'] = {
+            'loose_15': traffic_sensitivities.get(1.5, {}).get(fastest_driver),
+            'standard_20': traffic_sensitivities.get(2.0, {}).get(fastest_driver),
+            'strict_25': traffic_sensitivities.get(2.5, {}).get(fastest_driver),
+            '1.5s': traffic_sensitivities.get(1.5, {}).get(fastest_driver),
+            '2.0s': traffic_sensitivities.get(2.0, {}).get(fastest_driver),
+            '2.5s': traffic_sensitivities.get(2.5, {}).get(fastest_driver)
+        }
+        team['traffic_common_cohort'] = {
+            'drivers': sorted(common_drivers), 'reference_driver': common_anchor,
+            'values': {str(th): ((100+traffic_sensitivities[th][fastest_driver]) /
+                       (100+traffic_sensitivities[th][common_anchor])-1)*100
+                       for th in (1.5, 2.0, 2.5)}
+            if common_anchor and fastest_driver in common_drivers else {},
+            'interpretation': 'fixed-driver contrasts; threshold models still refit independently',
+        }
+
+
+    return teams
+
+
 def get_verified_retirement(event_name, abbr, year=None):
     # These notes were assembled for 2026 only. Without a linked primary
     # document they are context, not verified evidence of a failure cause.
@@ -1192,34 +1408,6 @@ def analyze(data, traffic=2):
         # erased merely by a 1.5–2.0 s checkpoint gap.
         tyre_valid = [r for r in candidates if gaps.get((r['driver'], r['lap'])) is not None
                       and gaps[(r['driver'], r['lap'])] > 1.5]
-        driver_team = {r['driver']: r['team'] for r in valid}
-        support = {}
-
-        # Multi-threshold traffic sensitivity (Loose 1.5s, Standard 2.0s, Strict 2.5s)
-        traffic_sensitivities = {}
-        for t_thresh in (1.5, 2.0, 2.5):
-            t_valid = [r for r in candidates if gaps.get((r['driver'], r['lap'])) is not None
-                       and gaps[(r['driver'], r['lap'])] > t_thresh]
-            if t_valid:
-                try:
-                    t_est, t_support = race_estimates(t_valid, diagnostics=t_thresh == 2.0)
-                    if t_thresh == 2.0:
-                        support = t_support
-                    traffic_sensitivities[t_thresh] = t_est
-                except Exception:
-                    traffic_sensitivities[t_thresh] = {}
-            else:
-                traffic_sensitivities[t_thresh] = {}
-
-        # Rebase each sensitivity threshold so the fastest driver is 0.00%
-        for th, t_est in traffic_sensitivities.items():
-            if t_est:
-                min_v = min(t_est.values())
-                traffic_sensitivities[th] = {
-                    d: round(max(0.0, ((100 + v) / (100 + min_v) - 1) * 100), 4)
-                    for d, v in t_est.items()
-                }
-
         lap_st_times = defaultdict(lambda: defaultdict(list))
         lap_fl_times = defaultdict(lambda: defaultdict(list))
         stint_physical_min_age = {}
@@ -1241,139 +1429,24 @@ def analyze(data, traffic=2):
                             for lap, teams_at_lap in lap_fl_times.items() if len(teams_at_lap) >= 3}
         field_avg_st = sum(lap_st_benchmark.values()) / len(lap_st_benchmark) if lap_st_benchmark else None
         field_avg_fl = sum(lap_fl_benchmark.values()) / len(lap_fl_benchmark) if lap_fl_benchmark else None
-        driver_team = {r['driver']: r['team'] for r in candidates if r.get('driver') and r.get('team')}
-
-        # Headline race pace uses one 2.0s model and one shared baseline.
-        # The 1.5s and 2.5s models are diagnostics only.
-        std_estimates = traffic_sensitivities.get(2.0, {})
-        recovered_estimates, recovered_support, estimate_basis = recover_race_estimates(candidates, gaps, std_estimates, support)
-        linear_estimates,linear_support = race_estimates(valid,diagnostics=False,model='linear') if valid else ({},{})
-        strict = [r for r in valid if r['lap'] not in conditions['sensitivity_exclusions']]
-        stable = race_estimates(strict, diagnostics=False)[0] if len(strict)!=len(valid) else std_estimates
-        ridge = race_estimates(valid, diagnostics=False, model='ridge')[0] if valid else {}
-        variants = {'linear':linear_estimates,'regularized':ridge,'undisrupted':stable}
-        def winner(values):
-            return driver_team.get(min(values,key=values.get)) if values else None
-        leaders = {key:winner(v) for key,v in dict(variants, headline=std_estimates).items()}
-        leaders.update({str(key):winner(v) for key,v in traffic_sensitivities.items()})
-        changed = len(set(leaders.values())-{None})>1
-        anchor = min(std_estimates,key=std_estimates.get) if std_estimates else None
-        fragile = bool(anchor and support.get(anchor,{}).get('stints',0)<2)
-        # Reference vs itself always has zero contrast. Use its runner-up to
-        # detect instability across independently refitted models instead.
-        runner = next((d for d in sorted(std_estimates,key=std_estimates.get) if driver_team.get(d)!=driver_team.get(anchor)),None)
-        margins = [100*((100+v[runner])/(100+v[anchor])-1)
-                   for v in [*variants.values(),*traffic_sensitivities.values()]
-                   if runner and runner in v and anchor in v]
-        conditions['reference_margin_pp'] = [min(margins),max(margins)] if len(margins)>1 else None
-        common_drivers = set.intersection(*(set(traffic_sensitivities.get(th, {})) for th in (1.5, 2.0, 2.5)))
-        common_anchor = min(common_drivers, key=lambda d: std_estimates[d]) if len(common_drivers) >= 3 else None
-
+        samples = pace_samples(rows, conditions)
+        dry = fit_race_view(samples['dry'], gaps, conditions, teams, traffic)
+        alternatives = {}
+        for mode in ('wet','all'):
+            info = {'sensitivity_exclusions':conditions['sensitivity_exclusions']}
+            if mode == 'wet':
+                info['sensitivity_exclusions'] = conditions['pit_waves']
+            if samples[mode] == samples['dry']:
+                alternatives[mode] = dry
+                info = conditions
+            else:
+                alternatives[mode] = fit_race_view(samples[mode], gaps, info, teams, traffic)
+            conditions[mode] = {key:info[key] for key in ('weight','clear_laps','included_laps','reference_margin_pp')}
         for name, team in teams.items():
-            team_candidates = [r for r in candidates if r.get('team') == name]
-            clean_20 = [r for r in candidates if r.get('team') == name and gaps.get((r['driver'], r['lap'])) is not None and gaps[(r['driver'], r['lap'])] > 2.0]
-
-            # Select the fastest eligible teammate within the common model.
-            team_drivers = sorted({r['driver'] for r in team_candidates if r.get('driver')})
-            fastest_driver = None
-            if team_drivers:
-                drivers_with_20 = [(d, std_estimates[d]) for d in team_drivers if d in std_estimates]
-                fallback = [d for d in team_drivers if d in recovered_estimates and
-                            not recovered_support.get(d,{}).get('clear_air_extrapolation')]
-                direct = [d for d in fallback if estimate_basis.get(d)=='sparse-clear-air']
-                choices = drivers_with_20 or [(d,recovered_estimates[d]) for d in (direct or fallback)]
-                if choices:
-                    fastest_driver = min(choices, key=lambda x: x[1])[0]
-
-            # Determine sample counts for headline driver
-            basis = estimate_basis.get(fastest_driver, 'unavailable')
-            model_laps = candidates if basis == 'traffic-adjusted' else clean_20
-            d_laps_20 = [r for r in model_laps if r['driver'] == fastest_driver and r['age'] is not None
-                         and gaps.get((r['driver'], r['lap'])) is not None] if fastest_driver else []
-            n_20 = len(d_laps_20)
-            headline_pace = recovered_estimates.get(fastest_driver)
-            sample_tier = 'normal' if basis == 'clear-air' else 'insufficient' if basis == 'unavailable' else basis
-            provisional = basis != 'clear-air'
-            fallback_used = basis in ('sparse-clear-air', 'traffic-adjusted')
-            model_threshold = 2.0
-
-            # Non-monotonic traffic sensitivity bracket [min, max]
-            valid_th_paces = [
-                traffic_sensitivities[th][fastest_driver]
-                for th in (1.5, 2.0, 2.5)
-                if th in traffic_sensitivities and fastest_driver in traffic_sensitivities[th]
-                and traffic_sensitivities[th][fastest_driver] is not None
-            ] if fastest_driver else []
-
-            bracket = [round(min(valid_th_paces), 4), round(max(valid_th_paces), 4)] if valid_th_paces else None
-
-            details = recovered_support.get(fastest_driver,{})
-            comparisons = {key:values.get(fastest_driver) for key,values in variants.items()}
-            paired = [((100+v[fastest_driver])/(100+v[anchor])-1)*100
-                      for v in [*variants.values(),*traffic_sensitivities.values()]
-                      if fastest_driver in v and anchor in v]
-            paired.extend(details.get('leave_stint_out_range') or [])
-            flags = []
-            if changed: flags.append('leader changes')
-            if fragile: flags.append('single-stint reference')
-            if fallback_used: flags.append(basis)
-            if details.get('practical_stability') is False: flags.append('unstable contrast')
-            if headline_pace is not None and fastest_driver not in stable: flags.append('limited stable laps')
-            team['pace_checks'] = dict(**comparisons, leaders=leaders, flags=flags, anchor=anchor,
-                stint_range=details.get('leave_stint_out_range'),
-                contrast_range=[min(paired),max(paired)] if len(paired)>=2 and fastest_driver!=anchor else None)
-            provisional = provisional or bool(flags)
-            team['pace'] = headline_pace
-            team['race_pace_basis'] = basis
-            legacy_drivers=[d for d in team_drivers if d in linear_estimates]
-            team['race_linear_diagnostic'] = {'pace':min((linear_estimates[d] for d in legacy_drivers),default=None),
-                'drivers':[{ 'driver':d,'pace':linear_estimates[d], 'diagnostics':linear_support.get(d,{})} for d in legacy_drivers]}
-            team['fastest_race_driver'] = fastest_driver
-            team['sample_tier'] = sample_tier
-            team['provisional'] = provisional
-            team['fallback_used'] = fallback_used
-            team['model_threshold'] = model_threshold
-            team['traffic_sensitivity_bracket'] = bracket
-            team['samples'] = n_20
-            team['race_residual_spread'] = recovered_support.get(fastest_driver, {}).get('residual_spread') if fastest_driver else None
-            team['race_model_diagnostics'] = recovered_support.get(fastest_driver, {})
-            if fastest_driver and not recovered_support.get(fastest_driver, {}).get('practical_stability', True):
-                team['provisional'] = True
-            eligible_drivers = [(d, recovered_estimates[d]) for d in team_drivers if d in recovered_estimates]
-            team['race_drivers'] = [
-                {
-                    'driver': d,
-                    'pace': pace,
-                    'samples': recovered_support.get(d, {}).get('samples', 0),
-                    'estimate_basis': estimate_basis[d],
-                    'residual_spread': recovered_support.get(d, {}).get('residual_spread'),
-                    'stints': recovered_support.get(d, {}).get('stints'),
-                    'compounds': recovered_support.get(d, {}).get('compounds'),
-                    'race_lap_range': recovered_support.get(d, {}).get('race_lap_range'),
-                    'model_diagnostics': recovered_support.get(d, {}),
-                }
-                for d, pace in sorted(eligible_drivers, key=lambda item: item[1])
-            ]
-            team['teammate_spread'] = (max(p for _, p in eligible_drivers) - min(p for _, p in eligible_drivers)) if len(eligible_drivers) >= 2 else None
-
-            team['traffic_sensitivity'] = {
-                'loose_15': traffic_sensitivities.get(1.5, {}).get(fastest_driver),
-                'standard_20': traffic_sensitivities.get(2.0, {}).get(fastest_driver),
-                'strict_25': traffic_sensitivities.get(2.5, {}).get(fastest_driver),
-                '1.5s': traffic_sensitivities.get(1.5, {}).get(fastest_driver),
-                '2.0s': traffic_sensitivities.get(2.0, {}).get(fastest_driver),
-                '2.5s': traffic_sensitivities.get(2.5, {}).get(fastest_driver)
-            }
-            team['traffic_common_cohort'] = {
-                'drivers': sorted(common_drivers), 'reference_driver': common_anchor,
-                'values': {str(th): ((100+traffic_sensitivities[th][fastest_driver]) /
-                           (100+traffic_sensitivities[th][common_anchor])-1)*100
-                           for th in (1.5, 2.0, 2.5)}
-                if common_anchor and fastest_driver in common_drivers else {},
-                'interpretation': 'fixed-driver contrasts; threshold models still refit independently',
-            }
-
-            clean_laps = clean_20
+            team.update(dry[name])
+            team['pace_views'] = {mode:view[name] for mode,view in alternatives.items()}
+            clean_laps = [r for r in valid if r['team']==name]
+            team_drivers = sorted({r['driver'] for r in candidates if r.get('team')==name})
             team['traffic_coverage'] = 0.0  # No continuous interval data is supplied.
             team['traffic_quality'] = 'checkpoint_proxy'
 
@@ -1548,10 +1621,10 @@ def analyze(data, traffic=2):
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15, 'race_conditions': None if qualifying else conditions,
+            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15 if qualifying else 16, 'race_conditions': None if qualifying else conditions,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
-            'eligible_laps': len(valid)}
+            'eligible_laps': len(valid) if qualifying else conditions['clear_laps']}
 
 
 def huber_fit(X, y, delta=1.345, max_iter=50):

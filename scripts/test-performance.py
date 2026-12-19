@@ -766,6 +766,18 @@ class TestConditions(unittest.TestCase):
         self.assertEqual(condition_screen([lap(lap=23)],2025,'Dutch Grand Prix')['reported_rain'],[23])
         self.assertFalse(condition_screen([lap(lap=23)],2026,'Dutch Grand Prix')['reported_rain'])
 
+    def test_weather_views_keep_only_comparable_laps(self):
+        from performance import condition_screen, pace_samples
+        rows=[lap(str(d),lap=n,compound='INTERMEDIATE' if n in (3,4) else 'SOFT',
+                  time={5:98,6:95}.get(n,95 if n==7 else 90),neutralised=n==8,
+                  pit=n==11 and d<3) for n in range(3,13) for d in range(10)]
+        c=condition_screen(rows,2025,'Test')
+        samples=pace_samples(rows,c)
+        self.assertEqual({r['lap'] for r in samples['wet']},{4})
+        self.assertEqual({r['lap'] for r in samples['dry']},{7,10,12})
+        self.assertEqual({r['lap'] for r in samples['all']},set(range(3,13))-{8})
+        self.assertFalse(any(r['pit'] for r in samples['all']))
+
     def test_sparse_and_outlying_tyre_data(self):
         from performance import local_tyre_curve
         rows=[lap(age=i,time=90+.03*i+int(i==7)*2) for i in range(1,14)]

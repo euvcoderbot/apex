@@ -35,17 +35,24 @@ function read(route) {
 }
 
 for (const year of process.argv.slice(2).map(Number).filter(Boolean)) {
-  const calendar = read(`/api/events?year=${year}`);
+  const raceOnly = process.argv.includes('--race-only');
+  const file = path.join(root, 'assets/data/season-pace', `${year}.json`);
+  const previous = raceOnly ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
+  const calendar = raceOnly ? JSON.parse(fs.readFileSync(path.join(root,'assets/data/events',year+'.json'),'utf8')) : read(`/api/events?year=${year}`);
   const events = (Array.isArray(calendar) ? calendar : calendar?.events) || [];
-  const race = {}, speed = {}, practice = {}, sprintQualifying = {};
+  const race = {}, weights = {}, speed = {}, practice = previous.practice || {}, sprintQualifying = previous.sprintQualifying || {};
   let practices = 0;
   for (const e of events) {
     const perf = read('/api/performance?' + new URLSearchParams({year, gp: e.name, session: 'R'}));
+    if(raceOnly && !perf)continue;
+    if(raceOnly && perf.analysis_revision!==16)throw Error('Outdated pace data for '+e.name);
+    if(perf?.race_conditions)weights[e.round]=perf.race_conditions.weight;
     const teams = perf?.teams || [];
     const paces = teams.flatMap(t => t.race_drivers || []).filter(x => Number.isFinite(x.pace) && x.driver);
     if (paces.length) race[e.round] = Object.fromEntries(paces.map(x => [x.driver, x.pace]));
     const traps = teams.flatMap(t => t.race_speed_drivers || []).filter(x => Number.isFinite(x.race_speed_trap_median) && x.driver);
     if (traps.length) speed[e.round] = Object.fromEntries(traps.map(x => [x.driver, x.race_speed_trap_median]));
+    if(raceOnly)continue;
     for (const name of ['Practice 1', 'Practice 2', 'Practice 3']) {
       if (!(e.sessions || []).includes(name)) continue;
       const session = read('/api/session?' + new URLSearchParams({year, gp: e.name, session: name, round: e.round}));
@@ -63,8 +70,8 @@ for (const year of process.argv.slice(2).map(Number).filter(Boolean)) {
       if (rows.length) sprintQualifying[e.round] = rows;
     }
   }
-  const out = {year, method: 'season-pace-v1', generated: new Date().toISOString().slice(0, 10), race, speed, practice, sprintQualifying};
-  const file = path.join(root, 'assets/data/season-pace', `${year}.json`);
+  if(raceOnly && !Object.keys(weights).length)throw Error('No race data for '+year);
+  const out = {...previous, year, weights, method: 'season-pace-v2', generated: new Date().toISOString().slice(0, 10), race, speed, practice, sprintQualifying};
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, JSON.stringify(out) + '\n');
   console.log(`${year}: ${events.length} events, race pace for ${Object.keys(race).length}, ${practices} practice sessions, ${(fs.statSync(file).size / 1024).toFixed(0)} KB`);

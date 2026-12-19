@@ -313,7 +313,7 @@
     'Championship progression': 'Points after each round.',
     'Championship position': 'Place in the standings after each round.',
     'Driver statistics': 'Season totals and averages; tap a column to sort.',
-    'Race pace': 'Clean-air race pace, gap to the quickest.',
+    'Race pace': 'Representative dry race pace, gap to the quickest.',
     'Qualifying pace': 'Qualifying gap to the fastest, like for like.',
     'Form guide · last 5 races': 'Finishing places in the last five races.',
     'Race-by-race results': 'Where the driver finished each round.',
@@ -1452,7 +1452,7 @@
     formBox.querySelector('ol').append(el('li', 'season-muted', 'Loading race pace…'));
     loadForm(data.year, data).then(form => {
       const ids = Object.keys(data.drivers), rounds = done.map(r => r.round).filter(n => form.race?.[n]);
-      const rows = ids.map(id => [id, rolling(trimOutliers(rounds.filter(n => Number.isFinite(form.race[n][id])).map(n => [n, form.race[n][id] / 100 * 90])).kept)])
+      const rows = ids.map(id => [id, rolling(trimOutliers(rounds.filter(n => Number.isFinite(form.race[n][id])).map(n => [n, form.race[n][id] / 100 * 90])).kept, form.weights)])
         .filter(([, v]) => v != null).sort((x, y) => x[1] - y[1]).slice(0, 5);
       const best = rows[0]?.[1] ?? 0, ol = formBox.querySelector('ol');
       ol.replaceChildren();
@@ -3846,16 +3846,17 @@
       const [events, summary] = await Promise.all([seasonEvents(year), loadSeasonPace(year)]);
       const done = data.rounds.filter(r => r.race?.length), byCode = {};
       for (const [id, d] of Object.entries(data.drivers)) if (d.code) byCode[d.code] = id;
-      const race = {}, speed = {};
+      const race = {}, speed = {}, weights = {...summary?.weights};
       let failed = 0;
       const jobs = done.map(r => async () => {
-        const known = summary?.race?.[r.round];
+        const known = summary?.method==='season-pace-v2' && summary.race?.[r.round];
+        speed[r.round] = Object.fromEntries(Object.entries(summary?.speed?.[r.round] || {}).filter(([c, v]) => Number.isFinite(v) && byCode[c]).map(([c, v]) => [byCode[c], v]));
+        if(!known && weights[r.round]===0){ failed++; return; }
         if (known) {
           const rows = Object.entries(known).filter(([c, v]) => Number.isFinite(v) && byCode[c]);
           if (rows.length) {
             const best = Math.min(...rows.map(([, v]) => v));
             race[r.round] = Object.fromEntries(rows.map(([c, v]) => [byCode[c], v - best]));
-            speed[r.round] = Object.fromEntries(Object.entries(summary.speed?.[r.round] || {}).filter(([c, v]) => Number.isFinite(v) && byCode[c]).map(([c, v]) => [byCode[c], v]));
             return;
           }
         }
@@ -3863,6 +3864,7 @@
         if (!event) { failed++; return; }
         try {
           const result = await request('/api/performance?' + new URLSearchParams({year, gp: event.name, session: 'R'}));
+          weights[r.round] = result?.race_conditions?.weight ?? 1;
           const rows = (result?.teams || []).flatMap(t => t.race_drivers || []).filter(x => Number.isFinite(x.pace) && byCode[x.driver]);
           if (!rows.length) { failed++; return; }
           const best = Math.min(...rows.map(x => x.pace));
@@ -3873,7 +3875,7 @@
       });
       const queue = [...jobs];
       await Promise.all(Array.from({length: 4}, async () => { while (queue.length) await queue.shift()(); }));
-      return {race, speed, failed};
+      return {race, speed, failed, weights};
     })();
     formCache[year].catch(() => { delete formCache[year]; });
     return formCache[year];
@@ -3904,9 +3906,9 @@
   }
   // Recent rounds weigh more: each earlier round counts 0.7 of the one after it (the latest weighs 1, the one before 0.7…).
   const ROLLING_DECAY = 0.7;
-  function rolling(points) {
+  function rolling(points, weights, decay=ROLLING_DECAY) {
     let num = 0, den = 0;
-    points.forEach(([, v], i) => { const w = ROLLING_DECAY ** (points.length - 1 - i); num += w * v; den += w; });
+    points.forEach(([round, v], i) => { const w = (weights?.[round] ?? 1) * decay ** (points.length - 1 - i); num += w * v; den += w; });
     return den ? num / den : null;
   }
   // A tiny line of a driver's gap at each round (lower is quicker), the latest point marked.
@@ -3938,13 +3940,14 @@
       const seriesAll = id => rounds.filter(n => Number.isFinite(perRound[n][id])).map(n => [n, perRound[n][id]]);
       const series = id => trimOutliers(seriesAll(id)).kept;
       const toSeconds = ([n, pct]) => [n, pct / 100 * (Number.isFinite(poleTime[n]) ? poleTime[n] : 90)];
-      const rankBy = upTo => ids.map(id => [id, rolling(series(id).filter(([n]) => n <= upTo).map(toSeconds))])
+      const weights = perRound === form?.race ? form.weights : undefined;
+      const rankBy = upTo => ids.map(id => [id, rolling(series(id).filter(([n]) => n <= upTo).map(toSeconds), weights)])
         .filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]).map(([id]) => id);
       const last = rounds.at(-1), prev = rounds.at(-2);
       const now = rankBy(last), before = prev ? rankBy(prev) : [];
       const rows = now.map(id => {
         const pts = series(id), secs = pts.map(toSeconds), dropped = trimOutliers(seriesAll(id)).dropped;
-        return {id, roll: rolling(secs), season: secs.reduce((a, [, v]) => a + v, 0) / secs.length, pct: rolling(pts), n: pts.length, secs, dropped,
+        return {id, roll: rolling(secs,weights), season: rolling(secs,weights,1), pct: rolling(pts,weights), n: pts.length, secs, dropped,
           move: before.includes(id) ? before.indexOf(id) - now.indexOf(id) : 0};
       }).filter(r => r.n >= 2);
       if (!rows.length) return null;
@@ -3986,7 +3989,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       return card(title, wrap(tbl), el('p', 'season-footnote', note));
     };
     const racePace = form && Object.keys(form.race).length
-      ? paceTable('Race pace', form.race, `Each driver’s clean-air race pace (Car performance’s race analysis) as a gap to the quickest driver in that race, in seconds on that weekend’s pole lap. Rolling pace weighs recent races more (each earlier race counts ${ROLLING_DECAY} of the next); Season is the plain average; both read from the quickest driver on that measure. A race far outside a driver’s usual gap (damage, a stricken car) is left out of their figures; hover a value for which. Move: places gained or lost since the previous race.${form.failed ? ` ${form.failed} race${form.failed === 1 ? ' is' : 's are'} not analysed yet and not counted.` : ''}`)
+      ? paceTable('Race pace', form.race, `Each driver’s representative dry race pace (Car performance’s race analysis) as a gap to the quickest driver in that race, in seconds on that weekend’s pole lap. Rolling pace weighs recent races more (each earlier race counts ${ROLLING_DECAY} of the next); Season omits recency weighting. Both reduce the influence of thin or unstable race samples and read from the quickest driver on that measure. A race far outside a driver’s usual gap (damage, a stricken car) is left out of their figures; hover a value for which. Move: places gained or lost since the previous race.${form.failed ? ` ${form.failed} race${form.failed === 1 ? ' is' : 's are'} excluded for insufficient dry data.` : ''}`)
       : card('Race pace', empty('The race pace analysis is not available here yet.'));
     const qualiPace = paceTable('Qualifying pace', quali, 'Each driver’s lap in the last part of qualifying they ran, against the fastest lap in that same part (so changing conditions between Q1 and Q3 do not count), in seconds. Laps over 107% are left out, and so is a session far outside a driver’s usual gap (no real attempt before a grid penalty, a car that stopped); hover a value for which. Rolling and Season as for race pace.')
       || card('Qualifying pace', empty('No qualifying times yet.'));
@@ -4649,8 +4652,8 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       const head = el('div', 'season-h2h-pace-head');
       head.append(el('span'), paceHead(data, a), paceHead(data, b), el('span'));
       rows.append(head);
-      line('Rolling race pace', rolling(raceA), rolling(raceB), {note: 'gap to each race’s quickest, recent races weigh more'});
-      line('Season race pace', raceA.length ? raceA.reduce((s, [, v]) => s + v, 0) / raceA.length : null, raceB.length ? raceB.reduce((s, [, v]) => s + v, 0) / raceB.length : null);
+      line('Rolling race pace', rolling(raceA,form.weights), rolling(raceB,form.weights), {note: 'gap to each race’s quickest, recent races weigh more'});
+      line('Season race pace', rolling(raceA,form.weights,1), rolling(raceB,form.weights,1));
       line('Rolling qualifying pace', rolling(qA), rolling(qB), {note: 'gap to pole'});
       // Pace at every round, both drivers on one scale (lower is quicker): race or qualifying, chosen by pills. The scale
       // runs from zero to the next half second above the largest gap shown, so no point is cut off.
