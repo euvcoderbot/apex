@@ -1599,7 +1599,10 @@
 /* ---------- Surfaces: structure felt, not seen ---------- */
 /* Section containers (.dashboard-card) are layout, not cards: only the widgets inside them are drawn (spec §7; one card level).
    The same for the detail disclosures (.performance-evidence): their tables are the cards. */
-:root[data-skin="linear"] #carPerformance details:is(.performance-evidence, .performance-methods) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:root[data-skin="linear"] #carPerformance details:is(.performance-evidence, .performance-methods, .performance-table-fold) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* Every disclosure under a report starts at the content edge and is one 30 px line apart from the next (the table folds kept
+   a card's 18/20 px padding: their titles sat 20 px in from "Compare two entrants" above them, 66 px tall each). */
+:root[data-skin="linear"] #carPerformance details.performance-table-fold[open] > summary + * { margin-top: 8px; }
 :root[data-skin="linear"] #carPerformance details:is(.performance-evidence, .performance-methods, .performance-run-inspector, .performance-table-fold) > summary { color: var(--ui-secondary); font: 500 13px/1.4 var(--ui-font); }
 :root[data-skin="linear"] .dashboard-card:not(.chart):not(.lap-summary-card) { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 /* The sidebar is the frame, not a stack of cards: its groups sit on the canvas with no outline. */
@@ -1821,15 +1824,22 @@
   :root[data-skin="linear"] #linearWorkspace .linear-search { width: 32px; padding: 0; justify-content: center; }
   :root[data-skin="linear"] #linearWorkspace .linear-search :is(.linear-search-label, .linear-kbd) { display: none; }
 }
+@media (max-width: 1180px) and (min-width: 761px) {
+  :root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button) { padding: 0 10px; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-label { display: none; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-short { display: inline; }
+}
+/* After the 1180 px rule, so its tighter padding applies (it came first and was always overridden). */
 @media (max-width: 960px) and (min-width: 761px) {
   :root[data-skin="linear"] #linearWorkspace { padding-inline: 12px 10px; }
   :root[data-skin="linear"] #linearWorkspace .linear-workspace-brand strong { display: none; }
   :root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button) { padding: 0 8px; gap: 6px; }
 }
-@media (max-width: 1180px) and (min-width: 761px) {
-  :root[data-skin="linear"] #linearWorkspace :is(.performance-tabs > button, .linear-navigation > .season-view-button, .linear-navigation > .live-view-button) { padding: 0 10px; }
-  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-label { display: none; }
-  :root[data-skin="linear"] #linearWorkspace .linear-navigation .view-short { display: inline; }
+/* Tablets: six sections with icons ran under the search and season tools at 768 px (Tracks was covered). Below 900 px the
+   sections keep their names and drop the icons (Live keeps its status dot). */
+@media (max-width: 900px) and (min-width: 761px) {
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .season-view-button > svg { display: none; }
+  :root[data-skin="linear"] #linearWorkspace .linear-navigation .performance-tabs > button::before { display: none; }
 }
 
 /* The bar is fixed and added by script: its height is held from the first paint, so nothing moves when it arrives.
@@ -2092,6 +2102,12 @@
 :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > .remove { width: 20px; min-width: 20px; height: 20px; min-height: 20px; color: var(--ui-tertiary); }   /* a control's glyph needs 3:1; quaternary is 2.8:1 in dark */
 /* Touch and phone: 24 px, the smallest target WCAG 2.5.8 allows (20 px is easy to miss with a finger). */
 @media (pointer: coarse), (max-width: 640px) { :root[data-skin="linear"] :is(#loadedLaps, #liveTiming .live-lap-chips) .loaded-lap-pill > .remove { width: 24px; min-width: 24px; height: 24px; min-height: 24px; } }
+/* Standalone text links and link buttons (Circuit guide, Compare with…, Observed wet track, Season upgrade declarations, a
+   home panel's title button) drew 12–18 px tall targets. Padding with an equal negative margin makes each target at least
+   24 px without moving any text; a sort title as narrow as "ES" gets a 24 px minimum width. */
+:root[data-skin="linear"] :is(#seasonHub a.season-link, #seasonHub button.home-glance-open, #carPerformance a.perf-link) { padding-block: 4px; margin-block: -4px; }
+:root[data-skin="linear"] #seasonHub .season-session-weather a.season-link { padding-block: 6px; margin-block: -6px; }
+:root[data-skin="linear"] #seasonHub .season-sort-button { min-width: 24px; }
 
 /* Ranked comparisons -> Linear rankings: small end markers on thicker rails. Keep uncertainty intervals independent. */
 :root[data-skin="linear"] :is(.performance-bar-track, .performance-tyre-age-track) { height: var(--lin-bar); overflow: visible; border-radius: 9999px; background: var(--lin-hairline); box-shadow: none; }
@@ -2110,6 +2126,9 @@
 :root[data-skin="linear"] .turn-matrix th { font-weight: 500; }
 :root[data-skin="linear"] :is(.lap-diagnostic,.turn-matrix) summary { cursor: pointer; font-weight: 500; padding-block: 8px; }
 :root[data-skin="linear"] .lap-diagnostic { min-width: 0; margin-block: 6px; }
+/* Off-scale sizes from the browser's own `small` (10.83 px) and a 0.85 caption (9.35 px): the type ramp's 11 and 10 px. */
+:root[data-skin="linear"] .lap-diagnostic > small { font-size: 11px; }
+:root[data-skin="linear"] .sector-cards .lap-summary-card .sector-delta-slot .summary-delta { font-size: 10px; }
 :root[data-skin="linear"] .lap-diagnostic .diagnostic-dot { display:inline-block; height:8px; width:8px; border-radius:50%; }
 :root[data-skin="linear"] .lap-diagnostic output { display:block; min-height:18px; font-variant-numeric:tabular-nums; }
 :root[data-skin="linear"] .lap-diagnostic circle:focus-visible { stroke:var(--ui-label); stroke-width:2px; }
@@ -2219,6 +2238,20 @@
 :root[data-skin="linear"] .performance-table tbody td { color: var(--ui-label); font: 450 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .performance-table tbody tr:hover { background: var(--lin-nav-hover); }
 
+/* Ultra-wide windows: Season and Car performance read as tables, ranked bars and cards, which only spread apart past about
+   2200 px (at 3440 px a five-column results table ran 1000 px wide with its values a hand-span apart). Their header and
+   content keep one centred 2200 px measure; Session analysis and Live keep the full width for traces and the tower. */
+@media (min-width: 2300px) {
+  :root[data-skin="linear"] #seasonHub > :is(.season-head, .season-body),
+  :root[data-skin="linear"] #carPerformance > * { box-sizing: border-box; width: 100%; max-width: 2200px; margin-inline: auto; }
+  /* The page toolbar stays full width (it is the view's header row); its contents line up with the measure below. */
+  :root[data-skin="linear"] #carPerformance > #performanceSidebar { max-width: none; padding-inline: calc((100% - 2200px) / 2 + 20px); }
+}
+/* Heat grids: every heat column the same width, so equal values read as equal blocks (pit stops' Mean, Median and Quickest
+   were 189, 218 and 239 px wide, sized by their titles; the power-unit table's MGU-K and PU-ANC columns 30–40 px wider than
+   ICE). The name column takes the remaining width. */
+:root[data-skin="linear"] #carPerformance .performance-table th.perf-heat-head { width: clamp(64px, 10vw, 150px); }
+:root[data-skin="linear"] #seasonHub .season-pu-elements thead th.num { width: clamp(56px, 9.5vw, 136px); }
 /* Empty states: centred, quiet. */
 :root[data-skin="linear"] .telemetry-empty { min-height: 200px; padding: 36px 20px; background: transparent; box-shadow: none; border: 0; text-align: center; }
 :root[data-skin="linear"] .telemetry-empty strong { font: 600 15px/1.4 var(--ui-font); }
@@ -2547,6 +2580,10 @@
 :root[data-skin="linear"] #performanceMetricPanel .performance-bar-val { font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] #performanceMetricPanel .performance-bar-row.is-linked .performance-bar-val { font-weight: 600; }
 :root[data-skin="linear"] #carPerformance .perf-chart-header { margin: 0 0 10px; padding: 0; border: 0; }
+/* A chart's own control (Development trend's reference) sits at the end of its header row: 12 px tertiary label, compact select. */
+:root[data-skin="linear"] #carPerformance .perf-chart-header:has(> .perf-chart-control) { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+:root[data-skin="linear"] #carPerformance .perf-chart-control { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); white-space: nowrap; }
+:root[data-skin="linear"] #carPerformance .perf-chart-control :is(.select-shell, select) { width: auto; min-width: 168px; }
 :root[data-skin="linear"] #carPerformance .performance-visual-grid .perf-chart-header { min-height: 22px; margin: 0 0 8px; padding: 0; border: 0; }
 :root[data-skin="linear"] #carPerformance .performance-card-controls { padding: 0 0 16px; gap: 8px; }
 /* Long names never wrap a row: they shorten with an ellipsis. */
@@ -3549,12 +3586,14 @@
  :root[data-skin="linear"] #charts .trace-chart-actions .trace-capture-menu summary {width:100%;justify-content:center}
  :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 {display:block;font-size:13px;line-height:16px;white-space:nowrap}
  :root[data-skin="linear"] #charts .chart-heading:has(.trace-chart-actions) h2 small {display:block;font-size:11px;line-height:12px;margin:0}
- :root[data-skin="linear"] #charts .trace-zoom-cluster:not(.delta-zoom-cluster) {display:contents}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools {display:flex;justify-content:space-between;gap:2px;grid-area:2/1/3/-1}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools button {min-width:32px;flex:1;min-height:32px;padding:0}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools .trace-reset {width:38px;font-size:11px}
+ /* Phone: the zoom readout and its tools are one filled 36 px bar of 32 px buttons (readout left, tools right) under the title row, then
+    Expand charts and Screenshot share the next row; no control floats on its own line. */
+ :root[data-skin="linear"] #charts .trace-zoom-cluster:not(.delta-zoom-cluster) {display:flex;align-items:center;grid-area:2/1/3/-1;height:36px;min-height:36px;padding:0 2px 0 10px;border-radius:8px;background:var(--lin-pill)}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools {display:flex;justify-content:flex-end;gap:2px;flex:1;min-width:0;background:none}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools button {min-width:32px;flex:0 0 auto;min-height:32px;padding:0}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-tools .trace-reset {width:auto;padding:0 8px;font-size:12px}
  :root[data-skin="linear"] #charts .trace-chart-actions > .trace-display-menu:not(.trace-capture-menu) {grid-area:1/2;justify-self:end}
- :root[data-skin="linear"] #charts .trace-chart-actions .trace-zoom-readout {order:-1;padding:0;border:0;font-size:11px;grid-area:4/1/5/-1;justify-self:center}
+ :root[data-skin="linear"] #charts .trace-chart-actions .trace-zoom-readout {flex:0 1 auto;min-width:0;padding:0 8px 0 0;border:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media(prefers-reduced-motion:no-preference) {
  :root[data-skin="linear"] :is(.season-segment,.season-view-pills,.live-tower-mode) button {transition:background-color 120ms ease,color 100ms ease}

@@ -64,11 +64,12 @@ export function TrendView(props: TrendViewProps) {
           <div className="perf-chart-header"><div className="perf-chart-title-group">
             <h4 className="perf-chart-heading">{target ? 'Gap to '+target.team.team+' by round' : 'Gap to the quickest car, by round'}</h4>
             <span className="perf-chart-sub">{target ? 'Gap in percentage points. Higher is quicker.' : 'Gap in % of lap time. Higher is quicker.'}</span>
-          </div></div>
-          <label>Chart reference <select id="trendBenchmark" value={target?.team.team || ''} onChange={e=>setBenchmark(e.target.value)}>
+          </div>
+          {/* The reference is a control of this chart: it sits in the card's header, not as a full-width bar inside it. */}
+          <label className="perf-chart-control">Reference <select id="trendBenchmark" value={target?.team.team || ''} onChange={e=>setBenchmark(e.target.value)}>
             <option value="">Quickest each round</option>
             {rows.filter(r=>r.points.length).map(r=><option key={r.team.team}>{r.team.team}</option>)}
-          </select></label>
+          </select></label></div>
           {target && <small> Shared rounds only · percentage points · below zero is faster. Rankings stay relative to the quickest.</small>}
           <TrendChart {...spark} selectedRound={props.round ? Number(props.round) : undefined} series={series} relative={!!target} />
         </div>

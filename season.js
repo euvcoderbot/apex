@@ -274,8 +274,15 @@
     const span = el('span', 'season-who'); span.dataset.driver = id;
     const t = data.drivers[id]?.team;
     span.append(avatar(data, id));
-    const name = el('strong', null, code ? driverCode(data, id) : family ? (data.drivers[id]?.family || driverName(data, id)) : driverName(data, id));
-    name.title = driverName(data, id);   // the full name wherever a narrow column cuts it short
+    const full = driverName(data, id), last = data.drivers[id]?.family;
+    const name = el('strong', null, code ? driverCode(data, id) : family ? (last || full) : '');
+    // A full name keeps its given name in its own span, so a narrow table can show the family name alone instead of breaking
+    // a word across lines ("Verstapp / en"); the text and the accessible name stay the full name.
+    if (!code && !family) {
+      if (last && full.endsWith(last) && full.length > last.length) name.append(el('span', 'season-given', full.slice(0, -last.length)), last);
+      else name.textContent = full;
+    }
+    name.title = full;   // the full name wherever a narrow column cuts it short
     span.append(name);
     if (team && t) span.append(el('small', null, teamName(data, t)));
     return span;
@@ -937,7 +944,17 @@
   }
 
 
+  // A repaint of the same page (a filter, a view or a selection) first shows the loading skeleton, which is shorter than the
+  // page it replaces: the browser clamped the scroll and the reader landed at the top. The page keeps its height until the
+  // new content is painted, so the scroll position survives; a different tab starts at its own height.
+  let renderedTab = null;
   async function render() {
+    const sameTab = renderedTab === state.tab && body.offsetHeight > 0;
+    if (sameTab) body.style.minHeight = body.offsetHeight + 'px';
+    try { return await renderPage(); }
+    finally { renderedTab = state.tab; requestAnimationFrame(() => { body.style.minHeight = ''; }); }
+  }
+  async function renderPage() {
     hideChartTip();
     const token = ++renderToken, tab = state.tab, year = state.year;
     const saved = page.querySelector('.season-saved');
@@ -3530,11 +3547,22 @@
   // Round labels along the bottom: every code when there is room for it, else every other one.
   // Every round is labelled; when the chart is drawn narrow (svg-scale.js measures the real spacing) every other label hides,
   // always keeping the last, and the one before it gives way so the two never touch.
+  // Charts are drawn on a fixed canvas and stretched to their card. On a phone a 640–900 unit canvas shrank to a third of
+  // its height (a 260 unit chart drew 90 px tall); there the canvas takes the card's own width, so the chart keeps its
+  // height and its text, and crowded round labels thin out (svg-scale.js).
+  const fitWidth = width => {
+    const hub = document.getElementById('seasonHub'), room = (hub?.clientWidth || 0) - 26;
+    return room > 0 && room < width && room < 640 ? Math.max(300, room) : width;
+  };
   const xLabels = (rounds, xOf, H) => rounds.map((r, i) => {
-    const alt = i !== rounds.length - 1 && (i % 2 === 1 || i === rounds.length - 2);
+    const last = rounds.length - 1, alt = i !== last && (i % 2 === 1 || i === last - 1);
+    // A second step for the narrowest charts (320 px phones, where every other label still overlapped): every fourth round
+    // and the last, the ones just before the last giving way.
+    const alt2 = i !== last && (i % 4 !== 0 || last - i < 3);
+    const cls = `${alt ? ' is-alt' : ''}${alt2 ? ' is-alt2' : ''}`;
     // The race's flag above its code, at real size (season.css .x-flag); the code alone when there is no flag.
-    const f = flags[r] ? `<image class="x-flag${alt ? ' is-alt' : ''}" href="assets/flags/${flags[r]}.svg" x="${xOf(i).toFixed(1)}" y="${H - 6}" width="16" height="12" preserveAspectRatio="xMidYMid slice" aria-hidden="true"/>` : '';
-    return `${f}<text class="axis x-label${alt ? ' is-alt' : ''}" x="${xOf(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(code(r))}</text>`;
+    const f = flags[r] ? `<image class="x-flag${cls}" href="assets/flags/${flags[r]}.svg" x="${xOf(i).toFixed(1)}" y="${H - 6}" width="16" height="12" preserveAspectRatio="xMidYMid slice" aria-hidden="true"/>` : '';
+    return `${f}<text class="axis x-label${cls}" x="${xOf(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(code(r))}</text>`;
   }).join('');
   // A bar rounded only at its outer end (top for positive values, bottom for negative).
   function barPath(x, y0, y1, w, r = 2) {
@@ -3552,7 +3580,7 @@
 
   // One bar per round, up for positive values; `extra` stacks a second, lighter value on top (sprint points).
   function barChart(rounds, raw, {width = 640, height = 190, colour = () => 'var(--ui-accent, #5e6ad2)', format = v => String(v), tips = [], title = '', extra = null, clip = false} = {}) {
-    const W = width, H = height, R = 8, T = 12, B = 48;   // B: round code with its flag above
+    const W = fitWidth(width), H = height, R = 8, T = 12, B = 48;   // B: round code with its flag above
     const sizes = raw.filter(Number.isFinite).map(Math.abs).sort((x, y) => y - x);
     const limit = clip && sizes.length > 2 && sizes[0] > 2 * sizes[1] ? sizes[1] * 1.3 : Infinity;
     const values = raw.map(v => (Number.isFinite(v) ? Math.max(-limit, Math.min(limit, v)) : v));
@@ -3580,7 +3608,7 @@
   }
   // Grid slot to finishing position for each round: a hollow dot where the car started, a filled one where it finished.
   function gridFinishChart(rounds, rows, colour) {
-    const W = 640, H = 236, L = 36, R = 8, T = 10, B = 48;
+    const W = fitWidth(640), H = 236, L = 36, R = 8, T = 10, B = 48;
     const maxP = Math.max(20, ...rows.flatMap(r => [r.grid || 0, r.finish || 0]));
     const y = p => T + (p - 1) / (maxP - 1) * (H - T - B);
     const n = Math.max(1, rounds.length), bw = (W - L - R) / n, mid = i => L + i * bw + bw / 2;
@@ -3648,7 +3676,7 @@
     // the names, 13 px apart, never collide, and the points shrink so the lines stay readable.
     const named = endLabels && series.length > 1, dense = series.length > 8;
     // Named lines leave a short run beyond the last round for the leaders to their names (endKey).
-    const W = width, H = named ? Math.max(height, Math.min(series.length, 10) * 20 + 50) : height, R = series.length === 1 ? 44 : named ? 52 : 12, T = 12, B = 48;
+    const W = fitWidth(width), H = named ? Math.max(height, Math.min(series.length, 10) * 20 + 50) : height, R = series.length === 1 ? 44 : named ? 52 : 12, T = 12, B = 48;
     const dashed = teammateDashes(series);
     // A crowded chart (the whole grid) colours the six leaders at the last round; the rest stay as faint context lines that
     // light up on hover or when picked, so the chart reads as a story rather than a tangle.
@@ -3755,7 +3783,7 @@
     return out;
   }
   function bumpChart(rounds, series, {width = 640, row = 18} = {}) {
-    const n = series.length, W = width, H = Math.max(224, n * row + 54), L = 26, R = 52, T = 10, B = 46;
+    const n = series.length, W = fitWidth(width), H = Math.max(224, n * row + 54), L = 26, R = 52, T = 10, B = 46;
     const dashed = teammateDashes(series);
     const x = i => L + (rounds.length < 2 ? 0 : i / (rounds.length - 1) * (W - L - R));
     const y = p => T + (p - 1) / Math.max(1, n - 1) * (H - T - B);
@@ -4153,7 +4181,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       if (image) head.append(image);
       head.append(code(r.round));
       cell.title = notRunNote(r);
-      cell.append(head, el('b', null, '—'), el('span', 'season-strip-status', 'Scheduled'));
+      cell.append(head, el('b', null, '—'), el('span', 'season-strip-status', 'To come'));
       strip.append(cell);
     }
     strip.setAttribute('aria-label', 'Race-by-race results');
@@ -5222,7 +5250,7 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
     const max = Object.fromEntries(pu.elements.map(e => [e, Math.max(...lines.map(r => r.elements[e] || 0))]));
     const min = Object.fromEntries(pu.elements.map(e => [e, Math.min(...lines.map(r => r.elements[e] || 0))]));
     const fmt = v => (view === 'drivers' ? String(v) : v.toFixed(1));
-    const table = el('table', 'season-table season-units');
+    const table = el('table', 'season-table season-units season-pu-elements');
     // Sortable columns (sortHeader): cars, each element, the total and, grouped, against the average car.
     const grouped = view !== 'drivers';
     const cols = [...(grouped ? [{label: 'Cars', value: l => l.cars}] : []),

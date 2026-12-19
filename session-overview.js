@@ -236,7 +236,9 @@
     // Round second ticks that enclose the data.
     const span = Math.max(0.5, tHi - tLo), step = [0.25, 0.5, 1, 2, 5, 10, 20].find(s => span / s <= 5) || 30;
     const yLo = Math.floor(tLo / step) * step, yHi = Math.ceil(tHi / step) * step;
-    const W = chartWidth(), H = 240, L = 48, R = 12, T = 10, B = 26;
+    // Height follows the width (240 px on a phone, up to 420 on a wide screen), so a desktop chart is not a flat strip
+    // with the rest of the view empty below it.
+    const W = chartWidth(), H = Math.round(Math.min(420, Math.max(240, W * .34))), L = 48, R = 12, T = 10, B = 26;
     const x = lap => L + (lapHi === lapLo ? (W - L - R) / 2 : (lap - lapLo) / (lapHi - lapLo) * (W - L - R));
     const y = t => T + (yHi - Math.min(t, yHi)) / ((yHi - yLo) || 1) * (H - T - B);
     const hover = registerHover('laps', {W, H, L, R, T, B, lapLo, lapHi, title: lap => `Lap ${lap}`, rows: lap => series.map(s => {
@@ -339,8 +341,9 @@
     const yLo = Math.floor(tLo / step) * step, yHi = Math.ceil(tHi / step) * step;
     // Laps slower than the scale get their own band above it (T), apart from the violins, rather than sitting on their tips.
     const anyBeyond = times.at(-1) > yHi;
-    // On narrow layouts the field gets 64 px a driver and the chart scrolls sideways (22 columns in 340 px ran the codes together).
-    const plotWidth = chartWidth(), required = 60 + distRows.length * 64;
+    // Each driver needs 58 px (the median time under the code is 52 px at 12 px); a narrower layout scrolls sideways (22
+    // columns in 340 px ran the codes together), a 1440 px desktop fits the whole field without scrolling.
+    const plotWidth = chartWidth(), required = 60 + distRows.length * 58;
     const minW = required > plotWidth ? required : 0;
     const W = Math.max(plotWidth, minW), H = 360, L = 52, R = 8, T = anyBeyond ? 30 : 10, B = 8, n = distRows.length, col = (W - L - R) / n, half = Math.min(18, col * .46);
     const y = t => T + (yHi - Math.min(t, yHi)) / ((yHi - yLo) || 1) * (H - T - B);

@@ -14,7 +14,6 @@
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const modKey = isMac ? '⌘K' : 'Ctrl K';
   function commands(query = '') {
-    const perfActive = document.querySelector('[data-analysis-view="performance"]')?.getAttribute('aria-selected') === 'true';
     const sessionLoaded = document.querySelectorAll('#loadedLaps .loaded-lap-pill').length > 0;
     const list = [
       {group: 'Navigation', label: 'Session analysis', detail: 'Compare laps and telemetry', action: () => document.querySelector('[data-analysis-view="session"]')?.click()},
@@ -30,7 +29,20 @@
         ['black', 'Black appearance', 'Dark on true black, for OLED screens'], ['system', 'System appearance', 'Follow the device’s light or dark setting']]
         .map(([value, label, detail]) => ({group: 'Appearance', label, detail, action: () => window.applyTheme?.(value)})),
       {group: 'Workspace', label: 'Toggle explanations', detail: 'Show or hide measurement guidance', action: () => document.getElementById('explanationsToggle')?.click()},
-      ...(perfActive || document.querySelectorAll('#performanceCategoryList button:not(:disabled)').length ? [...document.querySelectorAll('#performanceCategoryList button:not(:disabled)')].map(button => ({group: 'Car performance', label: button.getAttribute('aria-label') || button.textContent.trim(), detail: 'Car performance category', action: () => { document.querySelector('[data-analysis-view="performance"]')?.click(); button.click(); }})) : []),
+      // Every report, from any page: an analysed report is one click; one not yet analysed opens through its address (the
+      // same route a shared link takes), which analyses it for the season shown. Searching "pit" on Session analysis found
+      // nothing before, because the report tabs stay disabled until a report has run.
+      ...[...document.querySelectorAll('#performanceCategoryList button')].map(button => {
+        const label = button.querySelector('.category-label')?.textContent.trim() || button.getAttribute('aria-label') || button.textContent.trim();
+        const metric = button.id.replace('category-tab-', '');
+        return {group: 'Car performance', label, detail: button.disabled ? 'Analyse this report' : 'Car performance report', action: () => {
+          document.querySelector('[data-analysis-view="performance"]')?.click();
+          if (!button.disabled) { button.click(); return; }
+          const year = document.querySelector('.linear-year select')?.value || document.getElementById('performanceYear')?.value || '';
+          history.pushState({apexView: 'cars'}, '', window.ApexUrl?.href('cars', {...(window.ApexUrl?.remembered('cars') || {}), year, metric, run: '1'}));
+          dispatchEvent(new PopStateEvent('popstate'));
+        }};
+      }),
       // Season pages, and once typing starts its drivers, teams and circuits (season.js).
       ...(window.ApexSeasonCommands?.(query) || []).map(item => ({group: 'Season', ...item})),
     ];

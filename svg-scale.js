@@ -16,10 +16,12 @@
     // Round labels: every one where the widest fits between its neighbours (measured on screen), every other one where not.
     const labels = [...svg.querySelectorAll('text.x-label')];
     if (labels.length > 1) {
-      svg.classList.remove('is-crowded');
+      svg.classList.remove('is-crowded', 'is-very-crowded');
       const boxes = labels.map(t => t.getBoundingClientRect());
       const spacing = Math.min(...boxes.slice(1).map((b, i) => b.left + b.width / 2 - (boxes[i].left + boxes[i].width / 2)));
-      svg.classList.toggle('is-crowded', spacing < Math.max(...boxes.map(b => b.width)) + 1.5);
+      const widest = Math.max(...boxes.map(b => b.width)) + 1.5;
+      svg.classList.toggle('is-crowded', spacing < widest);
+      svg.classList.toggle('is-very-crowded', spacing * 2 < widest);   // every other label would still touch: every fourth
     }
   };
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => requestAnimationFrame(() => entries.forEach(e => measure(e.target)))) : null;

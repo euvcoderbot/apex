@@ -44,6 +44,17 @@ export function redesignStates(origin) {
     if (workspace) await page.locator('#liveTiming').getByRole('button', {name: workspace, exact: true}).click();
     await page.waitForTimeout(1200);
   };
+  // Session analysis views, map modes and disclosures, and the shell's popovers (full UI audit).
+  const sessionThen = action => async page => { await states['session-loaded'](page); await action(page); await page.waitForTimeout(1500); };
+  const view = name => sessionThen(page => page.getByRole('button', {name, exact: true}).first().click());
+  states['session-laptimes'] = view('Lap times');
+  states['session-distribution'] = view('Distribution');
+  states['session-summary'] = view('Driver summary');
+  states['session-inputs'] = sessionThen(page => page.getByRole('button', {name: 'Inputs', exact: true}).first().click());
+  states['session-corners'] = sessionThen(page => page.locator('summary', {hasText: 'Corners and straights'}).first().click());
+  states['session-choose-laps'] = sessionThen(page => page.getByRole('button', {name: /Choose laps/}).first().click());
+  states['search-open'] = async page => { await states['session-empty'](page); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); };
+  states['compute-settings'] = async page => { await states['session-empty'](page); await page.getByRole('button', {name: 'Compute settings'}).click(); await page.waitForTimeout(500); };
   states['live-timing'] = live('');
   states['live-race'] = live('Race');
   states['live-compare'] = live('Compare');
