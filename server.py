@@ -2748,7 +2748,7 @@ def car_performance_trace_batch(response: Response, year: int = Query(..., ge=20
                 extracted = [(s['team'], r['samples'], None) for s, r in zip(normalized, retained)]
                 measure = speed_domain_only if measures == 'speed' else measure_field
                 return {'event':gp, 'source_cache':source_notice(recording), 'fusion':{},
-                        **measure(extracted, normalized, recording.get('corners', []))}
+                        **measure(extracted, normalized, recording.get('corners', []), year=year, event=gp)}
         fastf1_runtime()
         from session_loader import load_selected_laps_telemetry, exact_event, download_feed, _PARSERS
         from fastf1.mvapi import get_circuit_info
@@ -2852,7 +2852,7 @@ def car_performance_trace_batch(response: Response, year: int = Query(..., ge=20
                        for i, (x, y) in enumerate(positions)]
         from performance_tracks import speed_domain_only
         measure = speed_domain_only if measures == 'speed' else measure_field
-        return {'event': gp, 'fusion':fusion, **measure(extracted, normalized, corners)}
+        return {'event': gp, 'fusion':fusion, **measure(extracted, normalized, corners, year=year, event=gp)}
     except HTTPError as exc:
         if exc.code in (408, 429, 502, 503, 504):
             raise HTTPException(503, 'Telemetry archive is temporarily busy. Please retry shortly.') from exc

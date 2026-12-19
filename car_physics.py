@@ -39,7 +39,7 @@ from pace_models import robust_fit as _robust_fit
 from lap_rules import CAR_LAP_RATIO, REPEAT_LAP_RATIO, SESSION_LAP_RATIO
 
 G = 9.80665
-METHOD = 'speed-domain-v5-official-reference'
+METHOD = 'speed-domain-v6-common-gates'
 # Field-median apex speed thresholds, the same convention as performance_tracks.
 CORNER_BANDS = (('low', 0., 120.), ('medium', 120., 200.), ('high', 200., 300.))
 # Above this, a "corner" is flat out and not grip-limited for qualifying cars.
@@ -72,7 +72,7 @@ MIN_WEIGHT_COVERAGE = .6
 # qualifying sessions, excluding them raises teammate agreement of the straight-line metrics from 0.56 to 0.64 after lap time.
 MAX_DISTANCE_ERROR = .03
 RELIABILITY = {'straight': 'established', 'straight_mid': 'moderate', 'straight_top': 'established',
-               'energy': 'established', 'cornering': 'moderate', 'braking': 'moderate', 'traction': 'low',
+               'energy': 'low', 'cornering': 'moderate', 'braking': 'moderate', 'traction': 'low',
                'track_straights': 'moderate'}
 # Columns of performance_tracks.prepare()['a'].
 D, T, V, THR, BRK, X, Y, DRS = range(8)
@@ -648,23 +648,126 @@ def braking_into(a, pos, corner, apex):
     distance = pos_end-pos_on
     if distance < 20 or v_on-v_end < 15/3.6:
         return None
-    return {'entry_kmh': v_on*3.6, 'distance_m': float(distance),
+    if np.any(np.diff(a[j-1:k+1, T]) > .6) or (a.shape[1] >= 10 and np.max(a[j:k+1, 9]) > .6):
+        return None
+    start = j-1
+    while (start > 0 and pos[start-1] >= corner['start_m'] and a[start-1, BRK] < .5
+           and a[start, T]-a[start-1, T] <= .6 and a[start-1, V] >= a[start, V]):
+        start -= 1
+    return {'pre_drop': float(a[start, V]-a[j-1, V]),
+            'lift': bool(np.any(a[start:j, THR] < 98)),
+            'early_m': float(pos_end-pos[j-1]), 'late_m': float(max(0., pos_end-pos[j])),
+            'entry_kmh': v_on*3.6, 'distance_m': float(distance),
             'decel': float((v_on**2-v_end**2)/(2*distance)), 'mean_v2': float((v_on**2+v_end**2)/2)}
 
 
-def full_throttle_fade(a, pos, accel, straights):
-    """Speed lost while flat out on the audited straights (km/h per lap).
+def common_gates(projected, ranges, *, exit_zone=False, curve=None):
+    """Freeze the field boundaries on first laps. Never fill a missing run."""
+    from scipy.interpolate import PchipInterpolator
+    from fia_energy_params import electrical_ceiling_kw, fuel_input_kw
+    output = {name: [] for name in projected}
 
-    At full throttle a car only loses speed when deployable energy runs out
-    (2026 clipping) or it is pushed past its drag-limited speed by a tow;
-    either way it is not the car accelerating.
-    """
-    on = in_ranges(pos, straights) & (a[:, THR] >= 98) & (a[:, BRK] < .5)
-    lost = 0.
-    for k in range(1, len(a)):
-        if on[k] and on[k-1] and a[k, T]-a[k-1, T] <= .6 and a[k, V] < a[k-1, V]:
-            lost += a[k-1, V]-a[k, V]
-    return float(lost)
+    def interval(a, p, lo, hi):
+        on = (p >= lo) & (p <= hi) & (a[:, THR] >= (20 if exit_zone else 98)) & (a[:, BRK] < .5)
+        dt = np.diff(a[:, T])
+        idx = np.flatnonzero(on[1:] & on[:-1] & (dt > 0) & (dt <= .6))
+        runs = []
+        for run in np.split(idx, np.where(np.diff(idx) > 1)[0]+1):
+            if len(run) < 3:
+                continue
+            i, j = run[0], run[-1]+1
+            if not exit_zone and np.max(a[i:j+1, V]) < 250:
+                continue
+            runs.append((p[j]-p[i], p[i], p[j]))
+        return max(runs, default=None)
+
+    minimum = 50 if exit_zone else 100
+    for number, (lo, hi) in enumerate(ranges, 1):
+        bounds = [interval(*laps[0], lo, hi) for laps in projected.values()]
+        good = [v for v in bounds if v and v[0] >= minimum]
+        if len(good) < max(3, .7*len(projected)):
+            continue
+        x = float(np.percentile([v[1] for v in good], 90)+5)
+        z = float(np.percentile([v[2] for v in good], 10)-5)
+        if z-x < minimum:
+            continue
+        cars = {}
+        for name, laps in projected.items():
+            samples = []
+            for a, p in laps:
+                i, j = np.searchsorted(p, [x, z])
+                i -= 1
+                if i < 0 or j >= len(p) or j-i < 3:
+                    continue
+                u = a[i:j+1]
+                t = u[:, T]
+                if (np.any(np.diff(t) <= 0) or np.max(np.diff(t)) > .6 or
+                        not np.all(u[:, THR] >= (20 if exit_zone else 98)) or not np.all(u[:, BRK] < .5)):
+                    continue
+                if u.shape[1] >= 10 and np.max(u[1:, 9]) > .6:
+                    continue
+                duration = _speed_trace_time(p, a, x, z)
+                if not duration or not math.isfinite(duration):
+                    continue
+                # Only interpolate bracketed boundary speeds. Timing stays
+                # on the distance integral and peaks use observed samples.
+                ends = PchipInterpolator(t, u[:, V], extrapolate=False)(np.interp([x,z], p[i:j+1], t))
+                v = np.r_[ends[0], u[1:-1,V], ends[1]]
+                if not np.all(np.isfinite(v)):
+                    continue
+                if exit_zone and v[-1] <= v[0]:
+                    continue
+                d = np.r_[x,p[i+1:j],z]
+                dv = np.diff(v)
+                onset = np.flatnonzero((dv[:-1]<0) & (dv[1:]<0) & (dv[:-1]+dv[1:]<=-5))
+                # Integrate the qualifying cap over the observed path. This
+                # scenario ignores charge availability and cannot infer SOC.
+                cap = energy = fuel = None
+                if curve:
+                    limits = np.array([electrical_ceiling_kw(speed, curve) for speed in v])
+                    # The energy quadrature must use the same ds/v clock
+                    # as traversal time, independent of display interpolation.
+                    timing_speed = np.sqrt(np.interp(d, p, a[:, V]**2))
+                    dt = 7.2*np.diff(d)/(timing_speed[1:]+timing_speed[:-1])
+                    cap = float(min(limits))
+                    energy = float(dt @ (limits[1:]+limits[:-1])/2000)
+                    if u.shape[1] >= 10:
+                        inputs = [fuel_input_kw(rpm) for rpm in u[1:-1, 8]]
+                        if inputs and all(value is not None for value in inputs):
+                            fuel = float(np.mean(inputs))
+                samples.append(dict(min_cap_kw=cap, cap_mj=energy, fuel_input_kw=fuel,
+                                    seconds=duration, entry=v[0], peak=max(v), end=v[-1],
+                                    drop=max(v)-v[-1], gain=v[-1]-v[0],
+                                    onset=d[onset[0]]-x if len(onset) else None))
+            if samples:
+                cars[name] = {k: float(np.median([r[k] for r in samples]))
+                              if all(r[k] is not None for r in samples) else None for k in samples[0]}
+                cars[name]['laps'] = len(samples)
+        if len(cars) < 3:
+            continue
+        for name, row in cars.items():
+            peers = [v['seconds'] for v in cars.values() if abs(row['entry']-v['entry']) <= 5]
+            output[name].append(dict(row, gate=number, start=x, metres=z-x, field=len(cars),
+                                     matched=len(peers), delta=row['seconds']-float(np.median(peers))
+                                     if len(peers)>=3 else None))
+    return output
+
+
+def full_throttle_fade(a, pos, accel, straights):
+    """Cumulative downward speed steps, not a battery measurement."""
+    dt = np.diff(a[:, T])
+    on = (a[:, THR] >= 98) & (a[:, BRK] < .5)
+    valid = (dt > 0) & (dt <= .6) & on[1:] & on[:-1]
+    same = np.zeros_like(valid)
+    for lo, hi in straights:
+        within = (pos >= lo) & (pos <= hi)
+        same |= within[1:] & within[:-1]
+    mask = valid & same
+    if a.shape[1] >= 10:
+        mask &= a[1:, 9] <= .6
+    if not mask.any():
+        return None
+    return float(np.maximum(0., -np.diff(a[:, V])[mask]).sum())
 
 
 def braking_comparison(corner_rows, names):
@@ -1177,7 +1280,11 @@ def _reference_lap(laps, timing):
                   'stable-identity-chronology-unavailable' if len(tied)>1 else 'not-needed'}
 
 
-def speed_domain_metrics(cars, corners=(), *, lap_info=None):
+def _valid_duration(value):
+    return isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
+def speed_domain_metrics(cars, corners=(), *, lap_info=None, year=None, event=None):
     """cars: {name: [lap_array, ...]} using prepare()['a'] columns.
 
     Every lap is registered to one centreline by GPS and the circuit is split
@@ -1249,6 +1356,10 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
     nodes, fades = {}, {}
     for name, values in projected.items():
         sig = [lap_signals(a, track, p) for a, p in values]
+        if year and int(year) >= 2026:
+            for data in sig:
+                data['aero_unknown'] = np.ones_like(data['drs_closed'])
+                data['drs_closed'] = data['drs_open'] = np.zeros_like(data['drs_closed'])
         cat = lambda key: np.concatenate([s_[key] for s_ in sig])
         pos = np.concatenate([p for _, p in values])
         speed, accel = cat('speed_kmh'), cat('accel')
@@ -1259,7 +1370,13 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
                 chosen = (exiting if key == 'traction' else on_straight) & cat(state)
                 nodes[key], accel_fits[(key, state)][name] = acceleration_curve(speed[chosen], accel[chosen], lo, hi,
                                                                                  edge_constant=key == 'traction')
-        fades[name] = float(np.median([full_throttle_fade(a, p, s_['accel'], segments['straights']) for (a, p), s_ in zip(values, sig)]))
+        observed = [full_throttle_fade(a, p, sig_i['accel'], segments['straights'])
+                    for (a, p), sig_i in zip(values, sig)]
+        supported = [v for v in observed if v is not None]
+        if supported:
+            fades[name] = float(np.median(supported))
+        results[name]['energy'] = {'fade_kmh': None, 'fade_vs_median_kmh': None,
+                                   'laps': len(supported), 'exclusion': 'No paired full-throttle samples'}
         results[name]['counts'] = {'straight_samples': int(on_straight.sum()), 'exit_samples': int(exiting.sum())}
         results[name]['lap_evidence'] = {
             'laps': len(values),
@@ -1297,9 +1414,9 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
                                       'gap_to_median_s': sum(results[name][k]['gap_to_median_s'] for k in keys), 'exclusion': None}
                                      if keys else {'index': None, 'exclusion': 'No supported full-throttle straight-line range'})
         results[name]['top_speed'] = float(max(a[:, V].max() for a, _ in projected[name]))
-    centre = float(np.median(list(fades.values())))
+    centre = float(np.median(list(fades.values()))) if fades else None
     for name, fade in fades.items():
-        results[name]['energy'] = {'fade_kmh': fade, 'fade_vs_median_kmh': fade-centre, 'exclusion': None}
+        results[name]['energy'].update(fade_kmh=fade, fade_vs_median_kmh=fade-centre, exclusion=None)
 
     # --- corners and braking, corner by corner ------------------------------
     corner_rows = []
@@ -1334,16 +1451,33 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
                             'dwell_s': float(np.median(dwells)), 'speeds': speeds, 'braking': braking,
                             'apex_methods': apex_methods})
     braking_by_car = braking_comparison(corner_rows, list(projected))
+    from fia_energy_params import get_fia_energy_envelope
+    envelope = get_fia_energy_envelope(year, event, 'Q') or {}
+    gates = common_gates(projected, segments['straights'], curve=envelope.get('qualifying_curve'))
+    exits = common_gates(projected, segments['exits'], exit_zone=True)
+    for name in projected:
+        results[name]['gates'] = gates[name]
+        results[name]['exit_gates'] = exits[name]
+        results[name]['brake_windows'] = [
+            dict(turn=row['corner'], **{k: float(np.median([b[k] for b in records]))
+                 for k in ('early_m','late_m','pre_drop','decel')}, lifts=sum(b['lift'] for b in records), laps=len(records))
+            for row in corner_rows if (records := row['braking'].get(name))]
     timed, bands = corner_timing(projected, segments['corners'], track, segments['field_speed'])
     track_straights, straight_totals = track_straight_timing(projected, timed, track, segments['field_throttle'])
     # Each car's fastest-lap time and the field's, so a band or straight gap can
     # also be read as a share of the lap (comparable with the qualifying gap).
-    lap_times = {name: min(float(a[-1, T]-a[0, T]) for a, _ in values) for name, values in projected.items()}
+    # Use a single timing basis across all entrants for the lap-share denominator.
+    use_official = all(_valid_duration(timing.get(id(a), {}).get('official_time_s'))
+                       for values in projected.values() for a, _ in values)
+    lap_times = {name: min(float(timing[id(a)]['official_time_s']) if use_official
+                           else float(a[-1, T]-a[0, T]) for a, _ in values)
+                 for name, values in projected.items()}
     field_lap = float(np.median(list(lap_times.values())))
     for name in projected:
         results[name]['braking'] = braking_by_car[name]
         results[name]['cornering'] = bands[name]
         results[name]['track_straights'] = straight_totals[name]
+        results[name]['lap_time_basis'] = 'official' if use_official else 'packet-span'
         results[name]['lap_time_s'] = lap_times[name]
         results[name]['field_lap_time_s'] = field_lap
         results[name]['corners'] = [{'corner': r['corner'], 'band': r['band'], **r['cars'][name]} for r in timed if name in r['cars']]
@@ -1360,7 +1494,7 @@ def speed_domain_metrics(cars, corners=(), *, lap_info=None):
                 'straight_top': '250 km/h and above; shaped by energy deployment on 2026 cars.',
                 'traction': 'Acceleration in the exit phase of grip-limited corners, 70-170 km/h.',
                 'braking': 'Average deceleration from brake onset to the car\'s own apex, per braked corner, against the field.',
-                'energy': 'Speed lost at full throttle on the straights (energy clipping on 2026 cars).'}}
+                'energy': 'Cumulative speed decreases at full throttle. Cause unknown.'}}
 
 
 def _attach_gaps(results):
@@ -1378,7 +1512,7 @@ def _attach_gaps(results):
             fastest = min(times.values())
             for n, v in times.items():
                 results[n]['cornering'][band]['gap_s'] = v-fastest
-    fades = {n: r['energy']['fade_kmh'] for n, r in results.items() if r.get('energy')}
+    fades = {n: r['energy']['fade_kmh'] for n, r in results.items() if r.get('energy', {}).get('fade_kmh') is not None}
     if fades:
         least = min(fades.values())
         for n, v in fades.items():

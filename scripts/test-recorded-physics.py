@@ -61,7 +61,15 @@ class RecordedPhysicsTests(unittest.TestCase):
         team=selections[0]['team_name']
         selections.append({'team':'missing','team_name':team})
         extracted.append(('missing',None,'Missing supplemental trace'))
-        result=speed_domain_only(extracted,selections)
+        result=speed_domain_only(extracted,selections,year=2026,event='United States Grand Prix')
+        cars=result['speed_domain']['cars']
+        self.assertTrue(any(c['gates'] for c in cars.values()))
+        for car in cars.values():
+            for gate in car['gates']:
+                self.assertTrue(0 <= gate['min_cap_kw'] <= 350)
+                self.assertLessEqual(gate['cap_mj'], gate['seconds']*.35 + 1e-8)
+            if car['straight_top'] and car['straight_top']['index'] is not None:
+                self.assertEqual(car['straight_top']['aero_states'], ['aero_unknown'])
         self.assertNotIn(team,result['excluded'])
         evidence=result['speed_domain']['cars'][team]['lap_evidence']
         self.assertEqual(evidence['laps'],2)

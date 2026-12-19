@@ -18,9 +18,12 @@ import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
 const seasonArg = process.argv.indexOf('--refresh-year');
 const year = seasonArg<0 ? null : process.argv[seasonArg+1];
 if(seasonArg>=0)assert(/^\d{4}$/.test(year));
-const fullLocalScope = Boolean(year) || process.argv.includes('--scheduled');
+const allPerformance = process.argv.includes('--all-performance');
+const stageObjects = allPerformance && process.argv.includes('--stage-objects');
+if(allPerformance)assert(!year && !process.argv.includes('--scheduled'));
+const fullLocalScope = allPerformance || Boolean(year) || process.argv.includes('--scheduled');
 const qualifyingOnly = process.argv.includes('--abu-dhabi-qualifying-corners');
-const performanceOnly = qualifyingOnly || process.argv.includes('--performance');
+const performanceOnly = allPerformance || qualifyingOnly || process.argv.includes('--performance');
 const skipped = [];
 const folders = performanceOnly ? ['local-captures'] : ['local-telemetry', 'local-captures'];
 const directoryFor = folder => path.join(directory, 'assets', 'data', folder);
@@ -45,11 +48,14 @@ const readOptionalLive = async (folder,file) => {
   assert(response.ok, url+' returned '+response.status);
   return response.text();
 };
+// Prestage immutable objects while the current site still reads the previous index.
+if(!stageObjects){
 const config = await readLive(site + '/apex/config.js');
 assert(config.includes('APEX_SOURCE_VERSION = "' + SOURCE_REVISION + '"'), 'Publisher source revision differs from live');
 assert(config.includes('APEX_BACKEND_VERSION = "' + BACKEND_REVISION + '"'), 'Publisher backend revision differs from live');
 
 assert(config.includes('APEX_MEASUREMENT_VERSION = "' + RACE_REVISION + '"'), 'Publisher race measurement revision differs from live');
+}
 const changed = [];
 const files = new Map();
 const sessions = new Set();
@@ -72,6 +78,7 @@ for (const folder of folders) {
       if ((staged.entrySourceRevisions?.[route] || staged.sourceRevision) !== SOURCE_REVISION) continue;
     } else {
       const kind = parsed.pathname;
+      if(allPerformance && !/^\/api\/performance(?:\/trace-batch|\/pits|\/sprint)?$/.test(kind))continue;
       if(year && process.argv.includes('--gp') && parsed.searchParams.get('gp')!==process.argv[process.argv.indexOf('--gp')+1])continue;
       if(year && parsed.searchParams.get('year')!==year) continue;
       if(year && kind==='/api/session' && entry.capturedAt===next.entries[route]?.capturedAt) {
@@ -125,7 +132,7 @@ for (const folder of folders) {
       if (!session && !(derived && (performanceOnly || fullLocalScope))) continue;
       // A recomputation can reproduce identical bytes under a newer backend.
       // Still validate the payload and publish its new capture provenance.
-      if(year && Date.parse(next.entries[route]?.capturedAt)>Date.parse(entry.capturedAt)) continue;
+      if((year || allPerformance) && Date.parse(next.entries[route]?.capturedAt)>Date.parse(entry.capturedAt)) continue;
       if (derived && entry.measurementRevision !== RACE_REVISION) continue;
       if (!fullLocalScope && (parsed.searchParams.get('gp') !== 'Abu Dhabi Grand Prix' ||
           parsed.searchParams.get('year') !== '2026' || (parsed.searchParams.has('round') && parsed.searchParams.get('round') !== '23'))) continue;
@@ -171,7 +178,10 @@ for (const folder of folders) {
           !Object.keys(payload.speed_domain?.cars||{}).length) reason='no speed measurements';
         else if (routeName === '/api/performance/pits' && payload.stationary_status!=='complete') {
           const previous=next.entries[route]?.file;
-          if (!year || !previous || payload.event!==parsed.searchParams.get('gp') || String(payload.year)!==year) reason='incomplete stationary pit timing';
+          // Exact unchanged objects preserve even lane-only historical timing without inventing service times.
+          if(allPerformance && previous===file && payload.event===parsed.searchParams.get('gp') && String(payload.year)===parsed.searchParams.get('year')) {
+            assert.equal(payload.timing_coverage.visits,payload.visits.length);
+          } else if (!year || !previous || payload.event!==parsed.searchParams.get('gp') || String(payload.year)!==year) reason='incomplete stationary pit timing';
           else {
             assert.match(previous,/^[a-f0-9]{24}\.json\.gz$/);
             const prior=await readFile(path.join(directoryFor(folder),previous));
@@ -192,7 +202,7 @@ for (const folder of folders) {
   if (updates) changed.push({folder, file:'index.json', before, bytes:Buffer.from(JSON.stringify(next)), updates});
 }
 if (!fullLocalScope && !performanceOnly) assert.deepEqual([...sessions].sort(), ['Practice 1','Practice 2','Practice 3','Qualifying','Race'].sort());
-if (fullLocalScope && !year) {
+if (fullLocalScope && !year && !allPerformance) {
   // Season snapshots have per-route timestamps. Merge only newer routes.
   const folder='season', file='index.json';
   const staged=await loadLocal(folder,file);
@@ -302,12 +312,30 @@ if (!dryRun && changed.length) {
       'X-Apex-Signed-At':at,'X-Apex-Signature':Buffer.from(sig).toString('base64')}});
     assert(response.ok, folder+'/'+file+' upload returned '+response.status+': '+await response.text());
   }
-  const entries = [...files.values()];
-  for (let i=0;i<entries.length;i+=6) {
-    const results=await Promise.allSettled(entries.slice(i,i+6).map(upload));
-    const failed=results.filter(result=>result.status==='rejected');
-    assert.equal(failed.length,0,failed.map(result=>String(result.reason)).join('\n'));
+  async function transfer(entry){
+    for(let attempt=1;attempt<=4;attempt++){
+      try{
+        if(allPerformance&&!stageObjects){
+          const r=await fetch(liveUrl(entry.folder,entry.file),{method:'HEAD',signal:AbortSignal.timeout(30000)});
+          if(r.ok && Number(r.headers.get('content-length'))===entry.bytes.length)return;
+        }
+        return await upload(entry);
+      }catch(error){
+        if(!allPerformance||attempt===4)throw error;
+        await new Promise(resolve=>setTimeout(resolve,1000*attempt));
+      }
+    }
   }
+  if(allPerformance)assert.equal(skipped.length,0,'Incomplete performance release');
+  const entries = [...files.values()];
+  let cursor=0,done=0;
+  await Promise.all(Array.from({length:allPerformance?10:6},async()=>{
+    while(cursor<entries.length){
+      await transfer(entries[cursor++]);
+      if(++done%100===0)console.log('Verified or uploaded',done,'of',entries.length);
+    }
+  }));
+  if(stageObjects){ console.log('Staged immutable objects only.');process.exit(0); }
   for (const entry of changed) {
     assert.equal(await readOptionalLive(entry.folder,entry.file),entry.before,'Live index changed during upload');
     await upload(entry);

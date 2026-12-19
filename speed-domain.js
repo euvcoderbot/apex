@@ -35,7 +35,7 @@ export const SPEED_DOMAIN_METRICS = Object.freeze({
 // Seasons in which a metric's car-specific signal measured weaker than the label the backend attaches (RELIABILITY in car_physics.py).
 // Braking in 2026: teammate agreement after removing lap time is +0.14 (2025: +0.42; traction, labelled low, fails below about +0.3).
 // See docs/physics-validation-20261031.md. The backend label is per metric, not per season, so the season override lives here.
-export const LOW_CONFIDENCE_SEASONS = Object.freeze({braking: [2026]});
+export const LOW_CONFIDENCE_SEASONS = Object.freeze({braking: [2026], energy: [2026]});
 export function speedDomainIsLowConfidence(year, metricKey, labels) {
   return labels.includes('low') || (LOW_CONFIDENCE_SEASONS[metricKey] || []).includes(Number(year));
 }
@@ -170,7 +170,14 @@ export function speedDomainPhases(events, subject, band) {
     if (cars.length < 3) continue;
     supported.push({cars, samplePolicy: event.speedDomain?.[subject]?.samplePolicy});
   }
-  for (const {cars} of chooseSampleCohort(supported).used) {
+  const cohort = chooseSampleCohort(supported).used;
+  const counts = new Map();
+  for (const row of cohort) for (const [name] of row.cars) counts.set(name,(counts.get(name)||0)+1);
+  const eligible = [...counts.keys()].filter(name=>counts.get(name)>=Math.ceil(cohort.length/2));
+  const shared = cohort.filter(row=>eligible.every(name=>row.cars.some(([k])=>k===name)));
+  if (eligible.length<3 || shared.length<Math.ceil(cohort.length/2)) return [];
+  for (const row of shared) {
+    const cars = row.cars.filter(([name])=>eligible.includes(name));
     const centre = Object.fromEntries(['braking', 'mid', 'exit'].map(k => [k, median(cars.map(([, b]) => b.phases_s[k]))]));
     for (const [name, b] of cars) {
       const row = sums.get(name) || {braking: 0, mid: 0, exit: 0, gps: 0};

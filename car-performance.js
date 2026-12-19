@@ -1167,11 +1167,7 @@ function tyreAgeView(teams) {
   const entities=[];
   for(const team of teams) {
     const stints=(team.tyreAgeStints||[]).map(s=>{
-      // Default: all cars' clean-air laps fitted together with a shared
-      // race-lap effect (fuel and track evolution from the data), relative to
-      // the field on the same compound. Older cached results fall back below.
-      if(finite(s.joint_relative_slope))return {...s,trendValue:s.joint_relative_slope,trendSensitivity:null,trendSupported:true,
-        trendSamples:s.clean_air?.samples??s.samples,samples:s.clean_air?.samples??s.samples,original:s};
+      // Keep relative joint contrasts in their own table, in every coverage state.
       const fit=stintFit(s);
       if(!fit)return {...s,trendValue:null,trendSupported:false,trendSamples:0};
       const fuel=tyreCorrection==='fuel'?tyreFuelRate:0;
@@ -1256,7 +1252,7 @@ function tyreAgeView(teams) {
   selectedRun=selectedRun||filteredRuns.sort((a,b)=>String(a.entity.team).localeCompare(String(b.entity.team))||String(a.stint.driver).localeCompare(String(b.stint.driver))||Number(a.stint.round)-Number(b.stint.round)||a.stint.stint-b.stint.stint)[0];
   const runsFor=(team,driver,event)=>plotRuns.filter(r=>r.entity.team===team&&(driver==null||r.stint.driver===driver)&&(event==null||r.stint.event===event));
   const legacy=teams.some(t=>(t.tyreAgeStints||[]).some(s=>!s.nonlinear));
-  const jointRanking=teams.some(t=>(t.tyreAgeStints||[]).some(s=>finite(s.joint_relative_slope)));
+  const jointRanking=false;
   const fuelFor=s=>tyreCorrection==='fuel'?tyreFuelRate:0;
   const selectedFit=selectedRun?stintFit(selectedRun.stint.original||selectedRun.stint):null;
   const observed=observedSlope(selectedFit);
@@ -1266,7 +1262,7 @@ function tyreAgeView(teams) {
   return {compound:{choices,value:tyreView,overallLabel:'All C grades'},correction:tyreCorrection,
     correctionText:tyreCorrection==='fuel'?'Assumes 0.060 s/lap fuel gain; not measured fuel or isolated tyre degradation.':'Observed lap-time change includes fuel burn and track conditions.',
     note:`The number is the change in lap time for each additional lap on the tyre: +0.050 s/lap means a 0.500-second loss over ten tyre-age steps if the trend continues. Each driver's stint is fitted separately over its observed ages; pit, wet and neutralised laps are excluded. Runs are split at SC/VSC/red flags and unusual laps are screened around the fitted trend. ${tyreLapMode==='clear'?'Clean air requires more than 2 seconds to the car ahead at timing checkpoints.':'All usable laps includes traffic and race management.'} ${tyreCorrection==='fuel'?`The rate adds an assumed ${tyreFuelRate.toFixed(3)} s per race lap for fuel burn. This fixed sensitivity assumption is not a measured fuel load or a calibrated value for any season.`:'Observed rates include the benefit of burning fuel.'} ${tyreWeighting==='balanced'?'Median stints describe each driver, then both drivers receive equal weight within each GP and C grade.':'Stints receive weight proportional to their usable laps within each GP and C grade.'} Each GP receives equal weight in the season summary. Overall averages only the C grades observed in each GP, so differing compound and circuit coverage can affect comparisons. Track evolution, temperature, driving targets and energy management can still influence these estimates.`,
-    quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} ${jointRanking?'Ranked from clean-air laps only, all cars fitted together per race: a shared race-lap effect absorbs fuel burn and track evolution, and each car is compared with the field on the same compound (s/lap of tyre age; negative is less degradation). Slower cars put less energy into their tyres, so low degradation is not the same as a fast car. ':''}This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'The headline uses the steady segment; warm-up and supported late falloff remain in the plotted curve. Short runs use a labelled linear diagnostic.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
+    quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'The headline uses the steady segment; warm-up and supported late falloff remain in the plotted curve. Short runs use a labelled linear diagnostic.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
     commonCoverage:commonTyreCoverage?`Same observed GP + grade pairs: ${commonTyreCoverage.events.join(', ')||'none'} · ${commonTyreCoverage.teams.length} comparable entrants. These are still own-run absolute slopes, not rival-subtracted or rebased scores.`:null,
     coverage:{mapped:mappedRaces,loaded:loadedRaces.length,unmapped:unmappedStints,source:String(source||'')},legacy,joint:jointRanking,
     chart:scored.length?{title:`Tyre-age lap-time change · ${tyreView==='OVERALL'?'verified C grades':tyreView}`,rows:scored.map(r=>({...r,evidenceLabel:`${r.events} GPs`})),extent}:null,
@@ -1569,7 +1565,15 @@ function pitSummary(events, teams) {
   for(const event of loadedRaces) for(const visit of event.pits.visits||[]) {
     const driver=String(visit.driver||'').trim() || `#${visit.driver_number}`;
     const team=event.R?.teams?.find(t=>t.drivers?.includes(driver))?.team || visit.team || seasonTeam.get(driver) || 'Unknown team';
-    visits.push({...visit,driver,team,event:event.name,source:event.pits.source});
+    // Retained 2026 pit review. Only untimed visits with matching identity.
+    const reviewed = Number(event.pits.year ?? event.R?.year ?? (typeof context==='undefined'?0:context?.year))===2026
+      && !finite(visit.stop_duration) && ({
+        'Azerbaijan Grand Prix':'PER36 ANT36 LEC36 HUL36 VER36 OCO36 LIN36 HAM36 BOR36 SAI36 HAD36 RUS36 BOT36 PIA36 BEA36',
+        'Dutch Grand Prix':'LIN5 COL8','Miami Grand Prix':'BOT30','Mexico City Grand Prix':'PER45',
+        'Monaco Grand Prix':'HUL58 BOR58 ALO59 ALB59 HUL59 OCO59 LIN59 COL59 SAI59 GAS60 LAW60 HAD60 PIA60 LEC61 HAM61 PER65 ALO65 ALB65 HUL65 OCO65 LIN65 COL65 BOR65 SAI65 GAS66 ANT66 LAW66 HAM66 HAD66 RUS66 PIA66 PER9 RUS72 COL68 BOR68'
+      })[event.name]?.split(' ').includes(driver+visit.lap);
+    visits.push({...visit,driver,team,event:event.name,source:event.pits.source,
+      ...(reviewed?{visit_type:'non-service',visit_evidence:'Reviewed transit, drive-through or restart wait'}:{})});
   }
   for(const visit of visits) {
     // A penalty served in the box is not a pit-crew time; keep it as evidence only.
@@ -1798,6 +1802,7 @@ function renderTrend(teams) {
       if(n>=5){
         const rates=valid.map((_,i)=>{const subset=valid.filter((_,j)=>j!==i);return huberRegression(subset.map(q=>q.round),subset.map(q=>q.pace)).slope;}).filter(finite);
         if(rates.length)leaveEventRange=[Math.min(...rates),Math.max(...rates)];
+        if(leaveEventRange && leaveEventRange[0]<=0 && leaveEventRange[1]>=0)significant=false;
       }
     }
 
@@ -1968,14 +1973,14 @@ const STRAIGHT_PILLS=[
   {key:'track_straights',label:'Straights',title:'Time on the straights',subtitle:"the track's own straights between corners",hint:"Time on each track's real straights",
    note:"Each car's time on every straight of the track, the stretches between timed corners (the straights session analysis offers), over the same distance for every car. Because these are the real straights, the time includes the speed a car carries out of the previous corner. Car, setup, tow and energy deployment together, not isolated engine power or drag."},
   {key:'straight_top',label:'Top end',title:'Top end, 250 km/h and above',subtitle:'seconds over a 500 m run from 250 km/h',hint:'Where power-unit deployment separates the cars',
-   note:"The same simulated straight from 250 km/h onward. On cars from 2026 onward this is shaped by electrical energy deployment (taper and clipping) as much as by drag or engine power; it is where the power units separate most."},
-  {key:'energy',label:'Energy',title:'Speed lost at full throttle',subtitle:'km/h per lap on the audited straights',hint:'Energy clipping on 2026 power units',
-   note:"Speed lost while flat out on the straights. At full throttle a car only loses speed when its deployable electrical energy runs out (clipping) or a tow has pushed it past its drag limit. This mainly matters for 2026 power units; 2025 cars rarely clip."}
+   note:"The same simulated straight from 250 km/h onward. On cars from 2026 onward this is shaped by electrical energy deployment (taper and clipping) as much as by drag or engine power; the simulation cannot isolate power-unit performance."},
+  {key:'energy',label:'Speed loss',title:'Speed lost at full throttle',subtitle:'cumulative km/h per lap on the audited straights',hint:'Observed full-throttle speed drops, including small fluctuations',
+   note:"Adds each speed drop between nearby samples at ≥98% throttle with the brake off. The result depends on sampling, tow, gradient, aero and time at full throttle. In 2026, deployment limits and harvesting under power can also slow the car. These channels cannot distinguish clipping, deliberate charging or battery state."}
 ];
 // Typical top speed, from the race analysis: each car's median speed-trap reading over its race laps (a tow or a
 // slipstreamed lap lifts the peak, not the median). Teams from the team figures, drivers from race_speed_drivers.
 STRAIGHT_PILLS.push({key:'top_speed',label:'Top speed',title:'Typical top speed',subtitle:'median race speed trap · km/h below the quickest',hint:'Median speed-trap reading in the races',
-  note:"Each car's median speed-trap reading over its race laps, averaged over the selected races, as km/h below the quickest. The median is the car's usual top speed: a tow or a slipstreamed lap moves the peak, not the median. Each race's median and peak are listed below. Trap speed reflects drag, power-unit deployment and gearing together."});
+  note:"Each car's median speed-trap reading over its race laps, averaged over the selected races, as km/h below the quickest. Frequent tows can affect the median too. Teams and drivers may have different GP coverage. Each race's median and peak are listed below. Trap speed reflects drag, power-unit deployment and gearing together."});
 function topSpeedValues(event,subject){
   const out=new Map();
   for(const t of event.R?.teams||[]){
@@ -1986,10 +1991,23 @@ function topSpeedValues(event,subject){
 }
 function topSpeedChart(title,subject){
   const style=speedDomainEntities(subject),sum=new Map(),used=[];
-  for(const e of events){const v=topSpeedValues(e,subject);if(!v.size)continue;used.push(e.name);for(const [k,x] of v){const a=sum.get(k)||{s:0,n:0,peak:-Infinity};a.s+=x.median;a.n++;if(Number.isFinite(x.peak))a.peak=Math.max(a.peak,x.peak);sum.set(k,a);}}
+  const races=events.map(e=>[e,topSpeedValues(e,subject)]).filter(([,v])=>v.size);
+  const counts=new Map();
+  for(const [,v] of races)for(const k of v.keys())counts.set(k,(counts.get(k)||0)+1);
+  const eligible=[...counts.keys()].filter(k=>counts.get(k)>=Math.ceil(races.length/2));
+  const shared=races.filter(([,v])=>eligible.every(k=>v.has(k)));
+  if(eligible.length<2||shared.length<Math.ceil(races.length/2))
+    return {title,empty:'Insufficient common races. See the individual speed traps by GP.'};
+  for(const [e,v] of shared){
+    used.push(e.name);
+    for(const k of eligible){
+      const a=sum.get(k)||{s:0,n:0};
+      a.s+=v.get(k).median;a.n++;sum.set(k,a);
+    }
+  }
   if(!sum.size)return {title,empty:running?'Loading race results…':'No speed-trap readings in the selected races.'};
   const rows=[...sum].map(([k,a])=>({...(style.get(k)||{team:k}),value:a.s/a.n,evidenceLabel:`${a.n} GPs`,coverageLabel:used.length>1&&a.n<used.length?`${a.n}/${used.length} GPs`:''}));
-  return {title,rows,options:{title,subtitle:`median race speed trap · ${used.length} GP${used.length===1?'':'s'} · km/h below the quickest`,unit:' km/h',digits:1,signedValue:true,invertBest:true}};
+  return {title,rows,options:{title,subtitle:`median race speed trap · ${used.length} shared GP${used.length===1?'':'s'} · km/h below the quickest`,unit:' km/h',digits:1,signedValue:true,invertBest:true}};
 }
 function topSpeedEventTable(){
   const style=speedDomainEntities(),rows=[];
@@ -2126,7 +2144,7 @@ function renderSpeedDomain() {
     const cornerBands=subject=>[['corner_low','Low-speed corners','below 120 km/h'],['corner_medium','Medium-speed corners','120–200 km/h'],['corner_high','High-speed corners','above 200 km/h']]
       .map(([key,title,range])=>speedDomainChart(key+suffix,title+(subject==='driver'?' · Drivers':' · Teams'),range+per,subject));
     return reactView('speed',{...head,metric:'corners',basis:several?gapBasis:null,
-      note:`Compare the measured speed traces over identical corner distances, with shared braking, mid-corner and exit phases. No hypothetical exit-speed credit or GPS path-length stretch enters the score. This assumes a common path: real racing-line differences are not resolved, and power, setup, driver and entry context still matter. ${!several?'Values are estimated seconds across this GP’s supported corners in each band.':gapBasis==='lap'?'Values are % of the lap lost in that corner type, the same scale as the qualifying gap: the three bands and the straights add up towards it. Each supported GP has equal weight.':'Values are % slower through that corner type than the field takes in those corners, not % of the lap: a car 5% slower in low-speed corners that make up a fifth of the lap loses about 1% of the lap there. Each supported GP has equal weight.'} Bands use the field minimum: low ≤120 km/h, medium 120–200, high >200. ≈ marks source gaps over 0.6 s; inspect the evidence before treating small gaps as meaningful.`,
+      note:`Compare the measured speed traces over identical corner distances, with shared braking, mid-corner and exit phases. No hypothetical exit-speed credit or GPS path-length stretch enters the score. This assumes a common path: real racing-line differences are not resolved, and power, setup, driver and entry context still matter. ${!several?'Values are estimated seconds across this GP’s supported corners in each band.':gapBasis==='lap'?'Values are % of the lap lost in that corner type, the same scale as the qualifying gap: different leaders and coverage prevent exact addition. Each supported GP has equal weight.':'Values are % slower through that corner type than the field takes in those corners, not % of the lap: a car 5% slower in low-speed corners that make up a fifth of the lap loses about 1% of the lap there. Each supported GP has equal weight.'} Bands use the field minimum: low ≤120 km/h, medium 120–200, high >200. ≈ marks source gaps over 0.6 s; inspect the evidence before treating small gaps as meaningful.`,
       charts:cornerBands('team'),driverCharts:cornerBands('driver'),
       phases:speedDomainPhaseTable(),corners:speedDomainCornerTable(),events:speedDomainEventTable(['corner_low','corner_medium','corner_high'].map(k=>k+suffix)),
       traction:{lowConfidence:speedDomainLowConfidence('traction'),...subjectCharts('traction','Exit acceleration','70–170 km/h'),events:speedDomainEventTable(['traction'])}});
@@ -2146,9 +2164,95 @@ function renderSpeedDomain() {
     note:`Average deceleration from brake onset until the car reaches its own apex speed, at every braked corner. Distances come from GPS, and each car is compared with the field at the same speeds, because downforce makes every car brake harder when faster. % longer braking distance than the best ${telemetrySubject==='driver'?'driver':'team'}. The brake flag brackets onset between packets. Timing resolution and GPS registration limit comparisons of small gaps. Cross-corner MAD spread ≥${BRAKING_HIGH_SPREAD_PCT}% is flagged as high spread.`,
     ...subjectCharts('braking','Longer braking distance','same speed drop · % longer than the best'),events:speedDomainEventTable(['braking'])});
 }
+function evidenceGP(name){
+  const short=String(name).replace(/ Grand Prix$/, '');
+  return '<span class="evidence-gp" title="'+escape(name)+'">'+escape(short)+'<span class="visually-hidden">'+escape(String(name).slice(short.length))+'</span></span>';
+}
+function accuracyEvidence(){
+  const grid=(headers,rows)=>table(headers,rows.map(row=>row.map((x,i)=>i===0&&headers[0]==='GP'?evidenceGP(x):escape(String(x??'—')))));
+  const number=(x,d=3)=>finite(x)?x.toFixed(d).replace(/^-0[.]0+$/,v=>v.slice(1)):'—';
+  const field=events.flatMap(e=>Object.entries(e.speedDomain?.[telemetrySubject]?.cars||{}).map(([name,c])=>({e,name,c})));
+  if(activeMetric==='pace'){
+    return grid(['GP','Team','Best race gap %','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
+      events.flatMap(e=>(e.Q?.teams||e.R?.teams||[]).map(({team})=>{
+        const q=e.Q?.teams?.find(t=>t.team===team),r=e.R?.teams?.find(t=>t.team===team);
+        const drivers=(r?.race_drivers||[]).filter(d=>d.estimate_basis==='clear-air'&&finite(d.pace));
+        const gaps=Object.values(r?.traffic_common_cohort?.values||{}).filter(finite);
+        return [e.name,team,number(r?.pace),number(drivers.length===2?avg(drivers.map(d=>d.pace)):null),
+          number(gaps.length===3?Math.max(...gaps)-Math.min(...gaps):null),
+          number(q?.ideal_samples>=2?q.ideal_vs_complete_gap_s:null),q?.ideal_sector_laps?.join(' / ')];
+      })))+'<p class="performance-note">Both drivers requires two standard clear-air estimates. Traffic range spans the 1.5, 2 and 2.5 s screens. The sector envelope combines separate laps whose tyre and energy states can differ.</p>';
+  }
+  if(activeMetric==='tyres'){
+    const seen=new Set(),rows=[];
+    for(const e of events)for(const t of e.R?.teams||[])for(const s of t.tyre_age_stints||[]){
+      const key=[e.name,t.team,s.driver,s.compound].join('|');
+      if(seen.has(key)||!finite(s.joint_relative_slope)||s.joint_method!=='relative-identifiable-v2')continue;
+      seen.add(key);rows.push([e.name,t.team,s.driver,verifiedDryGrade(context.year,e.round,s.compound)||s.compound,number(s.joint_relative_slope)]);
+    }
+    return '<p class="performance-note">Experimental clean-air trend versus the same compound on matched race laps. Negative values indicate less slowdown than peers. Absolute wear and fuel use remain unknown.</p>'+grid(['GP','Team','Driver','Tyre','Relative s/lap'],rows);
+  }
+  if(activeMetric==='pits'){
+    const {teams,visits}=pitSummary(events,aggregate());
+    const samples=new Map();
+    for(const t of teams)for(const v of t.visits)if(finite(v.stop_duration)){
+      if(!samples.has(v.event))samples.set(v.event,new Map());
+      const gp=samples.get(v.event);
+      if(!gp.has(t.team))gp.set(t.team,[]);
+      gp.get(t.team).push(v.stop_duration);
+    }
+    const rows=teams.map(t=>{
+      const values=[...samples.values()].filter(g=>g.has(t.team)&&g.size>=5)
+        .map(g=>median(g.get(t.team))-median([...g.values()].map(a=>median(a))));
+      const bounds=medianInterval(values);
+      return [t.team,values.length,number(values.length?median(values):null),bounds?.map(v=>number(v)).join(' to '),number(t.laneRelative.median),
+        visits.filter(v=>v.team===t.team&&v.visit_type==='non-service').length];
+    });
+    return grid(['Team','GPs','Stationary Δ s','90% median range','Lane Δ s','Reviewed transits'],rows);
+  }
+  if(activeMetric==='corners'&&cornerSession==='race'){
+    const rows=[];
+    for(const e of events){
+      const obs=raceCornerCache.get(context.year+':'+e.name+':'+telemetrySubject)?.observations||[];
+      if(!obs.length)continue;
+      const fit=a=>connectedRaceCornerScores(a,cornerGraphBand,telemetrySubject,telemetrySeasonStat).scores;
+      const all=fit(obs),named=fit(obs.filter(o=>o.alignment?.startsWith('Named')));
+      const age=ageAdjustedRaceCornerScores(obs,cornerGraphBand,telemetrySubject).scores;
+      for(const [k,v] of all)rows.push([e.name,k,number(v),number(named.get(k)),number(age.get(k))]);
+    }
+    return grid(['GP','Entrant','Matched s','Named turns s','Age model s · experimental'],rows);
+  }
+  if(activeMetric==='braking')return grid(['GP','Entrant','Turn','Distance bracket m','Pre-brake loss km/h','Lift laps','Decel m/s²'],
+    field.flatMap(({e,name,c})=>(c.brake_windows||[]).map(b=>[e.name,name,b.turn,number(b.late_m,1)+'–'+number(b.early_m,1),number(b.pre_drop,1),b.lifts+'/'+b.laps,number(b.decel,1)])));
+  const exit=activeMetric==='corners';
+  const power=!exit && Number(context.year)===2026;
+  const rows=field.flatMap(({e,name,c})=>(c[exit?'exit_gates':'gates']||[]).map(g=>[
+    e.name,name,g.gate,number(g.start,0),number(g.metres,0),number(g.seconds),number(g.delta),g.matched+'/'+g.field,
+    ...[g.entry,g.peak,g.end,g.gain,g.drop,g.onset].map(v=>number(v,1)),...(power?[number(g.min_cap_kw,0),number(g.cap_mj),number(g.fuel_input_kw,0)]:[]),g.laps]));
+  return '<p class="performance-note">'+(Number(context.year)>=2026?'The qualifying ERS ceiling follows the FIA speed curve. Its integral assumes maximum permitted power throughout the section without charge constraints. Fuel input is the RPM-based chemical power ceiling, before engine losses. Actual deployment, active aero and battery state are unknown. ':'DRS and tow can affect speed. ')+
+    'Δ compares at least three entrants within 5 km/h at entry. Drop is peak to end. Onset marks two consecutive losses totalling at least 5 km/h from the start of the section. Missing results require supported native samples.</p>'+
+    grid(['GP','Entrant','Section','Start m','Length m','Time s','Δ s','Matched','Entry km/h','Peak','End','Gain','Drop','Onset m',...(power?['Min ERS cap kW','Cap integral MJ','Mean fuel input cap kW']:[]),'Laps'],rows);
+}
+
 function renderMetricBoundaryEvidence(kind){
+  if(kind==='limits'){
+    const rows=[];
+    for(const e of events){
+      const data=e.Q?.regulatory_energy_envelope??e.R?.regulatory_energy_envelope;
+      if(!data?.is_competition_specific||!data.source_url?.startsWith('https://www.fia.com/system/files/'))continue;
+      const values=Object.values(e.speedDomain?.[telemetrySubject]?.cars||{}).map(c=>c.energy?.fade_kmh).filter(finite);
+      rows.push([evidenceGP(e.name),escape((data.qualifying_curve||'—').replace('-',' ') + (data.qualifying_enabled_assumption?'*':'')),...[data.qualifying_recharge_mj,data.race_recharge_mj,data.race_overtake_recharge_mj,
+        data.practice_recharge_mj,data.out_lap_recharge_mj].map(v=>fmt(v,1)),fmt(data.power_limited_distance_m,0),
+        fmt(data.power_reduction_kw_s,0),fmt(data.race_standard_at_300_kw,0),fmt(data.race_overtake_at_300_kw,0),values.length>=3?fmt(median(values),1):'—',
+        '<a target="_blank" rel="noopener noreferrer" class="perf-link" href="'+escape(data.source_url)+'">FIA ↗</a>']);
+    }
+    return '<p class="performance-quality-status">Recharge limits in MJ per lap · race ERS ceilings at 300 km/h in main overtaking zones · * assumes overtake enabled in qualifying</p><p class="performance-note"> Power reduction is the regulatory rate limit. The last measurement is median cumulative speed loss at full throttle in qualifying, in km/h. The 4 MJ charge window limits net change. Recharge and discharge can happen repeatedly during a lap. No battery state or actual energy use is measured.</p>'+
+      table(['GP','Q curve','Q','Race','Overtake','Practice','Out lap','Power limited m','kW/s','Standard kW','Overtake kW','Field loss km/h','Document'],rows);
+  }
+  if(kind==='audit')return accuracyEvidence();
+
   if(kind==='tyres')return '<p class="performance-note">These derivatives describe fitted pace inside each run’s observed age range. A late slope increase can reflect wear, management or conditions; it is not a certified physical tyre cliff. Fuel adds the selected assumption to every slope. No curve is extrapolated into remaining tyre life.</p>'+table(
-    ['Team','GP','Driver / stint','C grade','Age support','Warm-up slope','Steady slope','Late slope','Change age','Model'],aggregate().flatMap(t=>(t.tyreAgeStints||[]).map(s=>{const f=tyreLapMode==='clear'?s.clean_air:s,n=f?.nonlinear,add=tyreCorrection==='fuel'?tyreFuelRate:0;return [teamLabel(t),escape(s.event),`${escape(s.driver)} · ${s.stint}`,escape(s.compound_grade||'Unmapped'),n?.range?.join('–')||'—',fmt(finite(n?.warmup_slope)?n.warmup_slope+add:null,3,' s/lap'),fmt(finite(n?.steady_slope)?n.steady_slope+add:null,3,' s/lap'),fmt(finite(n?.late_slope)?n.late_slope+add:null,3,' s/lap'),n?.change_age??'No supported change',escape(n?.status||'Previous source · refresh')];})));
+    ['Team','GP','Driver / stint','C grade','Age support','Warm-up slope','Steady slope','Late slope','Change age','Model'],aggregate().flatMap(t=>(t.tyreAgeStints||[]).map(s=>{const f=tyreLapMode==='clear'?s.clean_air:s,n=f?.nonlinear,add=tyreCorrection==='fuel'?tyreFuelRate:0;return [teamLabel(t),evidenceGP(s.event),`${escape(s.driver)} · ${s.stint}`,escape(s.compound_grade||'Unmapped'),n?.range?.join('–')||'—',fmt(finite(n?.warmup_slope)?n.warmup_slope+add:null,3,' s/lap'),fmt(finite(n?.steady_slope)?n.steady_slope+add:null,3,' s/lap'),fmt(finite(n?.late_slope)?n.late_slope+add:null,3,' s/lap'),n?.change_age??'No supported change',escape(n?.status||'Previous source · refresh')];})));
   return '';
 }
 function deferPerformanceEvidence(html) {
@@ -2164,7 +2268,7 @@ function hydratePerformanceEvidence(detail) {
   const host=detail.querySelector('[data-lazy-evidence]');if(!host||host.dataset.loaded==='true')return;
   const content=lazyEvidence.get(host.dataset.lazyEvidence);
   host.innerHTML=(typeof content==='function'?content():content)||'';host.dataset.loaded='true';
-  if(host.querySelectorAll('tbody tr').length>=10)host.insertAdjacentHTML('afterbegin','<label class="evidence-search">Filter evidence <input type="search" data-evidence-search placeholder="Team, driver, GP or source"></label>');
+  if(host.querySelectorAll('tbody tr').length>=10)host.insertAdjacentHTML('afterbegin','<label class="evidence-search"><input type="search" aria-label="Filter evidence" data-evidence-search placeholder="Filter by team, driver or GP"></label><p role="status" hidden>No matching rows.</p>');
   window.ApexPresentation?.arrangePerformance(host,activeMetric);
 }
 root.addEventListener('toggle',event=>{if(event.target.matches('details')&&event.target.open)hydratePerformanceEvidence(event.target);},true);
@@ -2228,7 +2332,14 @@ root.addEventListener('focusin',event=>linkEntrant(entrantAt(event.target)));
 root.addEventListener('input',event=>{
   if(!event.target.matches('[data-evidence-search]'))return;
   const query=event.target.value.trim().toLowerCase();
-  for(const row of event.target.closest('[data-lazy-evidence]').querySelectorAll('tbody tr'))row.hidden=!!query&&!row.textContent.toLowerCase().includes(query);
+  const host=event.target.closest('[data-lazy-evidence]');
+  let visible=0;
+  for(const row of host.querySelectorAll('tbody tr')){
+    row.hidden=!!query&&!Array.from(row.cells,c=>c.textContent).join(' ').toLowerCase().includes(query);
+    if(!row.hidden)visible++;
+  }
+  host.querySelector(':scope > [role="status"]').hidden=visible>0;
+  for(const wrap of host.querySelectorAll('.performance-table-wrap'))wrap.scrollTop=0;
 });
 
 function performanceUIKey(element) {
@@ -2412,6 +2523,16 @@ function renderContent() {
   const methodToggle='';
   const telemetryControls=telemetryMode?`<div class="performance-actions">${speedMode?'':telemetrySubjectControls()}${methodToggle}${activeMetric==='corners'?cornerSessionControls():''}${qualifyingMetricsRunning?'<button type="button" data-qualifying-stop>Stop telemetry</button>':''}</div>`:'';
   let content = speedMode?renderSpeedDomain():(activeMetric==='pace'?renderPace(teams):activeMetric==='corners'&&cornerSession==='race'?renderRaceCorners():activeMetric==='tyres'?renderRace(teams):activeMetric==='results'?renderResults(teams):activeMetric==='pits'?renderPits(teams):renderTrend(teams));
+  const label={pace:'Both drivers, traffic and ideal sectors',pits:'GP-relative service times',tyres:'Relative tyre trends · experimental',
+    straight:'Matched straight times and speed loss',corners:cornerSession==='race'?'Alignment and tyre-age sensitivity':'Matched corner exits',
+    braking:'Brake onset and approach speed'}[activeMetric];
+  const limits=activeMetric==='straight'&&events.some(e=>e.Q?.regulatory_energy_envelope?.is_competition_specific)?
+    '<details class="dashboard-card performance-table-fold"><summary>FIA energy limits and observed speed loss</summary><div data-metric-evidence="limits"></div></details>':'';
+  const available=activeMetric==='pace'||activeMetric==='pits'||
+    (activeMetric==='tyres'&&events.some(e=>e.R?.analysis_revision>=14))||
+    (activeMetric==='corners'&&cornerSession==='race')||
+    events.some(e=>e.speedDomain?.[telemetrySubject]?.method==='speed-domain-v6-common-gates');
+  const diagnostics=label&&available?'<details class="dashboard-card performance-table-fold"><summary>'+label+'</summary><div data-metric-evidence="audit"></div></details>':'';
   const metricEvidence=activeMetric==='tyres'?'<details class="dashboard-card performance-methods"><summary>Warm-up, steady trend and late falloff</summary><div data-metric-evidence="tyres"></div></details>':'';
   const supported = new Set(events.filter(event => activeMetric === 'corners' && cornerSession === 'race'
     ? raceCornerCache.get(context.year + ':' + event.name + ':' + telemetrySubject + (raceCornerModel === 'age-adjusted' ? ':age-adjusted' : ''))?.observations?.length
@@ -2425,7 +2546,7 @@ function renderContent() {
     year: context.year, events: supported.size, selected: context.requestedEvents || events.length,
     subject: telemetrySubject, session: cornerSession, coverage, coverageOpen,
   }) || '';
-  root.innerHTML = deferPerformanceEvidence(modeBar + `<div id="performanceMetricPanel" role="tabpanel" data-metric="${activeMetric}" aria-label="${escape(modes.find(([key])=>key===activeMetric)?.[1]||'Performance')} measurements">`+metricHeading+'<p class="performance-definition">'+escape(window.ApexAnalysis.definitions[activeMetric].description)+'</p>'+telemetryControls + provisionalNotice+sourceNotice+errorMarkup+content+metricEvidence+'</div>');
+  root.innerHTML = deferPerformanceEvidence(modeBar + `<div id="performanceMetricPanel" role="tabpanel" data-metric="${activeMetric}" aria-label="${escape(modes.find(([key])=>key===activeMetric)?.[1]||'Performance')} measurements">`+metricHeading+'<p class="performance-definition">'+escape(window.ApexAnalysis.definitions[activeMetric].description)+'</p>'+telemetryControls + provisionalNotice+sourceNotice+errorMarkup+content+diagnostics+limits+metricEvidence+'</div>');
 }
 
 // ---------------------------------------------------------------------------

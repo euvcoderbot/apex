@@ -197,3 +197,11 @@ test('sparse seasons use directly matched rivals, without pooling lap policies',
   assert.equal(mixed.samplePolicy,'single');
   assert.deepEqual(mixed.rows.map(r=>r.value),result.rows.map(r=>r.value));
 });
+
+test('phase breakdown uses shared weekends and avoids a partial ranking',()=>{
+  const event=(name,keys)=>({name,speedDomain:{team:{cars:Object.fromEntries([...keys].map(k=>[k,
+    {cornering:{low:{index:1,phases_s:{braking:1,mid:2,exit:3}}}}]))}}});
+  const rows=speedDomainPhases([event('1','ABCD'),event('2','ABCD'),event('3','ABC')],'team','low');
+  assert.equal(rows.length,4);
+  assert.ok(rows.every(r=>r.gps===2));
+});

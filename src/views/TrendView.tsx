@@ -78,7 +78,7 @@ export function TrendView(props: TrendViewProps) {
             team: row.team, point: row.points.find(point => String(point.round) === props.round)
           })).sort((a, b) => (a.point?.pace ?? Infinity) - (b.point?.pace ?? Infinity))
             .map(row => [<TeamLabel team={row.team} />, row.point ? fmt(row.point.pace, 3, '%') : 'No reading'])} />
-        </div> : <DivergingBarChart title={fitted ? 'Fitted change' : 'Change, opening to latest'} subtitle="Left of zero closed the gap, right of zero lost ground" unit="%"
+        </div> : <DivergingBarChart title={fitted ? 'Fitted change' : 'Change, opening to latest'} subtitle="Left of zero closed the gap, right of zero lost ground" unit=" pp"
           extent={Math.max(0, ...ranked.map(r => Math.abs(r.value)))} rows={ranked} seriesKey={r => r.team || ''} />}
       </div>
       {/* The chart and bars above already show these values: the table is there to read exact numbers, folded by default. */}
@@ -90,7 +90,7 @@ export function TrendView(props: TrendViewProps) {
           ...(showSensitivity ? ['Fit sensitivity'] : []), 'GPs']}
           rows={rows.map(r => {
             const enough = r.count >= 2;
-            const rate = enough && finite(r.slopePerRound) ? `${signed(r.slopePerRound, 3, '')}%/round` : '—';
+            const rate = enough && finite(r.slopePerRound) ? `${signed(r.slopePerRound, 3, '')} pp/round` : '—';
             return [
               <TeamLabel team={r.team} />,
               r.count >= 2 ? <>
@@ -98,9 +98,9 @@ export function TrendView(props: TrendViewProps) {
                 {finite(r.midSeason) ? <small className="trend-uneven" title="The middle of the season differs from both ends, so neither the endpoint change nor the straight-line fit describes it: read the dots.">
                   Not a steady trend · mid-season {fmt(r.midSeason, 3, '%')}</small> : null}
               </> : 'Needs ≥ 2 events',
-              r.count >= 2 && finite(r.change) ? <span className={`trend-change ${r.change! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Observed opening-to-latest percentage-point change · ${r.label}`}>{signed(r.change, 3, '%')}</span> : '—',
-              r.count >= 2 && finite(r.fittedChange) ? <><span className={`trend-change trend-fitted ${r.fittedChange! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Robust fitted rate: ${rate}`}>{signed(r.fittedChange, 3, '%')}</span>{r.ci90 ? <small className="explanation-only">90% CI {signed(r.ci90[0], 3, '%')} to {signed(r.ci90[1], 3, '%')}{r.significant === false ? ' · within noise' : ''}</small> : null}</> : '—',
-              ...(showSensitivity ? [r.range ? `${signed(r.range[0], 3, "")} to ${signed(r.range[1], 3, "")}%/round` : '—'] : []),
+              r.count >= 2 && finite(r.change) ? <span className={`trend-change ${r.change! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Observed opening-to-latest percentage-point change · ${r.label}`}>{signed(r.change, 3, ' pp')}</span> : '—',
+              r.count >= 2 && finite(r.fittedChange) ? <><span className={`trend-change trend-fitted ${r.fittedChange! < 0 ? 'is-improvement' : 'is-decline'}`} title={`Robust fitted rate: ${rate}`}>{signed(r.fittedChange, 3, ' pp')}</span>{r.range && r.range[0]<=0 && r.range[1]>=0 && <small>Direction changes if one GP is omitted</small>}{r.ci90 ? <small className="explanation-only">90% CI {signed(r.ci90[0], 3, ' pp')} to {signed(r.ci90[1], 3, ' pp')}{r.significant === false ? ' · within noise' : ''}</small> : null}</> : '—',
+              ...(showSensitivity ? [r.range ? `${signed(r.range[0], 3, "")} to ${signed(r.range[1], 3, "")} pp/round` : '—'] : []),
               <span className="trend-coverage" title={r.sampleTier}>{r.count}</span>,
             ];
           })} />

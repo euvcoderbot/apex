@@ -12,7 +12,7 @@ export type ResultRow = TeamLike & {
   mechanicalRatePct: number | null; mechanicalUpperRatePct?: number | null; mechanicalPer1000Laps: number | null;
   positions: number[]; finishes: number; starts: number; completedLaps?: number; lapExposureEntries?: number;
   puRetirements: number; chassisRetirements: number; incidentRetirements: number; otherRetirements: number; unknownRetirements: number;
-  retirements: {event: string; driver: string; category: string; cause?: string; source?: string; source_url?: string | null}[];
+  retirements: {event: string; driver: string; category: string; cause?: string; verified?: boolean; source?: string; source_url?: string | null}[];
 };
 export type ResultsViewProps = {
   rows: ResultRow[];           // already sorted by the page's table sort state
@@ -76,9 +76,9 @@ export function ResultsView({rows, chartMetric, chart, sort}: ResultsViewProps) 
           rows={rows.flatMap(t => t.retirements.map(r => [
             <TeamLabel team={t} />, <EventLabel event={r.event} />, r.driver, <RetirementBadge category={r.category} />,
             <span className="retirement-cause">{r.cause || 'Unclassified retirement'}</span>,
-            r.source_url
+            <>{r.verified !== true && <small>Unverified · </small>}{r.source_url
               ? <a className="perf-link" href={r.source_url} target="_blank" rel="noopener noreferrer" title="The Wikipedia revision this cause was read from">{r.source || 'Wikipedia'} ↗</a>
-              : <small className="perf-tercile-badge is-mid">{r.source || 'Official Timing'}</small>,
+              : <small className="perf-tercile-badge is-mid">{r.source || 'Official Timing'}</small>}</>,
           ]))} />
       </Card>
     </>

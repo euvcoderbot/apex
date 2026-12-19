@@ -1445,7 +1445,15 @@ def _speed_domain_inputs(prepared):
     """Keep authoritative lap timing alongside, not inside, native channels."""
     cars={};timing={}
     for team,values in prepared.items():
-        cars[team]=[v['a'] for v in values]
+        cars[team]=[]
+        for v in values:
+            a = v['a']
+            packets = v.get('samples', [])
+            if len(packets) == len(a) and len(a):
+                # Preserve packet quality at the boundary between estimators.
+                gaps = source_intervals(v)
+                a = np.column_stack((a, [r.get('RPM') or 0 for r in packets], np.r_[0., gaps]))
+            cars[team].append(a)
         timing[team]=[{'official_time_s':v['official'],
                        'completed_at_s':v['selection'].get('end'),
                        'driver':v['selection'].get('driver'),
@@ -1453,7 +1461,7 @@ def _speed_domain_inputs(prepared):
     return cars,timing
 
 
-def speed_domain_only(extracted, selections, corners=()):
+def speed_domain_only(extracted, selections, corners=(), *, year=None, event=None):
     """Speed-domain metrics alone, without the window-timing alignment work.
 
     The page reads only `speed_domain` from a batch; aligning every lap to a
@@ -1474,7 +1482,7 @@ def speed_domain_only(extracted, selections, corners=()):
             errors[team] = str(exc)
     cars,timing = _speed_domain_inputs({team:sorted(values,key=lambda r:r['official'])[:2] for team,values in laps.items()})
     try:
-        speed_domain = speed_domain_metrics(cars, corners, lap_info=timing)
+        speed_domain = speed_domain_metrics(cars, corners, lap_info=timing, year=year, event=event)
     except Exception as exc:
         speed_domain = {'method': 'speed-domain-v2', 'cars': {}, 'error': str(exc)[:200]}
     speed_domain.setdefault('excluded', {})
@@ -1484,7 +1492,7 @@ def speed_domain_only(extracted, selections, corners=()):
             'methodology_version': 'car-measurements-v18-trace-integral'}
 
 
-def measure_field(extracted, selections, corners=(), measurement_frame=None):
+def measure_field(extracted, selections, corners=(), measurement_frame=None, *, year=None, event=None):
     """One best validated lap per team; common geometry and complete partitions.
 
     candidates are attempted in lap-time order, all within 1% of team best.
@@ -1921,7 +1929,7 @@ def measure_field(extracted, selections, corners=(), measurement_frame=None):
             if team not in prepared_by_team and values:
                 prepared_by_team[team] = sorted(values,key=lambda r:r['official'])[:2]
         laps_by_team,timing = _speed_domain_inputs(prepared_by_team)
-        speed_domain = speed_domain_metrics(laps_by_team, corners, lap_info=timing)
+        speed_domain = speed_domain_metrics(laps_by_team, corners, lap_info=timing, year=year, event=event)
     except Exception as exc:  # never lose the established measurements
         speed_domain = {'method': 'speed-domain-v2', 'cars': {}, 'error': str(exc)[:200]}
 

@@ -113,7 +113,7 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
         <details className="start-method">
           <summary>Measurement limits</summary>
           <p>Distances are measured from each driver’s grid slot. Checkpoints appear only where the trace reaches them before braking, stopping or a packet gap over 0.6 s.</p>
-          <p>Timing starts halfway between the last stopped packet and the first moving one. The longest accepted packet gap here was {Math.max(0,...race.standing.flatMap(r=>Object.values(r.marks).map(m=>m.packet_s))).toFixed(1)} s, leaving ±0.20–0.30 s quantization uncertainty on short distances (5–25 m).</p>
+          <p>Timing starts halfway between the last stopped packet and the first moving one. The longest accepted packet gap here was {Math.max(0,...race.standing.flatMap(r=>Object.values(r.marks).map(m=>m.packet_s))).toFixed(1)} s, so close times may be indistinguishable. Half the largest gap is a resolution guide, not a confidence interval.</p>
           <p>Team values are medians of the drivers measured at each distance. Lights-out reaction, clutch performance and wheelspin are unresolved.</p>
         </details>
       </>}
@@ -137,19 +137,23 @@ function LaunchTable({starts,teams,speed}: {starts: Launch[]; teams: boolean; sp
     const all = Array.from(groups.values(), g => reading(g, d)).filter((v): v is number => v != null);
     return [d, all.length > 1 ? (speed ? Math.max(...all) : Math.min(...all)) : null];
   }));
+  const split = (group: Launch[]) => {
+    const values=group.filter(r=>r.marks[25] && r.marks[100]).map(r=>r.marks[100].seconds-r.marks[25].seconds);
+    return values.length ? median(values).toFixed(2)+(teams?' · '+values.length+'/'+group.length:'') : '—';
+  };
   const rows = Array.from(groups, ([name,group]) => [
     <TeamLabel team={{displayName:name,logoTeam:group[0].team}}/>,...(!teams ? ['P'+group[0].grid] : []),
-    ...distances.map(d => {
+    ...(!speed?[split(group)]:[]),...distances.map(d => {
       const values = group.map(r => r.marks[d]).filter(Boolean);
       if (!values.length) return '—';
       const secMed = median(values.map(v => v.seconds));
       const half = median(values.map(v => v.packet_s)) / 2;
       const value = speed ? median(values.map(v => v.kmh)).toFixed(0) : secMed.toFixed(1);
-      const top = best.get(d) != null && Number(value) === best.get(d);
+      const top = best.get(d) != null && Number(value) === best.get(d) && values.length===group.length && (speed || [...groups.values()].every(other => other===group || other.every(r=>!r.marks[d] || r.marks[d].seconds-secMed > half+r.marks[d].packet_s/2)));
       const noisy = !speed && half >= 0.15 * secMed;
       return <span title={!speed ? `±${half.toFixed(2)} s packet quantization bracket` : undefined}>{top ? <b className="start-best" title={speed ? 'Fastest at this distance' : 'Quickest to this distance'}>{value}</b> : value}{noisy && <small className="start-partial explanation-only"> ±{half.toFixed(2)}</small>}{teams && values.length<group.length && <small className="start-partial explanation-only" title={`${values.length} of ${group.length} drivers measured`}> {values.length}/{group.length}</small>}</span>;
     }),...(teams ? [group.length] : [])]);
-  const markers = distances.map(d => d+' m');
+  const markers = [...(!speed?['25–100 m · s']:[]),...distances.map(d => d+' m')];
   return <DataTable evidenceFrom={teams ? markers.length+1 : undefined}
     headers={teams ? ['Team',...markers,'Starts'] : ['Driver','Grid',...markers]} rows={rows}/>;
 }

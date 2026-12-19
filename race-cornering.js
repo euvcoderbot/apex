@@ -103,7 +103,7 @@ export function ageAdjustedRaceCornerScores(observations,band='all',subject='tea
       for(let j=c;j<=n;j++)system[c][j]/=pivot;for(let r=0;r<n;r++)if(r!==c){const f=system[r][c];for(let j=c;j<=n;j++)system[r][j]-=f*system[c][j];}}
     const next=system.map(row=>row[n]),change=Math.max(...next.map((v,i)=>Math.abs(v-beta[i])));beta=next;iterations=iteration+1;
     residual=designs.map((x,k)=>pairs[k].value-x.reduce((sum,v,i)=>sum+v*beta[i],0));
-    const scale=Math.max(.005,1.4826*median(residual.map(v=>Math.abs(v-median(residual)))));
+    const centre=median(residual),scale=Math.max(.005,1.4826*median(residual.map(v=>Math.abs(v-centre))));
     weights=pairs.map((p,k)=>p.weight*Math.min(1,1.5*scale/Math.max(1e-9,Math.abs(residual[k]))));
     if(change<1e-8&&iteration>0){converged=true;break;}
   }

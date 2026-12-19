@@ -38,6 +38,15 @@ class RaceSession:
 
 
 class PerformanceTests(unittest.TestCase):
+    def test_joint_slopes_only_identifiable_differences(self):
+        from performance import joint_tyre_slopes
+        rows=[dict(driver=d, compound='MEDIUM', stint=1, points=[
+            dict(lap=k, age=k+i, time=90+i+k*(.01*i-.05)) for k in range(1,21)])
+              for i,d in enumerate('ABCDE')]
+        fit=joint_tyre_slopes(rows)
+        self.assertAlmostEqual(fit['E','MEDIUM']-fit['A','MEDIUM'],.04)
+        self.assertEqual(joint_tyre_slopes(rows[:3]),{})
+
     def test_short_frozen_speed_jump_is_not_ranked_as_acceleration(self):
         from performance_tracks import acceleration_interval_supported
         self.assertFalse(acceleration_interval_supported(
@@ -674,6 +683,17 @@ class PerformanceTests(unittest.TestCase):
         res_2026 = classify_retirement('MGU-H failure', 'Australian Grand Prix', 'TEST', session_year=2026)
         self.assertEqual(res_2026['category'], 'Unknown / unverified')
         self.assertFalse(res_2026['year_compliant'])
+
+    def test_ideal_keeps_slower_push_lap_without_changing_official_time(self):
+        best = lap(time=90, sectors=[30, 30, 30], lap=2)
+        second = lap(time=91, sectors=[29, 31, 31], lap=3)
+        for change in ({}, {'rain': None}, {'compound': 'HARD'}, {'deleted': True},
+                       {'neutralised': True}, {'sectors': [20, 31, 31]}, {'lap': 2}):
+            with patch('performance.records', return_value=[best, {**second, **change}]):
+                row = analyze(Session())['teams'][0]
+            self.assertEqual(row['lap']['time'], 90)
+            self.assertEqual(row['ideal_vs_complete_gap_s'], None if change else 1)
+            self.assertEqual(row['ideal_sector_laps'], None if change else [3, 2, 2])
 
     def test_ideal_vs_complete_gap_calculation(self):
         # Driver A does lap 1: S1=30, S2=31, S3=30 (total 91)

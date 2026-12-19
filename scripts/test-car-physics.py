@@ -429,5 +429,51 @@ class AccelerationIndexContractTests(unittest.TestCase):
         self.assertAlmostEqual(info["distance_m"], 400.)
 
 
+class EnvelopeTests(unittest.TestCase):
+    def test_limits_by_session_and_generation(self):
+        from fia_energy_params import LIMITS_2026, get_fia_energy_envelope as limits, electrical_ceiling_kw as cap, fuel_input_kw
+        self.assertEqual(sorted(row[0] for row in LIMITS_2026.values()), list(range(1,24)))
+        for gp in LIMITS_2026:
+            self.assertTrue(limits(2026,gp,'Race')['is_competition_specific'])
+            self.assertFalse(limits(2025,gp)['is_competition_specific'])
+            self.assertFalse(limits(2027,gp)['is_competition_specific'])
+        self.assertEqual(limits(2026,'Italian Grand Prix')['recharge_limit_mj'], 5)
+        self.assertEqual(limits(2026,'Italian Grand Prix','R')['recharge_limit_mj'], 7)
+        self.assertEqual(limits(2026,'Monaco Grand Prix')['race_standard_at_300_kw'],0)
+        self.assertEqual(limits(2026,'Australian Grand Prix')['qualifying_curve'],'base-overtake')
+        self.assertEqual(cap(340,'base-standard'),100)
+        self.assertEqual(cap(340,'base-overtake'),300)
+        self.assertEqual(cap(300,'rev1-overtake'),150)
+        self.assertEqual(cap(310,'rev1-overtake'),0)
+        self.assertEqual(cap(260,'alt1'),250)
+        self.assertAlmostEqual(fuel_input_kw(10500),3000/3.6)
+        self.assertIsNone(fuel_input_kw(0))
+
+    def test_constant_gate_and_missing_support(self):
+        from car_physics import common_gates
+        a = np.zeros((12,10))
+        a[:,1], a[:,2], a[:,3], a[:,8] = np.arange(12)*.24,300,100,10000
+        cars={n:[(a.copy(),np.arange(12)*20.)] for n in 'ABCD'}
+        cars['D'][0][0][5,9]=1.5
+        g=common_gates(cars,[(0,220)],curve='base-overtake')
+        self.assertFalse(g['D'])
+        self.assertAlmostEqual(g['A'][0]['cap_mj'],.35*g['A'][0]['seconds'])
+        self.assertEqual(g['A'][0]['matched'],3)
+
+
+class FadeTests(unittest.TestCase):
+    def test_coverage_and_separate_straights(self):
+        from car_physics import full_throttle_fade
+        a = np.zeros((3, 8))
+        a[:, 1], a[:, 2], a[:, 3] = [0, .3, .6], [290, 300, 285], 100
+        def loss(ranges):
+            return full_throttle_fade(a, np.array([0., 25., 50.]), None, ranges)
+        self.assertIsNone(loss([]))
+        self.assertEqual(loss([(0, 30), (40, 60)]), 0)
+        self.assertEqual(loss([(0, 60)]), 15)
+        a[1, 4] = 1
+        self.assertIsNone(loss([(0, 60)]))
+
+
 if __name__ == '__main__':
     unittest.main()

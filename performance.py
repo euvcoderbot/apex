@@ -262,26 +262,24 @@ def joint_tyre_slopes(stints):
         mad = 1.4826*float(np.median(np.abs(residual[keep]-centre)))
         keep = np.abs(residual-centre) <= max(.3, 3*mad)
     Xk = X[keep]
-    dof = int(Xk.shape[0] - Xk.shape[1])
-    if dof < 10 or np.linalg.matrix_rank(Xk) < Xk.shape[1]:
+    # Age = race lap + stint offset. Absolute slopes have a free common
+    # shift. Only differences orthogonal to every null direction are valid.
+    H = np.linalg.pinv(Xk, rcond=1e-10)
+    null = np.eye(Xk.shape[1]) - H @ Xk
+    dof = len(Xk) - Xk.shape[1] + round(np.trace(null))
+    if dof < 10:
         return {}
-    rk = residual[keep]
-    sigma2 = float(np.dot(rk, rk)) / dof
-    try:
-        cov_diag = np.diag(np.linalg.pinv(Xk.T @ Xk)) * sigma2
-    except np.linalg.LinAlgError:
-        return {}
-    by_compound = defaultdict(dict)
-    for (driver, compound), i in bi.items():
-        se = math.sqrt(max(0.0, float(cov_diag[i])))
-        if se <= 0.08:
-            by_compound[compound][driver] = float(beta[i])
+    beta = H @ y[keep]
+    sigma = np.linalg.norm(y[keep]-Xk @ beta) / math.sqrt(dof)
     out = {}
-    for compound, values in by_compound.items():
-        if len(values) < 4:
+    for key, i in bi.items():
+        peers = [j for (_, compound), j in bi.items()
+                 if compound == key[1] and np.linalg.norm(null[i]-null[j]) < 1e-6]
+        if len(peers) < 4:
             continue
-        centre = float(median(values.values()))
-        out.update({(driver, compound): value-centre for driver, value in values.items()})
+        # Precision screen against the mean, robust centre for display.
+        if sigma * np.linalg.norm(H[i]-H[peers].mean(axis=0)) <= .08:
+            out[key] = float(beta[i]-np.median(beta[peers]))
     return out
 
 
@@ -963,7 +961,7 @@ def analyze(data, traffic=2):
         # three sector feeds is missing. Sector-derived diagnostics can be null.
         valid = [r for r in rows if r['time'] and not r['pit'] and not r['deleted']]
         selected = defaultdict(list)
-        driver_ideals = {}
+
 
         for phase in ('Q1', 'Q2', 'Q3'):
             official = {}
@@ -978,27 +976,6 @@ def analyze(data, traffic=2):
             best = min((r['time'] for r in phase_laps), default=None)
             sector_best = [min((r['sectors'][i] for r in phase_laps if r['sectors'][i]), default=None)
                            for i in range(3)]
-
-            # Compound-matched ideal sector sums within this qualifying phase
-            for r in phase_laps:
-                drv = r['driver']
-                comp = r['compound']
-                key = (drv, phase, comp)
-                if key not in driver_ideals:
-                    comp_laps = [x for x in phase_laps if x['driver'] == drv and x['compound'] == comp and all(x['sectors'])]
-                    if comp_laps:
-                        best_comp_time = min(x['time'] for x in comp_laps)
-                        s1 = min(x['sectors'][0] for x in comp_laps if x['sectors'][0])
-                        s2 = min(x['sectors'][1] for x in comp_laps if x['sectors'][1])
-                        s3 = min(x['sectors'][2] for x in comp_laps if x['sectors'][2])
-                        ideal_sum = s1 + s2 + s3
-                        driver_ideals[key] = {
-                            'best_complete': best_comp_time,
-                            'ideal_sum': ideal_sum,
-                            'gap': best_comp_time - ideal_sum,
-                            'sectors': [s1, s2, s3],
-                            'compound': comp
-                        }
 
             for name in teams:
                 laps = [r for r in phase_laps if r['team'] == name]
@@ -1021,19 +998,29 @@ def analyze(data, traffic=2):
                 if team_best_lap:
                     laps = [team_best_lap]
 
+            # Keep official phase selection intact. The sector envelope needs
+            # independent push laps, including those slower than the phase best.
             matched_ideal = None
-            if team_best_lap:
-                matched_ideal = driver_ideals.get((team_best_lap['driver'], team_best_lap['phase'], team_best_lap['compound']))
-                if matched_ideal and matched_ideal['ideal_sum'] > team_best_lap['time'] + .005:
-                    matched_ideal = None
-            if not matched_ideal and team_best_lap and all(team_best_lap['sectors']):
-                matched_ideal = {
-                    'best_complete': team_best_lap['time'],
-                    'ideal_sum': sum(team_best_lap['sectors']),
-                    'gap': 0.0,
-                    'sectors': team_best_lap['sectors'],
-                    'compound': team_best_lap['compound']
-                }
+            if team_best_lap and team_best_lap.get('phase') in ('Q1', 'Q2', 'Q3'):
+                ref = team_best_lap
+                pool = {}
+                for row in valid:
+                    if any(row[k] != ref[k] for k in ('driver', 'phase', 'compound')):
+                        continue
+                    if row.get('lap') is None or not clean(row) or row.get('red_flag') or row.get('neutralised'):
+                        continue
+                    if not ref['time'] <= row['time'] <= 1.02 * ref['time']:
+                        continue
+                    sectors = row['sectors']
+                    if not all(x and x > 0 for x in sectors) or abs(sum(sectors)-row['time']) > .005:
+                        continue
+                    pool[row['lap']] = row
+                if len(pool) >= 2 and pool.get(ref.get('lap')) is ref:
+                    sources = [min(pool.values(), key=lambda r: (r['sectors'][i], r['lap'])) for i in range(3)]
+                    sectors = [r['sectors'][i] for i, r in enumerate(sources)]
+                    matched_ideal = dict(ideal_sum=sum(sectors), gap=max(0., ref['time']-sum(sectors)),
+                                         sectors=sectors, compound=ref['compound'],
+                                         source_laps=[r['lap'] for r in sources], samples=len(pool))
 
             ideal_lap_time = matched_ideal['ideal_sum'] if matched_ideal else None
             ideal_gap = matched_ideal['gap'] if matched_ideal else None
@@ -1087,6 +1074,8 @@ def analyze(data, traffic=2):
                 'ideal_vs_complete_gap': float(ideal_gap) if ideal_gap is not None else None,
                 'ideal_vs_complete_gap_s': round(float(ideal_gap), 3) if ideal_gap is not None else None,
                 'ideal_sectors': ideal_sectors,
+                'ideal_sector_laps': matched_ideal['source_laps'] if matched_ideal else None,
+                'ideal_samples': matched_ideal['samples'] if matched_ideal else None,
                 'completed_sectors': team_best_lap['sectors'] if team_best_lap else None,
                 'ideal_compound': ideal_compound,
                 'telemetry_candidates': sorted(
@@ -1463,14 +1452,14 @@ def analyze(data, traffic=2):
         for team in teams.values():
             for s in team.get('tyre_age_stints', []):
                 s['joint_relative_slope'] = joint.get((s['driver'], s['compound']))
-                s['joint_method'] = 'clean-air-joint-race-lap-effects-v1'
+                s['joint_method'] = 'relative-identifiable-v2'
 
     return {'event': str(getattr(getattr(data, 'event', {}), 'get', lambda k, d='': getattr(data, 'event', {}).get(k, d))('EventName') or getattr(data, 'name', '')),
             'session': data.name,
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery',
+            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 14,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
             'eligible_laps': len(valid)}

@@ -10,7 +10,7 @@ import {calculateRetirementRevision} from '../lib/retirement-revision.mjs';
 import {snapshotPolicy} from '../lib/snapshot-policy.mjs';
 
 const root = process.cwd();
-const calculationFiles=['verified_sources.py','verified-sources.json.gz','telemetry_sources.py','pace_models.py','lap_rules.py','lap-rules.js','chart-kit.js','performance.py','retirement_sources.py','performance_tracks.py','car_physics.py','server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','race-cornering.js','corner-geometry.js','corner-position.js','qualifying-telemetry.js','speed-domain.js','performance-format.js','performance-identity.js','alignment.js','car-performance.js','session-state.js','session-loader.js','session-laps.js','session-charts.js','session-hover.js','session-corners.js','session-map.js','session-init.js','session-tyres.js','analysis-core.js','lib/data-cache.mjs','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'];
+const calculationFiles=['verified_sources.py','verified-sources.json.gz','telemetry_sources.py','pace_models.py','lap_rules.py','lap-rules.js','chart-kit.js','performance.py','fia_energy_params.py','retirement_sources.py','performance_tracks.py','car_physics.py','server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','race-cornering.js','corner-geometry.js','corner-position.js','qualifying-telemetry.js','speed-domain.js','performance-format.js','performance-identity.js','alignment.js','car-performance.js','session-state.js','session-loader.js','session-laps.js','session-charts.js','session-hover.js','session-corners.js','session-map.js','session-init.js','session-tyres.js','analysis-core.js','lib/data-cache.mjs','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'];
 const revision=createHash('sha256');
 for(const file of calculationFiles)revision.update(file).update(calculationRevisionBytes(file,await readFile(resolve(root,file))));
 revision.update('api_security.py').update(calculationRevisionBytes('api_security.py',await readFile(resolve(root,'api_security.py'))));
@@ -20,13 +20,14 @@ for(const file of ['server.py','session_loader.py','openf1_performance.py','open
 sourceRevision.update('api_security.py').update(calculationRevisionBytes('api_security.py',await readFile(resolve(root,'api_security.py'))));
 const computedSourceRevision=sourceRevision.digest('hex').slice(0,20);
 const backend=createHash('sha256'),race=createHash('sha256');
-for(const file of ['server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','telemetry_sources.py','lap_rules.py','performance.py','retirement_sources.py','performance_tracks.py','car_physics.py','pace_models.py','verified_sources.py','verified-sources.json.gz'])backend.update(file).update(calculationRevisionBytes(file,await readFile(resolve(root,file))));
+for(const file of ['server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','telemetry_sources.py','lap_rules.py','performance.py','fia_energy_params.py','retirement_sources.py','performance_tracks.py','car_physics.py','pace_models.py','verified_sources.py','verified-sources.json.gz'])backend.update(file).update(calculationRevisionBytes(file,await readFile(resolve(root,file))));
 for(const file of ['race-cornering.js','corner-geometry.js','corner-position.js','lap-rules.js','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'])race.update(file).update(sourceRevisionBytes(file,await readFile(resolve(root,file))));
 backend.update('api_security.py').update(calculationRevisionBytes('api_security.py',await readFile(resolve(root,'api_security.py'))));
 const computedBackendRevision=backend.digest('hex').slice(0,20),computedMeasurementRevision=race.digest('hex').slice(0,20);
 // Exact cache-write-only correction: failed refreshes no longer replace a
 // usable result. Measurement inputs and numerical values are unchanged.
-const measurementRevision=computedMeasurementRevision==='a8844f34c906faa5b4a9'?'267fe2622a3941ad629a':computedMeasurementRevision;
+// Hoisting the residual median leaves race snapshots identical.
+const measurementRevision=computedMeasurementRevision==='57b533a5c2995377cfa1'?'4767ffc5bcf9cfe119a5':computedMeasurementRevision==='a8844f34c906faa5b4a9'?'267fe2622a3941ad629a':computedMeasurementRevision;
 // This exact server revision changes API security and permits a disclosed
 // fallback to an already validated bundle when refresh fails. Neither change
 // alters existing saved session or performance data.
@@ -37,7 +38,8 @@ const measurementRevision=computedMeasurementRevision==='a8844f34c906faa5b4a9'?'
 // The integrated offline meetings/session-list cache changes retrieval
 // availability, not the native lap schema, units or sample processing.
 // Retain the exact audited raw identity so native exporters can append safely.
-const rawRevision = ['58a74edf7681fe405d91','6e8c99430260a385b676','e7075057264f10091bdd'].includes(computedSourceRevision) ? '5b02cc1bb2a6daf808ad' : computedSourceRevision;
+// The server passes the session year into derived telemetry only. Raw packets are unchanged.
+const rawRevision = computedSourceRevision==='8c46cd5bd2aecbe04129'?'2889b56fddfde3310811':['58a74edf7681fe405d91','6e8c99430260a385b676','e7075057264f10091bdd'].includes(computedSourceRevision) ? '5b02cc1bb2a6daf808ad' : computedSourceRevision;
 // These exact changes affect retirement classifications and lap-evidence
 // metadata. Existing numerical snapshots retain their backend identity.
 // Repeat-lap requests have distinct keys and retirement has its own gate.
