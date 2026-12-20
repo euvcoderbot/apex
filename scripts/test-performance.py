@@ -852,6 +852,30 @@ class ReviewedTyres(unittest.TestCase):
         self.assertTrue(all(r["time"]==90 for r in rows))
 
 
+class MatchedDegradation(unittest.TestCase):
+    def test_pairing(self):
+        from performance import tyre_comparisons
+        rows, gaps, teams = [], {}, {}
+        for driver, rate, extra in [('A', .03, 0), ('B', .01, 1), ('C', .01, 2), ('D', .5, 8)]:
+            points = []
+            for lap_no in range(4, 18):
+                point = dict(lap=lap_no, age=lap_no+extra, time=90+lap_no*rate)
+                rows.append(dict(point, driver=driver, compound='SOFT', speed_st=310))
+                points.append(point)
+                gaps[driver, lap_no] = 3
+            teams[driver] = dict(tyre_age_stints=[dict(driver=driver, points=points, compound='SOFT',
+                                                      supported=True, stable_condition_screen=True)])
+        tyre_comparisons(teams, rows, gaps, 2026)
+        c = teams['A']['tyre_age_stints'][0]['comparison']
+        self.assertAlmostEqual(c['rate'], .02)
+        self.assertEqual(c['rivals'], 2)
+        self.assertIsNone(c['cliff'])
+        self.assertEqual(len(c['forecast']), 3)
+        self.assertIsNone(teams['D']['tyre_age_stints'][0]['comparison']['rate'])
+        tyre_comparisons(teams, rows, {}, 2025)
+        self.assertIsNone(teams['A']['tyre_age_stints'][0]['comparison']['rate'])
+
+
 if __name__=='__main__':
     unittest.main()
 

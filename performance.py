@@ -34,6 +34,112 @@ def slope(points):
                   for b in points[i+1:] if b[0] != a[0])
 
 
+def tyre_comparisons(teams, dry, gaps, year):
+    """Within-pair contrasts. Never splice a changing field into a single slope."""
+    lookup = {(r['driver'], r['lap']): r for r in dry}
+    runs = []
+    for name, team in teams.items():
+        for s in team.get('tyre_age_stints', []):
+            if not s.get('supported') or not s.get('stable_condition_screen'):
+                continue
+            rows = []
+            for pt in s['points']:
+                key = (s['driver'], pt['lap'])
+                r = lookup.get(key)
+                if r and r['age'] == pt['age'] and r['compound'] == s['compound']:
+                    rows.append(dict(r, gap=gaps.get(key)))
+            if len(rows) >= 6:
+                runs.append((name, s, sorted(rows, key=lambda r: r['lap'])))
+
+    # Within-driver changes remove base pace. Jointly fit current and previous
+    # proximity using bounded, robust regression within this event only.
+    changes = []
+    for _, _, rows in runs:
+        last = None
+        speeds = [r['speed_st'] for r in rows if r.get('speed_st')]
+        mid = median(speeds) if len(speeds) >= 6 else None
+        limit = max(8, 4*median(abs(x-mid) for x in speeds)) if mid else None
+        for r in rows:
+            gap = r['gap']
+            r['near'] = max(0, 1-gap/2) if gap is not None and gap >= 0 else None
+            r['lag'] = last['near'] if last and last['lap']+1 == r['lap'] else None
+            r['speed_flag'] = bool(year and year >= 2026 and mid and r.get('speed_st')
+                                   and abs(r['speed_st']-mid) > limit)
+            if last and None not in (r['near'], r['lag'], last['lag']):
+                changes.append([r['near']-r['lag'], r['lag']-last['lag'], r['time']-last['time']])
+            last = r
+    cost = lag = None
+    if len(changes) >= 30:
+        x, z, y = np.array(changes).T
+        X = np.column_stack((np.ones(len(y)), x, z))
+        if sum(abs(x) >= .25) >= 15 and np.linalg.matrix_rank(X) == 3:
+            w = np.ones(len(y))
+            for _ in range(5):
+                b = np.linalg.lstsq(X*w[:, None], y*w, rcond=None)[0]
+                w = np.sqrt(.4 / np.maximum(.4, abs(y-X@b)))
+            cost, lag = (float(v) for v in np.clip(b[1:], 0, 1))
+    for _, _, rows in runs:
+        for r in rows:
+            r['net'] = r['time']-(cost or 0)*(r['near'] or 0)-(lag or 0)*(r['lag'] or 0)
+
+    def slope(rows, field='net'):
+        return tyre_age_slope([(r['age'], r[field]) for r in rows])
+
+    for name, s, rows in runs:
+        # Segments are already split at neutralisations. Use established
+        # running for comparisons and retain early ages for warm-up evidence.
+        a = {r['lap']: r for r in rows if r['age'] >= 4}
+        peers, contrasts = {}, defaultdict(list)
+        for other, t, rivals in runs:
+            if other == name or t['compound'] != s['compound']:
+                continue
+            prior = [r for r in rivals if r['lap'] <= rows[-1]['lap'] and r['age'] >= 4]
+            if len(prior) >= 7 and prior[-1]['lap'] >= rows[-1]['lap']-5:
+                peers[t['driver']] = slope(prior, 'time')
+            pairs = [(a[b['lap']], b) for b in rivals if b['lap'] in a and b['age'] >= 4
+                     and abs(a[b['lap']]['age']-b['age']) <= 3
+                     and a[b['lap']]['near'] is not None and b['near'] is not None]
+            if len(pairs) < 6:
+                continue
+            def delta(sample, field='net'):
+                return tyre_age_slope([(r['lap'], r[field]-b[field]) for r,b in sample]) if len(sample) >= 6 else None
+            stable = [(r,b) for r,b in pairs if not r['speed_flag'] and not b['speed_flag']]
+            clear = [(r,b) for r,b in pairs if min(r['gap'], b['gap']) > 2]
+            diffs = [r['net']-b['net'] for r,b in pairs]
+            contrasts[other].append(dict(rate=delta(pairs), raw=delta(pairs,'time'),
+                stable=delta(stable), clear=delta(clear,'time'), initial=median(diffs[:3]),
+                total=sum(diffs), retention=median(diffs[-3:])-median(diffs[:3]),
+                count=len(pairs), span=pairs[-1][0]['lap']-pairs[0][0]['lap']))
+        def aggregate(key):
+            values = [[c[key] for c in group if c[key] is not None] for group in contrasts.values()]
+            values = [median(v) for v in values if v]
+            return median(values) if len(values) >= 2 else None
+
+        late = slope(rows[-5:]) if len(rows) >= 10 else None
+        early = slope(rows[:5]) if late is not None else None
+        cliff = None
+        if len(rows) >= 12:
+            before = slope(rows[:-5])
+            offset = median(r['net']-before*r['age'] for r in rows[:-5])
+            if late-before >= .15 and all(r['net']-offset-before*r['age'] > .5 for r in rows[-3:]):
+                cliff = rows[-5]['age']
+        trained = list(a.values())
+        raw = slope(trained, 'time') if len(trained) >= 7 else None
+        forecast = None
+        if raw is not None and len(peers) >= 3:
+            trend = (raw+median(peers.values()))/2
+            intercept = median(r['time']-trend*r['age'] for r in trained)
+            forecast = [intercept+trend*(rows[-1]['age']+i) for i in (1,2,3)]
+        s['comparison'] = dict(
+            **{k: aggregate(k) for k in ('rate','raw','stable','clear','initial','total','retention','count','span')},
+            rivals=len(contrasts), laps=len(rows), known=sum(r['near'] is not None for r in rows),
+            traffic=cost, lag=lag, flagged=sum(r['speed_flag'] for r in rows),
+            traps=sum(bool(r.get('speed_st')) for r in rows), forecast=forecast,
+            warmup=slope([r for r in rows if r['age'] <= 5]), late=late,
+            acceleration=late-early if late is not None else None, cliff=cliff,
+            observed=slope(rows,'time'), start=median(r['time'] for r in rows[:3]))
+
+
 def tyre_age_slope(points):
     """Robust within-stint seconds gained/lost per additional tyre-age lap."""
     if len(points) < 3 or max(x for x, _ in points)-min(x for x, _ in points) < 2:
@@ -1659,6 +1765,8 @@ def analyze(data, traffic=2):
                 })
             team['tyre_age_stints'] = observed
 
+        tyre_comparisons(teams, samples['dry'], gaps, session_year)
+
         # Field-relative tyre trend from all cars' clean-air laps together.
         clear_stints = [{'driver': s['driver'], 'stint': s['stint'], 'compound': s['compound'],
                          'points': (s.get('clean_air') or {}).get('points') or []}
@@ -1675,7 +1783,7 @@ def analyze(data, traffic=2):
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery' if qualifying else 'car-performance-v14-matched-pace', 'analysis_revision': 15 if qualifying else 18, **({'tyre_history': history} if not qualifying else {}), 'race_conditions': None if qualifying else conditions,
+            'method': 'car-performance-v13-supported-recovery' if qualifying else 'car-performance-v14-matched-pace', 'analysis_revision': 15 if qualifying else 19, **({'tyre_history': history} if not qualifying else {}), 'race_conditions': None if qualifying else conditions,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
             'eligible_laps': len(valid) if qualifying else conditions['clear_laps']}

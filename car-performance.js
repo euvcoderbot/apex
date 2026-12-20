@@ -89,7 +89,7 @@ let context=null;
 let calendarReady=null,restoringUrl=false,restoringView=false;
 let refreshPerformance=false,refreshedPaths=new Set();
 let tyreView='OVERALL';
-let tyreMetric='age'; // 'age' | 'relative' | 'stint'
+let tyreMetric='matched'; // 'age' | 'relative' | 'stint'
 let tyreSubject='team'; // 'team' | 'driver'
 let pitSubject='team'; // 'team' | 'driver'
 let pitMeasure='stop'; // 'stop' | 'lane'
@@ -1270,7 +1270,7 @@ function tyreAgeView(teams) {
   const scenarios=finite(observed)?[.03,.06,.09].map(rate=>({rate,slope:observed+rate})):[];
   const fuelSensitivity=scenarios.length?{observed,scenarios,steady:curveFit(selectedFit)&&!selectedFit.local_trend,
     changesSign:scenarios[0].slope < -1e-10 && scenarios.at(-1).slope > 1e-10}:null;
-  return {compound:{choices,value:tyreView,overallLabel:'All C grades'},correction:tyreCorrection,
+  return {comparison:selectedRun?.stint?.comparison,compound:{choices,value:tyreView,overallLabel:'All C grades'},correction:tyreCorrection,
     correctionText:tyreCorrection==='fuel'?'Assumes 0.060 s/lap fuel gain; not measured fuel or isolated tyre degradation.':'Observed lap-time change includes fuel burn and track conditions.',
     note:`The number is the change in lap time for each additional lap on the tyre: +0.050 s/lap means a 0.500-second loss over ten tyre-age steps if the trend continues. Each driver's stint is fitted separately over its observed ages; pit, wet and neutralised laps are excluded. Runs are split at SC/VSC/red flags and unusual laps are screened around the fitted trend. ${tyreLapMode==='clear'?'Clean air requires more than 2 seconds to the car ahead at timing checkpoints.':'All usable laps includes traffic and race management.'} ${tyreCorrection==='fuel'?`The rate adds an assumed ${tyreFuelRate.toFixed(3)} s per race lap for fuel burn. This fixed sensitivity assumption is not a measured fuel load or a calibrated value for any season.`:'Observed rates include the benefit of burning fuel.'} ${tyreWeighting==='balanced'?'Median stints describe each driver, then both drivers receive equal weight within each GP and C grade.':'Stints receive weight proportional to their usable laps within each GP and C grade.'} Each GP receives equal weight in the season summary. Overall averages only the C grades observed in each GP, so differing compound and circuit coverage can affect comparisons. Track evolution, temperature, driving targets and energy management can still influence these estimates.`,
     quality:`${tyreConditionMode==='screened'?'Wet/transition context and rapid field-wide improvement are excluded from the ranking; all fitted runs remain inspectable.':'Diagnostic: all statistically supported pace trends are included, even in changing conditions.'} This measures observed pace change, not physical tyre wear. ${typeof tyreFitMode!=='undefined'&&tyreFitMode==='curve'?'Runs with ten usable laps use the middle age range of a locally corrected curve. Each point uses the five closest tyre ages. Shorter runs use the fitted slope. Phase estimates appear below.':'The headline summarizes the entire observed age span; nonlinear phases remain evidence.'}`,
@@ -1301,8 +1301,64 @@ function tyreAgeView(teams) {
     auditOpen:!!tyreRunKey};
 }
 
+function tyreComparisonRows(teams, grade, season, field='rate') {
+  const group=(rows,key)=>Object.values(Object.groupBy(rows,key));
+  const mid=values=>{
+    const v=values.filter(Number.isFinite).sort((a,b)=>a-b);
+    return v.length?(v[(v.length-1)>>1]+v[v.length>>1])/2:null;
+  };
+  const average=values=>values.reduce((a,b)=>a+b,0)/values.length;
+  const rows=teams.map(team=>{
+    const runs=team.tyreAgeStints.filter(s=>s.comparison && Number.isFinite(s.comparison[field])
+      && (grade==='OVERALL'||s.compound_grade===grade));
+    const events={};
+    for(const gp of group(runs,s=>s.event)){
+      const compounds=group(gp,s=>s.compound).map(c=>average(group(c,s=>s.driver).map(d=>
+        mid(group(d,s=>s.stint).map(st=>mid(st.map(s=>s.comparison[field])))))));
+      events[gp[0].event]=average(compounds);
+    }
+    const values=Object.values(events);
+    const score=values.length>=(season?5:1)?mid(values):null;
+    return {team,events,score,n:values.length,runs:runs.length,
+      laps:runs.reduce((n,s)=>n+s.comparison.laps,0),range:null,rank:null};
+  });
+  const active=rows.filter(r=>r.score!==null);
+  if(season && active.length>1){
+    // Re-draw the same calendar for every team, preserving paired observations.
+    const gps=[...new Set(active.flatMap(r=>Object.keys(r.events)))].sort();
+    let seed=312;
+    const draws=active.map(()=>[]);
+    for(let i=0;i<1000;i++){
+      const sample=gps.map(()=>gps[Math.floor(((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)*gps.length)]);
+      const scores=active.map(r=>mid(sample.map(g=>r.events[g])));
+      scores.forEach((v,j)=>{if(v!==null)draws[j].push([v,1+scores.filter(x=>x!==null&&x<v).length]);});
+    }
+    active.forEach((r,i)=>{
+      const bounds=k=>{
+        const v=draws[i].map(d=>d[k]).sort((a,b)=>a-b);
+        return [.05,.95].map(p=>v[Math.floor(p*v.length)]);
+      };
+      r.range=bounds(0);
+      r.rank=bounds(1);
+    });
+  }
+  return rows.sort((a,b)=>(a.score??Infinity)-(b.score??Infinity));
+}
+
 function renderRace(teams) {
   // Rendered by src/views/TyresView.tsx; data-tyre-* buttons and selects are handled below.
+  if(tyreMetric==='matched'){
+    const grades=[...new Set(teams.flatMap(t=>t.tyreAgeStints.map(s=>s.compound_grade)).filter(Boolean))].sort();
+    const choices=['OVERALL',...grades];
+    if(!choices.includes(tyreView))tyreView='OVERALL';
+    const season=context.scope==='season' && events.filter(e=>e.R).length>=5;
+    const rows=tyreComparisonRows(teams,tyreView,season);
+    const alternative=field=>new Map(tyreComparisonRows(teams,tyreView,season,field).map(r=>[r.team.team,r.score]));
+    const raw=alternative('raw'),clear=alternative('clear'),stable=alternative('stable');
+    return reactView('tyres',{metric:'matched',subject:tyreSubject,season,energy:context.year>=2026,
+      compound:{choices,value:tyreView,overallLabel:'All compounds'},
+      rows:rows.map(r=>({...r,raw:raw.get(r.team.team),clear:clear.get(r.team.team),stable:stable.get(r.team.team)}))});
+  }
   if(tyreMetric!=='relative'){
     const view=tyreAgeView(teams);
     const chartFor=subject=>{if(subject===tyreSubject)return view.chart;const shown=tyreSubject;tyreSubject=subject;try{return tyreAgeView(teams).chart;}finally{tyreSubject=shown;}};
