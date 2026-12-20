@@ -113,3 +113,15 @@ dark/light, before and after, plus ten states at ten further widths) are produce
   exercised.
 - Data-dependent states were reviewed with the repository's fixtures (Bahrain 2026 qualifying, three Grands Prix for Car
   performance, the 2026 Season snapshot); seasons and sessions outside them were not rendered.
+
+## 7. Follow-up: data-only Car performance, overview Home (branch `redesign/cleanup-2`)
+
+| # | Where | Change | Check |
+| --- | --- | --- | --- |
+| 21 | Car performance · every report | Data only: no fold-out sections (Compare two entrants, values tables, pace checks, matched corner exits, straight-line evidence, FIA energy limits, brake onset, GP-relative service times, relative tyre trends, corner gap matrix, measurement limits) and no explanatory sentences (chart keys such as "Dot = estimate · Line = 90% range", coverage, fuel-model and exclusion notes, matched-band notes, sources line). Loading, no-data and failure statuses stay. A row's range and evidence stay in its tooltip and accessible description. | screenshots, text inventory |
+| 22 | Car performance · ranked rows | The 1 px tick at the start of every row's track and the separator line under every fifth row are gone (also under every fifth row of Session's driver summary). | screenshot, live inspection |
+| 23 | Car performance · Starts | The Safety-car releases mode is removed; the report is "Starts". The 25–100 m column appears only when a launch reaches both marks (it read "—" for every driver). | screenshot |
+| 24 | Car performance · Development trend | Rounds without data no longer leave blank bands with broken lines (R12, R13 and R20 in 2026): observed rounds are evenly spaced and each team's line runs across a round it has no value for, with no value invented. | live inspection, `test-react-views` |
+| 25 | Car performance · toolbar | The Races group sat 9 px above Analyse and On this page (it stretched to the row with its header at the top); it is centred, and Change is 28 px like the other controls. | measured centre lines |
+| 26 | Home | An overview in three parts: last race (summary, classification, both championships), next race, season (round winners, points chart at full width). Removed: rolling race pace, and the weekend card's qualifying, facts, links and data panel, which repeated the last race. | screenshot |
+| 27 | Season · Calendar | The Testing view is removed (pre-season days are sessions in Session analysis); an old Testing link opens the calendar. | `e2e/testing-days.spec.mjs` |

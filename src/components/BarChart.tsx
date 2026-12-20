@@ -68,7 +68,7 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
   const explanations = useExplanations();
   const {title = '', subtitle = '', valueKey = 'value', labelKey = 'team', colorKey = 'color', unit = '%', digits = 3,
     signedValue = true, preserveSignedValues = false, perLapSeconds = null,
-    evidenceSummary} = options;
+    } = options;
   // A long unit ('% of lap') is said once, under the title; each value carries only its short form ('%').
   const shortUnit = unit.replace(/ of .*$/, ''), unitNote = shortUnit !== unit ? unit : '';
   const evidence = evidenceNote(rows || []);
@@ -85,7 +85,6 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
   ));
   if (!valid.length) return missing.length ? (
     <div className="performance-chart-card"><h4 className="perf-chart-heading">{title}</h4>
-      {evidenceSummary ? <p className="performance-quality-status" data-inline-evidence="">{evidenceSummary}</p> : null}
       <div className="performance-bars">{unranked}</div></div>
   ) : null;
 
@@ -104,9 +103,8 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
           {subtitle || unitNote ? <span className="perf-chart-sub">{subtitle || unitNote}</span> : null}
         </div></div>
       ) : null}
-      {evidenceSummary ? <p className="performance-quality-status" data-inline-evidence="">{evidenceSummary}</p> : null}
-      {ranges.size > 0 && <div className="perf-range-key">Dot = estimate · Line = 90% range{ends.some(([a, b]) => a < lo || b > hi) ? ' · Arrow = extends beyond scale' : ''}</div>}
-      {rows.some(r => r.coverageLabel) && new Set(valid.map(r => r.evidenceLabel)).size > 1 ? <p className="performance-quality-status">GP coverage differs between entrants. These are averages over each entrant’s available GPs, not a comparison over identical races.</p> : null}
+      {/* Data only: no key ("Dot = estimate · Line = 90% range"), coverage or evidence sentences above the rows. The
+          range and evidence of each row stay in its tooltip and accessible description. */}
       <div className="performance-bars" data-intervals={ranges.size ? 'true' : undefined}>
         {valid.map((r, i) => {
           const value = r.chart, plotted = visibleBarValue(value, digits), position = ((plotted - lo) / span) * 100;

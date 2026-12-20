@@ -76,7 +76,7 @@ await run('Session views', 'session-loaded', async page => {
 });
 
 await run('Car performance tabs and history', 'cars-pace', async page => {
-  const tabs = ['Cornering', 'Straight line', 'Braking', 'Pit stops', 'Tyre trend', 'Development trend', 'Finishes & retirements', 'Starts & restarts', 'Pace'];
+  const tabs = ['Cornering', 'Straight line', 'Braking', 'Pit stops', 'Tyre trend', 'Development trend', 'Finishes & retirements', 'Starts', 'Pace'];
   for (const t of tabs) {
     const tab = page.locator('.performance-toolbar .performance-mode button').filter({hasText: t}).first();
     if (await tab.isVisible()) await tab.click();

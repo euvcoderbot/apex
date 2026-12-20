@@ -3,19 +3,6 @@ import {isolate} from './helpers.mjs';
 
 test.beforeEach(async ({page})=>{ await isolate(page); });
 
-test('Testing keeps one row per stint and both hourly series',async({page})=>{
-  await page.goto('/apex/season/schedule?year=2026&part=testing');
-  const table=page.locator('.season-testing-table[aria-label="Long runs"]');
-  await expect(table).toBeVisible();
-  const count=await table.locator('tbody tr').count();
-  await page.getByRole('button',{name:'Stint view'}).click();
-  await expect(page.locator('.test-stint')).toHaveCount(count);
-  await expect(table).toBeHidden();
-  await page.getByRole('button',{name:'Table view'}).click();
-  await expect(table).toBeVisible();
-  await expect(page.locator('.test-trends svg')).toHaveCount(2);
-});
-
 test('zone selections work from both the table and the map',async({page})=>{
   await page.goto('/apex/season/tracks?year=2026&track=Mexico+City+Grand+Prix');
   const chips=page.locator('button[data-zone-pick]');

@@ -23,7 +23,7 @@ async function open(page, category = 'pace') {
   return errors;
 }
 
-test('a saved expanded batch uses the same lap selection and exposes lap evidence', async ({page})=>{
+test('a saved expanded batch uses the same lap selection', async ({page})=>{
   await isolate(page);
   await replayFixture(page);
   const fixture=JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/car-performance.json.gz',import.meta.url))));
@@ -49,12 +49,9 @@ test('a saved expanded batch uses the same lap selection and exposes lap evidenc
   const {round}=fixture['/api/events?year=2026'].find(event=>event.name===gp);
   await page.goto(`/apex/cars/braking?year=2026&scope=tracks&races=${round}&run=1`);
   const panel=page.locator('#performanceMetricPanel');
-  // The lap-sample note is evidence: it shows with the explanations (skins.css hides inline evidence without them).
-  await page.getByRole('button',{name:'Show explanations'}).click();
-  await expect(panel.getByText(/Expanded lap sample/)).toBeVisible();
-  await panel.getByText(/Values by GP/).click();
-  await expect(panel.getByRole('columnheader',{name:/Lap evidence/})).toBeVisible();
-  await expect(panel.getByText('2 laps',{exact:true}).first()).toBeVisible();
+  // Car performance is data only (no lap-sample note or evidence tables): the saved batch is what the ranked rows use.
+  await expect(panel.locator('.performance-bar-row:not(.is-unranked)').first()).toBeVisible();
+  await expect(panel.getByText(/Expanded lap sample|Values by GP/)).toBeHidden();
 });
 
 test.describe('Car performance with real data', () => {

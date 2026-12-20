@@ -1892,6 +1892,11 @@
 :root[data-skin="linear"] .app-sidebar #performanceTrackTray { flex: 1 0 100%; padding: 10px 0 2px; margin: 8px 0 0; border: 0; border-top: 1px solid var(--lin-hairline); border-radius: 0; background: transparent; box-shadow: none; }
 :root[data-skin="linear"] .app-sidebar #performanceTrackTray.is-collapsed { flex: 0 1 auto; padding: 0; margin: 0 0 0 auto; border: 0; }
 :root[data-skin="linear"] .app-sidebar #performanceTrackTray.is-collapsed .track-tray-header { margin: 0; }
+/* The collapsed Races group sits on the toolbar's centre line with Analyse and On this page (it stretched to the row and
+   kept its header at the top, 9 px above them), and its Change button has the toolbar's 28 px height. */
+:root[data-skin="linear"] .app-sidebar #performanceTrackTray.is-collapsed { align-self: center; display: flex; align-items: center; }
+:root[data-skin="linear"] .app-sidebar #performanceTrackTray .track-selection-title { align-items: center; }
+:root[data-skin="linear"] .app-sidebar #performanceTrackToggle { height: 28px; min-height: 28px; }
 :root[data-skin="linear"] .app-sidebar #performanceTrackTray.is-collapsed :is(.track-tray-actions, #performanceTrackChoices) { display: none; }
 @media (max-width: 760px) {
   :root[data-skin="linear"] .app-sidebar #performanceTrackTray.is-collapsed { flex: 1 1 100%; margin: 4px 0 0; }
@@ -2164,9 +2169,6 @@
 :root[data-skin="linear"] .performance-bar-range[data-high]::after { transform: rotate(225deg); }
 :root[data-skin="linear"] .performance-bar-track .performance-bar-range { border-color: var(--ui-label); }
 :root[data-skin="linear"] :is(.performance-bar, .performance-tyre-age-bar)[data-dir="neg"]::after { right: auto; left: -4px; }
-:root[data-skin="linear"] .performance-bar-track:not(:has(.performance-zero))::before {
-  content: ""; position: absolute; left: 0; top: -4px; bottom: -4px; width: 1px; background: var(--lin-hairline);
-}
 :root[data-skin="linear"] .performance-tyre-age-bar { top: 0; bottom: auto; }
 :root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) {
   /* One line per entrant: name, bar, value (Linear's ranked rows), the bar centred on the name's line. */
@@ -2238,6 +2240,12 @@
 :root[data-skin="linear"] .performance-table tbody td { color: var(--ui-label); font: 450 12px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] .performance-table tbody tr:hover { background: var(--lin-nav-hover); }
 
+/* Car performance shows data only: charts, ranked bars and tables. Fold-out sections (evidence and audit tables, values
+   tables, corner gap matrices, matched-band notes) and explanatory sentences are not drawn; only a status (loading, no
+   data, failed) is text. A values table a report opens by itself because it has no chart is shown without its fold title.
+   Each row's range and evidence stay in its tooltip and accessible description. */
+:root[data-skin="linear"] #carPerformance :is(details.performance-table-fold:not([open]), details.performance-run-inspector, details.performance-evidence, details.turn-matrix, .subject-band-empty, .performance-source-line, .team-profile-missing, .performance-quality-status:not([role="status"]), .perf-range-key) { display: none; }
+:root[data-skin="linear"] #carPerformance details.performance-table-fold[open] > summary { display: none; }
 /* Ultra-wide windows: Season and Car performance read as tables, ranked bars and cards, which only spread apart past about
    2200 px (at 3440 px a five-column results table ran 1000 px wide with its values a hand-span apart). Their header and
    content keep one centred 2200 px measure; Session analysis and Live keep the full width for traces and the tower. */
@@ -2574,7 +2582,6 @@
 :root[data-skin="linear"] #carPerformance .dashboard-card .dashboard-card { padding: 16px; border-radius: 10px; background: var(--lin-card); box-shadow: inset 0 0 0 1px var(--lin-card-border); }
 :root[data-skin="linear"] #carPerformance .dashboard-card .dashboard-card :is(h2, h3, .card-title) { margin-top: 0; }
 :root[data-skin="linear"] #carPerformance .performance-chart-card { padding: 14px; }
-:root[data-skin="linear"] #performanceMetricPanel .performance-bars > .performance-bar-row:nth-child(5n):not(:last-child, .is-linked) { box-shadow: inset 0 -1px var(--lin-hairline); }
 :root[data-skin="linear"] #performanceMetricPanel .perf-chart-title-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 :root[data-skin="linear"] #performanceMetricPanel .perf-chart-sub { color: var(--ui-tertiary); font: 450 12px/1.4 var(--ui-font); }
 :root[data-skin="linear"] #performanceMetricPanel .performance-bar-val { font-variant-numeric: tabular-nums; }
@@ -3093,7 +3100,6 @@
 :root[data-skin="linear"] .session-summary-table :is(th, td).num { text-align: center; }
 :root[data-skin="linear"] .session-summary-table td { height: 36px; box-sizing: border-box; padding: 0 6px; white-space: nowrap; color: var(--ui-secondary); }
 :root[data-skin="linear"] .session-summary-table thead th { padding-inline: 6px; border-bottom: 1px solid var(--lin-hairline); }
-:root[data-skin="linear"] .session-summary-table tbody tr:nth-child(5n):not(:last-child) > * { border-bottom: 1px solid var(--lin-hairline); }
 :root[data-skin="linear"] .session-summary-table tbody tr:is(:hover,:focus-within) > :not(.is-best) { background: color-mix(in srgb, var(--ui-label) 6%, var(--ui-panel)); }
 :root[data-skin="linear"] .session-summary-table .sort-mark { margin-inline-start: 3px; color: var(--ui-accent); }
 :root[data-skin="linear"] .session-summary-table th:not([aria-sort]) .sort-mark { color: var(--ui-tertiary); opacity: .65; }

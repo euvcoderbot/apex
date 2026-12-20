@@ -114,13 +114,16 @@ test('pit stops view draws the measured sample, never a zero for a missing stop'
   assert.match(html, /is-unranked/);
 });
 
-test('development chart shows real rounds and never joins unobserved gaps', () => {
+test('development chart spaces observed rounds evenly and joins a line across a missing round', () => {
   const html = render(views.TrendChart, {lo: 16, hi: 18, ceiling: 1, series: [{key: 'Example', label: 'Example', teamColor: '#123456',
     points: [{round: 16, pace: 1, event: 'A'}, {round: 18, pace: .5, event: 'B'}]}]});
   assert.equal((html.match(/<circle/g) || []).length, 2);
   assert.match(html, /common scale across teams/);
-  assert.doesNotMatch(html, /data-trend-segment/, 'round 17 is missing: the line breaks');
+  // Round 17 has no value: it takes no column (no blank band) and the line runs from 16 to 18; no point is invented.
+  assert.equal((html.match(/data-trend-segment/g) || []).length, 1, 'one segment joins rounds 16 and 18');
+  assert.match(html, /cx="7%"/);
   assert.match(html, /cx="96%"/, 'the chart uses the available width without stretching markers');
+  assert.doesNotMatch(html, />R17</, 'no axis label for a round without data');
 });
 
 test('development view: single-GP explanation, ranking switch and coverage', () => {
