@@ -787,6 +787,39 @@ class TestConditions(unittest.TestCase):
         self.assertEqual(curve['age_span'],[4,10])
 
 
+class RaceSupportTests(unittest.TestCase):
+    def test_old_tyre_and_short_sample_are_not_ranked(self):
+        from performance import fit_race_view
+        rows=[lap(d,d,lap=i,age=i+(23 if d=='D' else 0),time=90+.1*j+.02*i)
+              for j,d in enumerate('ABCDE') for i in range(3,11 if d=='E' else 18)]
+        gaps={(r['driver'],r['lap']):5 for r in rows}
+        v=fit_race_view(rows,gaps,dict(sensitivity_exclusions=[]),'ABCDE',2)
+        self.assertEqual(v['A']['pace'],0)
+        self.assertIsNone(v['D']['pace'])
+        self.assertIsNone(v['E']['pace'])
+        self.assertFalse(v['E']['race_drivers'])
+        self.assertEqual(v['D']['pace_checks']['matched_age_laps']['D'],0)
+        self.assertTrue(v['E']['pace_diagnostics'])
+
+    def test_overlap_must_survive_exclusions(self):
+        from performance import supported_pace
+        rows=[lap(d,d,lap=i,age=i,time=90+.02*i)
+              for d in 'ABC' for i in range(3,17)]
+        # Within-team matches and a short rival cannot qualify a teammate.
+        rows.extend(lap(d,'Delta' if d!='F' else 'Other',lap=i,age=i,time=90,
+                        compound='HARD') for d in 'DEF' for i in range(3,10 if d=='F' else 17))
+        v,info,matched=supported_pace(rows)
+        self.assertEqual(set(v),set('ABC'))
+        self.assertEqual(matched['D'],0)
+        self.assertEqual(info['A']['matched_age_laps'],14)
+
+    def test_one_lap_with_many_rivals_counts_once(self):
+        from performance import supported_pace
+        rows=[lap(d,d,lap=i,age=i if d!='D' or i==3 else i+20,time=90+.02*i)
+              for d in 'ABCD' for i in range(3,17)]
+        self.assertEqual(supported_pace(rows)[2]['D'],1)
+
+
 class ReviewedTyres(unittest.TestCase):
     def test_season_rules(self):
         from tyre_history import screen

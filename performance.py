@@ -594,19 +594,22 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
     weights = np.ones(len(selected))
     converged = False
     previous = None
-    for iteration in range(60):
+    for iteration in range(200 if model=='ridge' else 60):
         root = np.sqrt(weights)
         design, response = matrix*root[:, None], target*root
         if model == 'ridge':
             # Light penalty on age columns only. Rank checks use unpenalized data.
-            penalty = np.eye(matrix.shape[1])[-len(age_specs):]
+            age_start = len(drivers) + len(laps) + len(compounds) - 2
+            penalty = np.eye(matrix.shape[1])[age_start:age_start+len(age_specs)]
             design = np.vstack([design,penalty])
             response = np.r_[response,np.zeros(len(penalty))]
         solution = np.linalg.lstsq(design, response, rcond=None)[0]
         residual = target-matrix@solution
         scale = max(.05, 1.4826*float(np.median(np.abs(residual-np.median(residual)))))
         weights = np.minimum(1, 1.5*scale/np.maximum(np.abs(residual), 1e-9))
-        if previous is not None and np.max(np.abs(matrix@(solution-previous))) < 1e-7:
+        # Give slow robust fits more iterations before rejecting an entire cohort.
+        tolerance = 1e-6 if iteration >= 60 else 1e-7
+        if previous is not None and np.max(np.abs(matrix@(solution-previous))) < tolerance:
             converged = True
             break
         previous = solution.copy()
@@ -623,8 +626,7 @@ def race_estimates(valid, diagnostics=True, model='nonlinear', minimum_laps=10, 
     deletion = defaultdict(list)
     if diagnostics:
         runs = Counter((r['driver'], r.get('stint')) for r in selected)
-        reference_runs = [run for run in runs if run[0]==drivers[anchor]]
-        for run in dict.fromkeys(reference_runs + [key for key,_ in runs.most_common(3)]):
+        for run in runs:
             remaining = [r for r in selected if (r['driver'], r.get('stint')) != run]
             alternative, _ = race_estimates(remaining, diagnostics=False, model=model,
                                             minimum_laps=minimum_laps, traffic_adjusted=traffic_adjusted)
@@ -863,6 +865,44 @@ def pace_samples(rows, conditions):
             'all':green}
 
 
+def supported_pace(rows, diagnostics=False, model='ridge'):
+    """Require repeated cross-team comparisons before fitting a ranked pace.
+
+    Count distinct race laps, not the number of cars in a train. Recheck
+    after exclusions so a disconnected or unsupported driver cannot be the
+    sole support for another. Retain unmatched laps of supported drivers for
+    the shared robust fit, including information on longer stints.
+    """
+    known = [r for r in rows if r.get('age') is not None]
+    counts = Counter(r['driver'] for r in known)
+    cohort = {d for d,n in counts.items() if n >= 10}
+    matched = {}
+    while len(cohort) >= 3:
+        selected = [r for r in known if r['driver'] in cohort]
+        cells = defaultdict(list)
+        for r in selected:
+            cells[r['lap'], r['compound']].append(r)
+        overlap = defaultdict(set)
+        for cell in cells.values():
+            for r in cell:
+                if any(q['team'] != r['team'] and abs(q['age']-r['age']) <= 3 for q in cell):
+                    overlap[r['driver']].add(r['lap'])
+        matched.update({d: len(overlap[d]) for d in cohort})
+        keep = {d for d in cohort if matched[d] >= 3}
+        if keep != cohort:
+            cohort = keep
+            continue
+        estimates, info = race_estimates(selected, diagnostics=diagnostics, model=model)
+        keep = {d for d in estimates if info[d]['practical_stability']}
+        if keep != cohort:
+            cohort = keep
+            continue
+        for d in estimates:
+            info[d]['matched_age_laps'] = matched[d]
+        return estimates, info, matched
+    return {}, {}, matched
+
+
 def fit_race_view(candidates, gaps, conditions, names, traffic):
     teams = {name:{} for name in names}
     valid = [r for r in candidates if gaps.get((r['driver'],r['lap'])) is not None
@@ -871,19 +911,14 @@ def fit_race_view(candidates, gaps, conditions, names, traffic):
 
     # Multi-threshold traffic sensitivity (Loose 1.5s, Standard 2.0s, Strict 2.5s)
     traffic_sensitivities = {}
+    matched = {}
     for t_thresh in (1.5, 2.0, 2.5):
         t_valid = [r for r in candidates if gaps.get((r['driver'], r['lap'])) is not None
                    and gaps[(r['driver'], r['lap'])] > t_thresh]
-        if t_valid:
-            try:
-                t_est, t_support = race_estimates(t_valid, diagnostics=t_thresh == 2.0)
-                if t_thresh == 2.0:
-                    support = t_support
-                traffic_sensitivities[t_thresh] = t_est
-            except Exception:
-                traffic_sensitivities[t_thresh] = {}
-        else:
-            traffic_sensitivities[t_thresh] = {}
+        t_est, t_support, matches = supported_pace(t_valid, diagnostics=t_thresh == 2.0)
+        if t_thresh == 2.0:
+            support, matched = t_support, matches
+        traffic_sensitivities[t_thresh] = t_est
 
     # Rebase each sensitivity threshold so the fastest driver is 0.00%
     for th, t_est in traffic_sensitivities.items():
@@ -900,11 +935,12 @@ def fit_race_view(candidates, gaps, conditions, names, traffic):
     # The 1.5s and 2.5s models are diagnostics only.
     std_estimates = traffic_sensitivities.get(2.0, {})
     recovered_estimates, recovered_support, estimate_basis = recover_race_estimates(candidates, gaps, std_estimates, support)
-    linear_estimates,linear_support = race_estimates(valid,diagnostics=False,model='linear') if valid else ({},{})
+    ranked = [r for r in valid if r['driver'] in std_estimates]
+    linear_estimates,linear_support = race_estimates(ranked,diagnostics=False,model='linear')
+    unpenalized = race_estimates(ranked, diagnostics=False)[0]
     strict = [r for r in valid if r['lap'] not in conditions['sensitivity_exclusions']]
-    stable = race_estimates(strict, diagnostics=False)[0] if len(strict)!=len(valid) else std_estimates
-    ridge = race_estimates(valid, diagnostics=False, model='ridge')[0] if valid else {}
-    variants = {'linear':linear_estimates,'regularized':ridge,'undisrupted':stable}
+    stable = supported_pace(strict)[0] if len(strict)!=len(valid) else std_estimates
+    variants = {'linear':linear_estimates,'regularized':std_estimates,'unpenalized':unpenalized,'undisrupted':stable}
     def winner(values):
         return driver_team.get(min(values,key=values.get)) if values else None
     leaders = {key:winner(v) for key,v in dict(variants, headline=std_estimates).items()}
@@ -938,12 +974,8 @@ def fit_race_view(candidates, gaps, conditions, names, traffic):
         fastest_driver = None
         if team_drivers:
             drivers_with_20 = [(d, std_estimates[d]) for d in team_drivers if d in std_estimates]
-            fallback = [d for d in team_drivers if d in recovered_estimates and
-                        not recovered_support.get(d,{}).get('clear_air_extrapolation')]
-            direct = [d for d in fallback if estimate_basis.get(d)=='sparse-clear-air']
-            choices = drivers_with_20 or [(d,recovered_estimates[d]) for d in (direct or fallback)]
-            if choices:
-                fastest_driver = min(choices, key=lambda x: x[1])[0]
+            if drivers_with_20:
+                fastest_driver = min(drivers_with_20, key=lambda x: x[1])[0]
 
         # Determine sample counts for headline driver
         basis = estimate_basis.get(fastest_driver, 'unavailable')
@@ -974,13 +1006,17 @@ def fit_race_view(candidates, gaps, conditions, names, traffic):
                   if fastest_driver in v and anchor in v]
         paired.extend(details.get('leave_stint_out_range') or [])
         flags = []
+        if not fastest_driver and team_drivers:
+            flags.append('insufficient comparable laps')
         if details.get('stints') == 1: flags.append('single stint')
         if changed: flags.append('leader changes')
         if fragile: flags.append('single-stint reference')
         if fallback_used: flags.append(basis)
         if details.get('practical_stability') is False: flags.append('unstable contrast')
         if headline_pace is not None and fastest_driver not in stable: flags.append('limited stable laps')
-        team['pace_checks'] = dict(**comparisons, leaders=leaders, flags=flags, anchor=anchor,
+        if paired and max(paired)-min(paired) >= .5:
+            flags.append('sensitive contrast')
+        team['pace_checks'] = dict(**comparisons, matched_age_laps={d:matched.get(d) for d in team_drivers}, leaders=leaders, flags=flags, anchor=anchor,
             stint_range=details.get('leave_stint_out_range'),
             contrast_range=[min(paired),max(paired)] if len(paired)>=2 and fastest_driver!=anchor else None)
         provisional = provisional or bool(flags)
@@ -1001,7 +1037,14 @@ def fit_race_view(candidates, gaps, conditions, names, traffic):
         team['race_model_diagnostics'] = recovered_support.get(fastest_driver, {})
         if fastest_driver and not recovered_support.get(fastest_driver, {}).get('practical_stability', True):
             team['provisional'] = True
-        eligible_drivers = [(d, recovered_estimates[d]) for d in team_drivers if d in recovered_estimates and not recovered_support.get(d,{}).get('clear_air_extrapolation')]
+        # Keep conditional fits inspectable without feeding GP or season rankings.
+        team['pace_diagnostics'] = [
+            dict(driver=d, pace=recovered_estimates[d], samples=recovered_support[d]['samples'],
+                 matched_age_laps=matched.get(d), estimate_basis=estimate_basis[d],
+                 reason='limited tyre overlap' if matched.get(d, 3)<3 else 'provisional fit')
+            for d in team_drivers if d in recovered_estimates and d not in std_estimates
+            and not recovered_support[d].get('clear_air_extrapolation')]
+        eligible_drivers = [(d, std_estimates[d]) for d in team_drivers if d in std_estimates]
         team['race_drivers'] = [
             {
                 'driver': d,
@@ -1632,7 +1675,7 @@ def analyze(data, traffic=2):
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15 if qualifying else 17, **({'tyre_history': history} if not qualifying else {}), 'race_conditions': None if qualifying else conditions,
+            'method': 'car-performance-v13-supported-recovery' if qualifying else 'car-performance-v14-matched-pace', 'analysis_revision': 15 if qualifying else 18, **({'tyre_history': history} if not qualifying else {}), 'race_conditions': None if qualifying else conditions,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
             'eligible_laps': len(valid) if qualifying else conditions['clear_laps']}
