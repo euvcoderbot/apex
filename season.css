@@ -106,13 +106,6 @@ body.season-view #sessionSidebar, body.season-view #performanceSidebar { display
 .season-bar { display: flex; height: 8px; border-radius: 4px; background: var(--ui-well); overflow: hidden; }
 .season-bar i { display: block; height: 100%; }
 .season-table-wrap { overflow-x: auto; }
-.season-testing-table :is(th, td):first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--season-surface, var(--ui-panel));
-}
-.season-testing-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .season-table-frame { position: relative; min-width: 0; overflow: clip; }
 .season-table-frame::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 1px; pointer-events: none; }
 .season-table-frame.has-hidden-end::after { box-shadow: -3px 0 6px 2px color-mix(in srgb, var(--ui-label) 26%, transparent); }
@@ -1920,19 +1913,6 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 #seasonHub .season-standings tr.is-pinned > td:first-child { box-shadow: inset 2px 0 var(--ui-accent); }
 #seasonHub .season-chart .end-leader.is-quiet { opacity: .45; }
 
-#seasonHub .test-heading {display:grid;gap:8px;margin-block:12px}
-#seasonHub .test-heading .season-toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
-#seasonHub .test-pickers > * {min-width:0;max-width:100%}
-#seasonHub .test-mileage:not(.show-testing-details) .season-testing-table tr > :nth-child(n+6) {display:none}
-#seasonHub .test-stint {display:grid;grid-template-columns:72px 90px minmax(50px,1fr) 70px 86px 84px;align-items:center;gap:10px;min-height:34px;font-variant-numeric:tabular-nums}
-.test-stint > :nth-child(n+4) {text-align:right}
-.test-stint i {display:block;background:var(--ui-accent);border-radius:4px;height:6px}
-.test-trends {display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:8px;align-items:center;margin:10px auto 16px;max-width:800px;font-variant-numeric:tabular-nums}
-.test-trends small,.test-hours {display:block;color:var(--ui-tertiary);font-size:12px}
-.test-trends svg {width:100%;color:var(--ui-accent)}
-.test-trends svg:nth-of-type(2) {color:var(--ui-secondary)}
-.test-hours {position:relative;height:16px}
-.test-hours span {position:absolute;transform:translateX(-50%)}
 #seasonHub .season-h2h-split.is-tied i {background:var(--ui-tertiary)!important;opacity:.55}
 .tie-label {margin-left:6px;color:var(--ui-tertiary)}
 #seasonHub :is(.season-form,.season-grid) caption {color:var(--ui-tertiary);font-size:12px;text-align:left;padding:6px 0;white-space:normal}
@@ -1953,11 +1933,6 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 #seasonHub .season-track-map-wrap {position:relative}
 .zone-caption {position:absolute;right:8px;bottom:8px;background:var(--ui-selected);padding:4px 10px;border-radius:8px;pointer-events:none}
 @media(max-width:600px){
- #seasonHub .test-stint {grid-template-columns:1fr 1fr 1fr;gap:4px;padding:6px 0}
- #seasonHub .test-stint > :nth-child(3) {grid-column:1/-1;grid-row:3}
- #seasonHub .test-stint > :nth-child(4) {grid-area:1/3}
- #seasonHub .test-stint > :nth-child(5) {grid-area:2/1;text-align:left}
- #seasonHub .test-stint > :last-child {grid-area:2/2/3/4}
  #seasonHub .season-form .season-form-pace {width:70px}
  #seasonHub .season-form .season-form-bar {display:none}
  #seasonHub .season-form :is(td,th) {padding-inline:4px}
@@ -2054,6 +2029,10 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
   #seasonHub .home-table-card .season-table:not(.home-standings) .season-who strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 #seasonHub .home-progression { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: stretch; }
+#seasonHub .home-progression:not(:has(.home-glance)) { grid-template-columns: minmax(0, 1fr); }
+/* Under Home the weekend card is the season strip alone (the last race's qualifying, facts, links and data panel repeat
+   the overview above it). */
+#seasonHub .is-home-weekend > :is(.weekend-review-head, .weekend-review-body, .weekend-availability) { display: none; }
 #seasonHub .home-progression-chart:empty { display: none; }
 #seasonHub .home-progression-chart:empty + .home-glance { grid-column: 1 / -1; }
 #seasonHub .home-progression :is(.season-card, .home-glance-card) { margin: 0; height: 100%; box-sizing: border-box; }

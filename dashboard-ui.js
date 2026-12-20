@@ -8,7 +8,7 @@
     pits: ['05', 'Pit stops', 'Service speed, pit-lane time & consistency'],
     tyres: ['06', 'Tyre trend', 'How performance changes with tyre age'],
     trend: ['07', 'Development trend', 'Relative progress across observed rounds'],
-    starts: ['09', 'Starts & restarts', 'Observed standing launches and safety-car releases'],
+    starts: ['09', 'Starts', 'Observed standing launches'],
     results: ['08', 'Finishes & retirements', 'Race outcomes, finishes & retirement causes']
   };
   const escape = globalThis.ApexChartKit.escapeHtml;

@@ -31,31 +31,10 @@ test('testing weeks precede rounds and keep their own traces on the same day num
   await expect.poll(()=>page.evaluate(()=>loaded.filter(l=>l.origin?.week==='W2' && telemetryCache.has(telemetryKey(l))).length)).toBeGreaterThanOrEqual(2);
 });
 
-for(const width of [1440,390]) for(const theme of ['light','dark']){
-  test('testing coverage '+width+' '+theme,async({page})=>{
-    await isolate(page);
-    await page.setViewportSize({width,height:850});
-    await page.addInitScript(value=>localStorage.setItem('apex-theme',value),theme);
-    await page.goto('/apex/season/schedule?year=2026');
-    await page.getByRole('button',{name:'Testing',exact:true}).click();
-    await expect(page).toHaveURL(/part=testing/);
-    await page.getByRole('button',{name:'Power unit',exact:true}).click();
-    await expect(page.getByText('Running by power unit')).toBeVisible();
-    if(width===1440){
-      const icons=page.locator('[data-season-tab] svg path');
-      await expect(page.locator('[data-season-tab="testing"]')).toHaveCount(0);
-      expect(await icons.evaluateAll(paths=>paths.every(path=>path.getTotalLength()>0))).toBe(true);
-    }
-    await expect(page.locator('.season-testing-table')).toHaveCount(3);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    expect(await page.locator('.season-testing-table td').evaluateAll(cells=>cells.filter(c=>c.scrollWidth>c.clientWidth+1).length)).toBe(0);
-    await page.goto('/apex/season/testing?year=2018');
-    await expect(page.getByText(/Calendar only/)).toBeVisible();
-    await expect(page.locator('[aria-label="Testing weeks"] button')).toHaveCount(2);
-    await expect(page.locator('[aria-label="Testing days"] button')).toHaveCount(4);
-    await page.getByRole('button',{name:'Barcelona · Week 2'}).click();
-    await expect(page.locator('[aria-label="Testing days"] button').first()).toContainText('6 Mar');
-    await page.goto('/apex/season/testing?year=2027');
-    await expect(page.locator('[aria-label="Testing days"] button')).toHaveCount(4);
-  });
-}
+// The Calendar has no Testing view: a former link opens the calendar, without a Testing filter.
+test('a former Testing link opens the calendar',async({page})=>{
+  await isolate(page);
+  await page.goto('/apex/season/schedule?year=2026&part=testing');
+  await expect(page.locator('.season-view-pills button',{hasText:'Testing'})).toHaveCount(0);
+  await expect(page.locator('.season-view-pills [aria-pressed="true"]')).toHaveText('All');
+});

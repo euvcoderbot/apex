@@ -135,51 +135,6 @@ for (const width of [1440, 390]) test(`a Calendar round opens its results and st
   await expect(page).toHaveURL(/\/results\?year=2026&round=1/);
 });
 
-test('entrant comparison copies measurements from the selected field and keeps distinct entrants', async ({page}, info) => {
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await isolate(page); await replayFixture(page);
-  await page.goto('/apex/cars?year=2026&scope=tracks&races=16,17,18&run=1');
-  await waitForSettledPerformance(page);
-  const box = page.locator('.entrant-comparison');
-  await expect(box).toBeVisible();
-  const coverage = page.locator('.performance-round-coverage');
-  await expect(coverage).toBeHidden();
-  await page.locator('#explanationsToggle').click();
-  await coverage.locator('summary').click();
-  await expect(coverage.locator('li')).toHaveCount(3);
-  await expect(coverage.locator('li').filter({hasText:'Included'}).first()).toBeVisible();
-  // Evidence image of the open list. WebKit never reports this element "stable" for an element screenshot even after the
-  // panel has settled, so record how it moves across 30 frames (in the report) and capture the page region instead.
-  await coverage.scrollIntoViewIfNeeded();
-  const motion = await coverage.evaluate(node => new Promise(done => { const seen = []; const step = () => {
-    const b = node.getBoundingClientRect(); seen.push(`${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)}x${Math.round(b.height)}`);
-    if (seen.length < 30) requestAnimationFrame(step); else done([...new Set(seen)]); }; requestAnimationFrame(step); }));
-  info.annotations.push({type: 'coverage-box-per-frame', description: motion.join(' | ')});
-  if (motion.length > 1) console.log(`[${info.project.name}] coverage box moved across frames: ${motion.join(' | ')}`);
-  const region = await coverage.boundingBox();
-  expect(region?.width).toBeGreaterThan(0);
-  await page.screenshot({path: info.outputPath('measure-coverage.png'), clip: region});
-  await coverage.locator('summary').click();
-  await box.locator('summary').click();
-  const picks = box.locator('select');
-  const second = await picks.nth(1).inputValue();
-  await picks.first().selectOption(second, {force: true});
-  await expect(picks.nth(1)).not.toHaveValue(second);
-  await expect(box.locator('thead th').nth(1)).toHaveText(second);
-  const firstChart = page.locator('.performance-chart-card').filter({has: page.locator('.performance-bar-row')}).first();
-  await expect(firstChart.locator('.performance-quality-status')).toHaveText(/\d+ shared GPs/);
-  await expect(firstChart.locator('.performance-bar-row').first()).toHaveAttribute('title', /shared GP.*provisional/);
-  const fieldRow = firstChart.locator('.performance-bar-row').filter({has: page.getByText(second, {exact:true})}).first();
-  await expect(box.locator('tbody tr').first().locator('td').first()).toHaveText(await fieldRow.locator('.performance-bar-val').innerText());
-  await box.scrollIntoViewIfNeeded();
-  await page.screenshot({path:info.outputPath('entrant-comparison.png')});
-  await page.setViewportSize({width:390,height:900});
-  const profile = page.getByRole('region', {name:'Car strengths and weaknesses'});
-  await expect(profile.getByRole('cell', {name:/Qualifying: rank \d+ of \d+/}).first()).toBeVisible();
-  expect(await profile.getByRole('rowheader').first().evaluate(node => getComputedStyle(node).position)).toBe('sticky');
-  await profile.screenshot({path:info.outputPath('team-profile-phone.png')});
-});
-
 test.describe('phone investigation', () => {
   test.use({viewport:{width:390, height:844}});
   test('inspect tyre laps and follow a development round on a phone', async ({page}, info) => {

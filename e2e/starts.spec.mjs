@@ -35,8 +35,8 @@ for(const width of [390,1440])test('Las Vegas start coverage '+width,async({page
   await expect(distance).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await panel.screenshot({path:info.outputPath('standing.png')});
-  await panel.getByRole('button',{name:'Safety-car releases'}).click();
-  await expect(panel.getByText('No verified safety-car release measurements for this session.')).toBeVisible();
+  // Starts has no safety-car releases mode.
+  await expect(panel.getByRole('button',{name:'Safety-car releases'})).toHaveCount(0);
 });
 
 test('Mexico City shows long checkpoints and keeps partial coverage visible on phones',async({page})=>{
@@ -82,9 +82,7 @@ for(const width of [390,1440])for(const theme of ['dark','light']){
     await panel.getByRole('option',{name:/^RUS/}).click();
     await expect(panel.getByRole('group',{name:'Launch speed by distance for RUS'})).toBeVisible();
     await panel.screenshot({path:info.outputPath('standing.png')});
-    await panel.getByRole('button',{name:'Safety-car releases'}).click();
-    await expect(panel.getByRole('columnheader',{name:'At green'})).toBeVisible();
-    await panel.screenshot({path:info.outputPath('rolling.png')});
+    await expect(panel.getByRole('button',{name:'Safety-car releases'})).toHaveCount(0);
   });
 }
 

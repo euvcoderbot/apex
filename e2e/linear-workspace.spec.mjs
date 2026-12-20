@@ -12,17 +12,17 @@ for (const theme of ['dark','light']) {
     const pace = tabs.getByRole('tab',{name:'Pace',exact:true});
     const corners = tabs.getByRole('tab',{name:'Cornering',exact:true});
     await expect(pace).toHaveAttribute('aria-selected','true');
-    const evidence = page.locator('#performanceMetricPanel [data-inline-evidence]').first();
-    await expect(evidence).toBeAttached();
+    // Data only: no evidence sentences above the rows, with or without explanations.
+    const evidence = page.locator('#performanceMetricPanel [data-inline-evidence]:visible');
     await expect(pace).toHaveCSS('font-weight','600');
     await expect(corners).toHaveCSS('font-weight','500');
-    await expect(evidence).toBeHidden();
+    await expect(evidence).toHaveCount(0);
     await expect(page.locator('.performance-round-coverage')).toBeHidden();
     const ranked = page.locator('#performanceMetricPanel .performance-bar-row:not(.is-unranked)').first();
     await expect(ranked).not.toHaveAccessibleDescription(/provisional|shared GPs/i);
     await page.screenshot({path:info.outputPath('pace-clean.png')});
     await page.locator('#explanationsToggle').click();
-    await expect(evidence).toBeVisible();
+    await expect(evidence).toHaveCount(0);
     await expect(page.locator('.performance-round-coverage')).toBeVisible();
     await expect(ranked).toHaveAccessibleDescription(/provisional|shared GPs/i);
   });

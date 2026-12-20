@@ -191,7 +191,7 @@ function ChartPair({chart, driverChart}: {chart: SpeedChart; driverChart?: Speed
   if (!driverChart) return <Chart chart={chart} />;
   // Nothing measured for teams or drivers: one quiet line instead of two empty cards.
   if ('empty' in chart && 'empty' in driverChart) {
-    return <p className="subject-band-empty" role="status"><strong>Teams and drivers</strong> · {[...new Set([chart.empty, driverChart.empty])].join(' ')}</p>;
+    return <p className="performance-quality-status" role="status"><strong>Teams and drivers</strong> · {[...new Set([chart.empty, driverChart.empty])].join(' ')}</p>;
   }
   // One side measured: its chart takes the full row and the other side is a one-line note under it, not an empty card.
   const lone = 'empty' in chart ? chart : 'empty' in driverChart ? driverChart : null;

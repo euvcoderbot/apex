@@ -229,7 +229,7 @@ test('head-to-head pace shading stops on both sides of a missing round', async (
   await chart.screenshot({path: test.info().outputPath('pace.png')});
 });
 
-test('race review keeps its selected Grand Prix when opening the race or comparing the podium', async ({page}) => {
+test('race review keeps its selected Grand Prix when opening the race', async ({page}) => {
   await page.goto('/apex/');
   const select = page.locator('select[aria-label="Grand Prix to review"]');
   await expect(select).toBeAttached();
@@ -239,14 +239,12 @@ test('race review keeps its selected Grand Prix when opening the race or compari
   await expect(page.getByRole('group', {name:'Grand Prix rounds'}).getByRole('button',{pressed:true})).toHaveCount(1);
   const round = fixture.rounds.find(r => r.race.length);
   await select.selectOption(String(round.round), {force: true});
-  const pair = round.race.filter(x => x.position === 1 || x.position === 2).sort((a, b) => a.position - b.position);
-  await page.getByRole('button', {name: / vs .* · season/}).click();
-  expect(new URL(page.url()).searchParams.get('a')).toBe(pair[0].driver);
-  expect(new URL(page.url()).searchParams.get('b')).toBe(pair[1].driver);
+  // Home is an overview: the chosen race opens from its results card (the weekend links repeated it and are gone).
+  await page.locator('.home-table-card').filter({hasText: 'Race results'}).getByRole('button', {name: 'Full results'}).click();
+  await expect(page).toHaveURL(new RegExp(`round=${round.round}\\b`));
+  await expect(page.locator('tr').filter({has: page.locator('.season-row-toggle[aria-expanded="true"]')})).toContainText(round.name.replace(' Grand Prix', ''));
   await page.goBack();
   await expect(select).toHaveValue(String(round.round));
-  await page.getByRole('button', {name: 'Race report', exact: true}).click();
-  await expect(page.locator('tr').filter({has: page.locator('.season-row-toggle[aria-expanded="true"]')})).toContainText(round.name.replace(' Grand Prix', ''));
 });
 
 test('race details fit a phone and preserve row focus and sideways scroll', async ({page}, testInfo) => {

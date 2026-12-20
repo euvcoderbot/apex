@@ -2521,77 +2521,12 @@ function render() {
   try {renderContent();} finally {
     window.ApexReact?.mountAll(root,reactViewProps);
     window.ApexPresentation?.arrangePerformance(root,activeMetric);
-    const panel = root.querySelector('#performanceMetricPanel');
-    if (panel?.querySelector('.metric-heading')) entrantComparison(panel, activeMetric);
+    // No "Compare two entrants" fold: the report shows charts and tables only (the ranked rows still pin across charts).
     window.ApexUI?.decorate(root);
     restorePerformanceUI(root,state);
     root.querySelectorAll('details[open]').forEach(hydratePerformanceEvidence);
     syncCarUrl();
   }
-}
-// Read the values already presented in each ranking. Keeping the original
-// benchmark also keeps a two-entrant comparison on the field's scale.
-const comparisonByMetric = new Map();
-function entrantComparison(panel, metric) {
-  const charts = [];
-  const names = new Set();
-  for (const chart of panel.querySelectorAll('.performance-chart-card')) {
-    if (chart.closest('details')) continue;
-    const values = new Map();
-    for (const row of chart.querySelectorAll('.performance-bar-row')) {
-      const name = row.querySelector('.team-name')?.textContent.trim();
-      const cell = row.querySelector('.performance-bar-val');
-      const value = cell && [...cell.childNodes].map(node => node.textContent.trim()).filter(Boolean).join(' ');
-      if (!name || !value) continue;
-      names.add(name);
-      values.set(name, {value, detail: row.getAttribute('aria-label') || row.title});
-    }
-    const title = chart.querySelector('.perf-chart-heading')?.textContent;
-    if (title && values.size) charts.push({title, values});
-  }
-  if (!charts.length || names.size < 2) return;
-  const saved = comparisonByMetric.get(metric) || {};
-  const box = document.createElement('details');
-  box.className = 'entrant-comparison performance-run-inspector'; box.open = !!saved.open;
-  const title = document.createElement('summary'); title.textContent = 'Compare two entrants';
-  const controls = document.createElement('div'); controls.className = 'performance-actions';
-  const picks = [0, 1].map(i => {
-    const label = document.createElement('label'); label.textContent = i ? 'Against ' : 'Compare ';
-    const select = document.createElement('select');
-    for (const name of names) select.append(new Option(name, name));
-    select.value = names.has(saved.pair?.[i]) ? saved.pair[i] : [...names][i];
-    label.append(select); controls.append(label); return select;
-  });
-  const table = document.createElement('table'); table.className = 'performance-table';
-  const draw = changed => {
-    if (picks[0].value === picks[1].value) picks[1 - changed].value = [...names].find(n => n !== picks[changed].value);
-    for (const pick of picks) window.syncSelectUI?.(pick);
-    const pair = picks.map(pick => pick.value);
-    comparisonByMetric.set(metric, {pair, open: box.open});
-    table.replaceChildren();
-    const header = table.createTHead().insertRow();
-    for (const text of ['Measurement', ...pair]) {
-      const th = document.createElement('th'); th.scope = 'col'; th.dataset.column = header.cells.length ? 'number' : 'text'; th.textContent = text; header.append(th);
-    }
-    const body = table.createTBody();
-    for (const chart of charts) {
-      const row = body.insertRow(), th = document.createElement('th');
-      th.scope = 'row'; th.dataset.column = 'text'; th.textContent = chart.title; row.append(th);
-      for (const name of pair) {
-        const reading = chart.values.get(name), td = row.insertCell();
-        td.dataset.column = 'number'; td.textContent = reading?.value || '—';
-        if (reading?.detail) { td.title = reading.detail; td.setAttribute('aria-label', reading.detail); }
-      }
-    }
-  };
-  picks.forEach((pick, i) => pick.addEventListener('change', () => draw(i)));
-  box.addEventListener('toggle', () => { if (box.isConnected) comparisonByMetric.set(metric, {pair: picks.map(p => p.value), open: box.open}); });
-  box.append(title, controls, table); draw(0);
-  // Under the rankings it reads from, not between the heading and the charts.
-  let after = panel.querySelectorAll('.performance-chart-card:not(details .performance-chart-card)');
-  after = after[after.length - 1];
-  while (after && after.parentElement !== panel) after = after.parentElement;
-  (after || panel.querySelector('.metric-heading'))?.after(box);
 }
 function renderContent() {
   const modes=[
@@ -2603,7 +2538,7 @@ function renderContent() {
     ['tyres','Tyre trend'],
     ['trend','Development trend'],
     ['results','Finishes & retirements'],
-    ['starts','Starts & restarts']
+    ['starts','Starts']
   ];
   $('carPerformance').classList.toggle('is-descriptions-hidden',!showPerformanceDescriptions);
   const navEmoji={pace:'⏱️',corners:'🏎️',straight:'🚀',braking:'🛑',pits:'🔧',tyres:'🛞',trend:'📈',results:'🏆',starts:'🚦'};

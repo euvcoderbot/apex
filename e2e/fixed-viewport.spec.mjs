@@ -40,7 +40,8 @@ for (const width of [1440, 1024, 390]) for (const theme of ['dark', 'light']) {
           await mark.focus(); await expect(page.locator('.chart-value-tip')).toBeVisible();
           await mark.press('Escape'); await expect(page.locator('.chart-value-tip')).toBeHidden();
         }
-        const detail = page.locator('#performanceMetricPanel details:visible').first();
+        // Car performance is data only: a values table a report opens by itself has no title to toggle.
+        const detail = page.locator('#performanceMetricPanel details:visible:has(> summary:visible)').first();
         if (await detail.count()) {
           if (await detail.evaluate(node => node.open)) await detail.locator(':scope > summary').click();
           await detail.locator(':scope > summary').focus(); await detail.locator(':scope > summary').press('Enter');

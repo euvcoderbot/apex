@@ -9,12 +9,11 @@ const STEPS = [.05, .1, .2, .25, .5, 1, 1.5, 2, 5];
 
 /**
  * Every team's qualifying gap by round on one shared scale, quickest at the top
- * (`.trend-chart`). Consecutive rounds are joined; a missing round breaks the
- * line rather than being filled in.
+ * (`.trend-chart`). Rounds with data are evenly spaced, and a team's points are joined across a round it has no value
+ * for (no value is invented: the dot is absent).
  */
 export function TrendChart({series, lo, hi, ceiling, selectedRound, relative}: {relative?:boolean; series: TrendSeries[]; lo: number; hi: number; ceiling: number; selectedRound?: number}) {
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || !series.length) return <>—</>;
-  const x = (round: number) => `${7 + (round - lo) / Math.max(1, hi - lo) * 89}%`;
   const values = series.flatMap(s=>s.points.map(p=>p.pace));
   const floor = relative ? Math.min(0, ...values) : 0;
   const maxObserved = Math.max(0.05, ...series.flatMap(s => s.points.map(p => p.pace)));
@@ -25,6 +24,16 @@ export function TrendChart({series, lo, hi, ceiling, selectedRound, relative}: {
   const y = (pace: number) => TOP + (pace-bottom) / (top-bottom) * (HEIGHT - TOP - BOTTOM);
   const ticks = Array.from({length: Math.round((top-bottom) / step) + 1}, (_, index) => bottom + index * step);
   const rounds = [...new Set(series.flatMap(line => line.points.map(point => point.round)))].sort((a, b) => a - b);
+  // Rounds with data are evenly spaced: a round nobody has data for (no qualifying capture yet) takes no column, so the
+  // chart has no blank bands. A round between two plotted ones (a fit's end) is placed proportionally between them.
+  const at = (round: number) => {
+    const i = rounds.indexOf(round);
+    if (i >= 0) return i;
+    const after = rounds.findIndex(r => r > round);
+    if (after <= 0) return after === 0 ? 0 : rounds.length - 1;
+    return after - 1 + (round - rounds[after - 1]) / (rounds[after] - rounds[after - 1]);
+  };
+  const x = (round: number) => `${7 + at(round) / Math.max(1, rounds.length - 1) * 89}%`;
   const every = Math.max(1, Math.ceil(rounds.length / 12));
   // Spread right-gutter team labels vertically so none collide while preserving x="96%" plot span.
   const endLabels = series.map(line => {
@@ -51,7 +60,8 @@ export function TrendChart({series, lo, hi, ceiling, selectedRound, relative}: {
           return (
             <g key={line.key} data-trend-series={line.key} data-entrant={line.label} className="trend-series">
               {line.fit?.length === 2 ? <line data-trend-fit="" x1={x(line.fit[0].round)} y1={y(line.fit[0].pace)} x2={x(line.fit[1].round)} y2={y(line.fit[1].pace)} stroke={stroke} strokeOpacity=".55" strokeWidth="1.5" strokeDasharray="4 3"><title>{`${line.label} · robust fitted trend`}</title></line> : null}
-              {line.points.map((point, index) => index && point.round - line.points[index - 1].round === 1
+              {/* Each team's points are joined in order, across a round it has no value for, so no line is broken into pieces. */}
+              {line.points.map((point, index) => index
                 ? <line key={`segment-${point.round}`} data-trend-segment="" x1={x(line.points[index - 1].round)} y1={y(line.points[index - 1].pace)} x2={x(point.round)} y2={y(point.pace)} stroke={stroke} strokeWidth="2" strokeLinecap="round" />
                 : null)}
               {line.points.map((point, pointIndex) => (
