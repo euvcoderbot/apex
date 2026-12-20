@@ -1,0 +1,3323 @@
+{
+  "2018 Belgian Grand Prix": {
+    "GRO": {
+      "sets": [
+        [
+          1,
+          "SUPERSOFT",
+          4
+        ],
+        [
+          24,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "RaceFans + timing"
+    },
+    "MAG": {
+      "sets": [
+        [
+          1,
+          "SUPERSOFT",
+          4
+        ],
+        [
+          27,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "RaceFans + timing"
+    }
+  },
+  "2018 Chinese Grand Prix": {
+    "GRO": {
+      "sets": [
+        [
+          1,
+          "ULTRASOFT",
+          null
+        ],
+        [
+          17,
+          "MEDIUM",
+          null
+        ],
+        [
+          47,
+          "ULTRASOFT",
+          1
+        ]
+      ],
+      "source": "RaceFans + timing"
+    },
+    "SIR": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          29,
+          "MEDIUM",
+          null
+        ],
+        [
+          34,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "Williams + timing"
+    }
+  },
+  "2018 French Grand Prix": {
+    "SIR": {
+      "sets": [
+        [
+          1,
+          "ULTRASOFT",
+          1
+        ],
+        [
+          2,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "RaceFans + timing"
+    }
+  },
+  "2018 Spanish Grand Prix": {
+    "HAR": {
+      "sets": [
+        [
+          1,
+          "UNKNOWN",
+          null
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Toro Rosso + timing"
+    }
+  },
+  "2019 Belgian Grand Prix": {
+    "RIC": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          4
+        ],
+        [
+          2,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + timing"
+    }
+  },
+  "2020 Belgian Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          4
+        ],
+        [
+          12,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          4
+        ],
+        [
+          12,
+          "HARD",
+          null
+        ]
+      ],
+      "source": "Pirelli + timing"
+    }
+  },
+  "2023 Canadian Grand Prix": {
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          null
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ],
+        [
+          35,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    }
+  },
+  "2024 Monaco Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          2,
+          "MEDIUM",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "BOT": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ],
+        [
+          16,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ],
+        [
+          52,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          2
+        ],
+        [
+          2,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          2
+        ],
+        [
+          2,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "RIC": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "SAR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          2
+        ],
+        [
+          58,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          2,
+          "MEDIUM",
+          2
+        ],
+        [
+          43,
+          "HARD",
+          3
+        ],
+        [
+          49,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ],
+        [
+          53,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + restart"
+    },
+    "ZHO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ],
+        [
+          71,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + restart"
+    }
+  },
+  "2025 Australian Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          1
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          5,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          40,
+          "MEDIUM",
+          null
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "DOO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          1
+        ],
+        [
+          47,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          2
+        ],
+        [
+          48,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          4,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          5,
+          "INTERMEDIATE",
+          4
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          35,
+          "HARD",
+          2
+        ],
+        [
+          48,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          35,
+          "HARD",
+          2
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          5,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          40,
+          "MEDIUM",
+          1
+        ],
+        [
+          47,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          35,
+          "HARD",
+          2
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          35,
+          "HARD",
+          1
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          4,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          5,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          2
+        ],
+        [
+          45,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ],
+        [
+          48,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          35,
+          "MEDIUM",
+          1
+        ],
+        [
+          47,
+          "INTERMEDIATE",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2025 Belgian Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          12,
+          "MEDIUM",
+          1
+        ],
+        [
+          30,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + FastF1 + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ],
+        [
+          31,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + FastF1 + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "COL": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ],
+        [
+          29,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + FastF1 + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          12,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          14,
+          "MEDIUM",
+          4
+        ],
+        [
+          21,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          12,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          12,
+          "MEDIUM",
+          1
+        ],
+        [
+          33,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "Pirelli + FastF1 + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          14,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          14,
+          "MEDIUM",
+          8
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ],
+        [
+          27,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          14,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          13,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2025 Canadian Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          5
+        ],
+        [
+          24,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          5
+        ],
+        [
+          16,
+          "HARD",
+          2
+        ],
+        [
+          51,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          7
+        ],
+        [
+          15,
+          "HARD",
+          2
+        ],
+        [
+          39,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ],
+        [
+          67,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          50,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "COL": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          6
+        ],
+        [
+          15,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          54,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          14,
+          "HARD",
+          2
+        ],
+        [
+          67,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          16,
+          "HARD",
+          1
+        ],
+        [
+          46,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          20,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          39,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "HARD",
+          1
+        ],
+        [
+          54,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          30,
+          "MEDIUM",
+          1
+        ],
+        [
+          48,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          58,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          17,
+          "HARD",
+          1
+        ],
+        [
+          46,
+          "HARD",
+          1
+        ],
+        [
+          68,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          4
+        ],
+        [
+          14,
+          "HARD",
+          2
+        ],
+        [
+          43,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          58,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          25,
+          "HARD",
+          2
+        ],
+        [
+          52,
+          "MEDIUM",
+          1
+        ],
+        [
+          67,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          57,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          4
+        ],
+        [
+          13,
+          "HARD",
+          1
+        ],
+        [
+          38,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2025 Miami Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          27,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          29,
+          "MEDIUM",
+          2
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          26,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          20,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          33,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          23,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          37,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          30,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          30,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          24,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          30,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          30,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          7
+        ],
+        [
+          26,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          2
+        ],
+        [
+          21,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          28,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          27,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    }
+  },
+  "2025 Monaco Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          5
+        ],
+        [
+          33,
+          "MEDIUM",
+          9
+        ],
+        [
+          41,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          17,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          70,
+          "MEDIUM",
+          1
+        ],
+        [
+          72,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ],
+        [
+          18,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ],
+        [
+          27,
+          "SOFT",
+          1
+        ],
+        [
+          36,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "COL": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          14,
+          "MEDIUM",
+          8
+        ],
+        [
+          27,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          7
+        ],
+        [
+          2,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          15,
+          "SOFT",
+          4
+        ],
+        [
+          20,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          2
+        ],
+        [
+          57,
+          "MEDIUM",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          13,
+          "HARD",
+          1
+        ],
+        [
+          45,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          32,
+          "SOFT",
+          4
+        ],
+        [
+          41,
+          "HARD",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          23,
+          "HARD",
+          1
+        ],
+        [
+          50,
+          "MEDIUM",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          20,
+          "HARD",
+          1
+        ],
+        [
+          51,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          17,
+          "MEDIUM",
+          5
+        ],
+        [
+          29,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          21,
+          "HARD",
+          1
+        ],
+        [
+          49,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          54,
+          "MEDIUM",
+          1
+        ],
+        [
+          69,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          49,
+          "MEDIUM",
+          1
+        ],
+        [
+          54,
+          "MEDIUM",
+          9
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          2
+        ],
+        [
+          18,
+          "HARD",
+          2
+        ],
+        [
+          65,
+          "MEDIUM",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "TSU": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          2,
+          "HARD",
+          1
+        ],
+        [
+          74,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "MEDIUM",
+          1
+        ],
+        [
+          78,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2026 Abu Dhabi Grand Prix": {
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          23,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Sequence + timing"
+    }
+  },
+  "2026 Australian Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          13,
+          "HARD",
+          1
+        ],
+        [
+          34,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          13,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "COL": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          10
+        ],
+        [
+          47,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          12,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          29,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          12,
+          "HARD",
+          1
+        ],
+        [
+          34,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          26,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "LIN": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          12,
+          "HARD",
+          1
+        ],
+        [
+          35,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          12,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "PER": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ],
+        [
+          44,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          3
+        ],
+        [
+          13,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          12,
+          "HARD",
+          1
+        ],
+        [
+          34,
+          "MEDIUM",
+          1
+        ],
+        [
+          46,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "HARD",
+          1
+        ],
+        [
+          19,
+          "MEDIUM",
+          1
+        ],
+        [
+          42,
+          "HARD",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    }
+  },
+  "2026 Bahrain Grand Prix": {
+    "ALB": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          1
+        ],
+        [
+          17,
+          "HARD",
+          1
+        ],
+        [
+          30,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          32,
+          "UNKNOWN",
+          null
+        ],
+        [
+          46,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "ANT": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "MEDIUM",
+          1
+        ],
+        [
+          34,
+          "SOFT",
+          4
+        ],
+        [
+          45,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          11,
+          "MEDIUM",
+          1
+        ],
+        [
+          25,
+          "HARD",
+          1
+        ],
+        [
+          39,
+          "UNKNOWN",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOR": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          3
+        ],
+        [
+          16,
+          "HARD",
+          1
+        ],
+        [
+          35,
+          "SOFT",
+          9
+        ],
+        [
+          45,
+          "SOFT",
+          7
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "BOT": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "COL": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          10,
+          "MEDIUM",
+          1
+        ],
+        [
+          32,
+          "HARD",
+          null
+        ],
+        [
+          43,
+          "MEDIUM",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "GAS": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          10,
+          "MEDIUM",
+          1
+        ],
+        [
+          26,
+          "HARD",
+          1
+        ],
+        [
+          38,
+          "SOFT",
+          7
+        ],
+        [
+          46,
+          "SOFT",
+          7
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          4
+        ],
+        [
+          32,
+          "UNKNOWN",
+          null
+        ],
+        [
+          45,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HAM": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          32,
+          "MEDIUM",
+          4
+        ],
+        [
+          44,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "HUL": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          9,
+          "SOFT",
+          1
+        ],
+        [
+          33,
+          "SOFT",
+          1
+        ],
+        [
+          46,
+          "SOFT",
+          3
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          31,
+          "HARD",
+          null
+        ],
+        [
+          46,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LEC": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          4,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          1
+        ],
+        [
+          29,
+          "UNKNOWN",
+          null
+        ],
+        [
+          44,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "LIN": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "HARD",
+          1
+        ],
+        [
+          44,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "NOR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          35,
+          "SOFT",
+          4
+        ],
+        [
+          46,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "OCO": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          1
+        ],
+        [
+          30,
+          "HARD",
+          null
+        ],
+        [
+          42,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PER": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          2,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ],
+        [
+          22,
+          "HARD",
+          1
+        ],
+        [
+          40,
+          "MEDIUM",
+          1
+        ],
+        [
+          45,
+          "SOFT",
+          2
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "PIA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          34,
+          "HARD",
+          1
+        ],
+        [
+          46,
+          "MEDIUM",
+          3
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "RUS": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "MEDIUM",
+          1
+        ],
+        [
+          33,
+          "SOFT",
+          4
+        ],
+        [
+          45,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "SAI": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          1
+        ],
+        [
+          27,
+          "HARD",
+          1
+        ],
+        [
+          43,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          3,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "HARD",
+          1
+        ],
+        [
+          29,
+          "HARD",
+          1
+        ],
+        [
+          44,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    },
+    "VER": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          10,
+          "SOFT",
+          1
+        ],
+        [
+          34,
+          "SOFT",
+          null
+        ],
+        [
+          44,
+          "SOFT",
+          4
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2026 Barcelona Grand Prix": {
+    "BEA": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          19,
+          "HARD",
+          1
+        ],
+        [
+          40,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "Race strategy + timing"
+    }
+  },
+  "2026 Hungarian Grand Prix": {
+    "PER": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          22,
+          "UNKNOWN",
+          null
+        ],
+        [
+          47,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Timing only after lap 21"
+    }
+  },
+  "2026 Las Vegas Grand Prix": {
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          18,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    }
+  },
+  "2026 Mexico City Grand Prix": {
+    "HIR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          2
+        ],
+        [
+          36,
+          "SOFT",
+          1
+        ],
+        [
+          44,
+          "SOFT",
+          4
+        ],
+        [
+          46,
+          "SOFT",
+          null
+        ],
+        [
+          60,
+          "SOFT",
+          9
+        ]
+      ],
+      "source": "Sequence + timing + restart"
+    },
+    "LAW": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          12,
+          "SOFT",
+          4
+        ],
+        [
+          43,
+          "SOFT",
+          1
+        ],
+        [
+          46,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "Sequence + timing + restart"
+    }
+  },
+  "2026 Singapore Grand Prix": {
+    "ALO": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          36,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "HAD": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          34,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    },
+    "STR": {
+      "sets": [
+        [
+          1,
+          "SOFT",
+          1
+        ],
+        [
+          27,
+          "MEDIUM",
+          1
+        ]
+      ],
+      "source": "Race strategy + timing"
+    }
+  },
+  "2026 São Paulo Grand Prix": {
+    "STR": {
+      "sets": [
+        [
+          1,
+          "INTERMEDIATE",
+          1
+        ],
+        [
+          17,
+          "SOFT",
+          null
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  },
+  "2026 United States Grand Prix": {
+    "STR": {
+      "sets": [
+        [
+          1,
+          "MEDIUM",
+          1
+        ],
+        [
+          16,
+          "SOFT",
+          null
+        ],
+        [
+          42,
+          "SOFT",
+          1
+        ]
+      ],
+      "source": "FastF1 + timing"
+    }
+  }
+}

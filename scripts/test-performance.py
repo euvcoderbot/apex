@@ -787,6 +787,38 @@ class TestConditions(unittest.TestCase):
         self.assertEqual(curve['age_span'],[4,10])
 
 
+class ReviewedTyres(unittest.TestCase):
+    def test_season_rules(self):
+        from tyre_history import screen
+        pair = [lap(lap=1,stint=1),lap(lap=2,compound="HARD",stint=2,pit=True)]
+        self.assertEqual(screen(2025,"Monaco Grand Prix",pair,True),["Monaco sets"])
+        self.assertFalse(screen(2026,"Monaco Grand Prix",pair,True))
+        self.assertFalse(screen(2025,"Monaco Grand Prix",pair[:1],False))
+        self.assertFalse(screen(2018,"A",[lap(compound="INTERMEDIATE")],True))
+        self.assertFalse(screen(2021,"Belgian Grand Prix",[lap(compound="UNKNOWN")],True))
+        for y,n in [(2023,18),(2025,25),(2026,27)]:
+            group=[lap(lap=i+1,stint=1) for i in range(n+1)]
+            self.assertFalse(screen(y,"Qatar Grand Prix",group[:-1],False))
+            self.assertTrue(screen(y,"Qatar Grand Prix",group,False))
+            self.assertFalse(screen(2024,"Qatar Grand Prix",group,False))
+
+    def test_review(self):
+        from tyre_history import reconcile, REVIEWS
+        for event, drivers in REVIEWS.items():
+            for d,review in drivers.items():
+                starts=[x[0] for x in review["sets"]]
+                self.assertEqual(starts[0],1)
+                self.assertEqual(sorted(set(starts)),starts)
+        rows=[lap(driver='HAD',lap=i) for i in range(1,63)]
+        h=reconcile(rows,2026,"Singapore Grand Prix",{"HAD"})
+        self.assertEqual([(r["compound"],r["age"]) for r in rows[32:34]],[("MEDIUM",33),("SOFT",1)])
+        self.assertFalse(h["HAD"]["flags"])
+        reconcile(rows,2026,"Bahrain Grand Prix",set())
+        self.assertIsNone(rows[31]["age"])
+        self.assertEqual(rows[44]["age"],4)
+        self.assertTrue(all(r["time"]==90 for r in rows))
+
+
 if __name__=='__main__':
     unittest.main()
 

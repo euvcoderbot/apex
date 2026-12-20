@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from fia_energy_params import get_fia_energy_envelope
+from tyre_history import reconcile
 from lap_rules import DRY_COMPOUNDS, TELEMETRY_CANDIDATE_RATIO, clean
 from pace_models import tyre_curve, compound_age_basis, qualifying_conditions
 from telemetry_sources import observed_brake, observed_throttle
@@ -1162,6 +1163,16 @@ def analyze(data, traffic=2):
                                   'completed_laps':0, 'lap_exposure_entries':0,
                                   'positions': [], 'retirements': []})
 
+    history = {}
+    if data.name == 'Race':
+        finishers = set()
+        for code in data.drivers:
+            info = data.get_driver(code)
+            status = str(info.get('Status'))
+            if status in ('Finished', 'Lapped') or status.startswith('+'):
+                finishers.add(str(info.get('Abbreviation')))
+        history = reconcile(rows, session_year, event_name, finishers)
+
     leader_abbr = None
     race_report = None  # Wikipedia's race classification, fetched once and only if someone retired.
     for code in data.drivers:
@@ -1621,7 +1632,7 @@ def analyze(data, traffic=2):
             'year': session_year,
             'regulatory_energy_envelope': regulatory_energy_envelope,
             'teams': [{'team': name, **team} for name, team in teams.items()],
-            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15 if qualifying else 16, 'race_conditions': None if qualifying else conditions,
+            'method': 'car-performance-v13-supported-recovery', 'analysis_revision': 15 if qualifying else 17, **({'tyre_history': history} if not qualifying else {}), 'race_conditions': None if qualifying else conditions,
             'traffic_threshold': traffic,
             'total_laps': len(rows),
             'eligible_laps': len(valid) if qualifying else conditions['clear_laps']}

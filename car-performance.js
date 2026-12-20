@@ -2219,7 +2219,11 @@ function accuracyEvidence(){
       if(seen.has(key)||!finite(s.joint_relative_slope)||s.joint_method!=='relative-identifiable-v2')continue;
       seen.add(key);rows.push([e.name,t.team,s.driver,verifiedDryGrade(context.year,e.round,s.compound)||s.compound,number(s.joint_relative_slope)]);
     }
-    return '<p class="performance-note">Experimental clean-air trend versus the same compound on matched race laps. Negative values indicate less slowdown than peers. Absolute wear and fuel use remain unknown.</p>'+grid(['GP','Team','Driver','Tyre','Relative s/lap'],rows);
+    const history=events.flatMap(e=>Object.entries(e.R?.tyre_history||{}).flatMap(([driver,h])=>
+      h.sets.map(s=>[e.name,driver,s.start+'–'+s.end,s.compound,s.age??'Unknown',s.confidence,h.source])));
+    return '<p class="performance-note">Experimental clean-air trend versus the same compound on matched race laps. Negative values indicate less slowdown than peers. Absolute wear and fuel use remain unknown.</p>'+grid(['GP','Team','Driver','Tyre','Relative s/lap'],rows)+(history.length?
+      '<h4>Reviewed tyre histories</h4><p class="performance-note">Age includes the first lap shown. Unknown ages are excluded from age fits. Inferred boundaries use pit timing and the recorded tyre order.</p>'+
+      grid(['GP','Driver','Laps','Tyre','First age','Confidence','Evidence'],history):'');
   }
   if(activeMetric==='pits'){
     const {teams,visits}=pitSummary(events,aggregate());

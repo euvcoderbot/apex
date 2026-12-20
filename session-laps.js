@@ -294,6 +294,7 @@ function renderStints() {
       const runIndex = qualifyingRuns.indexOf(lap.stint) + 1, lapInRun = activeLaps.filter(item => item.stint === lap.stint).indexOf(lap) + 1;
       const tyreDetail = hasQualifyingPhases ? `<small class="lap-tyre-age" title="Run ${runIndex}, lap ${lapInRun} of that run. Tyre age: ${age === null ? 'unknown' : `${age} ${age === 1 ? 'lap' : 'laps'}`}">Run ${runIndex} · Lap ${lapInRun}</small>`
         : age !== null ? `<small class="lap-tyre-age" title="Tyre age: ${age} ${age === 1 ? 'lap' : 'laps'}">Tyre age ${age}</small>`
+        : lap.tyre_source ? '<small class="lap-tyre-age">Age unknown</small>'
         : counted ? `<small class="lap-tyre-age" title="Laps run in this stint. The tyres may have been used before it began.">Tyre age ~${counted}</small>` : '';
       return `<button class="${classes}" aria-pressed="${isLoaded}" style="--team:${teamColor}" data-motion-key="lap-${code}-${lap.lap}" data-code="${code}" data-lap="${lap.lap}" ${selectable ? '' : 'disabled'} title="${escapeUI(title)}"><span class="lap-token">${flag}${context || neutralised ? `<span class="lap-states">${context ? `<b class="lap-state">${context}</b>` : ''}${neutralised ? `<b class="lap-state lap-neutralised">${neutralised}</b>` : ''}</span>` : ''}</span><span class="lap-clock">${duration}</span>${compoundBadgeMarkup(lap.compound)}${tyreDetail}</button>`;
     }).join('');

@@ -515,6 +515,21 @@ function restoreCarriedLaps(carried) {
 }
 
 // Main Session API Loader
+function reviewedDrivers(drivers, review) {
+  return drivers.map(driver => {
+    const sets=review?.[driver.code]?.sets;
+    if(!sets || !driver.laps) return driver;
+    const laps=driver.laps.map(lap=>{
+      const i=sets.findLastIndex(([start])=>start<=lap.lap);
+      if(i<0)return lap;
+      const [start,compound,age]=sets[i];
+      return {...lap,stint:i+1,compound,tyre_life:age==null?null:age+lap.lap-start,
+        tyre_source:review[driver.code].source};
+    });
+    return {...driver,laps};
+  });
+}
+
 async function loadRealSession() {
   const button = $('#loadSession');
   if(button.classList.contains('is-loading')) {
@@ -555,6 +570,13 @@ async function loadRealSession() {
     if (!Array.isArray(payload.drivers)) throw new Error('No driver data is available for this session yet.');
     payload.drivers = payload.drivers.map(safeDriver).filter(Boolean);
     if (!payload.drivers.length) throw new Error('No driver data is available for this session yet.');
+    if (/^(R|Race)$/i.test(phaseQuery.get('session')||'')) {
+      const reviews=await fetch('tyre-review.json?v='+encodeURIComponent(globalThis.APEX_BACKEND_VERSION||''),{signal:request.signal})
+        .then(r=>r.ok?r.json():null).catch(()=>null);
+      if (request !== sessionRequest || request.signal.aborted || requestedQuery !== String(currentQuery())) return;
+      const review=reviews?.[phaseQuery.get('year')+' '+phaseQuery.get('gp')];
+      if(review) payload.drivers=reviewedDrivers(payload.drivers, review);
+    }
     if(payload.lap_data_complete===false || payload.telemetry_complete===false){
       const affected=payload.drivers.filter(d=>d.lap_data_complete===false || d.telemetry_missing_laps?.length).map(d=>d.code);
       notify(`Source laps or telemetry are incomplete${affected.length?' for '+affected.join(', '):''}. Only supported data is shown; missing data is not estimated.`, 'info');
