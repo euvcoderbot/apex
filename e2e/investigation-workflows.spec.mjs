@@ -148,8 +148,8 @@ test.describe('phone investigation', () => {
     await expect(sensitivity.getByRole('columnheader')).toHaveText(['Fuel assumption', 'Slope (s/lap)']);
     await expect(sensitivity.locator('tbody tr > :first-child')).toHaveText(['Observed', '+0.03 s/lap fuel gain', '+0.06 s/lap fuel gain', '+0.09 s/lap fuel gain']);
     await sensitivity.screenshot({path:info.outputPath('fuel-sensitivity-phone.png')});
-    await plot.locator('summary').click();
-    await expect(plot.locator('tbody tr').first()).toBeVisible();
+    // The stint's lap table was a drop-down; Car performance shows the plot alone.
+    await expect(plot.locator('summary')).toBeHidden();
     await plot.scrollIntoViewIfNeeded();
     await page.screenshot({path:info.outputPath('stint-phone.png')});
     const measurement = page.locator('.car-category-picker');

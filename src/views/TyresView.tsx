@@ -105,11 +105,6 @@ export function TyresView(p: TyresViewProps) {
         rows={p.rows.map(r=>[<TeamLabel team={r.team}/>,ten(r.score),
           ...(p.season ? [r.range?.map(ten).join(' to ') ?? '—',r.rank?.join('–') ?? '—'] : []),r.n,r.runs,r.laps])} /></details>
       <p className="performance-note">Observed pace includes driver strategy. {p.season ? 'At least five GPs required. ' : ''}Dry laps count the screened runs, including laps outside the paired comparisons.</p>
-      <details><summary>Traffic and speed sensitivity</summary>
-        <p className="performance-note">Seconds per 10 laps. Clean pairs require both cars over two seconds clear. Samples vary.{p.energy ? ' The speed check excludes unusual speed traps where recorded. Battery state is unknown.' : ''}</p>
-        <DataTable headers={['Team','Adjusted','Unadjusted','Clean pairs',...(p.energy ? ['Speed check'] : [])]}
-          rows={p.rows.map(r=>[<TeamLabel team={r.team}/>,ten(r.score),ten(r.raw),ten(r.clear),...(p.energy ? [ten(r.stable)] : [])])}/>
-      </details>
     </Card>;
   }
   if (p.metric === 'relative') return (

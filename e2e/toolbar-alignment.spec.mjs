@@ -1,12 +1,13 @@
 import {test, expect} from '@playwright/test';
 import {isolate, replayFixture} from './helpers.mjs';
 
-test('ranked charts stack before their bars are squeezed by labels', async ({page}) => {
+test('ranked charts pair up while their bars keep room, and stack before labels squeeze them', async ({page}) => {
   await isolate(page); await replayFixture(page);
   await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   await page.locator('#performanceMetricPanel:not([aria-busy="true"])').waitFor();
   const grid = page.locator('.performance-visual-grid').first();
-  for (const [width, columns] of [[1440, 2], [1024, 1], [390, 1]]) {
+  // A 1024 px window pairs them (the panel is 958 px wide): each bar track keeps at least 160 px.
+  for (const [width, columns] of [[1440, 2], [1024, 2], [390, 1]]) {
     await page.setViewportSize({width, height: 1000});
     await expect.poll(() => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
     const cards = grid.locator('.performance-chart-card');
@@ -15,6 +16,8 @@ test('ranked charts stack before their bars are squeezed by labels', async ({pag
       if (!first || !second) return false;
       return columns === 1 ? second.y >= first.y + first.height : Math.abs(first.y - second.y) <= 1;
     }).toBe(true);
+    await expect.poll(() => grid.locator('.performance-bar-track').first().evaluate(el => el.getBoundingClientRect().width))
+      .toBeGreaterThanOrEqual(columns === 2 ? 160 : 100);
   }
 });
 

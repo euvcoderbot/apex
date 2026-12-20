@@ -2951,3 +2951,28 @@ if (document.readyState === 'loading') {
     if (typeof window.enhanceSelect === 'function') window.enhanceSelect(sel);
   });
 }
+
+// A long list (22 drivers) flows into two columns, outside the list's shared grid, so each row sized its own name and
+// value columns: a longer name pushed that row's bar to the right and a longer value pulled its end to the left. After
+// every render the list measures its widest name and widest value and gives every row those widths, so all bars in both
+// columns start and end on the same two lines.
+(() => {
+  const root = document.getElementById('carPerformance');
+  if (!root) return;
+  let queued = false;
+  const align = () => {
+    queued = false;
+    for (const list of root.querySelectorAll('.performance-chart-card.is-long :is(.performance-bars, .performance-tyre-age-chart)')) {
+      const rows = [...list.children].filter(row => row.offsetParent && row.children.length >= 3);
+      if (!rows.length) continue;
+      list.style.removeProperty('--perf-label-w'); list.style.removeProperty('--perf-value-w');
+      const widest = index => Math.ceil(Math.max(...rows.map(row => row.children[index].getBoundingClientRect().width)));
+      list.style.setProperty('--perf-label-w', widest(0) + 'px');
+      list.style.setProperty('--perf-value-w', widest(rows[0].children.length - 1) + 'px');
+    }
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(align); } };
+  new MutationObserver(queue).observe(root, {childList: true, subtree: true, characterData: true});
+  addEventListener('resize', queue);
+  queue();
+})();

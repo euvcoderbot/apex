@@ -23,7 +23,8 @@ for (const theme of ['dark','light']) {
     await page.screenshot({path:info.outputPath('pace-clean.png')});
     await page.locator('#explanationsToggle').click();
     await expect(evidence).toHaveCount(0);
-    await expect(page.locator('.performance-round-coverage')).toBeVisible();
+    // No drop-downs in Car performance: the per-GP coverage list stays out of view with explanations too.
+    await expect(page.locator('.performance-round-coverage')).toBeHidden();
     await expect(ranked).toHaveAccessibleDescription(/provisional|shared GPs/i);
   });
 }

@@ -59,8 +59,15 @@ export function barDomain(rows: Row[], options: BarChartOptions) {
   // (a few slow pit stops) cannot squash every bar; longer whiskers run to the edge and their exact ends are in the label.
   const barLo = Math.min(...charted), barHi = Math.max(...charted), reach = 0.25 * Math.max(Math.abs(barHi - Math.min(0, barLo)), 0.001);
   const ends = [...ranges.values()];
-  const lo = Math.min(zeroBaseline ? 0 : barLo, barLo, ...ends.map(w => Math.max(w[0], barLo - reach)));
-  const hi = Math.max(lo + 0.001, barHi, ...ends.map(w => Math.min(w[1], barHi + reach)), preserveSignedValues ? 0 : -Infinity);
+  // A dot plot (estimates with ranges, no bars drawn) is scaled to its data, not from zero: stop times of 2.4–3.5 s drawn
+  // from 0 s put every dot in the last third of the track. A small margin keeps the lowest range off the edge.
+  // Its ranges may widen the scale by a quarter of the dots' own spread.
+  const dotPlot = ends.length > 0 && barLo > 0;
+  const spread = dotPlot ? 0.25 * Math.max(barHi - barLo, 0.001) : reach;
+  const floor = Math.min(barLo, ...ends.map(w => Math.max(w[0], barLo - spread)));
+  const lo = dotPlot ? Math.max(0, floor - 0.06 * Math.max(barHi - floor, 0.001))
+    : Math.min(zeroBaseline ? 0 : barLo, barLo, ...ends.map(w => Math.max(w[0], barLo - reach)));
+  const hi = Math.max(lo + 0.001, barHi, ...ends.map(w => Math.min(w[1], barHi + spread)), preserveSignedValues ? 0 : -Infinity);
   return {lo,hi,ranges,valid,ends};
 }
 

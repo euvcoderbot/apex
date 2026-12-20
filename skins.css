@@ -2182,7 +2182,9 @@
 :root[data-skin="linear"] #carPerformance :is(.performance-bar-val, .performance-tyre-age-value) { justify-self: end; text-align: right; white-space: nowrap; }
 :root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) + :is(.performance-bar-row, .performance-tyre-age-row) { border-top: 0; margin-top: 0; }
 /* The rows of one chart share their columns, so every bar in it has the same length whatever the width of its value. */
-:root[data-skin="linear"] #carPerformance :is(.performance-bars, .performance-tyre-age-chart) { display: grid; grid-template-columns: minmax(84px, min(152px, 36%)) minmax(48px, 1fr) max-content; column-gap: 12px; row-gap: 0; }
+/* The name column is as wide as the list's longest name, up to 152 px (a fixed share cut "Red Bull Racing" and "Aston
+   Martin" short in the three corner charts side by side); the bars take the rest. */
+:root[data-skin="linear"] #carPerformance :is(.performance-bars, .performance-tyre-age-chart) { display: grid; grid-template-columns: fit-content(152px) minmax(48px, 1fr) max-content; column-gap: 12px; row-gap: 0; }
 :root[data-skin="linear"] #carPerformance :is(.performance-bars, .performance-tyre-age-chart) > * { grid-column: 1 / -1; }
 :root[data-skin="linear"] #carPerformance :is(.performance-bars, .performance-tyre-age-chart) > :is(.performance-bar-row, .performance-tyre-age-row) { grid-template-columns: subgrid; }
 /* A phone gives the names more of the shared columns and the bars less, so "Red Bull Racing" is not cut to "Red Bull Rac…". */
@@ -2244,7 +2246,7 @@
    tables, corner gap matrices, matched-band notes) and explanatory sentences are not drawn; only a status (loading, no
    data, failed) is text. A values table a report opens by itself because it has no chart is shown without its fold title.
    Each row's range and evidence stay in its tooltip and accessible description. */
-:root[data-skin="linear"] #carPerformance :is(details.performance-table-fold:not([open]), details.performance-run-inspector, details.performance-evidence, details.turn-matrix, .subject-band-empty, .performance-source-line, .team-profile-missing, .performance-quality-status:not([role="status"]), .perf-range-key) { display: none; }
+:root[data-skin="linear"] #carPerformance :is(#performanceMetricPanel details:not([open]), details.performance-table-fold:not([open]), details.performance-run-inspector, details.performance-evidence, details.turn-matrix, .subject-band-empty, .performance-source-line, .team-profile-missing, .performance-quality-status:not([role="status"]), .perf-range-key) { display: none; }
 :root[data-skin="linear"] #carPerformance details.performance-table-fold[open] > summary { display: none; }
 /* Ultra-wide windows: Season and Car performance read as tables, ranked bars and cards, which only spread apart past about
    2200 px (at 3440 px a five-column results table ran 1000 px wide with its values a hand-span apart). Their header and
@@ -3272,9 +3274,26 @@
 :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-long { container-type: inline-size; }
 @container (min-width: 440px) {
   :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-long :is(.performance-bars, .performance-tyre-age-chart) { display: block; columns: 2; column-gap: 28px; }
-  /* Out of the list's grid (columns replace it), each row keeps its own: name, bar, value on one line. */
-  :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-long :is(.performance-bar-row, .performance-tyre-age-row) { display: grid; grid-column: auto; grid-template-columns: minmax(40px, max-content) minmax(36px, 1fr) max-content; align-items: center; gap: 10px; min-height: 28px; padding-block: 0; break-inside: avoid; }
+  /* Out of the list's grid (columns replace it), each row is name, bar, value on one line, with the list's widest name and
+     value as every row's widths (car-performance.js measures them), so the bars line up across both columns. */
+  :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-long :is(.performance-bar-row, .performance-tyre-age-row) { display: grid; grid-column: auto; grid-template-columns: var(--perf-label-w, max-content) minmax(36px, 1fr) var(--perf-value-w, max-content); align-items: center; gap: 10px; min-height: 28px; padding-block: 0; break-inside: avoid; }
 }
+/* Charts pair up by the space the report has, not the window: every pair (teams and drivers, the two Pace charts, trend and
+   change, points and the results grid, the corner table and its scatter) sits side by side once the panel is 820 px wide,
+   and the three corner bands once it is 900 px. At a 1024 px window these stacked into one column of full-width charts,
+   each with a short list across a very wide track. */
+:root[data-skin="linear"] #performanceMetricPanel { container: perfpanel / inline-size; }
+@container perfpanel (min-width: 820px) {
+  :root[data-skin="linear"] #performanceMetricPanel :is(.subject-pair:not(.is-single), .subject-bands[data-count="2"], .performance-visual-grid:not(:has(> :nth-child(3)))) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  :root[data-skin="linear"] #performanceMetricPanel .trend-board { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+  :root[data-skin="linear"] #performanceMetricPanel .results-overview { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr); }
+  :root[data-skin="linear"] #performanceMetricPanel .corner-profile .corner-profile-grid { grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr); }
+}
+@container perfpanel (min-width: 900px) {
+  :root[data-skin="linear"] #performanceMetricPanel :is(.subject-bands[data-count="3"], .subject-bands:not([data-count]), .performance-visual-grid:has(> :nth-child(3))) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; }
+}
+/* The corner-speed heat table fills its half of the row (it was 230 px wide in a 480 px pane). */
+:root[data-skin="linear"] #performanceMetricPanel .corner-profile-table-pane .performance-table { width: 100%; }
 /* Teams and drivers side by side end on one line (the shorter card's space stays inside it, not as a gap below). */
 :root[data-skin="linear"] #performanceMetricPanel .subject-pair { align-items: stretch; }
 /* Charts start below a floated action (Refresh missing timing): beside the float a grid is squeezed to the space left,

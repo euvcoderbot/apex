@@ -62,7 +62,8 @@ test.describe('Car performance with real data', () => {
       // The chosen category is the report's own selected tab (the top bar has no rail list).
       await expect(page.locator('#performanceResults .performance-mode [data-performance-metric][aria-selected="true"]')).toHaveText(new RegExp(label.split(' ')[0], 'i'));
       const panel = page.locator('#performanceMetricPanel');
-      expect((await panel.innerText()).replace(/\s+/g, ' ').length, 'the panel has content').toBeGreaterThan(200);
+      // Data only (no notes): content is the ranked rows of at least one chart.
+      expect(await panel.locator('.performance-bar-row, .performance-tyre-age-row, tbody tr').count(), 'the panel has content').toBeGreaterThan(5);
       expect(await page.locator('#performanceMetricPanel .performance-error').count(), 'no failure banner for recorded races').toBe(0);
       // Nothing may spill out of the page, and no text may be clipped by its own box.
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'page scrolls sideways').toBeLessThanOrEqual(0);

@@ -125,3 +125,14 @@ dark/light, before and after, plus ten states at ten further widths) are produce
 | 25 | Car performance · toolbar | The Races group sat 9 px above Analyse and On this page (it stretched to the row with its header at the top); it is centred, and Change is 28 px like the other controls. | measured centre lines |
 | 26 | Home | An overview in three parts: last race (summary, classification, both championships), next race, season (round winners, points chart at full width). Removed: rolling race pace, and the weekend card's qualifying, facts, links and data panel, which repeated the last race. | screenshot |
 | 27 | Season · Calendar | The Testing view is removed (pre-season days are sessions in Session analysis); an old Testing link opens the calendar. | `e2e/testing-days.spec.mjs` |
+
+## 8. Car performance layout (branch `redesign/cars-layout`)
+
+| # | Where | Change | Check |
+| --- | --- | --- | --- |
+| 28 | Long lists (22 drivers in two columns) | Each row sized its own name and value columns, so a longer name pushed that row's bar right. Every row now takes the list's widest name and value (measured after each render), so bars start and end on one line in both columns. | measured track starts (804 and 1145 px, one per column), `layout-long-list-alignment` |
+| 29 | Every ranked chart | The name column fits the longest name, up to 152 px, instead of a fixed share of the card, which cut "Red Bull Racing" and "Aston Martin" short in three-across cards. | no truncated names at 390, 1024, 1440 |
+| 30 | Chart grids | Pairs (teams and drivers, Pace's two charts, trend and change, points and results, corner table and scatter) sit side by side once the report panel is 820 px wide, and the three corner bands once it is 900 px, instead of only above a 1181–1401 px window. At 1024 px everything had stacked into full-width charts. | `toolbar-alignment.spec.mjs` (2 columns at 1024 with tracks ≥ 160 px), `layout-1024-*` |
+| 31 | Dot plots (pit stops) | Raw times were scaled from 0 s, so every dot sat in the last third of the track. Dot plots are scaled to their data. | `layout-1024-cars-pits` |
+| 32 | Cornering | The corner-speed heat table fills its half of the row (230 px in a 480 px pane before). | measured |
+| 33 | Tyre trend | "Traffic and speed sensitivity" drop-down removed; no closed drop-down is drawn anywhere in a report (the per-GP coverage list included). | screenshot |
