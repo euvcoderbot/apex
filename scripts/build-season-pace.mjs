@@ -45,7 +45,7 @@ for (const year of process.argv.slice(2).map(Number).filter(Boolean)) {
   for (const e of events) {
     const perf = read('/api/performance?' + new URLSearchParams({year, gp: e.name, session: 'R'}));
     if(raceOnly && !perf)continue;
-    if(raceOnly && perf.analysis_revision!==17)throw Error('Outdated pace data for '+e.name);
+    if(raceOnly && perf.analysis_revision!==18)throw Error('Outdated pace data for '+e.name);
     if(perf?.race_conditions)weights[e.round]=perf.race_conditions.weight;
     const teams = perf?.teams || [];
     const paces = teams.flatMap(t => t.race_drivers || []).filter(x => Number.isFinite(x.pace) && x.driver);

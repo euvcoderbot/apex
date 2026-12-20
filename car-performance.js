@@ -825,6 +825,7 @@ function calculateAggregate() {
         })));
         item.retirements.push(...(t.retirements||[]).map(r=>({...r,event:e.name})));
         item.raceDrivers.push(...(t.race_drivers||[]).map(r=>({...r,event:e.name,selected:r.driver===t.fastest_race_driver})));
+        item.raceDrivers.push(...(t.pace_diagnostics||[]).map(r=>({...r,event:e.name,diagnostic:true})));
         const s15 = t.traffic_sensitivity?.['1.5s'] ?? t.traffic_sensitivity?.loose_15;
         const s20 = t.traffic_sensitivity?.['2.0s'] ?? t.traffic_sensitivity?.standard_20;
         const s25 = t.traffic_sensitivity?.['2.5s'] ?? t.traffic_sensitivity?.strict_25;
@@ -1113,8 +1114,8 @@ function renderPace(teams) {
     })),
     laps:teams.flatMap(t=>t.q.filter(q=>q.lap).map(q=>({team:t,event:q.event,phase:q.lap.phase,driver:q.lap.driver,time:q.lap.time}))),
     drivers:teams.flatMap(t=>t.raceDrivers.map(r=>({team:t,event:r.event,driver:`${r.driver}${r.selected?' · selected':''}`,estimate:fmt(r.pace,3,'%'),samples:r.samples,
-      basis:`${r.estimate_basis==='traffic-adjusted'?'Traffic-adjusted · provisional':r.estimate_basis==='sparse-clear-air'?'Short clean-air sample · provisional':'Clear-air'}${r.model_diagnostics?.clear_air_extrapolation?' · extrapolated':''}`,
-      residual:`${fmt(r.residual_spread,3,'%')} residual`})))})+profile;
+      basis:r.diagnostic?`Unranked · ${r.reason}`:`${r.estimate_basis==='traffic-adjusted'?'Traffic-adjusted · provisional':r.estimate_basis==='sparse-clear-air'?'Short clean-air sample · provisional':'Clear-air'}${r.model_diagnostics?.clear_air_extrapolation?' · extrapolated':''}`,
+      residual:r.diagnostic?(r.matched_age_laps==null?'Below ten clear laps':r.matched_age_laps+' comparable laps'):`${fmt(r.residual_spread,3,'%')} residual${finite(r.model_diagnostics?.matched_age_laps)?' · '+r.model_diagnostics.matched_age_laps+' comparable laps':''}`})))})+profile;
 }
 
 
@@ -2199,14 +2200,14 @@ function accuracyEvidence(){
     });
     return (conditions.length?grid(['GP','Leader','Linear leader','Stable leader','GP weight','Clear laps','Candidate laps','Settling','Reference margin · pp','Rain feed','Reported rain','Wet tyre group','Isolated wet tyres','Pit waves','Neutralised'],conditions)+
       '<p class="performance-note">Lap numbers are approximate for lapped cars. Wet tyre group requires at least two drivers and 20% of the field on intermediates or wets. Reported rain includes light rain on lap 23 of the 2025 Dutch GP. The reference margin measures the runner-up against the original leader across fits. Negative values indicate a reversal. Dry pace excludes rain, wet tyre changes, mass stops and unsettled restarts. Wet pace requires consecutive laps with a wet tyre group. All conditions includes valid green laps through transitions. Each GP gets up to 20 clear laps per fitted driver toward a 200-lap target. A single-stint reference multiplies its weight by 0.6 and a leader change by 0.75. The range compares models, traffic screens and stint removals against the same reference where possible. Each model column uses its own fastest eligible driver.</p>':'')+
-      grid(['GP','Team','Race gap %','Driver','Confidence','Linear %','Regularized %','Stable laps %','Range vs reference · pp','Stint omission · pp','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
+      grid(['GP','Team','Race gap %','Driver','Confidence','Linear %','Unsmoothed %','Stable laps %','Range vs reference · pp','Stint omission · pp','Both drivers %','Traffic range · pp','Sector envelope · s','Sector laps'],
       events.flatMap(e=>(e.Q?.teams||e.R?.teams||[]).map(({team})=>{
         const q=e.Q?.teams?.find(t=>t.team===team),r=selectedRace(e.R?.teams?.find(t=>t.team===team));
         const drivers=(r?.race_drivers||[]).filter(d=>d.estimate_basis==='clear-air'&&finite(d.pace));
         const gaps=Object.values(r?.traffic_common_cohort?.values||{}).filter(finite);
         const check=r?.pace_checks;
         return [e.name,team,number(r?.pace),r?.fastest_race_driver,check?.flags.join(' · ')||(finite(r?.pace)?r.race_pace_basis:null),
-          number(check?.linear),number(check?.regularized),number(check?.undisrupted),
+          number(check?.linear),number(check?.unpenalized),number(check?.undisrupted),
           check?.contrast_range?.map(x=>number(x)).join(' to '),check?.stint_range?.map(x=>number(x)).join(' to '),number(drivers.length===2?avg(drivers.map(d=>d.pace)):null),
           number(gaps.length===3?Math.max(...gaps)-Math.min(...gaps):null),
           number(q?.ideal_samples>=2?q.ideal_vs_complete_gap_s:null),q?.ideal_sector_laps?.join(' / ')];
