@@ -47,7 +47,7 @@ test('local processing uses only loopback Python and disk hits survive a new ser
 });
 test('local compute refuses a public backend and the published page offers compute on this PC',async()=>{
   assert.throws(()=>createLocalDashboard({cacheRoot:'.',sourceOrigin:'https://example.com'}),/loopback/);
-  const page=await readFile('index.html','utf8'),runner=await readFile('scripts/start-local.mjs','utf8'),precompute=await readFile('scripts/precompute-local.mjs','utf8');
+  const page=await readFile('index.html','utf8'),runner=await readFile('scripts/serve-local.mjs','utf8'),precompute=await readFile('scripts/precompute-local.mjs','utf8');
   assert.match(page,/data-compute-use>Use this PC</);assert.match(page,/data-compute-start href="apex-local:\/\/start"/);assert.doesNotMatch(page,/127\.0\.0\.1:54123\/apex/);assert.match(runner,/'--host','127.0.0.1'/);assert.match(runner,/sourceOrigin/);assert.match(runner,/windowsHide:true/);
   assert.doesNotMatch(precompute,/https:\/\/apex-telemetry/);assert.match(precompute,/fastestTeamTelemetrySelections\(q.teams\)/);
 });

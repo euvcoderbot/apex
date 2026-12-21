@@ -104,7 +104,7 @@ async function localServer(root, current) {
     return {stop: async () => {}};
   }
   console.log('Starting the local server for this run...');
-  const child = spawn(process.execPath, [path.join(root, 'scripts/start-local.mjs')], {cwd: root, stdio: 'inherit', windowsHide: true});
+  const child = spawn(process.execPath, [path.join(root, 'scripts/start-local.mjs')], {cwd: root, stdio: 'inherit', windowsHide: true, env: {...process.env, APEX_LOCAL_SERVE: '1'}});   // this run's own checkout, unchanged
   const deadline = Date.now() + 180000;
   while (!matches(found = await status())) {
     if (child.exitCode !== null || Date.now() > deadline) throw Error('The local server did not start; run npm run local to see why.');
