@@ -2604,11 +2604,11 @@
 
 /* The divider between the page and the inspector can be dragged (split-resize.js): an 8 px grab area over the hairline,
    which shows in the accent colour on hover, while dragging and on keyboard focus. */
-.inspector-resizer { position: fixed; z-index: 30; width: 8px; cursor: col-resize; touch-action: none; }
-.inspector-resizer::after { content: ""; position: absolute; inset: 0 3px; border-radius: 1px; background: transparent; transition: background .12s; }
-.inspector-resizer:hover::after, .is-resizing-inspector .inspector-resizer::after, .inspector-resizer:focus-visible::after { background: var(--lin-accent, var(--ui-action)); }
-.inspector-resizer:focus-visible { outline: none; }
-.is-resizing-inspector, .is-resizing-inspector * { cursor: col-resize !important; user-select: none !important; }
+:root[data-skin="linear"] .inspector-resizer { position: fixed; z-index: 30; width: 8px; cursor: col-resize; touch-action: none; }
+:root[data-skin="linear"] .inspector-resizer::after { content: ""; position: absolute; inset: 0 3px; border-radius: 1px; background: transparent; transition: background .12s; }
+:root[data-skin="linear"] :is(.inspector-resizer:hover, .inspector-resizer:focus-visible)::after, :root[data-skin="linear"].is-resizing-inspector .inspector-resizer::after { background: var(--lin-accent, var(--ui-action)); }
+:root[data-skin="linear"] .inspector-resizer:focus-visible { outline: none; }
+:root[data-skin="linear"].is-resizing-inspector, :root[data-skin="linear"].is-resizing-inspector * { cursor: col-resize !important; user-select: none !important; }
 /* Inspector: about a sixth wider. */
 @media (min-width: 1200px) {
   :root[data-skin="linear"] body > main#top { grid-template-columns: minmax(0, 1fr) var(--linear-inspector); }
