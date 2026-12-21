@@ -74,8 +74,8 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
           <LaunchProfile starts={race.standing}/>
           <section className="start-table start-table-standing">
             <div className="start-section-heading">
-              <h3 className="perf-chart-heading">Launch comparison</h3>
-              <span className="perf-chart-sub"><span className="explanation-only">{race.standing.length} launches · </span>{speed ? 'km/h at each distance' : 'seconds to each distance'}</span>
+              <h3 className="perf-chart-heading">{speed ? 'Speed at distance · km/h' : 'Time to distance · s'}</h3>
+              <span className="start-context"><span className="explanation-only">{race.standing.length} launches</span></span>
             </div>
             <div className="start-table-controls">
               <div className="performance-scope-toggle" role="group" aria-label="Comparison subject">
