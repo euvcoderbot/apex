@@ -365,7 +365,7 @@
       document.getElementById(heading.getAttribute('aria-controls')).hidden = !open;
     });
     document.querySelector('.site-header').before(rail);
-    reportIndex(); performanceHighlights();
+    performanceHighlights();   // no "On this page" menu: the reports are short enough to scroll
     const find = rail.querySelector('.linear-search');
     find.addEventListener('click', openCommands);
     move(document.querySelector('.site-header .workspace-tools'), rail.querySelector('.linear-header-tools'));

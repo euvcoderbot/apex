@@ -88,22 +88,14 @@ test('animated calendar menu stays within a short viewport', async ({page}) => {
   await expect(page.locator('#gpOptions')).toBeHidden();
 });
 
-test('report navigation wraps chart names, transfers focus and clears when leaving Cars', async ({page}) => {
+test('Car performance has no On this page menu; one entrant pins across the charts', async ({page}) => {
   await isolate(page);
   await replayFixture(page);
   await page.setViewportSize({width: 1440, height: 900});
   await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
-  const index = page.getByRole('navigation', {name: 'Charts on this page'});
-  const links = index.getByRole('button');
-  // The index is a menu on the Car performance toolbar.
-  const menu = page.getByRole('button', {name: 'On this page'});
-  await menu.click();
-  await expect(links.nth(2)).toBeVisible();
-  expect(await links.evaluateAll(nodes => nodes.every(n =>
-    n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1))).toBe(true);
   const bars = page.locator('#performanceMetricPanel .performance-bar-row[data-entrant]');
-  await page.keyboard.press('Escape');
-  await expect(index).toBeHidden();
+  await expect(bars.first()).toBeVisible();
+  await expect(page.getByRole('button', {name: 'On this page'})).toHaveCount(0);
   await bars.first().click();
   const selected = page.locator('.performance-bar-row[aria-pressed="true"]');
   await expect(selected).toHaveCount(3);
@@ -111,12 +103,6 @@ test('report navigation wraps chart names, transfers focus and clears when leavi
   expect(await selected.evaluateAll(rows => new Set(rows.map(row => row.dataset.entrant)).size)).toBe(1);
   await bars.first().press('Escape');
   await expect(selected).toHaveCount(0);
-  await menu.click();
-  await links.nth(2).press('Enter');
-  await expect(page.locator('#performanceResults .perf-chart-heading:visible').nth(2)).toBeFocused();
-  await expect(index).toBeHidden();
-  await page.locator('[data-analysis-view="session"]:visible').first().click();
-  await expect(menu).toBeHidden();
 });
 
 test('both themes fit desktop and mobile', async ({page}) => {

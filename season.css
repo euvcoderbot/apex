@@ -1373,7 +1373,10 @@ svg :is(.axis, .label, .axis-title, text) { font-feature-settings: "cv01", "ss03
 @media (max-width: 640px) {
   #seasonHub .season-track-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-@media (max-width: 900px) { #seasonHub .season-track-two { grid-template-columns: minmax(0, 1fr); } #seasonHub .season-track-head { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { #seasonHub .season-track-head { grid-template-columns: minmax(0, 1fr); } }
+/* Below 1200 px the right column was too narrow for its tables (Corners and the DRS distances were cut off behind a
+   sideways scroll bar): the map and the tables stack. */
+@media (max-width: 1199px) { #seasonHub .season-track-two { grid-template-columns: minmax(0, 1fr); } #seasonHub .season-track-two > :first-child { position: static; } #seasonHub .season-track-two .season-track-map { max-height: 560px; } }
 #seasonHub .season-track-corner-halves { column-gap: 28px; align-items: start; }
 /* Light appearance: the bright turquoise at a stronger mix (the darker accent washed out to a pale grey-green on white);
    dark text on the deepest chip is about 5.8:1. */
@@ -2099,10 +2102,12 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 #seasonHub .season-track-head .season-flag { width: 28px; height: auto; border-radius: 2px; }
 #seasonHub .season-track-head h2 { font: 600 20px/28px var(--ui-font); letter-spacing: -.02em; }
 @media (min-width: 1400px) {
-  #seasonHub .season-track-two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  /* The cards on the right stack at their own heights: a last flexible row takes whatever the taller map leaves, instead
+     of the map's height being shared out between the card rows (70–120 px gaps under Sectors and DRS). */
+  #seasonHub .season-track-two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr); align-items: start; }
   #seasonHub .season-track-two > .season-stack { display: contents; }
   #seasonHub .season-track-two .season-tiles.season-track-tiles { grid-template-columns: repeat(9, minmax(0, 1fr)); grid-column: 1 / -1; grid-row: 1; }
-  #seasonHub .season-track-two > .season-track-map-card { grid-column: 1; grid-row: 2 / span 3; }
+  #seasonHub .season-track-two > .season-track-map-card { grid-column: 1; grid-row: 2 / -1; }
   #seasonHub .season-track-two > .season-stack > .season-card { grid-column: 2; margin: 0; }
 }
 #seasonHub .season-track-tiles .season-tile { padding: 12px 14px; }

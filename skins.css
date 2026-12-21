@@ -3174,7 +3174,9 @@
 @media (min-width: 1240px) {
   :root[data-skin="linear"] #sessionInspector[data-pane="track"] > .inspector-corners { flex: none; height: auto; }
   :root[data-skin="linear"] #sessionInspector .inspector-corners :is(.corner-collapse-region, .corner-workspace) { height: auto; }
-  :root[data-skin="linear"] #sessionInspector .inspector-corners #dominanceCanvas { flex: 0 0 auto; height: 240px; min-height: 240px; max-height: 240px; }
+  /* Nearly square and as wide as the panel (it grows when the panel is dragged wider), within 62% of the window height:
+     at 240 px the corner numbers sat on top of each other. */
+  :root[data-skin="linear"] #sessionInspector .inspector-corners #dominanceCanvas { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 10 / 9; min-height: 300px; max-height: min(620px, 62vh); }
   :root[data-skin="linear"] #sessionInspector .inspector-corners .dominance-map { max-height: none; flex: 0 0 auto; }
 }
 /* Home's list titles and tiles are links in text form, not pill buttons. */
@@ -3267,6 +3269,44 @@
    columns share what the team names leave), so its first column is not pinned: pinned, it drew a black box over the card.
    The plot grows into the card's height, keeping its proportions. */
 :root[data-skin="linear"] #carPerformance .corner-profile .corner-profile-grid { align-items: stretch; }
+/* Tables: one look for every sortable header and every highlighted row.
+   - Sort headers are plain text buttons (tertiary; the sorted one in the label colour with its arrow): no pill or
+     rectangle in any state, the same in the strengths table as in the rest. One line from tablet width up.
+   - A highlighted row (hover or the entrant followed across the charts) gets the hover background on its plain cells with
+     rounded ends; shaded heat cells keep their own colour. Pinning fades the other rows, as on the bar charts. */
+:root[data-skin="linear"] #carPerformance .performance-table th :is(.perf-sort-btn, [data-profile-sort]),
+:root[data-skin="linear"] #carPerformance .performance-table th :is(.perf-sort-btn, [data-profile-sort]):is(:hover, :active, :focus, [aria-pressed]) { border-radius: 4px; background: none; box-shadow: none; }
+:root[data-skin="linear"] #carPerformance .performance-table th [data-profile-sort] { display: inline-flex; align-items: center; gap: 2px; padding: 0; color: var(--ui-tertiary); font: 450 12px/1 var(--ui-font); }
+:root[data-skin="linear"] #carPerformance .performance-table th [data-profile-sort]:hover, :root[data-skin="linear"] #carPerformance .performance-table th [data-profile-sort].is-sorted { color: var(--ui-label); }
+@media (min-width: 761px) {
+  :root[data-skin="linear"] #carPerformance .performance-table th :is(.perf-sort-btn, [data-profile-sort]), :root[data-skin="linear"] #carPerformance .performance-table th .perf-sort-btn > span { white-space: nowrap; }
+}
+:root[data-skin="linear"] .performance-table tbody tr:hover > :is(th, td) { background-color: transparent; }
+:root[data-skin="linear"] #performanceMetricPanel .performance-table tbody tr:is(:hover, .is-linked) { background: none; }
+:root[data-skin="linear"] #performanceMetricPanel .performance-table tbody tr:is(:hover, .is-linked) > :is(th, td):not(.perf-heat-cell, .profile-rank) { background-color: var(--lin-nav-hover); }
+:root[data-skin="linear"] #performanceMetricPanel .performance-table tbody tr > :first-child { border-radius: 6px 0 0 6px; }
+:root[data-skin="linear"] #performanceMetricPanel .performance-table tbody tr > :last-child { border-radius: 0 6px 6px 0; }
+:root[data-skin="linear"] #performanceMetricPanel.has-pinned-entrant tbody tr.is-linked > :first-child { box-shadow: none; }
+:root[data-skin="linear"] #performanceMetricPanel.has-pinned-entrant tbody tr:not(.is-linked) { opacity: .5; }
+/* The column-width handle stays inside the table, so the last visible column no longer adds a sideways scroll bar. */
+:root[data-skin="linear"] .ui-column-resizer { right: 0; }
+/* A bar chart alone on its row takes half of a wide panel: full-width tracks made a 0.03 s difference look enormous. */
+@container perfpanel (min-width: 1100px) {
+  :root[data-skin="linear"] #performanceMetricPanel :is(.performance-card-body, .subject-pair.is-single, .performance-visual-grid:not(:has(> :nth-child(2))), .performance-split-view.is-independent-rows) > .performance-chart-card:has(> :is(.performance-bars, .performance-tyre-age-chart)),
+  :root[data-skin="linear"] #performanceMetricPanel .performance-chart-card.is-standalone-chart:has(> :is(.performance-bars, .performance-tyre-age-chart)) { width: calc(50% - 8px); }
+}
+/* Dropdowns: a driver's face (like the flag of a Grand Prix) before the name, in the menu and on the button. */
+:root[data-skin="linear"] .select-option-face { position: relative; display: inline-block; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: 50%; background: var(--lin-nav-hover); vertical-align: middle; }
+:root[data-skin="linear"] .select-option-face > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+:root[data-skin="linear"] :is(.select-trigger, .select-menu button) > :is(span, .select-option-face) + .select-option-text { margin-inline-start: 0; }
+:root[data-skin="linear"] :is(.select-trigger > span, .select-menu button):has(> .select-option-face) { display: flex; align-items: center; gap: 8px; }
+/* Starts: the driver and comparison pickers sit together at the end of the chart's header, not at opposite edges. */
+:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading { flex-wrap: nowrap; }
+:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .perf-chart-heading { margin-inline-end: auto; }
+:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .select-shell { margin-inline-start: 0; min-width: 0; }
+/* Pace: the straights-against-corners plot fills its cell of the top row. */
+:root[data-skin="linear"] #performanceMetricPanel .pace-tradeoff-slot { display: contents; }   /* the plot's card is the grid item, aligned row by row with the bar charts */
+:root[data-skin="linear"] #performanceMetricPanel .pace-tradeoff-slot .trade-off-plot { align-self: start; width: 100%; height: auto; }
 /* A control group's label is quiet (tertiary, 12 px), as Highlight and Inspect round are; it read as a white heading. */
 :root[data-skin="linear"] #carPerformance .performance-compound-control .compound-control-label { color: var(--ui-tertiary); font: 450 12px/16px var(--ui-font); }
 :root[data-skin="linear"] #carPerformance .corner-profile-table-pane .performance-table-wrap { overflow: visible; }

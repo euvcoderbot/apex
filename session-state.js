@@ -743,11 +743,26 @@ function escapeUI(value) {
   return ApexChartKit.escapeHtml(value);
 }
 
+// Every dropdown shows a flag for a Grand Prix and a face for a driver: from the option's data-country / data-driver when
+// the page sets them, otherwise from its text ("Abu Dhabi Grand Prix · Sprint", "R20 · Brazilian Grand Prix",
+// "HAD · P1", "Andrea Kimi Antonelli · Mercedes"). Anything else (teams, measures, years) stays plain text.
+function selectOptionIcon(option) {
+  const text = String(option?.textContent || '').trim(), data = option?.dataset || {};
+  let country = data.country || '';
+  if (!country && /grand prix|\bgp\b/i.test(text)) country = grandPrixCountryCode({name: text.replace(/^R\d+\s*·\s*/, '')}) || '';
+  if (/^[A-Z]{2}$/.test(country)) return `<img class="gp-flag" src="assets/flags/${country.toLowerCase()}.svg" alt="" width="24" height="18">`;
+  const faces = window.apexDriverFaces;
+  if (!faces || /grand prix/i.test(text)) return '';
+  const first = text.split(' · ')[0].trim();
+  let src = null;
+  if (data.driver) src = /^[A-Z]{3}$/.test(data.driver) ? faces.srcByCode(data.driver) : faces.src(data.driver);
+  else if (/^[A-Z]{3}$/.test(first)) src = faces.srcByCode(first);
+  else if (/^\p{Lu}[\p{L}'’-]+(?: [\p{L}'’-]+)+$/u.test(first) && faces.id(first)) src = faces.src(first);
+  return src ? `<span class="select-option-face" aria-hidden="true"><img src="${src}" alt="" loading="lazy" decoding="async"></span>` : '';
+}
+
 function selectOptionContent(option) {
-  const country = option?.dataset?.country || '';
-  const flag = /^[A-Z]{2}$/.test(country)
-    ? `<img class="gp-flag" src="assets/flags/${country.toLowerCase()}.svg" alt="${country}" width="24" height="18">` : '';
-  return `${flag}<span class="select-option-text">${escapeUI(option?.textContent || 'Select')}</span>`;
+  return `${selectOptionIcon(option)}<span class="select-option-text">${escapeUI(option?.textContent || 'Select')}</span>`;
 }
 
 

@@ -8,6 +8,7 @@ import {ValueNote} from '../components/ValueNote';
 type Row = TeamLike & Record<string, unknown>;
 type Note = {value: string; note?: string} | null;
 export type PaceViewProps = {
+  tradeOff?: string;   // straights-against-corners scatter (HTML from car-performance.js), drawn in the top row
   raceMode?: 'dry' | 'wet' | 'all';
   regulatory: boolean; regulationYear?: number; note: string;
   stat: {show: boolean; value: 'mean' | 'median'};
@@ -77,6 +78,8 @@ function PaceComparison({qualy, race}: {qualy: PaceViewProps['qualyChart']; race
 /** Car performance · Qualifying & race pace. */
 export function PaceView(p: PaceViewProps) {
   const note = (n: Note) => (n ? <ValueNote value={n.value} note={n.note} /> : '—');
+  const raceKey = p.raceChart.options.valueKey || 'race';
+  const raceShown = p.raceChart.rows.some(r => finite(r[raceKey] as number));
   return (
     <>
       {p.regulatory ? (
@@ -87,7 +90,9 @@ export function PaceView(p: PaceViewProps) {
         </details>
       ) : null}
       <Card title="Qualifying & race pace" note={p.note}>
-        <div className="performance-stat-toggle performance-actions">
+        {/* Race conditions and the GP statistic change only the race pace chart: shown while it has values (or a wet/all
+            selection is to be undone), not as switches that change nothing on the page. */}
+        {raceShown || (p.raceMode ?? 'dry') !== 'dry' ? <div className="performance-stat-toggle performance-actions">
           <div className="performance-scope-toggle" role="group" aria-label="Race conditions">
             {(['dry','wet','all'] as const).map(mode => (
               <button type="button" key={mode} data-race-mode={mode} aria-pressed={(p.raceMode ?? 'dry') === mode}>
@@ -101,7 +106,7 @@ export function PaceView(p: PaceViewProps) {
             <button type="button" data-pace-stat="mean" aria-pressed={p.stat.value === 'mean'}>Mean gap</button>
           </div>
         ) : null}
-        </div>
+        </div> : null}
         <div className="performance-metric-toolbar">
           <div className="performance-scope-toggle" role="radiogroup" aria-label="Qualifying pace comparison mode">
             <button type="button" data-qualy-mode="overall" aria-pressed={p.qualyMode === 'overall'}>Fastest lap</button>
@@ -112,6 +117,7 @@ export function PaceView(p: PaceViewProps) {
         <div className="performance-visual-grid pace-visual-grid">
           <BarChart rows={p.qualyChart.rows} options={p.qualyChart.options} />
           <BarChart rows={p.raceChart.rows} options={p.raceChart.options} />
+          {p.tradeOff ? <div className="pace-tradeoff-slot" dangerouslySetInnerHTML={{__html: p.tradeOff}} /> : null}
         </div>
         {!p.rows.some(row => finite(row.team.race)) && <p role="status" className="performance-quality-status">
           Insufficient comparable laps for this race pace selection.

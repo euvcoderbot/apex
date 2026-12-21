@@ -980,6 +980,12 @@ function profilePeriods(teams) {
     return '<tr><th>'+teamLabel(t)+'</th><td>'+(a??'—')+'</td><td>'+(b??'—')+'</td><td>'+(a&&b?signed(a-b,0,''):'—')+'</td></tr>';
   }).join('')+'</tbody></table></details>';
 }
+// The straights-against-corners scatter, drawn in the Pace report's top row (beside the qualifying and race charts).
+function paceTradeOff(paceTeams){
+  if(!paceTeams.length)return '';
+  const model=teamProfileModel(paceTeams);
+  return model.speedLoaded?tradeOffPlot(model,paceTeams.some(t=>finite(t.race))?3:2):'';
+}
 function teamProfileCard(paceTeams) {
   if(!paceTeams.length)return '';
   const model=teamProfileModel(paceTeams),{measures,rows}=model;
@@ -987,7 +993,7 @@ function teamProfileCard(paceTeams) {
   const shown=measures.map((m,i)=>i).filter(i=>measures[i].count>0);
   const missing=measures.filter(m=>!m.count).map(m=>m.label);
   const order=shown.find(i=>measures[i].key===profileOrder)??shown[0]??0;
-  const head=`<tr><th scope="col">Team</th>${shown.map(i=>`<th scope="col" aria-sort="${i===order?(profileDescending?'descending':'ascending'):'none'}"><button type="button" data-profile-sort="${measures[i].key}">${escape(measures[i].label)}${i===order?(profileDescending?' ↓':' ↑'):''}</button></th>`).join('')}<th scope="col">Strongest at</th></tr>`;
+  const head=`<tr><th scope="col">Team</th>${shown.map(i=>`<th scope="col" aria-sort="${i===order?(profileDescending?'descending':'ascending'):'none'}"><button type="button" class="perf-sort-btn${i===order?' is-sorted':''}" data-profile-sort="${measures[i].key}" aria-label="${escape(measures[i].label)}, sort column"><span>${escape(measures[i].label)}</span><svg class="sort-icon" aria-hidden="true" width="12" height="16" viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${i!==order?'M3 7 6 4 9 7 M3 11 6 14 9 11':profileDescending?'M3 5 6 8 9 5':'M3 8 6 5 9 8'}"/></svg></button></th>`).join('')}<th scope="col">Strongest at</th></tr>`;
   const body=rows.sort((a,b)=>a.ranks[order]==null?Number(b.ranks[order]!=null):b.ranks[order]==null?-1:(a.ranks[order]-b.ranks[order])*(profileDescending?-1:1)).map(r=>`<tr style="--team:${escape(color(r.team.color))}"><th scope="row">${teamLabel(r.team)}</th>${shown.map(i=>[r.ranks[i],i]).map(([rank,i])=>{
     const m=measures[i],v=m.values.get(r.team.team);
     const heat=rank!=null&&m.count>1?(m.count-rank)/(m.count-1):0;
@@ -999,10 +1005,10 @@ function teamProfileCard(paceTeams) {
     ${loadButton}<div class="performance-table-wrap" tabindex="0" role="region" aria-label="Car strengths and weaknesses"><table class="performance-table team-profile-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     ${missing.length&&model.speedLoaded?`<p class="team-profile-missing">Not measured on these weekends: ${escape(missing.join(', ').toLowerCase().replace(/^./,c=>c.toUpperCase()))}.</p>`:''}
     ${model.excludedLowConfidence?.length&&model.speedLoaded?`<p class="team-profile-missing">Excluded from rank table due to weak 4 Hz car-to-car signal: ${escape(model.excludedLowConfidence.join(', '))} (inspect in tabs above).</p>`:''}
-    ${model.speedLoaded?tradeOffPlot(model):''}${profilePeriods(paceTeams)}</section>`;
+    ${profilePeriods(paceTeams)}</section>`;
 }
 // Plot both measured deficits on the same set of qualifying weekends.
-function tradeOffPlot(model) {
+function tradeOffPlot(model, columns=1) {
   const cohort=speedDomainTradeOff(events,model.several);
   const teams=new Map(model.rows.map(row=>[row.team.team,row.team]));
   const points=cohort.rows.flatMap(point=>teams.has(point.name)?[{...point,team:teams.get(point.name)}]:[]);
@@ -1013,8 +1019,12 @@ function tradeOffPlot(model) {
   // Drawn at the card's real width (its 16 px padding and the page's taken off), so text and dots keep their real size.
   // On a phone too: the plot is drawn at the card's width (not a 560-unit plot squeezed into it, which shrank the labels and
   // pushed the right-hand ones off the edge).
-  const available=innerWidth<=600?Math.min(innerWidth,document.documentElement.clientWidth||innerWidth)-56:(document.getElementById('performanceResults')?.clientWidth||700)-96;
-  const W=Math.round(innerWidth<=600?Math.max(300,available):Math.max(420,Math.min(1200,available))),H=innerWidth<=600?260:300,L=innerWidth<=600?48:60,R=12,T=14,B=40;
+  // In the Pace report's top row it shares the width with one or two bar charts: drawn at its cell's width, near square.
+  const report=(document.getElementById('performanceResults')?.clientWidth||700);
+  const cols=report>=900&&columns>=3?3:report>=820&&columns>=2?2:1;
+  const available=innerWidth<=600?Math.min(innerWidth,document.documentElement.clientWidth||innerWidth)-56:(report-16*(cols-1))/cols-40;
+  const W=Math.round(innerWidth<=600?Math.max(300,available):Math.max(320,Math.min(1200,available)));
+  const H=innerWidth<=600?260:cols>1?Math.round(Math.min(360,Math.max(280,W*.62))):300,L=innerWidth<=600?48:60,R=12,T=14,B=40;
   const pad=(lo,hi)=>{const span=hi-lo||Math.abs(hi)||1;return [lo-span*.08,hi+span*.08];};
   const [x0,x1]=pad(Math.min(...points.map(p=>p.x)),Math.max(...points.map(p=>p.x))),[y0,y1]=pad(Math.min(...points.map(p=>p.y)),Math.max(...points.map(p=>p.y)));
   const X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);   // more time lost is higher, so bottom left is quickest at both
@@ -1089,9 +1099,9 @@ function renderPace(teams) {
     ? 'Qualifying · Best lap'
     : qualyPaceMode==='condition'?'Timestamp / set diagnostic':'Evolution-adjusted deficit';
   // Rendered by src/views/PaceView.tsx; data-pace-stat / data-qualy-mode buttons are handled below.
-  const profile=teamProfileCard(paceTeams);
+  const profile=teamProfileCard(paceTeams),tradeOff=paceTradeOff(paceTeams);
   const raceTitle={dry:'Representative dry pace',wet:'Wet-weather pace',all:'All-condition pace'}[racePaceModel];
-  return reactView('pace',{raceMode:racePaceModel,regulatory:!!is2026,regulationYear:Number(context?.year || events[0]?.year || regEnv?.year),note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
+  return reactView('pace',{tradeOff,raceMode:racePaceModel,regulatory:!!is2026,regulationYear:Number(context?.year || events[0]?.year || regEnv?.year),note:`${chartMeta.note} Rankings use common GPs or equally weighted rival comparisons when overlap is limited. Common-GP whiskers cover the middle 90% of gaps after resampling weekends and picking the leader again in each draw.`,
     stat:{show:loadedR>2||loadedQ>2,value:paceSeasonStat},
     qualyMode:qualyPaceMode,qualyBadge:qualyPaceMode==='overall'?'Best delivered lap · Q1–Q3':qualyPaceMode==='condition'?'Estimated within common observed time support':'Estimated phase evolution',
     qualyChart:{rows:chartRows(ordered,paceKey),options:{title:chartMeta.title,subtitle:chartMeta.subtitle,evidenceSummary:summaryLabel(paceKey),valueKey:paceKey,unit:'%',digits:loadedQ>1?2:3,intervalKey:paceKey+'Range',perLapSeconds:lapSeconds}},
