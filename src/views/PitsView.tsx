@@ -75,8 +75,8 @@ export function PitsView(p: PitsViewProps) {
             <>{seconds(r.sample.median)}{r.sample.ci90 ? <small className="explanation-only">90% CI {seconds(r.sample.ci90[0])}–{seconds(r.sample.ci90[1])}</small> : null}</>,
             seconds(r.sample.fastest),
             finite(r.sample.spread)
-              ? <>{fmt(r.sample.spread, 3, ' s')}<small>{fmt(r.sample.p25, 3)}–{fmt(r.sample.p75, 3)} s</small></>
-              : <>—<small className="explanation-only">{r.sample.count ? `Needs 4 ${unit} · ${r.sample.count} measured` : 'No timed samples'}</small></>,
+              ? <span title={`${fmt(r.sample.p25, 3)}–${fmt(r.sample.p75, 3)} s`}>{fmt(r.sample.spread, 3, ' s')}</span>
+              : '—',
             r.sample.count, r.eventCount,
           ])} />
         </details>

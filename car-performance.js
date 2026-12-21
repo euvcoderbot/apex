@@ -1744,7 +1744,7 @@ function renderPits(teams) {
     emptyMessage:pending>0?'Loading published pit timings… measured visits will appear as each selected race is received.':['trimmed','winsorized','p10','p90'].includes(pitChartMetric)?'This statistic needs at least ten measured visits (or ten GPs in GP-relative mode).':pitChartMetric==='spread'?'At least four samples per team or driver are needed for the middle-50% chart.':pitMeasure==='stop'?'No published stationary-stop times for the selected races. Pit-lane timing is a separate measurement; select Pit lane to view it.':'No timed pit-lane visits for the selected races yet.',
     rows:ordered.map(r=>({...r,sample:sample(r)})),
     sort:Object.fromEntries([['pitName',isDriver?'Driver':'Team',1],['pitTeam','Team',1],['pitMean','Mean',1],['pitMedian','Median',1],
-      ['pitFastest',relativeLane?'Best GP gap':'Quickest',1],['pitSpread','Spread (IQR)',1],['pitCount',relativeLane?'GP samples':'Visits',-1],['pitEvents','Races',-1]]
+      ['pitFastest',relativeLane?'Best GP gap':'Quickest',1],['pitSpread','IQR',1],['pitCount',relativeLane?'GP samples':'Visits',-1],['pitEvents','Races',-1]]
       .map(([key,label,direction])=>[key,sortHeaderModel(key,label,direction)])),
     visits:data.visits.sort((a,b)=>a.event.localeCompare(b.event)||a.lap-b.lap).map(v=>({event:v.event,team:{team:v.team,color:v.color},driver:v.driver,lap:v.lap,
       stop:v.stop_duration,lane:v.lane_duration,source:String(v.source||''),evidence:`${v.visit_type||'unknown'} · ${v.visit_evidence||'classification unavailable'}`}))});

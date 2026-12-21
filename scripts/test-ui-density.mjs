@@ -55,7 +55,7 @@ test('main comparisons have no vertical height cap and no redundant ranking foot
   assert.match(css,/\.performance-split-view > \.performance-table-wrap \{ max-height: none; height: auto; overflow-x: auto; overflow-y: visible/);
   const chart=readFileSync('src/components/BarChart.tsx','utf8');
   assert.doesNotMatch(chart,/chart-coverage/);
-  assert.match(chart,/is-unranked/); // Missing observations remain distinguishable from measured zeros.
+  assert.doesNotMatch(chart,/is-unranked/); assert.match(chart,/if \(!valid\.length\) return null/); // Missing values are omitted, never drawn as zero.
   assert.doesNotMatch(ui,/performance-chart-evidence/);
 });
 

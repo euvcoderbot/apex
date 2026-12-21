@@ -102,7 +102,7 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
   const ax = scale(points.map(p=>p.vx),colX.digits), ay = scale(points.map(p=>p.vy),colY.digits);
   const maxX = ax.top, maxY = ay.top;
   const flatBands = [ax.flat && colX.label, ay.flat && colY.label].filter(Boolean).join(' and ');
-  const W = 360, H = 260, L = 50, R = 38, T = 26, B = 36;
+  const W = 360, H = 310, L = 50, R = 38, T = 26, B = 36;
   const px = (v: number) => L + ((v-ax.bottom) / (maxX-ax.bottom||1)) * (W - L - R);
   const py = (v: number) => H - B - ((v-ay.bottom) / (maxY-ay.bottom||1)) * (H - T - B);
   const diagEnd = Math.min(maxX, maxY);
@@ -126,7 +126,7 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
   return (
     <section className="corner-profile">
       <div className="corner-profile-grid">
-        <div className="corner-profile-table-pane">
+        <div className="performance-chart-card corner-profile-table-pane">
           <h4 className="perf-chart-heading">Teams across corner speeds</h4>
           <p className="performance-quality-status">Gap to the quickest team in each band. Rows are ordered by average rank.</p>
           <div className="performance-table-wrap" tabIndex={0} role="region" aria-label="Teams across corner speeds">

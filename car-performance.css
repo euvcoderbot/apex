@@ -957,7 +957,8 @@ body.performance-view #sidebarToggle {
    above it instead of stretching two columns 1100 px apart. */
 .is-descriptions-hidden .performance-table-wrap:has(thead th:nth-child(3).explanation-only) { width: min(100%, 520px); }
 /* Beside the long launch table the speed profile stays in view while the table scrolls. */
-@media (min-width: 1400px) { .start-comparison > .start-profile { position: sticky; top: 16px; align-self: start; } }
+/* Beside the long launch table the speed chart stays in view (below the 56 px app bar) instead of leaving an empty column. */
+@media (min-width: 1400px) { .start-comparison > .start-profile { position: sticky; top: 72px; align-self: start; } }
 /* Tables that repeat a chart's values fold under a quiet summary, like "Compare two entrants". */
 .performance-table-fold { margin-block: 8px; }
 /* The fold's summary is drawn like the other disclosures on the page (skins.css), native marker included. */

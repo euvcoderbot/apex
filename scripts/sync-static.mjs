@@ -71,6 +71,7 @@ const staticFiles = [
   "session-tyres.js",
   "session-overview.js",
   "svg-scale.js",
+  "split-resize.js",
   "analysis-core.js",
   "url-state.js",
   "motion.js",

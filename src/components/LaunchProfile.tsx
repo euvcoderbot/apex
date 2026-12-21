@@ -17,9 +17,9 @@ export function LaunchProfile({starts}:{starts:Entrant[]}) {
     <div className="start-section-heading">
       <h3 className="perf-chart-heading">Speed from the grid slot</h3>
       <select aria-label="Driver" value={run.driver} onChange={e=>setPick(e.target.value)}>{options.map(r=><option key={r.driver} value={r.driver}>{r.driver} · P{r.grid}</option>)}</select>
-      <label>Compare <select value={rival?.driver||''} onChange={e=>setSecond(e.target.value)}>
-        <option value="">None</option>{options.filter(r=>r!==run).map(r=><option key={r.driver} value={r.driver}>{r.driver} · P{r.grid}</option>)}
-      </select></label>
+      <select aria-label="Compare with" value={rival?.driver||''} onChange={e=>setSecond(e.target.value)}>
+        <option value="">Compare…</option>{options.filter(r=>r!==run).map(r=><option key={r.driver} value={r.driver}>{r.driver} · P{r.grid}</option>)}
+      </select>
     </div>
     {rival && <small>Solid · {run.driver}　Dashed · {rival.driver}</small>}
     <svg height="181" width="100%" fill="var(--ui-tertiary)" fontSize="11" role="group" aria-label={'Launch speed by distance for '+run.driver}>

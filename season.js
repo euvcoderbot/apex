@@ -1025,7 +1025,7 @@
       action('Standings after this race', () => show('standings', {round: r.round, part: 'drivers'}));
       // The links follow all three columns on their own row, so the Weekend facts stay as short as the top-three lists.
       const side = el('section', 'weekend-order'); side.append(el('h3', null, 'Weekend'), facts);
-      body.replaceChildren(top3('Race', race.map(x => [x.position, x.driver, x.gap || x.status || '—'])),
+      body.replaceChildren(top3('Race', race.map(x => [x.position, x.driver, raceGap(r, x) || '—'])),
         top3('Qualifying', quali.map(q => [q.position, q.driver, best(q)])), side, links);
     };
     draw(rounds.find(r => r.round === homeRoundByYear.get(data.year)) || rounds.at(-1));
@@ -1134,15 +1134,23 @@
       if (winner) tiles.push(tile('Race winner', named(winner.driver), teamName(data, winner.team || data.drivers[winner.driver]?.team), avatar(data, winner.driver)));
       if (pole) tiles.push(tile('Pole position', el('strong', null, best(quali[0]) || driverName(data, pole)), driverCode(data, pole), avatar(data, pole)));
       const margin = Number.isFinite(won?.margin) ? `${won.margin.toFixed(3)} s` : won?.margin || (second?.gap && /^\+\d/.test(second.gap) ? `${second.gap.slice(1)} s` : second?.gap);
-      if (margin && second) tiles.push(tile('Winning margin', el('strong', null, margin), `to ${driverCode(data, second.driver)}`, avatar(data, second.driver)));
+      // The gap from the winner to the runner-up, named in full ("1.672 s to PIA" read as a duel between two others).
+      if (margin && second) tiles.push(tile('Gap to 2nd', el('strong', null, margin), data.drivers[second.driver]?.family || driverName(data, second.driver), avatar(data, second.driver)));
+      const raceTiles = tiles.length;
       if (afterDrivers[0]) tiles.push(tile('Drivers’ leader', el('strong', null, `${afterDrivers[0].points} pts`), driverCode(data, afterDrivers[0].id), avatar(data, afterDrivers[0].id)));
       if (afterTeams[0]) { const mark = el('span', 'home-stat-team'); mark.style.setProperty('--team', teamColour(afterTeams[0].id)); tiles.push(tile('Constructors’ leader', el('strong', null, `${afterTeams[0].points} pts`), teamName(data, afterTeams[0].id), mark)); }
-      stats.replaceChildren(...tiles);
-      stats.setAttribute('role', 'list'); stats.setAttribute('aria-label', `${r.name}: headline results`);
+      // Two groups: this race (winner, pole, gap to 2nd) and the championship after it (both leaders).
+      const group = (label, items) => {
+        const g = el('div', 'home-stats-group'); const list = el('div', 'home-stats-list');
+        list.setAttribute('role', 'list'); list.setAttribute('aria-label', label); list.append(...items);
+        g.append(el('span', 'home-stats-label', label), list); return g;
+      };
+      stats.replaceChildren(group('Race', tiles.slice(0, raceTiles)), group(`Season after R${r.round}`, tiles.slice(raceTiles)));
+      stats.removeAttribute('role'); stats.setAttribute('aria-label', `${r.name}: headline results`);
       const laps = race[0]?.laps;
       tables.replaceChildren(
-        tableCard('Race results', laps ? `${laps} laps` : '', ['Full results', () => openResult(data, r.round)], classification(data, r)),
-        tableCard('Drivers', `after R${r.round}`, ['Championship', () => show('standings', {round: r.round, part: 'drivers'})], standingsTable(afterDrivers, true)),
+        tableCard('Race results', laps ? `${laps} laps` : '', ['Full results', () => openResult(data, r.round)], classification(data, r, 10)),
+        tableCard('Drivers', `after R${r.round}`, ['Championship', () => show('standings', {round: r.round, part: 'drivers'})], standingsTable(afterDrivers.slice(0, 10), true)),
         tableCard('Constructors', `after R${r.round}`, ['Championship', () => { state.standings = 'teams'; show('standings', {round: r.round, part: 'teams'}); }], standingsTable(afterTeams, false)));
       // The season so far (Home's season part, below the round strip): the Standings page's points chart through the latest
       // round, whichever race is chosen above, so it never disappears or changes height when a round is picked.
@@ -2845,13 +2853,19 @@
     return box;
   }
 
-  function classification(data, r) {
+  // A lapped car's "gap" in the feed is timed over fewer laps (Hamilton +4.427 behind a +1:18 car), so it shows laps down.
+  function raceGap(r, row) {
+    const lead = r.race.find(x => x.position === 1)?.laps, down = Number.isFinite(lead) && Number.isFinite(row.laps) ? lead - row.laps : 0;
+    if (row.position > 0 && down > 0 && (/lap/i.test(row.status || '') || /^\+\d/.test(row.gap || ''))) return `+${down} lap${down > 1 ? 's' : ''}`;
+    return row.gap || row.status;
+  }
+  function classification(data, r, limit = Infinity) {
     const t = el('table', 'season-table season-mini');
     t.innerHTML = '<thead><tr><th scope="col" class="num">Pos</th><th scope="col">Driver</th><th scope="col" class="num">Grid</th><th scope="col" class="num">+/-</th><th scope="col" class="num">Time / status</th><th scope="col" class="num">Pts</th></tr></thead>';
     const tb = el('tbody');
-    for (const row of r.race) {
+    for (const row of r.race.slice(0, limit)) {
       const tr = el('tr'); const change = row.position && row.grid ? row.grid - row.position : null;
-      const time = row.position === 1 && row.time_ms ? msTime(row.time_ms) : row.gap || row.status;
+      const time = row.position === 1 && row.time_ms ? msTime(row.time_ms) : raceGap(r, row);
       const delta = el('td', `num ${change > 0 ? 'is-up' : change < 0 ? 'is-down' : ''}`, change == null ? '—' : change > 0 ? `+${change}` : String(change));
       const d = el('td'); d.append(who(data, row.driver));
       const name = d.querySelector('strong');
@@ -4143,7 +4157,8 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       const ident = el('div', 'season-hero-id'); ident.append(el('h2', null, driverName(data, id)), teamTag(data, data.drivers[id]?.team));
       const st = data.driver_stats[id], pos = data.standings.drivers.at(-1)?.table.find(e => e.id === id)?.position;
       const line = el('div', 'season-hero-line');
-      for (const [k, v] of [['Position', pos ? `P${pos}` : '\u2014'], ['Points', st?.points ?? 0], ['Wins', st?.wins ?? 0], ['Poles', st?.poles ?? 0]]) { const d = el('div'); d.append(el('b', null, String(v)), el('span', null, k)); line.append(d); }
+      const avg = Number.isFinite(st?.average_finish) ? `P${st.average_finish.toFixed(1)}` : '\u2014';
+      for (const [k, v] of [['Position', pos ? `P${pos}` : '\u2014'], ['Points', st?.points ?? 0], ['Wins', st?.wins ?? 0], ['Podiums', st?.podiums ?? 0], ['Poles', st?.poles ?? 0], ['Avg finish', avg]]) { const d = el('div'); d.append(el('b', null, String(v)), el('span', null, k)); line.append(d); }
       ident.append(line);
       side.append(portrait, ident);
       return side;
@@ -4162,10 +4177,30 @@ Left out as unrepresentative: ${r.dropped.map(([n, v]) => `${code(n)} +${v.toFix
       board.append(row);
     }
     versus.append(board);
+    // The gaps between them, one line each: the median qualifying gap, the median finishing gap (races both were
+    // classified in) and the median race-pace gap (the season's race-pace model, once it has loaded).
     const qGaps = data.rounds.map(r => qualiGap(r, a, b)).filter(Boolean);
     const qMedian = median(qGaps.map(g => g.seconds));
-    if (qMedian != null) versus.append(el('span', 'season-h2h-pace', Math.abs(qMedian) < 0.0005 ? 'Level in qualifying' : `${driverCode(data, qMedian < 0 ? a : b)} quicker by ${Math.abs(qMedian).toFixed(3)} s`),
-      el('small', 'season-muted', `median qualifying gap, ${qGaps.length} sessions`));
+    const finishes = data.rounds.map(r => { const pa = r.race?.find(x => x.driver === a)?.position, pb = r.race?.find(x => x.driver === b)?.position; return pa > 0 && pb > 0 ? pb - pa : null; }).filter(v => v != null);
+    const fMedian = median(finishes);
+    const gaps = el('div', 'season-h2h-gaps'); gaps.setAttribute('role', 'list'); gaps.setAttribute('aria-label', 'Median gaps');
+    const gapRow = (label, who, value, note) => {
+      const row = el('div', 'season-h2h-gapline'); row.setAttribute('role', 'listitem');
+      row.append(el('span', null, label), el('b', null, who ? `${driverCode(data, who)} ${value}` : value), el('small', null, note));
+      gaps.append(row); return row;
+    };
+    if (qMedian != null) gapRow('Qualifying', Math.abs(qMedian) < 0.0005 ? null : qMedian < 0 ? a : b, Math.abs(qMedian) < 0.0005 ? 'Level' : `${Math.abs(qMedian).toFixed(3)} s quicker`, `median · ${qGaps.length} sessions`);
+    if (fMedian != null) gapRow('Race finish', fMedian === 0 ? null : fMedian > 0 ? a : b, fMedian === 0 ? 'Level' : `${Math.abs(fMedian)} place${Math.abs(fMedian) === 1 ? '' : 's'} ahead`, `median · ${finishes.length} races`);
+    const paceRow = gapRow('Race pace', null, '\u2014', 'median per race');
+    loadSeasonPace(data.year).then(pace => {
+      const ca2 = data.drivers[a]?.code, cb2 = data.drivers[b]?.code;
+      const diffs = Object.values(pace?.race || {}).map(r => (Number.isFinite(r?.[ca2]) && Number.isFinite(r?.[cb2]) ? r[ca2] - r[cb2] : null)).filter(v => v != null);
+      const m = median(diffs);
+      if (m == null) { paceRow.remove(); return; }
+      paceRow.children[1].textContent = Math.abs(m) < 0.0005 ? 'Level' : `${driverCode(data, m < 0 ? a : b)} ${Math.abs(m).toFixed(2)}% quicker`;
+      paceRow.children[2].textContent = `median · ${diffs.length} races`;
+    });
+    if (gaps.childElementCount) versus.append(gaps);
     const hero = el('div', 'season-h2h-hero'); hero.append(face(a, ca, false), versus, face(b, cb0, true));
     // Linear list rows: the measurement, then each driver's value either side of one split bar. The bar is the share of the
     // better quantity (for "lower is better" rows, the other driver's share of the total), so the longer side is the one ahead;

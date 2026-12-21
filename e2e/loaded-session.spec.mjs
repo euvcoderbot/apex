@@ -395,27 +395,15 @@ test('inspect a measured gain or loss with the keyboard', async ({page}) => {
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThanOrEqual(13);
   }
-  // Where the time went sits above the traces, open, with each line's reason from the two laps.
+  // Time gain/loss sits above the traces, open, with each line's reason from the two laps.
   await expect(page.locator('#telemetryContent > #timeSummary + .telemetry-analysis-grid')).toHaveCount(1);
-  await expect(page.locator('#timeSummary .time-summary-disclosure > summary')).toHaveText(/^Where the time went.*Corners [^·]+· Straights /);
+  await expect(page.locator('#timeSummary .time-summary-disclosure > summary')).toHaveText(/^Time gain\/loss.*Corners [^·]+· Straights /);
   await expect(page.locator('#timeSummary details.time-summary-disclosure')).toHaveAttribute('open', '');
   await expect(action).toBeVisible();
   const summary = page.locator('#timeSummary');
-  const diagnostics = summary.locator('.lap-diagnostic:has(svg)');
-  // The three synthetic turn windows in this fixture contain no supported braking pairs.
-  await expect(diagnostics.locator('summary')).toHaveText(['Full-throttle acceleration']);
-  for (const plot of await diagnostics.all()) {
-    await plot.locator('summary').click();
-    const point = plot.locator('circle').first();
-    await point.focus();
-    const output = plot.locator('output');
-    await expect(output).toHaveText(await point.getAttribute('aria-label'));
-    await point.press('ArrowRight');
-    await expect(output).toHaveText(await plot.locator('circle').nth(1).getAttribute('aria-label'));
-    await page.keyboard.press('Escape');
-    await expect(output).toBeEmpty();
-    await plot.locator('summary').click();
-  }
+  // Only the time gained and lost: no acceleration or brake-onset plots and no data-gap note.
+  await expect(summary.locator('.lap-diagnostic:has(svg), .data-trust-note')).toHaveCount(0);
+  await expect(summary).not.toContainText('Data gap');
   const waterfall = summary.locator('.step-strip').first();
   await expect(waterfall).toBeHidden();
   const toggle = summary.locator('.time-summary-card .lap-diagnostic summary').first();

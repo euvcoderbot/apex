@@ -609,63 +609,6 @@
         <span>${signedS(p.delta)}</span></button>`).join('')}</div></details>`;
   }
 
-  function lapDiagnostics(loaded, zones, length, gapIn) {
-    const runs = loaded.map(lap => {
-      const samples = telemetryCache.get(telemetryKey(lap)) || [], bins = new Map(), braking = [];
-      // Time-weighted change in speed over consecutive full-throttle samples, in 20 km/h bins.
-      for (let i=1; i<samples.length; ++i) {
-        const a = samples[i-1], b = samples[i], dt = b.ElapsedSeconds-a.ElapsedSeconds;
-        if (![a.Speed,b.Speed,a.ElapsedSeconds,b.ElapsedSeconds].every(Number.isFinite) ||
-            !(dt>0 && dt<=.6 && a.Throttle>=95 && b.Throttle>=95) || a.Brake || b.Brake) continue;
-        const speed = Math.floor((a.Speed+b.Speed)/40)*20;
-        const bin = bins.get(speed) || {time:0,dv:0};
-        bin.time += dt; bin.dv += (b.Speed-a.Speed)/3.6;
-        bins.set(speed,bin);
-      }
-      const accel = [...bins].filter(([,b])=>b.time>=.5).map(([x,b])=>({x:x+10,y:b.dv/b.time,label:x+'–'+(x+20)+' km/h'})).sort((a,b)=>a.x-b.x);
-      for (const zone of zones) {
-        if (zone.kind!=='corner' || !samples.length || gapIn(zone,[lap])) continue;
-        const apex = cornerSpeedMinimum(samples,zone);
-        if (!apex) continue;
-        for(let i=1;i<samples.length;i++) {
-          const p=samples[i], prev=samples[i-1];
-          if (!(p.Brake>=50 && prev.Brake<50 && Number.isFinite(p.Speed))) continue;
-          const f=traceSampleFraction(samples,p);
-          if (!(f>=zone.start && f<apex.fraction)) continue;
-          braking.push({x:p.Speed,y:(apex.fraction-f)*length,label:cornerLabel(zone)});
-          break;
-        }
-      }
-      return {lap,accel,braking};
-    });
-    function plot(key,title,note,unit) {
-      const data = runs.flatMap(r=>r[key]);
-      if (!data.length) return '';
-      const xmin=Math.floor(Math.min(...data.map(p=>p.x))/50)*50;
-      const xmax=Math.max(xmin+50,Math.ceil(Math.max(...data.map(p=>p.x))/50)*50);
-      const ymin=Math.min(0,Math.floor(Math.min(...data.map(p=>p.y))));
-      const ymax=Math.max(1,Math.ceil(Math.max(...data.map(p=>p.y))));
-      const x=v=>42+350*(v-xmin)/(xmax-xmin), y=v=>154-132*(v-ymin)/(ymax-ymin);
-      let first=true;
-      const lines=runs.map(({lap,...values},n)=>{
-        const colour=esc(getLapColor(lap)), points=values[key];
-        return points.map((p,i)=>{
-          const prev=points[i-1],name=esc(lap.code+' L'+lap.lap+' · '+p.label+' · '+(key==='braking'?Math.round(p.x)+' km/h · ':'')+p.y.toFixed(key==='braking'?0:2)+' '+unit);
-          const segment=key==='accel' && prev && p.x-prev.x===20 ?
-            `<line x1="${x(prev.x)}" y1="${y(prev.y)}" x2="${x(p.x)}" y2="${y(p.y)}" stroke="${colour}" stroke-width="2" stroke-dasharray="${n?'5 2':'none'}"/>`:'';
-          const tab=first?0:-1; first=false;
-          return segment+`<circle role="img" tabindex="${tab}" data-chart-value="${key}:${name}" aria-label="${name}" cx="${x(p.x)}" cy="${y(p.y)}" r="4" fill="${colour}"><title>${name}</title></circle>`;
-        }).join('');
-      }).join('');
-      return `<details class="lap-diagnostic"><summary>${title}</summary><small>${note}</small>
-        <p>${runs.filter(r=>r[key].length).map(({lap})=>`<span><i class="diagnostic-dot" style="background:${esc(getLapColor(lap))}"></i> ${esc(lap.code)} L${lap.lap}</span>`).join('　')}</p>
-        <svg viewBox="0 0 420 184" role="group" aria-label="${title}" fill="var(--ui-secondary)" font-size="12">
-        ${[0,.5,1].map(f=>{const v=ymin+f*(ymax-ymin);return `<line x1="42" x2="392" y1="${y(v)}" y2="${y(v)}" stroke="var(--ui-separator)"/><text x="35" y="${y(v)+4}" text-anchor="end">${v}</text><text x="${x(xmin+f*(xmax-xmin))}" y="176" text-anchor="middle">${xmin+f*(xmax-xmin)}</text>`;}).join('')}${lines}</svg><output aria-live="polite"></output></details>`;
-    }
-    return plot('accel','Full-throttle acceleration','m/s² by speed (km/h) · timed samples at ≥95% throttle, at least 0.5 s per band. Gear changes and gradient affect this estimate.','m/s²')
-      +plot('braking','Brake onset to minimum speed','Estimated metres by speed at first brake application (km/h) inside each turn. Inspect a dot for the corner.','m');
-  }
-
   function renderTimeSummary() {
     const content = document.querySelector('#telemetryContent > .telemetry-analysis-grid');
     if (!content) return;
@@ -675,7 +618,7 @@
       root = document.createElement('section');
       root.id = 'timeSummary';
       root.className = 'time-summary';
-      root.setAttribute('aria-label', 'Where the time went');
+      root.setAttribute('aria-label', 'Time gain/loss');
       content.before(root);
     }
     const reference = loaded[0] && telemetryCache.get(telemetryKey(loaded[0]));
@@ -696,7 +639,8 @@
       if (!samples?.length || lap.real?.out_lap || loaded[0].real?.out_lap) return [];
       const parts = timeBreakdown(reference, samples, zones);
       if (!parts.length) return [];
-      const explain = part => ({...part, why: gapIn(zones[part.index], [loaded[0], lap]) ? ['⚠ Data gap']
+      // A section crossing a telemetry gap gets no reason line (the dashed trace already shows the gap).
+      const explain = part => ({...part, why: gapIn(zones[part.index], [loaded[0], lap]) ? []
         : sectionReasons(reference, samples, zones[part.index], totalDistance).filter(reason => reason.good === part.delta < 0).slice(0, 2).map(reason => reason.text)});
       const losses = parts.filter(p => p.delta > 0.005).sort((a, b) => b.delta - a.delta).slice(0, 3).map(explain);
       const gains = parts.filter(p => p.delta < -0.005).sort((a, b) => a.delta - b.delta).slice(0, 3).map(explain);
@@ -757,14 +701,10 @@
       if (picker) picker.open = true;
     };
     root.hidden = !cards.length;
-    const gapNotes = loaded.flatMap(lap => (gapsOf.get(lap) || []).map(gap => {
-      const place = zoneName(zoneAt((gap.start + gap.end) / 2));
-      const where = !place ? '' : /^(before|after) /.test(place) ? ` ${place}` : place.includes('–') ? ` on ${place}` : ` at ${place}`;
-      return `${lapName(lap)} L${lap.lap} ${gap.interval.toFixed(1)} s${where}`;
-    }));
     const compact = readouts.map(({lap,corners,straights})=>`<span class="compact-split">${esc(lapName(lap))} L${lap.lap} · Corners ${signedS(corners)} · Straights ${signedS(straights)}</span>`).join('');
-    const trust = gapNotes.length ? `<p class="data-trust-note" role="note"><b>⚠ Data gaps · dashed trace</b> ${gapNotes.map(note=>'<span>'+esc(note)+'</span>').join(' ')}<span class="explanation-only">A brake point or minimum may be missed.</span></p>` : '';
-    const html = cards.length ? `${trust}<details class="session-summary time-summary-disclosure"><summary>Where the time went${compact}</summary><div class="time-summary-cards">${cards.join('')}</div>${lapDiagnostics(loaded,zones,totalDistance,gapIn)}<p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
+    // Only the time gained and lost is shown under the trace: no data-gap note (the trace itself is dashed across a gap),
+    // no acceleration or brake-onset plots.
+    const html = cards.length ? `<details class="session-summary time-summary-disclosure"><summary>Time gain/loss${compact}</summary><div class="time-summary-cards">${cards.join('')}</div><p class="overview-note explanation-only">Bars share a scale across the comparison. Deltas use the reference lap’s corner and straight windows. Short links between corners are left out, so the parts do not add up exactly to the lap gap.</p></details>` : '';
     if (root.dataset.summaryHtml !== html) {
       root.dataset.summaryHtml = html;
       root.innerHTML = html;

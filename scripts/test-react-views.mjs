@@ -51,7 +51,7 @@ test('results view keeps the segmented measure, sort headers and retirement badg
   assert.match(html, /data-results-chart="points" aria-pressed="false"/);
   assert.match(html, /data-performance-sort="points" data-sort-table="g" data-sort-direction="-1"/);
   assert.match(html, /<th scope="col" aria-sort="descending">/);
-  assert.match(html, /class="performance-bar-row is-unranked"[^>]*>.*Cadillac.*Unranked/s, 'a missing total is unranked, never zero');
+  assert.doesNotMatch(html, /is-unranked|>Unranked</, 'a missing total is left out of the chart, never drawn as zero');
   assert.match(html, /<span class="retirement-badge is-pu">Power unit<\/span>/);
   assert.match(html, /<img class="gp-flag" src="assets\/flags\/bh.svg"/);
 });
@@ -107,11 +107,10 @@ test('pit stops view draws the measured sample, never a zero for a missing stop'
     visits: [{event: 'Singapore Grand Prix', team: {team: 'Ferrari'}, driver: 'LEC', lap: 30, stop: 2.1, lane: 24.3, source: 'OpenF1', evidence: 'service'}]});
   assert.match(html, /data-pit-measure="stop" aria-pressed="true"/);
   assert.match(html, /<button type="button" data-pit-chart="median" aria-pressed="true">Median<\/button>/);
-  assert.match(html, /0\.500 s<small>2\.000–2\.500 s<\/small>/);
-  assert.match(html, /—<small class="explanation-only">No timed samples<\/small>/);
+  assert.match(html, /<span title="2\.000–2\.500 s">0\.500 s<\/span>/, 'the IQR is one line; the quartiles are its tooltip');
   assert.match(html, /<button type="button" class="performance-pit-retry" data-pit-retry="">Refresh missing timing<\/button>/);
   assert.match(html, />2\.1 s</, 'exact seconds as published');
-  assert.match(html, /is-unranked/);
+  assert.doesNotMatch(html, /is-unranked/);
 });
 
 test('development chart spaces observed rounds evenly and joins a line across a missing round', () => {

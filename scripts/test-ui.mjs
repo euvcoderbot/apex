@@ -34,7 +34,7 @@ test('pit entrants stay visible without loading race pace or inventing a missing
   assert.equal(data.drivers.find(r=>r.driver==='VER').stop.mean,2.2);
   assert.match(source,/if\(retry\)params.set\('fresh','true'\)/);
   assert.match(readFileSync('src/views/PitsView.tsx','utf8'),/Refresh missing timing/);
-  assert.match(readFileSync('src/views/PitsView.tsx','utf8'),/Needs 4 \$\{unit\}/);
+  assert.doesNotMatch(readFileSync('src/views/PitsView.tsx','utf8'),/<small[^>]*>\{fmt\(r\.sample\.p25/); // the IQR is one line
 });
 
 test('only the aligned telemetry implementation is shipped as the active classic-script dependency',()=>{
@@ -996,7 +996,7 @@ test('pit category keeps stationary and lane averages separate by team and drive
   sandbox.pitVisitMode='all';
   assert.equal(sandbox.pitMiddleSpread(result.teams[0].stop),null); // two stops cannot establish consistency
   assert.ok(Math.abs(sandbox.pitMiddleSpread({count:4,p25:2.1,p75:2.7})-.6)<1e-9);
-  assert.match(source,/\['pitSpread','Spread \(IQR\)',1\]/);
+  assert.match(source,/\['pitSpread','IQR',1\]/);
   assert.match(source,/pitSpread:r=>pitMiddleSpread\(r\[measure\]\)/);
   assert.equal(result.drivers.find(d=>d.driver==='NOR').avgStop,2);
   assert.equal(result.drivers.find(d=>d.driver==='NOR').avgLane,25);

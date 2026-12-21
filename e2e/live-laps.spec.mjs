@@ -208,14 +208,11 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
   await expect(charts.locator('#traceDriverToggles b').first()).toHaveText('NOR');
   await charts.getByRole('button', {name: 'Zoom in', exact: true}).click();
   await expect(charts.locator('#traceZoomReadout')).toHaveText('1.35–4.65 km');
-  await charts.getByText('Inspect telemetry values', {exact: true}).click();
-  await charts.getByRole('slider', {name: 'Lap distance'}).press('End');
-  await expect(charts.getByRole('slider', {name: 'Lap distance'})).toHaveAttribute('aria-valuetext', '6.000 km');
-  await expect(charts.getByRole('table', {name: 'Values at selected lap distance'})).toContainText('NOR L9 (reference)');
+  // The value inspector under the trace is removed; the traces keep their own keyboard values.
+  await expect(charts.getByText('Inspect telemetry values', {exact: true})).toBeHidden();
   const verTrace = charts.locator('#traceDriverToggles input[data-trace-key="VER:7"]');
   await verTrace.press('Space');
   await expect(verTrace).not.toBeChecked();
-  await expect(charts.getByRole('table', {name: 'Values at selected lap distance'})).not.toContainText('VER L7');
 
   await charts.getByRole('button', {name: 'Expand charts'}).click();
   await expect(charts.getByRole('dialog', {name: 'Expanded lap telemetry'})).toBeVisible();
