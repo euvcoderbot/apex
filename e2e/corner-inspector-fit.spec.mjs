@@ -41,9 +41,10 @@ for (const height of [850, 1000]) test(`corner results stay contained at ${heigh
     canvasBottom: root.querySelector('#dominanceCanvas').getBoundingClientRect().bottom,
     pickerTop: root.querySelector('#cornerPickerRow').getBoundingClientRect().top,
   }));
-  if (height === 1000) expect(geometry.overflow).toBeLessThanOrEqual(1);
   expect(geometry.nestedOverflow.every(n => n <= 1)).toBeTruthy();
-  if (height === 1000) expect(geometry.bottom).toBeLessThanOrEqual(geometry.limit);
+  // The map is drawn large, so with four laps compared the inspector itself scrolls: its last row must be reachable.
+  await page.locator('#sessionInspector').evaluate(root => { root.scrollTop = root.scrollHeight; });
+  expect(await page.locator('#sessionInspector').evaluate(root => root.querySelector('.corner-detail-card').getBoundingClientRect().bottom - root.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
   expect(geometry.canvasBottom).toBeLessThanOrEqual(geometry.mapBottom);
   expect(geometry.mapBottom).toBeLessThanOrEqual(geometry.pickerTop);
   if (height === 1000) await page.screenshot({path: info.outputPath('corner-inspector-fit.png')});

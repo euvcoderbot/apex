@@ -984,7 +984,7 @@ function profilePeriods(teams) {
 function paceTradeOff(paceTeams){
   if(!paceTeams.length)return '';
   const model=teamProfileModel(paceTeams);
-  return model.speedLoaded?tradeOffPlot(model,paceTeams.some(t=>finite(t.race))?3:2):'';
+  return model.speedLoaded?tradeOffPlot(model,2):'';
 }
 function teamProfileCard(paceTeams) {
   if(!paceTeams.length)return '';
@@ -1024,7 +1024,7 @@ function tradeOffPlot(model, columns=1) {
   const cols=report>=900&&columns>=3?3:report>=820&&columns>=2?2:1;
   const available=innerWidth<=600?Math.min(innerWidth,document.documentElement.clientWidth||innerWidth)-56:(report-16*(cols-1))/cols-40;
   const W=Math.round(innerWidth<=600?Math.max(300,available):Math.max(320,Math.min(1200,available)));
-  const H=innerWidth<=600?260:cols>1?Math.round(Math.min(360,Math.max(280,W*.62))):300,L=innerWidth<=600?48:60,R=12,T=14,B=40;
+  const H=innerWidth<=600?260:cols>1?Math.round(Math.min(400,Math.max(280,W*.62))):300,L=innerWidth<=600?48:60,R=12,T=14,B=40;
   const pad=(lo,hi)=>{const span=hi-lo||Math.abs(hi)||1;return [lo-span*.08,hi+span*.08];};
   const [x0,x1]=pad(Math.min(...points.map(p=>p.x)),Math.max(...points.map(p=>p.x))),[y0,y1]=pad(Math.min(...points.map(p=>p.y)),Math.max(...points.map(p=>p.y)));
   const X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);   // more time lost is higher, so bottom left is quickest at both

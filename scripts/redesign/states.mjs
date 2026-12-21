@@ -58,5 +58,39 @@ export function redesignStates(origin) {
   states['live-timing'] = live('');
   states['live-race'] = live('Race');
   states['live-compare'] = live('Compare');
+  // Full pass: the other subjects, circuits, selections, open menus and failure states.
+  const then = (base, action, wait = 1200) => async page => { await states[base](page); await action(page); await page.waitForTimeout(wait); };
+  const press = (page, scope, name) => page.locator(scope).getByRole('button', {name, exact: true}).first().click();
+  for (const m of ['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results'])
+    states[`cars-${m}-drivers`] = then('cars-' + m, async page => {
+      for (let i = 0; i < 6; i++) {   // every Teams/Drivers choice in the report
+        const next = page.locator('#performanceMetricPanel button[aria-pressed="false"]:visible').filter({hasText: /^Drivers$/}).first();
+        if (!await next.count()) break;
+        await next.click(); await page.waitForTimeout(400);
+      }
+    });
+  states['cars-corners-race'] = then('cars-corners', page => press(page, '#performanceMetricPanel', 'Race'), 2500);
+  states['cars-corners-race-drivers'] = then('cars-corners-race', page => press(page, '#performanceMetricPanel', 'Drivers'));
+  states['cars-pinned'] = then('cars-pace', page => page.locator('.performance-bar-row[data-entrant]').first().click());
+  for (const [key, code] of [['abu-dhabi', 'ABU'], ['las-vegas', 'LVG'], ['monaco', 'MON']])
+    states['season-tracks-' + key] = then('season-tracks', page => page.locator('#seasonHub button', {hasText: code}).first().click(), 2500);
+  states['session-four-laps'] = then('session-loaded', page => page.evaluate(() => {
+    const codes = [...document.querySelectorAll('#driverPills button')].map(b => b.textContent.trim().slice(0, 3)).filter(c => !['VER', 'LEC'].includes(c)).slice(0, 2);
+    for (const c of codes) { const lap = (window.sessionLaps?.[c] || [])[0]?.lap; toggleLoadedLap(c, lap || 11); }
+  }), 3000);
+  states['session-expanded'] = then('session-loaded', page => page.getByRole('button', {name: 'Expand charts'}).click());
+  states['session-guide'] = then('session-loaded', page => page.getByRole('button', {name: 'Guide', exact: true}).first().click());
+  states['session-screenshot-menu'] = then('session-loaded', page => page.locator('summary', {hasText: 'Screenshot'}).first().click());
+  states['menu-appearance'] = then('season-home', page => page.getByRole('button', {name: /Appearance/i}).first().click());
+  states['menu-round'] = then('season-home', page => page.locator('#seasonHub .select-trigger:visible').first().click());
+  states['menu-h2h'] = then('season-h2h', page => page.locator('#seasonHub .select-trigger:visible').last().click());
+  states['live-disconnected'] = async page => {
+    await isolate(page); await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
+    await page.goto(origin + '/apex/'); await page.locator('#liveViewButton').click(); await page.waitForTimeout(2500);
+  };
+  states['season-error'] = async page => {
+    await page.route('**/assets/data/season/**', r => r.fulfill({status: 500, body: ''})); await page.route('**/api/**', r => r.fulfill({status: 500, body: ''}));
+    await page.goto(origin + '/apex/season/results?year=2026'); await page.waitForTimeout(4000);
+  };
   return states;
 }

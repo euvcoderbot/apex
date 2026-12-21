@@ -1,5 +1,5 @@
 import {Fragment, useState} from 'react';
-import {finite, fmt} from '../../performance-format.js';
+import {color, finite, fmt} from '../../performance-format.js';
 import {BarChart, barDomain, type BarChartOptions} from '../components/BarChart';
 import {Card} from '../components/Card';
 import {DataTable} from '../components/DataTable';
@@ -106,16 +106,16 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
   const px = (v: number) => L + ((v-ax.bottom) / (maxX-ax.bottom||1)) * (W - L - R);
   const py = (v: number) => H - B - ((v-ay.bottom) / (maxY-ay.bottom||1)) * (H - T - B);
   const diagEnd = Math.min(maxX, maxY);
-  // Each code takes the first of right, left, above, below (then the diagonals) that clears every dot and
+  // Each name takes the first of right, left, above, below (then the diagonals) that clears every dot and
   // every label already placed; only as a last resort does it overlap, at its right.
-  const codeOf = (pt: typeof points[number]) => name(pt.team).replace(/ F1 Team| Racing| GP/gi, '').slice(0, 3).toUpperCase();
+  const nameOf = (pt: typeof points[number]) => name(pt.team).replace(/ F1 Team$/i, '');
   const dots = points.map(pt => ({x: px(pt.vx), y: py(pt.vy)}));
   const boxes: {x0: number; y0: number; x1: number; y1: number}[] = [];
   const clear = (b: {x0: number; y0: number; x1: number; y1: number}) => b.x0 >= L - 4 && b.x1 <= W - 2 && b.y0 >= 0 && b.y1 <= H - B
     && !boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
     && !dots.some(d => d.x > b.x0 - 4 && d.x < b.x1 + 4 && d.y > b.y0 - 4 && d.y < b.y1 + 4);
   const placed = points.map((pt, i) => {
-    const {x, y} = dots[i], w = codeOf(pt).length * 7.6 + 2, h = 11;   // 11 px semibold capitals, with a hair of room
+    const {x, y} = dots[i], w = nameOf(pt).length * 6 + 2, h = 11;   // 11 px text, with a hair of room
     const spots: [number, number, 'start' | 'end' | 'middle'][] = [[x + 6, y + 3.5, 'start'], [x - 6, y + 3.5, 'end'], [x, y - 7, 'middle'], [x, y + 13, 'middle'],
       [x + 5, y - 6, 'start'], [x - 5, y - 6, 'end'], [x + 5, y + 12, 'start'], [x - 5, y + 12, 'end']];
     const box = ([tx, ty, a]: [number, number, string]) => { const x0 = a === 'start' ? tx : a === 'end' ? tx - w : tx - w / 2; return {x0, y0: ty - h + 2, x1: x0 + w, y1: ty + 2}; };
@@ -147,11 +147,11 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
         </div>
         {points.length >= 2 ? (
           flatBands ? <div className="performance-chart-card corner-tradeoff-card">
-            <h4 className="perf-chart-heading">{colX.label} vs {colY.label} balance</h4>
+            <h4 className="perf-chart-heading">{colX.label} vs {colY.label.toLowerCase()} balance</h4>
             <p className="performance-quality-status" role="status">{flatBands} gaps are identical at the displayed precision for all {points.length} teams with both measurements. A balance plot needs variation in both bands.</p>
           </div> : <div className="performance-chart-card corner-tradeoff-card">
             <div className="perf-chart-header"><div className="perf-chart-title-group">
-              <h4 className="perf-chart-heading">{colX.label} vs {colY.label} balance</h4>
+              <h4 className="perf-chart-heading">{colX.label} vs {colY.label.toLowerCase()} balance</h4>
               <span className="perf-chart-sub">Closer to bottom-left is quickest</span>
             </div></div>
             <svg className="trade-off-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${colX.label} against ${colY.label} corner deficit scatter plot`}>
@@ -167,14 +167,13 @@ function CornerProfile({charts}: {charts: SpeedChart[]}) {
               <line x1={px(0)} y1={py(0)} x2={px(diagEnd)} y2={py(diagEnd)} stroke="var(--lin-hairline)" strokeDasharray="3 3" />
               {points.map((pt, i) => {
                 const label = name(pt.team);
-                const code = label.replace(/ F1 Team| Racing| GP/gi, '').slice(0, 3).toUpperCase();
                 const tip = `${label} · ${colX.label} +${fmt(pt.vx, colX.digits, colX.unit)} · ${colY.label} +${fmt(pt.vy, colY.digits, colY.unit)}`;
                 const [tx, ty, anchor] = placed[i] || [px(pt.vx) + 6, py(pt.vy) + 3.5, 'start'];
                 return <g key={label} className="corner-scatter-pt" data-entrant={label}>
-                  <circle className="pt" cx={px(pt.vx)} cy={py(pt.vy)} r="4" fill={String(pt.team.color || 'var(--ui-accent)')} tabIndex={i === 0 ? 0 : -1} data-chart-value={`Corner balance:${label}`} aria-label={tip}>
+                  <circle className="pt" cx={px(pt.vx)} cy={py(pt.vy)} r="4" fill={color(pt.team.color) || 'var(--ui-accent)'} tabIndex={i === 0 ? 0 : -1} data-chart-value={`Corner balance:${label}`} aria-label={tip}>
                     <title>{tip}</title>
                   </circle>
-                  <text className="label" x={tx} y={ty} textAnchor={anchor} fill="var(--ui-secondary)">{code}</text>
+                  <text className="label" x={tx} y={ty} textAnchor={anchor} fill="var(--ui-secondary)">{nameOf(pt)}</text>
                 </g>;
               })}
               <text className="axis-title" x={(L + W - R) / 2} y={H - 2} textAnchor="middle">{colX.label} deficit ({colX.unit.trim()})</text>
@@ -344,17 +343,16 @@ export function SpeedView(p: SpeedViewProps) {
         <GapBasis basis={p.basis} section="corners" />
         <CornerProfile charts={p.charts} />
         {p.driverCharts
-          ? <><p className="subject-band-empty">Matched bands share a scale · gaps relative to each field’s best</p><Bands charts={p.charts.map((c,i)=>aligned(c,p.driverCharts?.[i]))} subject="Teams" />
-              <Bands charts={p.driverCharts.map((c,i)=>aligned(c,p.charts[i]))} subject="Drivers" /></>
-          : p.charts.map((c, i) => <Chart key={i} chart={c} />)}
+          ? <><p className="subject-band-empty">Matched bands share a scale · gaps relative to each field’s best</p><Bands charts={[...p.charts.map((c,i)=>aligned(c,p.driverCharts?.[i])),aligned(p.traction.chart,p.traction.driverChart)]} subject="Teams" />
+              <Bands charts={[...p.driverCharts.map((c,i)=>aligned(c,p.charts[i])),...(p.traction.driverChart ? [aligned(p.traction.driverChart,p.traction.chart)] : [])]} subject="Drivers" /></>
+          : <Bands charts={[...p.charts, p.traction.chart]} subject="Teams" />}
+        {/* Exit acceleration is the fourth corner measurement: it completes the grid instead of sitting alone below it. */}
+        {p.traction.lowConfidence ? <p className="performance-quality-status">Exit acceleration · {LOW_CONFIDENCE}</p> : null}
+        <p className="performance-note explanation-only">Exit acceleration: acceleration out of slow corners with at least 20% throttle, excluding lifts, once a car has gained 30 km/h over its own apex, simulated from 70 to 170 km/h. Seconds per corner exit. Evidence only: in validation it carried little car-specific signal in 2025.</p>
         {p.corners && <CornerMatrix corners={p.corners} />}
         {p.phases ? <PhaseSplit phases={p.phases} /> : null}
         {p.corners ? <CornerByCorner corners={p.corners} /> : null}
         <EventValues table={p.events} />
-      </Card>
-      <Card title="Corner exit acceleration" note="Acceleration out of slow corners with at least 20% throttle, excluding lifts, once a car has gained 30 km/h over its own apex, simulated from 70 to 170 km/h. Seconds per corner exit. Evidence only: in validation it carried little car-specific signal in 2025.">
-        {p.traction.lowConfidence ? <p className="performance-quality-status">{LOW_CONFIDENCE}</p> : null}
-        <ChartPair chart={p.traction.chart} driverChart={p.traction.driverChart} />
         <EventValues table={p.traction.events} />
       </Card>
     </>

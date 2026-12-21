@@ -35,7 +35,8 @@ for(const key of ['season-home','season-h2h','cars-pace','session-loaded','seaso
  await expect(page.locator('.performance-highlight span').first()).toBeVisible();
  await page.locator('#explanationsToggle').evaluate(e=>e.click());
  }
- if(key==='cars-pace'&&metrics.hidden)expect.soft(metrics.descriptions).toBe(0);
+ // Each highlight keeps its reading (how far ahead): a measurement, not an explanation.
+ if(key==='cars-pace')expect.soft(metrics.descriptions).toBeGreaterThan(0);
  }
  });
 }

@@ -12,10 +12,11 @@ test('published Sprint appears alongside the bundled race',async({page})=>{
   }));
   await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=6&run=1');
   const panel=page.locator('#performanceMetricPanel');
-  await expect(panel.getByText('Monaco Grand Prix · 2026',{exact:true})).toBeVisible();
+  // With more than one session the picker names it; the line under the title would only repeat it.
+  await expect(panel.getByRole('combobox',{name:'Session',exact:true})).toContainText('Monaco Grand Prix');
   await panel.getByRole('combobox',{name:'Session',exact:true}).click();
   await panel.getByRole('option',{name:'Monaco Grand Prix · Sprint',exact:true}).click();
-  await expect(panel.getByText('Monaco Grand Prix · Sprint · 2026')).toBeVisible();
+  await expect(panel.getByRole('combobox',{name:'Session',exact:true})).toContainText('Monaco Grand Prix · Sprint');
   await expect(panel.getByText('2 launches',{exact:true})).toBeHidden();
   await page.locator('#explanationsToggle').click();
   await expect(panel.getByText('2 launches',{exact:true})).toBeVisible();
@@ -30,6 +31,8 @@ for(const width of [390,1440])test('Las Vegas start coverage '+width,async({page
   await expect(panel.getByText('Las Vegas Grand Prix · 2026')).toBeVisible();
   await expect(panel.getByText('20 launches',{exact:true})).toBeHidden();
   const distance = panel.getByRole('columnheader',{name:/^200 m\b/});
+  // A phone shows one distance at a time, chosen above the table, instead of columns off the side.
+  if(width===390)await panel.locator('select[aria-label="Distance"]').selectOption({label:'200 m'},{force:true});
   await expect(distance).toBeVisible();
   await distance.scrollIntoViewIfNeeded();
   await expect(distance).toBeInViewport();
@@ -46,6 +49,7 @@ test('Mexico City shows long checkpoints and keeps partial coverage visible on p
   await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=19&run=1');
   const panel=page.locator('#performanceMetricPanel');
   await expect(panel.getByText('Mexico City Grand Prix · 2026')).toBeVisible();
+  await panel.locator('select[aria-label="Distance"]').selectOption({label:'800 m'},{force:true});
   const longest=panel.getByRole('columnheader',{name:/^800 m\b/});
   await longest.scrollIntoViewIfNeeded();
   await expect(longest).toBeInViewport();
@@ -91,8 +95,8 @@ test('Starts opens the latest measured weekend in a multi-round selection', asyn
   await replayFixture(page);
   await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=6,21&run=1');
   const panel = page.locator('#performanceMetricPanel');
-  await expect(panel.getByText('Las Vegas Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
+  await expect(panel.getByRole('combobox',{name:'Session',exact:true})).toContainText('Las Vegas Grand Prix');
   await panel.getByRole('combobox', {name: 'Session', exact: true}).click();
   await panel.getByRole('option', {name: 'Monaco Grand Prix', exact: true}).click();
-  await expect(panel.getByText('Monaco Grand Prix \u00b7 2026', {exact: true})).toBeVisible();
+  await expect(panel.getByRole('combobox',{name:'Session',exact:true})).toContainText('Monaco Grand Prix');
 });

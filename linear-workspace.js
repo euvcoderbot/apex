@@ -243,14 +243,11 @@
       if (charts.length > 1) {
         for (const {title, rows} of charts.slice(0, 5)) {
           const first = read(rows[0]), next = read(rows[1]);
-          if (first && next) items.push({label: title, name: first.name, detail: `${first.value} · then ${next.name} ${next.value}`, colour: colour(rows[0])});
+          // The leader's own reading, or its lead where the chart is a gap to the leader (0.00%).
+          const short = text => text.split(' · ')[0].replace(/ \(about .*$/, ''), zero = /^0(\.0+)?\D*$/.test(short(first?.value || ''));
+          if (first && next) items.push({label: title, name: first.name, detail: zero ? `${short(next.value).replace(/^\+/, '')} ahead of ${next.name}` : `${short(first.value)} · then ${next.name} ${short(next.value)}`, colour: colour(rows[0])});
         }
-      } else if (charts.length === 1) {
-        // One ranked chart: its first three and its last, in its own order.
-        const {title, rows} = charts[0];
-        const picks = [[0, '1st'], [1, '2nd'], [2, '3rd'], [rows.length - 1, `Last of ${rows.length}`]].filter(([i], k, all) => i < rows.length && all.findIndex(([j]) => j === i) === k);
-        for (const [i, place] of picks) { const r = read(rows[i]); if (r) items.push({label: `${place} · ${title}`, name: r.name, detail: r.value, colour: colour(rows[i])}); }
-      }
+      }   // one ranked chart needs no strip: it repeated the chart's own first three rows and last row above it
       const signature = JSON.stringify(items);
       const heading = panel.querySelector('.metric-heading');
       if (signature === last && (items.length < 2 || strip.previousElementSibling === heading)) return;

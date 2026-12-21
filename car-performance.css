@@ -858,13 +858,14 @@ body.performance-view #sidebarToggle {
 .start-method p { margin: 8px 0 0; }
 /* The launch table needs about 650 px for its eight distances: side by side only where it gets that, stacked below. */
 @media (min-width: 1400px) {
-  .start-comparison { grid-template-columns: minmax(0, 1fr) minmax(660px, 1.7fr); gap: 24px; }
+  .start-comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 }
 @media (max-width: 600px) {
   .start-table-standing .performance-table :is(th, td) { padding-inline: 6px; }
 }
 
-.performance-chart-card { width: 100%; margin: 12px 0 16px; }
+.performance-chart-card { width: 100%; margin: 0; }   /* spacing belongs to the container: grids use their gap, stacked blocks the 16 px below */
+.performance-card-body > .performance-chart-card + *, .performance-card-body > * + .performance-chart-card { margin-top: 16px; }
 .performance-bar-row { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) minmax(90px, max-content); min-height: 32px; }
 .performance-bar-label .performance-team { display: flex; min-width: 0; }
 .performance-team .team-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -873,7 +874,7 @@ body.performance-view #sidebarToggle {
 .performance-table tbody td { padding: 10px 12px; vertical-align: middle; }
 .performance-table td small { white-space: normal; max-width: 38ch; }
 .performance-table th:first-child, .performance-table td:first-child { min-width: 160px; max-width: 220px; }
-.performance-table td:first-child .performance-team { display: flex; min-width: 0; }
+.performance-table :is(td, th):first-child .performance-team { display: flex; min-width: 0; }
 .performance-table .section-empty { position: static; white-space: normal; }
 .perf-sort-btn { text-align: inherit; min-height: 28px; }
 .perf-sort-btn .sort-icon { flex: 0 0 auto; }

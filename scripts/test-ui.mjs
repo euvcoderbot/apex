@@ -1019,7 +1019,7 @@ test('pit category keeps stationary and lane averages separate by team and drive
   assert.match(pitsView,/data-pit-measure="stop"/);
   assert.match(pitsView,/data-pit-measure="lane"/);
   assert.match(pitsView,/name="pit-subject"[^>]*\[\['team', 'Teams'\], \['driver', 'Drivers'\]\]/);
-  assert.match(pitsView,/name="pit-chart"[\s\S]*\['mean', 'Mean'\], \['median', 'Median'\], \['fastest', 'Quickest'\], \['spread', 'Consistency · IQR'\]/);
+  assert.match(pitsView,/name="pit-chart"[\s\S]*\['mean', 'Mean'\], \['median', 'Median'\], \['fastest', 'Quickest'\], \['spread', 'IQR'\]/);
   assert.doesNotMatch(pitsView,/'p90'|'p10'/);
   assert.match(pitsView,/name="pit-lane-basis"[^>]*\['event', 'Vs GP median'\]/);
   assert.match(source,/chartValue:pitChartMetric==='spread'\?pitMiddleSpread/);

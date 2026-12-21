@@ -47,7 +47,7 @@ export function PitsView(p: PitsViewProps) {
           <SegmentedControl name="pit-subject" label="Pit timing subject" value={p.isDriver ? 'driver' : 'team'} options={[['team', 'Teams'], ['driver', 'Drivers']]} />
           {p.isLane ? <SegmentedControl name="pit-lane-basis" label="Pit-lane comparison basis" value={p.relativeLane ? 'event' : 'raw'} options={[['raw', 'Raw seconds'], ['event', 'Vs GP median']]} /> : null}
           <SegmentedControl name="pit-chart" label="Pit timing chart statistic" value={p.chartMetric}
-            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'Consistency · IQR'], ['trimmed', '10% trimmed']]} />
+            options={[['mean', 'Mean'], ['median', 'Median'], ['fastest', 'Quickest'], ['spread', 'IQR'], ['trimmed', 'Trimmed']]} />
           {/* The refresh sits at the end of the controls row rather than alone on a line of its own. */}
           {p.quality.refresh ? <button type="button" className="performance-pit-retry" data-pit-retry="">Refresh missing timing</button> : null}
         </div>
@@ -69,7 +69,7 @@ export function PitsView(p: PitsViewProps) {
           headers={[p.sort.pitName, ...(p.isDriver ? [p.sort.pitTeam] : []), p.sort.pitMean, p.sort.pitMedian, p.sort.pitFastest, p.sort.pitSpread, p.sort.pitCount, p.sort.pitEvents]}
           heat={(['mean', 'median', 'fastest'] as const).map((k, i) => ({col: (p.isDriver ? 2 : 1) + i, values: p.rows.map(r => r.sample[k]), better: 'low' as const}))}
           rows={p.rows.map(r => [
-            p.isDriver ? r.driver : <TeamLabel team={r} />, ...(p.isDriver ? [<TeamLabel team={r} />] : []),
+            p.isDriver ? <TeamLabel team={{...r, displayName: r.driver}} /> : <TeamLabel team={r} />, ...(p.isDriver ? [<TeamLabel team={r} />] : []),
             <>{seconds(r.sample.mean)}{!p.isLane && r.sample.outliers5s ? <small className="explanation-only">{r.sample.outliers5s} slow stops &gt;5 s</small> : null}</>,
             <>{seconds(r.sample.median)}{r.sample.ci90 ? <small className="explanation-only">90% CI {seconds(r.sample.ci90[0])}–{seconds(r.sample.ci90[1])}</small> : null}</>,
             seconds(r.sample.fastest),

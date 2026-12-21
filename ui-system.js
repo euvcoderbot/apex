@@ -62,7 +62,7 @@
     if(el.matches('[data-performance-metric],[data-session-view]'))return 'tab';
     if(el.matches('[data-zoom],[data-pan],[data-delta-zoom]'))return 'stepper';
     if(el.matches('.remove,[data-remove],.map-guide-info,.season-info,.season-swap,.season-step'))return 'icon';
-    if(el.closest(groups)||el.closest('.season-segment'))return 'segment';
+    if(el.closest(groups)||el.closest('.season-segment,.season-tabs,.live-tower-mode'))return 'segment';   // a chosen page or view reads the same everywhere
     if(el.closest('.workspace-tools')||el.matches('#windowSidebarToggle'))return 'toolbar';
     return 'push';
   }

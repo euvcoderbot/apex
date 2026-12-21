@@ -110,7 +110,8 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
             ? (value <= 0.00001 ? fmt(0, digits, shortUnit) : `+${fmt(value, digits, shortUnit)}`) : fmt(value, digits, shortUnit))
             .replace(/^([+−-]?1) pts$/, '$1 pt');   // "1 pt", not "1 pts"
           const gain = signedValue ? (preserveSignedValues ? (value < 0 ? 'is-gain' : 'is-loss') : value <= 0.00001 ? 'is-gain' : 'is-loss') : '';
-          const label = String(r[labelKey] || r.team || r.name || '');
+          // A driver's row is read as the driver ("VER: 2.325 s"), not as the team that carries its colour.
+          const label = String(r.displayName || r[labelKey] || r.team || r.name || '');
           const whisker = ranges.get(r);
           const badge = r.evidenceBadge ?? (r.evidenceLabel !== evidence.common ? r.evidenceLabel : '');
           const seconds = perLapSeconds && unit === '%' && signedValue && !preserveSignedValues && value > 0.00001 ? value / 100 * perLapSeconds : null;
