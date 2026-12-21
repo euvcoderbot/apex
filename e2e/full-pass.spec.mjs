@@ -45,10 +45,12 @@ test('Cornering: exit acceleration completes the grid of corner bands', async ({
 
 for (const width of [320, 390]) test(`the corner-speed table shows all three bands at ${width} px`, async ({page, baseURL}) => {
   await open(page, baseURL, 'cars-corners', width);
-  const card = await boxes(page.locator('.corner-profile-table-pane'));
-  const cells = await boxes(page.locator('.corner-profile-table tbody tr:first-child td'));
-  expect(cells).toHaveLength(3);
-  for (const cell of cells) expect(cell.right).toBeLessThanOrEqual(card[0].right);
+  await expect(async () => {   // the report repaints once while its last measurements arrive
+    const card = await boxes(page.locator('.corner-profile-table-pane'));
+    const cells = await boxes(page.locator('.corner-profile-table tbody tr:first-child td'));
+    expect(card).toHaveLength(1); expect(cells).toHaveLength(3);
+    for (const cell of cells) expect(cell.right).toBeLessThanOrEqual(card[0].right);
+  }).toPass({timeout: 15000});
 });
 
 for (const width of [1440, 390]) test(`head-to-head score stays between the two drivers at ${width} px`, async ({page, baseURL}) => {

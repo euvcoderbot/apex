@@ -38,6 +38,6 @@ not touched.
 
 1. Baseline copy pinned at 960d3c10; the same states, fixtures and scroll positions are captured from both copies.
 2. `scripts/redesign/sweep.mjs` measures every state at every viewport (overflow, clipping, wrapped headers, nested
-   scrollers, empty card area, controls covered, targets, type); `functional.mjs` exercises the controls.
+   scrollers, empty card area, controls covered, targets, type); `functional.mjs` and `interaction-checks.mjs` exercise the controls.
 3. Screenshots are read by eye, bottoms of scrollers and open menus included. A view counts only with data in it.
 4. Each fix goes to the rule or component that owns the problem, with a regression test when it was a bug.

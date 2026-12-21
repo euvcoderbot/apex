@@ -454,9 +454,9 @@ body.trace-focus #telemetryCard { scrollbar-gutter: stable; padding: 8px 16px 24
     position: sticky; top: var(--ui-toolbar-height); align-self: start; box-sizing: border-box; height: calc(100dvh - var(--ui-toolbar-height) - var(--ui-pane-gap)); overflow: hidden auto; overscroll-behavior: contain;
     -webkit-backdrop-filter: blur(36px) saturate(170%);
   }
-  body > footer .design-system-link { display: inline-block; padding-block: 5px; }
-body > footer { padding-left: var(--linear-content-pad, 20px); }   /* in line with the page: the sidebar it cleared is gone */
 }
+body > footer { padding-left: var(--linear-content-pad, 20px); }   /* in line with the page: the sidebar it cleared is gone */
+body > footer .design-system-link { display: inline-block; margin-block: -5px; padding-block: 5px; }   /* a finger-sized target without a taller footer */
 @media (prefers-reduced-transparency:reduce) {
   body > main#top > .app-sidebar, body > #carPerformance > .app-sidebar, body > main#top > .app-inspector { -webkit-backdrop-filter: none; }
 }

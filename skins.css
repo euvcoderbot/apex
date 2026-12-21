@@ -2568,7 +2568,6 @@
 /* Inside a filter chip the scope toggle is a smaller inset. */
 :root[data-skin="linear"] .app-sidebar .control-field-scope .performance-scope-toggle { height: auto; padding: 2px; box-shadow: none; }
 :root[data-skin="linear"] .app-sidebar .control-field-scope .performance-scope-toggle > button { height: 20px; min-height: 20px; }
-@media (max-width: 760px) { :root[data-skin="linear"] .app-sidebar .control-field-scope .performance-scope-toggle > button { height: 26px; min-height: 26px; } }   /* a finger, not a pointer */
 
 /* Pop-up menus: Linear's. 8 px panel, 28 px rows, the chosen row marked with a check, not a fill. */
 :root[data-skin="linear"] .select-menu { box-sizing: border-box; padding: 4px; gap: 1px; }
@@ -2809,6 +2808,7 @@
 :root[data-skin="linear"] #performanceSidebar .control-field-scope .performance-scope-toggle > button {
   height: 22px; min-height: 22px; padding: 0 10px; border: 0; border-radius: 9999px; background: transparent; box-shadow: none; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font);
 }
+@media (max-width: 760px) { :root[data-skin="linear"] #performanceSidebar .control-field-scope .performance-scope-toggle { height: 28px; } :root[data-skin="linear"] #performanceSidebar .control-field-scope .performance-scope-toggle > button { height: 28px; min-height: 28px; } }   /* a finger, not a pointer */
 :root[data-skin="linear"] #performanceSidebar .control-field-scope .performance-scope-toggle > button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--lin-pill-hover); color: var(--ui-secondary); }
 :root[data-skin="linear"] #performanceSidebar .control-field-scope .performance-scope-toggle > button[aria-pressed="true"] { background: var(--lin-pill-on); color: var(--ui-label); box-shadow: inset 0 0 0 1px var(--lin-pill-ring); }
 /* Pop-up buttons (select triggers) everywhere: 28 px (spec §3). */
@@ -3361,11 +3361,15 @@
    each with a short list across a very wide track. */
 :root[data-skin="linear"] #performanceMetricPanel { container: perfpanel / inline-size; }
 @container perfpanel (min-width: 820px) {
-  :root[data-skin="linear"] #performanceMetricPanel :is(.subject-pair:not(.is-single), .subject-bands:is([data-count="2"], [data-count="4"]), .performance-visual-grid:has(> :nth-child(2)):not(:has(> :nth-child(3))), .performance-visual-grid.pace-visual-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  :root[data-skin="linear"] #performanceMetricPanel :is(.subject-pair:not(.is-single, :has(> .is-long)), .subject-bands:is([data-count="2"], [data-count="4"]), .performance-visual-grid:has(> :nth-child(2)):not(:has(> :nth-child(3))), .performance-visual-grid.pace-visual-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
   :root[data-skin="linear"] #performanceMetricPanel .trend-board { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
   :root[data-skin="linear"] #performanceMetricPanel .results-overview { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr); }
   :root[data-skin="linear"] #performanceMetricPanel .corner-profile .corner-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container perfpanel (min-width: 936px) {   /* the driver list needs 440 px for its two columns; under that it ran 22 rows beside 11 */
+  :root[data-skin="linear"] #performanceMetricPanel .subject-pair:has(> .is-long) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container perfpanel (max-width: 935.98px) { :root[data-skin="linear"] #performanceMetricPanel .subject-pair:has(> .is-long) { grid-template-columns: minmax(0, 1fr); } }
 @container perfpanel (min-width: 900px) {
   :root[data-skin="linear"] #performanceMetricPanel :is(.subject-bands[data-count="3"], .subject-bands:not([data-count]), .performance-visual-grid:not(.pace-visual-grid):has(> :nth-child(3))) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; }
 }
@@ -3449,7 +3453,7 @@
 :root[data-skin="linear"] .map-input-laps { display: inline-flex; gap: 2px; }
 :root[data-skin="linear"] .map-input-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font: 500 12px/1.4 var(--ui-font); color: var(--ui-secondary); }
 :root[data-skin="linear"] .map-input-key:empty { display: none; }
-:root[data-skin="linear"] .map-input-laps .map-input-lap { display: inline-flex; align-items: center; gap: 5px; height: 22px; min-height: 22px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); }
+:root[data-skin="linear"] .map-input-laps .map-input-lap { display: inline-flex; align-items: center; gap: 5px; height: 24px; min-height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--ui-tertiary); font: 500 12px/1 var(--ui-font); }
 :root[data-skin="linear"] .map-input-laps .map-input-lap:hover { background: var(--lin-nav-hover); color: var(--ui-label); }
 :root[data-skin="linear"] .map-input-laps .map-input-lap[aria-pressed="true"] { background: var(--lin-pill-selected); box-shadow: inset 0 0 0 1px var(--lin-pill-selected-ring); color: var(--ui-label); }
 :root[data-skin="linear"] .team-logo:has(> .team-logo-fallback) { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: 0 0 14px; }
