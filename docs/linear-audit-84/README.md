@@ -80,4 +80,6 @@ The picker test removes a control during a click to reproduce the disconnected p
 
 [Capture inventory](matrix.csv) covers 680 browser states. Automated checks exercise available vertical scroll areas and a visible menu per state. A trigger name records the action, not a guarantee that every option was exercised. Recorded sessions, the local 2026 season archive and the Live replay are used. The Live comparison fixture reuses a trace and is suitable for checking layout only.
 
-Five light-mode Development reruns caught the preview during a rebuild. See the original baseline captures for those widths. Race-corner driver views use archived completed snapshots only. No missing measurements were filled in.
+Development was recaptured in light mode at all five widths after a preview rebuild. Race cornering uses available recorded observations, with no imputation. The comparison image for long Starts uses the intermediate build after selector alignment.
+
+Verification included 487 passing unit tests with two skipped, 12 passing browser checks across Chromium and WebKit, 26 Chromium visual checks and 28 Linear layout renders. The 16 Chromium report baselines previously dated from v312 and were refreshed.
