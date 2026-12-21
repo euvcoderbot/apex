@@ -191,6 +191,12 @@ test('tyre trend view: toolbar per mode, compound pills, stint plot and run pick
   assert.equal((age.match(/data-tyre-metric=/g) || []).length + (age.match(/data-tyre-subject=/g) || []).length, 6);
   assert.doesNotMatch(age, /class="stint-plot"/);
   assert.doesNotMatch(inspected, /data-tyre-subject=/);
+  const sample = render(views.TyresView, {...ageProps, inspect:true, comparison:{
+    start:84, observed:0, warmup:null, late:null, acceleration:null, rivals:0, known:0, laps:7, forecast:[84.2,84.3]
+  }});
+  assert.match(sample, /Observed \/ lap.*0.000 s/);
+  assert.match(sample, /Estimated lap \+2.*84.300 s/);
+  assert.doesNotMatch(sample, /Possible cliff|Shared laps¹|Speed flags<\/th>/);
   assert.match(age, /data-tyre-subject="driver" aria-pressed="true"/);
   assert.match(age, /performance-tyre-age-bar" style="--bar-color:#ff0000;left:0\.00%;width:100\.00%"/);
   assert.match(age, /—<small class="explanation-only">P75 needs C3: 3\/4 GPs<\/small>/);
@@ -218,6 +224,11 @@ test('speed view: cornering evidence, straight-line pills and pending charts', (
   const team = {team: 'Mercedes', color: '#00d2be'};
   const events = {subject: 'team', labels: ['Low-speed corners'], rows: [{event: 'Bahrain Grand Prix', team, values: ['-0.120 s']}]};
   const head = {status: {running: false, loaded: 3, total: 3}, failures: [{name: 'Monaco Grand Prix', error: 'No GPS'}], retry: 1};
+  const unranked = render(views.SpeedView, {...head, metric:'braking', chart:{empty:'No ranking'}, driverChart:{empty:'No ranking'},
+    events:{...events, labels:['Braking','Empty metric'], rows:[{team,event:'Bahrain',values:['0.000 s','—']},{team,event:'Absent',values:['—','—']}]}});
+  assert.match(unranked,/Bahrain.*0.000 s/);
+  assert.match(unranked,/By Grand Prix · vs team median/);
+  assert.doesNotMatch(unranked,/No ranking|Empty metric|Absent|<details/);
   const corners = render(views.SpeedView, {...head, metric: 'corners', note: 'n',
     charts: [{title: 'Low-speed corners', rows: [{...team, value: 1.2}], options: {title: 'Low-speed corners', unit: '%'}}, {title: 'High-speed corners', empty: 'No shared supported corner measurement in this band. Missing values are not zero.'}],
     phases: {several: true, subject: 'team', sections: [{label: 'Low-speed', rows: [{team, braking: '-0.100 s', mid: '+0.020 s', exit: '-0.040 s', total: '-0.120 s', gps: 3}]}]},

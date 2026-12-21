@@ -209,19 +209,24 @@ function EvidenceSubject({subject}: {subject: string}) {
   </div>;
 }
 
-function EventValues({table}: {table: EventTable}) {
-  return (
-    <details className="performance-evidence">
-      <summary>{table.summary || `Values by GP · relative to each GP's median ${table.subject}`}</summary>
-      <EvidenceSubject subject={table.subject} />
-      <DataTable headers={['Grand Prix', table.subject === 'driver' ? 'Driver' : 'Team', ...table.labels,
+function EventValues({table, inline = false}: {table: EventTable; inline?: boolean}) {
+  const measured = (value: string) => value && value !== '—';
+  const rows = table.rows.filter(r => r.values.some(measured));
+  if (!rows.length) return null;
+  const included = table.labels.map((_,i) => rows.some(r => measured(r.values[i])));
+  const keep = (_: string, i: number) => included[i];
+  const values = <DataTable headers={['Grand Prix', table.subject === 'driver' ? 'Driver' : 'Team', ...table.labels.filter(keep),
         ...(table.showLapEvidence ? ['Lap evidence'] : [])]}
-        rows={table.rows.map(r => [r.event, <TeamLabel team={r.team} />, ...r.values,
+        rows={rows.map(r => [r.event, <TeamLabel team={r.team} />, ...r.values.filter(keep),
           ...(table.showLapEvidence ? [r.lapEvidence ? <><span>{r.lapEvidence.laps} {r.lapEvidence.laps === 1 ? 'lap' : 'laps'}</span>
             {r.lapEvidence.drivers.length > 0 && <small className="performance-lap-drivers">{r.lapEvidence.drivers.join(', ')}</small>}</>
-            : 'Single-lap snapshot'] : [])])} />
-    </details>
-  );
+            : 'Single-lap snapshot'] : [])])} />;
+  if (inline) return values;
+  return <details className="performance-evidence">
+    <summary>{table.summary || `Values by GP · relative to each GP's median ${table.subject}`}</summary>
+    <EvidenceSubject subject={table.subject} />
+    {values}
+  </details>;
 }
 
 const LOW_CONFIDENCE = 'Low confidence: in validation this measurement carried little car-specific signal from the public ~4 Hz feed. Treat it as evidence, not a ranking.';
@@ -362,9 +367,12 @@ export function SpeedView(p: SpeedViewProps) {
           {p.pills.map(x => <button key={x.key} type="button" data-straight-pill={x.key} aria-pressed={x.key === p.pill} title={x.hint}>{x.label}</button>)}
         </div>
         <GapBasis basis={p.basis} section="straights" />
-        <ChartPair chart={p.chart} driverChart={p.driverChart} />
+        {'empty' in p.chart && (!p.driverChart || 'empty' in p.driverChart) &&
+          p.events.rows.some(r => r.values.some(v => v && v !== '—'))
+          ? <h3 className="perf-chart-heading">By Grand Prix · vs {p.events.subject} median</h3>
+          : <ChartPair chart={p.chart} driverChart={p.driverChart} />}
         {p.straights ? <StraightByStraight straights={p.straights} /> : null}
-        <EventValues table={p.events} />
+        <EventValues table={p.events} inline={'empty' in p.chart && (!p.driverChart || 'empty' in p.driverChart)} />
       </Card>
     </>
   );
@@ -373,8 +381,11 @@ export function SpeedView(p: SpeedViewProps) {
       {head}
       <Card title="Braking" note={p.note}>
         {p.lowConfidence ? <p className="performance-quality-status">{LOW_CONFIDENCE}</p> : null}
-        <ChartPair chart={p.chart} driverChart={p.driverChart} />
-        <EventValues table={p.events} />
+        {'empty' in p.chart && (!p.driverChart || 'empty' in p.driverChart) &&
+          p.events.rows.some(r => r.values.some(v => v && v !== '—'))
+          ? <h3 className="perf-chart-heading">By Grand Prix · vs {p.events.subject} median</h3>
+          : <ChartPair chart={p.chart} driverChart={p.driverChart} />}
+        <EventValues table={p.events} inline={'empty' in p.chart && (!p.driverChart || 'empty' in p.driverChart)} />
       </Card>
     </>
   );

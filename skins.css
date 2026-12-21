@@ -1941,7 +1941,7 @@
 :root[data-skin="linear"] :is(.analysis-heading, .metric-heading) { margin: 0 0 12px; padding: 0; border: 0; }
 :root[data-skin="linear"] .start-performance .metric-heading { margin-block-end: 0; }
 /* A phone stacks the session picker under the title instead of squeezing the title into two lines. */
-@media (max-width: 600px) { :root[data-skin="linear"] .start-performance .metric-heading { flex-wrap: wrap; row-gap: 8px; } :root[data-skin="linear"] .start-performance .metric-heading > label { flex: 1 1 100%; } }
+@media (max-width: 600px) { :root[data-skin="linear"] .start-performance .metric-heading { display: flex; flex-wrap: wrap; row-gap: 8px; } :root[data-skin="linear"] .start-performance .metric-heading > label { flex: 1 1 100%; } }
 :root[data-skin="linear"] :is(.analysis-heading, .metric-heading) h2 { font: 600 24px/32px var(--ui-font); letter-spacing: -.16px; color: var(--ui-label); }
 :root[data-skin="linear"] :is(.analysis-heading, .metric-heading) :is(p, small, .metric-subtitle) { font-size: 13px; color: var(--ui-tertiary); }
 :root[data-skin="linear"] .performance-round-coverage { min-width: 0; max-width: 100%; }
@@ -2500,8 +2500,9 @@
   :root[data-skin="linear"] #performanceSidebar #performanceTrackTray.is-collapsed { flex: 1 1 174px; margin: 0; }
   :root[data-skin="linear"] #performanceSidebar .report-index-menu { margin-inline-start: auto; }
   @media (max-width: 473px) {
-    :root[data-skin="linear"] .performance-highlight + .performance-highlight { box-shadow: inset 0 1px var(--lin-hairline); }
-    :root[data-skin="linear"] .performance-highlight small { white-space: normal; }
+    :root[data-skin="linear"] .performance-highlights { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+    :root[data-skin="linear"] .performance-highlight + .performance-highlight { box-shadow: none; }
+    :root[data-skin="linear"] .performance-highlight strong { font-size: 15px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; }
   }
   :root[data-skin="linear"] #sessionSidebar .session-toolbar-actions #lapWorkspaceToggle { flex: 1 1 100%; justify-content: center; }
   :root[data-skin="linear"] #sessionSidebar .control-field:has(#gp) { grid-area: 2 / 1 / 3 / -1; }
@@ -2600,7 +2601,7 @@
 :root[data-skin="linear"] #carPerformance .performance-card-controls { padding: 0 0 16px; gap: 8px; }
 /* Long names never wrap a row: they shorten with an ellipsis. */
 :root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) .performance-team { min-width: 0; }
-:root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) .performance-team :is(span, strong, b) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:root[data-skin="linear"] #carPerformance :is(.performance-bar-row, .performance-tyre-age-row) .performance-team :is(span, strong, b) { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 
 /* The divider between the page and the inspector can be dragged (split-resize.js): an 8 px grab area over the hairline,
    which shows in the accent colour on hover, while dragging and on keyboard focus. */
@@ -3301,9 +3302,8 @@
 :root[data-skin="linear"] :is(.select-trigger, .select-menu button) > :is(span, .select-option-face) + .select-option-text { margin-inline-start: 0; }
 :root[data-skin="linear"] :is(.select-trigger > span, .select-menu button):has(> .select-option-face) { display: flex; align-items: center; gap: 8px; }
 /* Starts: the driver and comparison pickers sit together at the end of the chart's header, not at opposite edges. */
-:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading { flex-wrap: nowrap; }
-:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .perf-chart-heading { margin-inline-end: auto; }
-:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .select-shell { margin-inline-start: 0; min-width: 0; }
+:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .perf-chart-heading { margin-inline-end: auto; flex: 1 0 min(100%, 220px); margin-block-end: 4px; }
+:root[data-skin="linear"] #carPerformance .start-profile .start-section-heading .select-shell { margin-inline-start: 0; flex: 0 1 146px; min-width: min(138px, 100%); }
 /* Pace: the straights-against-corners plot fills its cell of the top row. */
 :root[data-skin="linear"] #performanceMetricPanel .pace-tradeoff-slot { display: contents; }   /* the plot's card is the grid item, aligned row by row with the bar charts */
 :root[data-skin="linear"] #performanceMetricPanel .pace-tradeoff-slot .trade-off-plot { align-self: start; width: 100%; height: auto; }

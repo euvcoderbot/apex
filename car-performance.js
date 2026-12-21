@@ -2114,7 +2114,7 @@ function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
   // "insufficient" or "no measurement" for the GPs and subject not fetched yet.
   const pending=running||speedDomainRunning.team||speedDomainRunning.driver;
   if(pending&&!ranked.length)return {title:title||meta.label,empty:'Loading qualifying telemetry…'};
-  if(season.gps&&!ranked.length)return {title:title||meta.label,empty:`Insufficient shared weekends for a ranking. ${season.sharedEvents.length} of ${season.gps} supported GPs overlap. Individual measurements are under Values by GP.`};
+  if(season.gps&&!ranked.length)return {title:title||meta.label,empty:`Insufficient shared weekends for a ranking. ${season.sharedEvents.length} of ${season.gps} supported GPs overlap.`};
   const medians=ranked.map(r=>median(r.perEvent.filter(e=>season.sharedEvents.includes(e.event)).map(e=>e.value)));
   const bestByMedian=Math.min(...medians);
   const sensitive=!season.rivalOverlap&&season.sharedEvents.length>=4&&ranked.length>1&&!ranked.some((r,i)=>r.value===bestByMean&&medians[i]===bestByMedian);
@@ -2139,7 +2139,7 @@ function speedDomainChart(key,title,subtitle,subject=telemetrySubject) {
   });
   const evidenceSummary=[season.rivalOverlap?evidence:'',sampleNote,other,season.rows.some(r=>r.gapRange)?'90% GP-resample range':'',anyHighSpread?`High corner spread (≥${BRAKING_HIGH_SPREAD_PCT}% MAD) flagged`:'',speedDomainLowConfidence(key)?'Low confidence (weak 4 Hz car signal)':''].filter(Boolean).join(' · ');
   // While GPs are still loading an empty chart is pending, not a missing measurement.
-  if(!rows.length)return {title:title||meta.label,empty:pending?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band. Missing values are not zero.':'No supported measurement in the loaded GPs. Missing values are not zero.'};
+  if(!rows.length)return {title:title||meta.label,empty:pending?'Loading qualifying telemetry…':key.startsWith('corner_')?'No shared supported corner measurement in this band.':'No supported measurement in the loaded GPs.'};
   return {title:title||meta.label,rows,matchedRivals:Boolean(season.rivalOverlap),options:{title:title||meta.label,evidenceSummary,intervalKey:rows.some(r=>r.range)?'range':undefined,
     subtitle:`${subtitle?subtitle+' · ':''}${season.rivalOverlap?'':evidence+' · '}0 = best${sensitive?' · Leader changes when GPs are summarized by median':''}${rows.some(r=>r.traceProvisional)?' · ≈ provisional: source gaps >0.6 s':''}`,unit:meta.unit,digits:meta.digits}};
 }

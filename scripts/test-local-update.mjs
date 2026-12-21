@@ -30,7 +30,7 @@ test('a checkout behind its deploy branch is fast-forwarded', async () => {
     assert.equal((await upstreamAhead(pc)).ahead, 2);
     const result = await updateCheckout(pc);
     assert.equal(result.updated, true); assert.equal(result.commits, 2);
-    assert.equal(readFileSync(path.join(pc, 'server.py'), 'utf8'), 'v3\n');
+    assert.equal(readFileSync(path.join(pc, 'server.py'), 'utf8').replaceAll('\r\n', '\n'), 'v3\n');
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });
 

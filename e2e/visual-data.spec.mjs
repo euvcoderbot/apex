@@ -26,13 +26,10 @@ for (const theme of ['dark', 'light']) {
           steady = height === last ? steady + 1 : 0;
           last = height;
         }
-        // A partial render without a chart can open Values automatically.
-        // Capture the same folded state in both themes after the chart loads.
         if (category === 'tyres') {
-          const values = page.locator('#performanceMetricPanel details.performance-table-fold').filter({hasText:'Values table'});
-          await expect(page.locator('#performanceMetricPanel .performance-chart-card').first()).toBeVisible();
-          if (await values.evaluate(el => el.open)) await values.locator('summary').first().click();
-          await expect(values).not.toHaveAttribute('open', '');
+          const panel = page.locator('#performanceMetricPanel');
+          await expect(panel.locator('.performance-tyre-age-row').first()).toBeVisible();
+          await expect(panel.locator('details.performance-table-fold:visible')).toHaveCount(0);
         }
         await expect(page.locator('#carPerformance')).toHaveScreenshot(`${theme}-${category}.png`, {mask: [page.locator('.local-compute-status')]});
       });

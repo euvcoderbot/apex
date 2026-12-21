@@ -1775,7 +1775,7 @@ body.is-descriptions-hidden #seasonHub :is(.season-card:not(.season-stat) > .sea
 @media (max-width: 1199px) { #seasonHub .season-h2h-toolbar > .season-view-pills { flex-basis: 100%; } }
 @media (min-width: 1200px) {
   #seasonHub .season-h2h-toolbar > .season-view-pills { margin-inline-end: auto; }
-  #seasonHub .season-toolbar.season-h2h-toolbar > .season-select { flex: 1 1 180px; max-width: 250px; min-width: 170px; }
+  #seasonHub .season-toolbar.season-h2h-toolbar > .season-select { flex: 1 1 270px; max-width: 300px; min-width: 220px; }
 }
 @media (max-width: 760px) {
   #seasonHub .season-toolbar.season-h2h-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }

@@ -57,7 +57,7 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
     <header className="metric-heading">
       <div className="metric-heading-copy">
         <h2>Starts</h2>
-        {race && <p className="start-context">{raceLabel(race)} · {race.year}</p>}
+        {race && races.length === 1 && <p className="start-context">{raceLabel(race)} · {race.year}</p>}
       </div>
       {races.length > 1 && <label>Session <select value={raceKey(race)} onChange={e => setSelection({year, key: e.target.value})}>{races.map(r => <option key={raceKey(r)} value={raceKey(r)}>{raceLabel(r)}</option>)}</select></label>}
     </header>
@@ -97,6 +97,15 @@ export function StartsView({year, events}: {year: number; events: string[]}) {
 
 function LaunchTable({starts,teams,speed}: {starts: Launch[]; teams: boolean; speed: boolean}) {
   const distances = [...new Set(starts.flatMap(r => Object.keys(r.marks).map(Number)))].filter(d=>d!==15).sort((a,b) => a-b);
+  const [narrow,setNarrow] = useState(false);
+  const [preferred,setPreferred] = useState<number|null>(null);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 600px)');
+    const update = () => setNarrow(phone.matches);
+    update();
+    phone.addEventListener('change',update);
+    return () => phone.removeEventListener('change',update);
+  },[]);
   const groups = new Map<string,Launch[]>();
   for(const r of [...starts].sort((a,b) => a.grid-b.grid)){
     const key = teams ? r.team : r.driver;
@@ -117,9 +126,12 @@ function LaunchTable({starts,teams,speed}: {starts: Launch[]; teams: boolean; sp
     const values=group.filter(r=>r.marks[25] && r.marks[100]).map(r=>r.marks[100].seconds-r.marks[25].seconds);
     return values.length ? median(values).toFixed(2)+(teams?' · '+values.length+'/'+group.length:'') : '—';
   };
+  const choose = narrow && distances.length + Number(hasSplit) > 3;
+  const selected = preferred != null && distances.includes(preferred) ? preferred : distances.includes(100) ? 100 : distances[distances.length-1];
+  const shown = choose && selected != null ? [selected] : distances;
   const rows = Array.from(groups, ([name,group]) => [
     <TeamLabel team={{displayName:name,logoTeam:group[0].team}}/>,...(!teams ? ['P'+group[0].grid] : []),
-    ...(hasSplit?[split(group)]:[]),...distances.map(d => {
+    ...(hasSplit?[split(group)]:[]),...shown.map(d => {
       const values = group.map(r => r.marks[d]).filter(Boolean);
       if (!values.length) return '—';
       const secMed = median(values.map(v => v.seconds));
@@ -129,7 +141,14 @@ function LaunchTable({starts,teams,speed}: {starts: Launch[]; teams: boolean; sp
       const noisy = !speed && half >= 0.15 * secMed;
       return <span title={!speed ? `±${half.toFixed(2)} s packet quantization bracket` : undefined}>{top ? <b className="start-best" title={speed ? 'Fastest at this distance' : 'Quickest to this distance'}>{value}</b> : value}{noisy && <small className="start-partial explanation-only"> ±{half.toFixed(2)}</small>}{teams && values.length<group.length && <small className="start-partial explanation-only" title={`${values.length} of ${group.length} drivers measured`}> {values.length}/{group.length}</small>}</span>;
     }),...(teams ? [group.length] : [])]);
-  const markers = [...(hasSplit?['25–100 m · s']:[]),...distances.map(d => d+' m')];
-  return <DataTable evidenceFrom={teams ? markers.length+1 : undefined}
-    headers={teams ? ['Team',...markers,'Starts'] : ['Driver','Grid',...markers]} rows={rows}/>;
+  const markers = [...(hasSplit?['25–100 m · s']:[]),...shown.map(d => d+' m')];
+  return <>
+    {choose && <label className="start-table-controls">Distance
+      <select aria-label="Distance" value={selected} onChange={e=>setPreferred(Number(e.target.value))}>
+        {distances.map(d=><option key={d} value={d}>{d} m</option>)}
+      </select>
+    </label>}
+    <DataTable evidenceFrom={teams ? markers.length+1 : undefined}
+    headers={teams ? ['Team',...markers,'Starts'] : ['Driver','Grid',...markers]} rows={rows}/>
+  </>;
 }

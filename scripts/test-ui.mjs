@@ -117,6 +117,7 @@ function context(reduced = false) {
 
 test('race result display distinguishes points, lapped finishes, retirements and missing data', () => {
   const h = context();
+  assert.match(h.run("raceResultMarkup({result:{points:1,status:'Finished'}})"), /1 pt<\/b>/);
   assert.match(h.run("raceResultMarkup({result:{points:0,status:'Retired'}})"), /0 pts.*DNF/);
   assert.match(h.run("raceResultMarkup({result:{points:null,status:'Finished'}})"), /—/);
   h.run("raceResultView='gap'");

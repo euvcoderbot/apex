@@ -49,14 +49,19 @@ function RunEvidence({data: d}: {data: RunMetrics}) {
   const seconds = (v: number|null) => v == null ? '—' : signed(v,3,' s');
   return <section aria-label="Stint performance">
     <h4 className="perf-chart-heading">Stint performance</h4>
-    <DataTable headers={['Start pace','Observed / lap','Warm-up / lap','Late / lap','Late minus early','Possible cliff']}
-      rows={[[fmt(d.start,3,' s'),seconds(d.observed),seconds(d.warmup),seconds(d.late),seconds(d.acceleration),d.cliff ? 'Age '+d.cliff : '—']]}/>
+    <DataTable headers={['Metric', 'Value']} rows={[
+      ['Start pace', fmt(d.start,3,' s')], ['Observed / lap', seconds(d.observed)],
+      ['Warm-up / lap', seconds(d.warmup)], ['Late / lap', seconds(d.late)],
+      ['Late minus early', seconds(d.acceleration)], ['Possible cliff', d.cliff ? 'Age '+d.cliff : null],
+      ['Rival teams', d.rivals], ['Median shared laps', d.count],
+      ['Starting gap', seconds(d.initial)], ['Gap change', seconds(d.retention)],
+      ['Cumulative gap', seconds(d.total)], ['Relative / lap', seconds(d.rate)],
+      ['Known gaps', d.known+' / '+d.laps], ['Proximity cost', seconds(d.traffic)],
+      ['Previous lap cost', seconds(d.lag)], ['Speed flags', d.traps ? d.flagged+' / '+d.traps : null],
+      ...(d.forecast ?? []).map((v,i)=>['Estimated lap +'+(i+1), fmt(v,3,' s')])
+    ].filter(([,value]) => value != null && value !== '—')} />
     <p className="performance-note">Start pace uses the first three screened laps. Warm-up covers ages 1–5 when available. Late pace uses the last five. Phase trends include available traffic corrections.</p>
-    <DataTable headers={['Rival teams','Shared laps¹','Starting gap','Gap change','Cumulative gap','Relative / lap']}
-      rows={[[d.rivals,d.count ?? '—',seconds(d.initial),seconds(d.retention),seconds(d.total),seconds(d.rate)]]}/>
-    <p className="performance-note">¹ Median across comparisons. Gap change compares the last three shared laps with the first three. Positive means time lost.</p>
-    <DataTable headers={['Known gaps','Proximity cost','Previous lap cost','Speed flags','Next three laps · estimate']}
-      rows={[[d.known+' / '+d.laps,seconds(d.traffic),seconds(d.lag),d.traps ? d.flagged+' / '+d.traps : '—',d.forecast?.map(v=>fmt(v,3,' s')).join(' · ') ?? '—']]}/>
+    <p className="performance-note">Gap change compares the last three shared laps with the first three. Positive means time lost.</p>
     <p className="performance-note">Traffic estimates use full proximity within a two-second window. Speed flags apply from 2026. The projection blends this run with peers, assuming uninterrupted running on the same set.</p>
   </section>;
 }
@@ -100,10 +105,9 @@ export function TyresView(p: TyresViewProps) {
       {chart.length ? <DivergingBarChart title="Pace loss vs rivals · seconds per 10 laps"
         subtitle={p.season ? 'Lower is better · 90% calendar rank ranges' : 'Lower is better · selected races'}
         rows={chart} unit=" s" extent={1}/> : <p className="section-empty">Insufficient shared laps for this selection.</p>}
-      <details className="performance-table-fold" open={!chart.length || undefined}><summary>Values table</summary>
-      <DataTable headers={['Team','Relative (s/10 laps)',...(p.season ? ['90% range (s)','Rank range'] : []),'GPs','Runs','Dry laps']}
+      {!chart.length && p.rows.length > 0 && <DataTable headers={['Team','Relative (s/10 laps)',...(p.season ? ['90% range (s)','Rank range'] : []),'GPs','Runs','Dry laps']}
         rows={p.rows.map(r=>[<TeamLabel team={r.team}/>,ten(r.score),
-          ...(p.season ? [r.range?.map(ten).join(' to ') ?? '—',r.rank?.join('–') ?? '—'] : []),r.n,r.runs,r.laps])} /></details>
+          ...(p.season ? [r.range?.map(ten).join(' to ') ?? '—',r.rank?.join('–') ?? '—'] : []),r.n,r.runs,r.laps])} />}
       <p className="performance-note">Observed pace includes driver strategy. {p.season ? 'At least five GPs required. ' : ''}Dry laps count the screened runs, including laps outside the paired comparisons.</p>
     </Card>;
   }

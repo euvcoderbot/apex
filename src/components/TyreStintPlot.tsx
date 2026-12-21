@@ -43,9 +43,9 @@ export function TyreStintPlot({model: m}: {model: StintPlotModel}) {
         {m.excluded.map((p, i) => <circle key={'x' + i} cx={p.cx} cy={p.cy} className="pt is-excluded" r="4" fill="none" stroke={stroke} tabIndex={!m.points.length && i === 0 ? 0 : -1} role="img" data-chart-value={`${m.title}:excluded:${p.title}`} aria-label={p.title}><title>{p.title}</title></circle>)}
         <text className="axis" x="55" y="201" textAnchor="middle">{m.axis.lo}</text>
         <text className="axis" x="645" y="201" textAnchor="middle">{m.axis.hi}</text>
-        <text className="axis axis-title" x="350" y="223" textAnchor="middle">Tyre age (laps) · vertical scale: seconds above this run's best lap</text>
+        <text className="axis axis-title" x="350" y="223" textAnchor="middle">Tyre age (laps) · Δ to run best (s)</text>
       </svg>
-      {m.envelope && <small>Shaded band · same laps adjusted at 0.03–0.09 s per lap, from the first used lap.</small>}
+      {m.envelope && <small className="explanation-only">Shaded band · same laps adjusted at 0.03–0.09 s per lap, from the first used lap.</small>}
       {laps}
     </div>
   );

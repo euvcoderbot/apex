@@ -73,7 +73,7 @@ export function barDomain(rows: Row[], options: BarChartOptions) {
 
 export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartOptions}) {
   const explanations = useExplanations();
-  const {title = '', subtitle = '', valueKey = 'value', labelKey = 'team', colorKey = 'color', unit = '%', digits = 3,
+  const {title = '', subtitle = '', labelKey = 'team', colorKey = 'color', unit = '%', digits = 3,
     signedValue = true, preserveSignedValues = false, perLapSeconds = null,
     } = options;
   // A long unit ('% of lap') is said once, under the title; each value carries only its short form ('%').
@@ -84,7 +84,7 @@ export function BarChart({rows, options = {}}: {rows: Row[]; options?: BarChartO
   // nothing); a chart with no values at all is not drawn.
   if (!valid.length) return null;
 
-  const {ranges,ends,lo: localLo,hi: localHi}=computed;
+  const {ranges,lo: localLo,hi: localHi}=computed;
   const lo=options.sharedDomain?.[0] ?? localLo, hi=options.sharedDomain?.[1] ?? localHi;
   const span = Math.max(0.0001, hi - lo);
   const zero = (-lo / span) * 100;

@@ -39,7 +39,7 @@ function raceResultMarkup(driver) {
     : /disqualified|dsq/i.test(status) ? 'DSQ' : retired ? 'DNF' : '';
   let value = '—';
   if (raceResultView === 'points') {
-    if (Number.isFinite(result.points)) value = `${result.points} pts`;
+    if (Number.isFinite(result.points)) value = `${result.points} ${result.points === 1 ? "pt" : "pts"}`;
   } else if (badge) value = badge;
   else if (/^\+\d+ laps?$/i.test(status)) value = status.toLowerCase();
   else if (typeof result.gap === 'string' && /^\+?\d+\s*laps?$/i.test(result.gap.trim())) value = result.gap.toLowerCase();

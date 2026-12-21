@@ -19,7 +19,6 @@ export type PitsViewProps = {
 /** Car performance · Pit stops & pit lane. */
 export function PitsView(p: PitsViewProps) {
   const seconds = (n: number | null) => (p.relativeLane ? signed(n, 3, ' s') : fmt(n, 3, ' s'));
-  const unit = p.relativeLane ? 'GPs' : 'visits';
   return (
     <>
       <Card title="Pit stops & pit lane" note={p.note}>

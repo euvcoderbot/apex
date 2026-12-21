@@ -139,6 +139,8 @@ function enhanceSelect(select) {
     trigger.setAttribute('aria-expanded', String(open));
     if (open) {
       syncSelectUI(select);
+      // A report refresh can replace the picker during this click.
+      if (!menu.isConnected) return;
       if (typeof menu.showPopover === 'function') menu.showPopover();
       positionSelectMenu(shell);
       const selected = menu.querySelector('[aria-selected="true"]');

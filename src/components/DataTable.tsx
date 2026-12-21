@@ -42,7 +42,7 @@ export function DataTable({headers, rows, heat = [], evidenceFrom = Infinity}: {
 }) {
   const heatByColumn = useMemo(() => new Map(heat.map(column => [column.col, heatColumn(column)])), [heat]);
   return (
-    <div className={`performance-table-wrap${headers.length <= 6 ? ' is-compact-table' : ''}`} tabIndex={0} role="region" aria-label="Measurement table">
+    <div className={`performance-table-wrap${headers.length >= 3 && headers.length <= 6 ? ' is-compact-table' : ''}`} tabIndex={0} role="region" aria-label="Measurement table">
       <table className="performance-table">
         <thead><tr>{headers.map((h, i) => (
           <th key={i} scope="col" className={i >= evidenceFrom ? 'explanation-only' : heatByColumn.has(i) ? 'perf-heat-head' : undefined} aria-sort={typeof h === 'object' && h.state !== 'none' ? h.state : undefined}>
