@@ -4,7 +4,7 @@ import {ensurePackages, prepareCopy, NEEDED} from '../lib/local-packages.mjs';
 
 const machine = ({missing, uv = true, pip = true}) => { const calls = []; let left = [...missing]; return {calls, run: async (file, args) => {
   if (args[0] === '-c') return {ok: true, out: left.join(','), err: ''};
-  calls.push([file, ...args].join(' '));
+  if (args[0] !== '--version') calls.push([file, ...args].join(' '));
   if (args[0] === '--version') return {ok: uv, out: '', err: ''};
   if (file === 'uv') { if (uv && args.includes('requirements-live.txt')) left = []; return {ok: uv, out: '', err: uv ? '' : 'uv not found'}; }
   if (args[1] === 'pip' && args[2] === '--version') return {ok: pip, out: '', err: ''};
