@@ -46,3 +46,7 @@
 - Everything else is a button or sits in the Display menu, and the choice is remembered.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - A dashed line marks a stretch where the car sent no data.
+
+## The compared laps
+
+Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather, lap time. Narrower, it is three short rows. The panel stays low so the traces start as high on the page as possible.
