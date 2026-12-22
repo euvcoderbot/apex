@@ -1,5 +1,5 @@
 // Choosing the laps to compare: drivers on the left, and for each one every run and lap with what the lap was.
-import {$, $$, esc, photo, pill, tyre, icon, lapTime, signed, finite, nothing} from './core.js';
+import {$, $$, esc, photo, pill, tyre, icon, lapTime, signed, finite} from './core.js';
 import {compoundNames, rules} from './sessions.js';
 import {lapRoles} from './lap-roles.js';
 import {LAPS} from './traces.js';
@@ -38,8 +38,8 @@ export function lapChooser(root, session, current, done) {
   const draw = () => {
     const kept = $$('.lap-picker>div', root).map(x => x.scrollTop), kinds = Object.entries(names).filter(([, v]) => v), quick = listed.filter(d => d.fastest);
     root.innerHTML = `<div class="lap-bar"><h2>Choose laps</h2><span class="mu">${picked.length ? `${picked.length} of ${LAPS}` : `Up to ${LAPS}`}</span><span class="grow"></span>${picked.length ? '<button class="btn" data-clear>Clear</button>' : ''}<button class="btn" data-quick${quick.length ? '' : ' disabled'}>Compare fastest</button><button class="btn main" data-apply${picked.length ? '' : ' disabled'}>Compare</button></div>
-      <div class="lap-picker"><div class="list">${session.drivers.filter(d => d.laps.length).map((d, i) => `<button data-add="${d.code}" aria-pressed="${listed.includes(d)}"><span class="mu">${d.position ?? i + 1}</span>${pill(d.number, d.colour)}<b><span class="long">${esc(d.family)}</span><span class="short">${d.code}</span></b><span class="mu">${d.fastest ? (d.fastest.time === record ? lapTime(record) : signed(d.fastest.time - record)) : ''}</span></button>`).join('')}${kinds.length ? `<div class="kinds">${kinds.map(([k, v]) => `<span>${tyre(k, null, 17)}${k[0] + k.slice(1).toLowerCase()} ${esc(v)}</span>`).join('')}</div>` : ''}</div>
-      <div>${listed.map(card).join('') || nothing('Choose a driver')}</div></div>`;
+      <div class="lap-picker${listed.length ? '' : ' empty'}"><div class="list">${session.drivers.filter(d => d.laps.length).map((d, i) => `<button data-add="${d.code}" aria-pressed="${listed.includes(d)}"><span class="mu">${d.position ?? i + 1}</span>${pill(d.number, d.colour)}<b><span class="long">${esc(d.family)}</span><span class="short">${d.code}</span></b><span class="mu">${d.fastest ? (d.fastest.time === record ? lapTime(record) : signed(d.fastest.time - record)) : ''}</span></button>`).join('')}${kinds.length ? `<div class="kinds">${kinds.map(([k, v]) => `<span>${tyre(k, null, 17)}${k[0] + k.slice(1).toLowerCase()} ${esc(v)}</span>`).join('')}</div>` : ''}</div>
+      ${listed.length ? `<div>${listed.map(card).join('')}</div>` : ''}</div>`;
     $$('.lap-picker>div', root).forEach((x, i) => { x.scrollTop = kept[i] || 0; });
   };
   draw();

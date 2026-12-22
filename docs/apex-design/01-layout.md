@@ -48,6 +48,8 @@
 - Words on a chart have a halo in the panel's colour, and speed labels keep clear of the sector lines.
 - A new option goes there, and the choice is remembered. The estimated alignment is not remembered.
 - Every corner carries its speed: the slowest, as in the corner table, or the speed at the corner where nobody slows. Peaks are marked too. All laps in one corner use the same measure. A label never sits on a line; one moved away is joined by a hairline.
+- Fill the gap uses the colour of whichever lap is ahead at that point, as the track map does. Red and green are only for the figures.
+- Corner numbers on a map sit in clear space beside the track, never on it.
 - Zoom is one control: minus, the stretch shown (press it for the whole lap), plus. Dragging across the chart, pressing a corner number or a heading in the corner table also zooms.
 - Sector boxes are purple, green or yellow, never neutral, unless there is no time.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.

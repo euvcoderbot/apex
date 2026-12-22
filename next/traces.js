@@ -128,10 +128,10 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
           let points = seen.map(i => (finite(s[k][i]) ? [X(i / STEPS), Y(k === 'gear' ? Math.round(s[k][i]) : s[k][i])] : null));
           if (k === 'gear') points = points.flatMap((p, i) => (p && points[i - 1] ? [[p[0], points[i - 1][1]], p] : [p]));
           if (k === 'gap' && prefs.tintGap && live.length === 2 && !off.has(0) && points.every(Boolean)) {
-            // Two laps: green where this one is ahead of the reference, red where it is behind.
+            // Two laps: the colour of whichever is ahead at that point, as on the track map.
             const zero = Y(0), shape = `${line(points)}L${X(last / STEPS).toFixed(1)},${zero.toFixed(1)}L${X(first / STEPS).toFixed(1)},${zero.toFixed(1)}Z`, side = memory || 'main';
             defs += `<clipPath id="behind-${side}"><rect x="${left}" y="${y}" width="${W}" height="${Math.max(0, Math.min(h, zero - y))}"/></clipPath><clipPath id="ahead-${side}"><rect x="${left}" y="${Math.max(y, zero)}" width="${W}" height="${Math.max(0, Math.min(h, y + h - zero))}"/></clipPath>`;
-            back += `<path d="${shape}" fill="var(--b)" fill-opacity=".2" clip-path="url(#behind-${side})"/><path d="${shape}" fill="var(--green)" fill-opacity=".2" clip-path="url(#ahead-${side})"/>`;
+            back += `<path d="${shape}" fill="${colourOf(0)}" fill-opacity=".2" clip-path="url(#behind-${side})"/><path d="${shape}" fill="${colourOf(j)}" fill-opacity=".2" clip-path="url(#ahead-${side})"/>`;
           } else if ((k === 'gap' ? prefs.tintGap : prefs.tint && k !== 'gear') && points.every(Boolean)) { const floor = (k === 'gap' ? Y(0) : y + h).toFixed(1); back += `<path d="${line(points)}L${X(last / STEPS).toFixed(1)},${floor}L${X(first / STEPS).toFixed(1)},${floor}Z" fill="${colourOf(j)}" fill-opacity="${k === 'gap' ? .16 : .1}"${k === 'gap' ? ` clip-path="url(#gap-${memory || 'main'})"` : ''}/>`; }
           ink += path(points, colourOf(j), k === 'speed' || k === 'gap' ? 2 : 1.7);
           if (k === 'speed' || k === 'throttle') for (const [a, b] of dropouts(s)) { const part = seen.filter(i => i / STEPS >= a - 1 / STEPS && i / STEPS <= b + 1 / STEPS).map(i => (finite(s[k][i]) ? [X(i / STEPS), Y(s[k][i])] : null)); if (part.length > 1) ink += path(part, 'var(--card)', 3, 'stroke-dasharray="3 5"').replace('stroke-linecap="round"', ''); }

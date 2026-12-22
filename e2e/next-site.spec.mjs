@@ -127,3 +127,11 @@ test('a sector is purple, green or yellow, as in F1 timing', async ({page}) => {
   await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.sector')).toHaveCount(6); await expect(page.locator('.sector:is(.purple,.green,.yellow)')).toHaveCount(6);
   const fills = await page.locator('.sector').evaluateAll(list => new Set(list.map(s => getComputedStyle(s).backgroundColor)).size); expect(fills).toBe(3);
 });
+test('results show every name in full, a part-season driver is never marked best, and corner numbers keep off the track', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'season/results');
+  expect(await page.locator('#rounds-table td').evaluateAll(list => list.filter(c => c.scrollWidth > c.clientWidth + 1).map(c => c.textContent))).toEqual([]);
+  await open(page, 'drivers/all'); const camara = page.locator('tr', {hasText: 'Camara'}); await expect(camara).toBeVisible(); await expect(camara.locator('.q.k')).toHaveCount(0);
+  await open(page, 'tracks?round=23'); const near = await page.locator('svg[aria-label^="Speed around"]').evaluate(svg => { const inside = []; for (const t of svg.querySelectorAll('text')) { const b = t.getBBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; for (const p of svg.querySelectorAll('path')) { const n = p.getTotalLength(); for (let q = 0; q <= n; q += 4) { const s = p.getPointAtLength(q); if (Math.hypot(s.x - x, s.y - y) < 9) { inside.push(t.textContent); q = n + 1; } } } } return [...new Set(inside)]; });
+  expect(near).toEqual([]);
+});
+test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/pages/live.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });

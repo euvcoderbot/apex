@@ -25,7 +25,7 @@ The signature of the site. Any table that compares a set of values uses them.
 
 - Shade runs from `well` to `heat-9`. Closer to the best is stronger. Shade each column on its own scale.
 - The best value sits in solid `ink` with `on-ink` text. In timing tables the best is `session-best` instead.
-- A driver with under half the season's starts is shown but never marked best.
+- A driver with under half the season's starts is shown but never marked best. A plain count (stops, visits, laps) is not a ranking: it is never shaded or marked.
 - The number is always printed, so shade is never the only signal.
 - Cells are 4 px apart with a 6.3 px radius (`radius-cell`). No lines between rows or columns.
 

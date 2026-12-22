@@ -69,12 +69,12 @@ function endTags(tags, x, top, bottom) {
   return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = Math.round(spots[i]); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at} = {}) {
+export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
     const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
-    let svg = ticksOf(min, max).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
+    let svg = (ticks || ticksOf(min, max)).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     const every = step || Math.max(1, Math.ceil(count / ((w - left - right) / 38)));
     let edge = -99; labels.forEach((l, i) => { if (at ? X(i) - edge > 26 : i % every === 0) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
@@ -155,11 +155,16 @@ export function colouredTrack(points, colours, width) {
   return svg;
 }
 export function cornerTags(points, corners, centre) {
-  const placed = [];
+  const placed = [], line = points.flatMap((p, i) => { const q = points[i + 1], n = q ? Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 5)) : 1; return Array.from({length: n}, (_, k) => (q ? [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n] : p)); });
   return corners.map(c => {
-    const dx = c.x - centre[0], dy = c.y - centre[1], d = Math.hypot(dx, dy) || 1;
-    for (const r of [15, -15, 22, -22, 30]) { const x = c.x + dx / d * r, y = c.y + dy / d * r; if (placed.every(p => Math.hypot(p[0] - x, p[1] - y) > 13) && points.every((p, i) => i % 3 || Math.hypot(p[0] - x, p[1] - y) > 9)) { placed.push([x, y]); return text(x, y + 3.8, c.label, {anchor: 'middle', weight: 600}); } }
-    return '';
+    const out = Math.atan2(c.y - centre[1], c.x - centre[0]), half = 4 + c.label.length * 3; let best = null;
+    // The nearest clear spot, outside the track before inside it; where there is none, the clearest.
+    search: for (const r of [15, 19, 24, 29]) for (const turn of [0, .4, -.4, .8, -.8, 1.3, -1.3, Math.PI, Math.PI - .6, Math.PI + .6, 1.9, -1.9]) {
+      const x = c.x + Math.cos(out + turn) * r, y = c.y + Math.sin(out + turn) * r; if (placed.some(p => Math.abs(p[0] - x) < half + p[2] && Math.abs(p[1] - y) < 12)) continue;
+      const room = Math.min(...line.map(p => Math.max(Math.abs(p[0] - x) - half, Math.abs(p[1] - y) - 5)));
+      if (!best || room > best[2]) best = [x, y, room]; if (room >= 6) break search;
+    }
+    if (best) placed.push([best[0], best[1], half]); return best ? text(best[0], best[1] + 3.8, c.label, {anchor: 'middle', weight: 600}) : '';
   }).join('');
 }
 export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
