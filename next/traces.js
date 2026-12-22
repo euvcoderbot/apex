@@ -2,9 +2,9 @@
 // channel and lap switches, speed labels, colours, a full-screen view and an image are one press away. Choices are remembered.
 import {$, $$, esc, fixed, signed, finite, range, sum, icon} from './core.js';
 import {path, text, rect, line} from './charts.js';
+import {colourOf, wordOf, chooseColour} from './lap-colours.js';
 
 export const STEPS = 720, LAPS = 6;
-export const colourOf = i => `var(--lap${i + 1})`;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 104], ['throttle', 'Throttle', '%', 66], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 62], ['rpm', 'RPM', '', 54]];
 const PRESETS = [['All', []], ['Speed and gap', ['throttle', 'brake', 'drs', 'gear', 'rpm']], ['Pedals and gear', ['gap', 'rpm']]];
 const KEY = 'apex-next-traces', saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
@@ -12,8 +12,6 @@ const KEY = 'apex-next-traces', saved = (() => { try { return JSON.parse(localSt
 export const WIDE = matchMedia('(min-width:2000px)'), beside = () => prefs.beside ?? WIDE.matches;
 export const prefs = {hidden: ['rpm'], corners: true, speeds: false, beside: null, gapScale: 1, ...saved};
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private window */ } };
-const colours = {};
-export function applyColours() { for (const [i, c] of Object.entries(colours)) document.documentElement.style.setProperty(`--lap${Number(i) + 1}`, c); }
 const NARROWEST = .012;
 
 /** Stretches where the car sent nothing for a while, as fractions of the lap: the line across them is dashed. */
@@ -39,7 +37,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     <div class="trace-tools">${button('out', 'Zoom out', '−')}<output class="trace-view">Whole lap</output>${button('in', 'Zoom in', '+')}${button('left', 'Move left', '‹')}${button('right', 'Move right', '›')}${button('reset', 'Whole lap', 'Reset')}<span class="gapper"></span>${button('measure', 'Measure a stretch: drag across the chart', 'Measure', 'aria-pressed="false"')}
     <details class="menu"><summary class="tool">Display</summary><div class="pop"><div class="presets">${PRESETS.map(([n], i) => `<button data-preset="${i}">${n}</button>`).join('')}</div>${has.map(([k, n]) => `<label><input type="checkbox" data-channel="${k}">${n}</label>`).join('')}<hr><label><input type="checkbox" data-pref="corners">Corner numbers</label><label><input type="checkbox" data-pref="speeds">Corner and top speeds</label>${onBeside ? '<label><input type="checkbox" data-pref="beside">Track map beside</label>' : ''}${series.length > 1 ? `<div class="scale">Gap scale${button('gap-out', 'Flatter gap', '−')}${button('gap-fit', 'Fit the gap', 'Fit')}${button('gap-in', 'Taller gap', '+')}</div>` : ''}</div></details>
     ${button('image', 'Save as an image', icon('save', 15))}${button('full', 'Full screen', icon('expand', 15), 'aria-pressed="false"')}</div></div>
-    <div class="trace-over" aria-hidden="true"></div><div class="plot trace-plot" tabindex="0" role="application" aria-label="${esc(label)}. Arrow keys move along the lap, Home and End jump to its ends, plus and minus zoom, 0 shows the whole lap."></div><div class="trace-measure"></div><span class="sr" aria-live="polite"></span>`;
+    <div class="plot trace-plot" tabindex="0" role="application" aria-label="${esc(label)}. Arrow keys move along the lap, Home and End jump to its ends, plus and minus zoom, 0 shows the whole lap."></div><div class="trace-over" aria-hidden="true" hidden></div><div class="trace-measure"></div><span class="sr" aria-live="polite"></span>`;
   const plot = $('.trace-plot', element), over = $('.trace-over', element), say = $('.sr[aria-live]', element);
 
   function speedLabels(X, Y, f0, f1, top, bottom) {
@@ -58,7 +56,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     const w = width, left = 40, right = 10, W = w - left - right, [f0, f1] = view, X = f => left + (f - f0) / (f1 - f0) * W, first = Math.max(0, Math.floor(f0 * STEPS)), last = Math.min(STEPS, Math.ceil(f1 * STEPS)), seen = range(last - first + 1).map(i => i + first), rows = shown(), live = laps();
     const full = card?.classList.contains('trace-full'), plain = rows.reduce((h, r) => h + 24 + (r[3] || live.length * 11), 60), k0 = full ? Math.max(1, (innerHeight - 230) / plain) : small || w < 560 ? .78 : 1;
     // Corner numbers sit in as many rows as they need, so none is left out.
-    const lanes = [], tags = !prefs.corners ? [] : corners.map((c, i) => ({c, i, x: X(c.fraction)})).filter(t => t.c.fraction >= f0 && t.c.fraction <= f1).map(t => { const wide = Math.max(19, t.c.label.length * 7 + 7); let lane = lanes.findIndex(end => t.x - wide / 2 > end + 2); if (lane < 0) lane = lanes.length; lanes[lane] = t.x + wide / 2; return {...t, wide, lane}; });
+    const lanes = [], tags = !prefs.corners ? [] : corners.map((c, i) => ({c, i, x: X(c.fraction)})).filter(t => t.c.fraction >= f0 && t.c.fraction <= f1).map(t => { const wide = Math.max(19, t.c.label.length * 7 + 7), need = end => Math.max(0, end + 2 - (t.x - wide / 2)); let lane = lanes.findIndex(end => need(end) <= 9); if (lane < 0) lane = lanes.length; const tag = t.x + need(lanes[lane] ?? -99); lanes[lane] = tag + wide / 2; return {...t, wide, lane, tag}; });
     let y = tags.length ? lanes.length * 20 + 6 : 6, back = '', front = '', defs = ''; const top = y, dots = [];
     for (const t of tags) back += `<path d="M${t.x.toFixed(1)},${t.lane * 20 + 18}V__BOTTOM" stroke="var(--line)"/>`;
     for (const [k, name, unit, tall] of rows) {
@@ -91,13 +89,14 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     }
     const bottom = y; let marks = '';
     grid.sectors.forEach((f, i) => { if (f > f0 && f < f1) back += `<path d="M${X(f).toFixed(1)},${top}V${bottom}" stroke="var(--track)" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>` + text(X(f) + 5, top + 10, `S${i + 2}`, {size: 10}); });
-    for (const t of tags) marks += `<g data-corner="${t.i}" style="cursor:pointer"><title>Turn ${esc(t.c.label)}</title>${rect(t.x - t.wide / 2, t.lane * 20 + 1, t.wide, 17, 'var(--chip)', 6)}${text(t.x, t.lane * 20 + 13.5, t.c.label, {anchor: 'middle', size: 11, weight: 650, fill: 'var(--ink)'})}</g>`;
+    for (const t of tags) marks += `<g data-corner="${t.i}" style="cursor:pointer"><title>Turn ${esc(t.c.label)}</title>${rect(t.tag - t.wide / 2, t.lane * 20 + 1, t.wide, 17, 'var(--chip)', 6)}${text(t.tag, t.lane * 20 + 13.5, t.c.label, {anchor: 'middle', size: 11, weight: 650, fill: 'var(--ink)'})}</g>`;
     if (interval) { const a = Math.max(f0, interval[0]), b = Math.min(f1, interval[1]); if (b > a) back += `<rect x="${X(a).toFixed(1)}" y="${top}" width="${(X(b) - X(a)).toFixed(1)}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".08"/>`; }
     const step = [.05, .1, .2, .5, 1, 2].find(s => (f1 - f0) * km / s <= W / 80) || 2; let axis = '';
     for (let q = Math.ceil(f0 * km / step) * step; q <= f1 * km + 1e-9; q += step) if (q > 0 && X(q / km) < w - 16) axis += text(X(q / km), bottom + 13, `${Number(q.toFixed(2))} km`, {anchor: 'middle'});
     geometry = {X, left, W, dots, bottom, top, w};
     plot.innerHTML = `<svg viewBox="0 0 ${w} ${bottom + 18}" aria-hidden="true"><defs>${defs}</defs>${back.replaceAll('__BOTTOM', bottom)}${front}${marks}${axis}<rect class="drag" y="${top}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".12" visibility="hidden"/><g class="cursor" visibility="hidden"><path d="M0,${top}V${bottom}" stroke="var(--ink)" stroke-width="1.5" stroke-opacity=".55"/>${dots.map(([, c]) => `<circle r="5" fill="${c}" stroke="var(--card)" stroke-width="2.5"/>`).join('')}</g></svg><div class="tip" hidden></div>`;
     const base = series[0].speed, sLo = Math.min(...base.filter(finite)), sHi = Math.max(...base.filter(finite)), OX = f => left + f * W, small1 = base.map((v, i) => (i % 3 || !finite(v) ? null : [OX(i / STEPS), 25 - (v - sLo) / (sHi - sLo) * 20])).filter(Boolean);
+    over.hidden = f1 - f0 > .999; // Only a zoomed chart needs the strip that shows where it is.
     over.innerHTML = `<svg viewBox="0 0 ${w} 30">${rect(left, 1, W, 28, 'var(--chip)', 6)}${path(small1, 'var(--muted)', 1.3)}${f1 - f0 < .999 ? `<rect x="${OX(f0).toFixed(1)}" y="1" width="${((f1 - f0) * W).toFixed(1)}" height="28" rx="5" fill="var(--ink)" fill-opacity=".14" stroke="var(--ink)" stroke-width="1.5"/>` : ''}</svg>`;
     $('.trace-view', element).textContent = f1 - f0 > .999 ? 'Whole lap' : `${(f0 * km).toFixed(2)} to ${(f1 * km).toFixed(2)} km`;
     for (const [act, stop] of [['out', f1 - f0 > .999], ['reset', f1 - f0 > .999], ['left', f0 <= 0], ['right', f1 >= 1], ['in', f1 - f0 <= NARROWEST]]) $(`[data-act=${act}]`, element).disabled = stop;
@@ -110,7 +109,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     cursor.setAttribute('visibility', 'visible'); cursor.setAttribute('transform', `translate(${x.toFixed(1)},0)`);
     $$('circle', cursor).forEach((c, j) => { const [s, , Y] = geometry.dots[j], v = s.speed[i]; c.setAttribute('cy', finite(v) ? Y(v).toFixed(1) : -20); });
     const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : signed(s.gap[i]));
-    tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${colourOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
+    tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
     tip.hidden = false; const scale = plot.clientWidth / geometry.w, sx = x * scale;
     tip.style.left = (sx + 16 + tip.offsetWidth > plot.clientWidth ? sx - tip.offsetWidth - 16 : sx + 16) + 'px'; tip.style.top = geometry.top + 24 + 'px'; onMove?.(i);
   }
@@ -119,7 +118,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
   const measure = () => {
     const box = $('.trace-measure', element); if (!interval) { box.innerHTML = measuring ? '<p class="mu">Drag across the chart</p>' : ''; return; }
     const [a, b] = interval, first = Math.round(a * STEPS), last = Math.round(b * STEPS), times = series.map(s => grid.sectionTime(s.samples, {start: a, end: b}));
-    box.innerHTML = `<table class="t" style="--row:28px"><thead><tr><th class="l">${(a * km).toFixed(2)} to ${(b * km).toFixed(2)} km</th><th>Time</th><th>Gap</th><th>Average</th><th>Lowest</th><th>Highest</th><th>Full throttle</th><th>Braking</th></tr></thead><tbody>${laps().map(([s, j]) => { const v = s.speed.slice(first, last + 1).filter(finite), n = last - first + 1, share = f => fixed(range(n).filter(i => f(first + i)).length / n * 100, 0) + '%'; return `<tr><td class="l"><b style="color:${colourOf(j)}">${esc(named(s, j))}</b></td><td class="b">${fixed(times[j])}</td><td>${j ? signed(times[j] - times[0]) : ''}</td><td>${finite(times[j]) ? fixed((b - a) * grid.length / times[j] * 3.6, 0) : ''}</td><td>${fixed(Math.min(...v), 0)}</td><td>${fixed(Math.max(...v), 0)}</td><td>${share(i => s.throttle[i] >= 98)}</td><td>${share(i => s.brake[i] > 0)}</td></tr>`; }).join('')}</tbody></table><button class="tool" data-act="to-interval">Zoom to it</button><button class="tool" data-act="clear">Clear</button>`;
+    box.innerHTML = `<table class="t" style="--row:28px"><thead><tr><th class="l">${(a * km).toFixed(2)} to ${(b * km).toFixed(2)} km</th><th>Time</th><th>Gap</th><th>Average</th><th>Lowest</th><th>Highest</th><th>Full throttle</th><th>Braking</th></tr></thead><tbody>${laps().map(([s, j]) => { const v = s.speed.slice(first, last + 1).filter(finite), n = last - first + 1, share = f => fixed(range(n).filter(i => f(first + i)).length / n * 100, 0) + '%'; return `<tr><td class="l"><b style="color:${wordOf(j)}">${esc(named(s, j))}</b></td><td class="b">${fixed(times[j])}</td><td>${j ? signed(times[j] - times[0]) : ''}</td><td>${finite(times[j]) ? fixed((b - a) * grid.length / times[j] * 3.6, 0) : ''}</td><td>${fixed(Math.min(...v), 0)}</td><td>${fixed(Math.max(...v), 0)}</td><td>${share(i => s.throttle[i] >= 98)}</td><td>${share(i => s.brake[i] > 0)}</td></tr>`; }).join('')}</tbody></table><button class="tool" data-act="to-interval">Zoom to it</button><button class="tool" data-act="clear">Clear</button>`;
   };
   const under = event => { const b = plot.getBoundingClientRect(), x = (event.clientX - b.left) * geometry.w / b.width; return Math.max(view[0], Math.min(view[1], view[0] + (x - geometry.left) / geometry.W * (view[1] - view[0]))); };
   plot.addEventListener('pointerdown', e => { if (e.button || e.target.closest('[data-corner]') || (e.pointerType !== 'mouse' && !measuring)) return; drag = {from: under(e), x: e.clientX, on: false}; plot.setPointerCapture(e.pointerId); });
@@ -156,7 +155,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     const {channel, pref, colour} = e.target.dataset;
     if (channel) { prefs.hidden = e.target.checked ? prefs.hidden.filter(k => k !== channel) : [...prefs.hidden, channel]; keep(); draw(); }
     if (pref) { prefs[pref] = e.target.checked; keep(); if (pref === 'beside') onBeside?.(); draw(); }
-    if (colour !== undefined) { colours[colour] = e.target.value; applyColours(); }
+    if (colour !== undefined) chooseColour(Number(colour), e.target.value);
   });
   element.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const {act, lap, preset} = b.dataset, wide = view[1] - view[0];
@@ -179,7 +178,7 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
     for (const [s, j] of laps()) { const words = `${named(s, j)}  ${s.x?.shown || ''}`; c.fillStyle = resolve(colourOf(j)); c.fillText(words, x, pad + 16); x += c.measureText(words).width + 22; }
     c.drawImage(image, pad, pad + head, w, h); const link = document.createElement('a'); link.download = `${heading || 'laps'} ${laps().map(([s]) => s.code).join(' ')}.png`.replace(/[^\p{L}\p{N}. _-]+/gu, ''); link.href = canvas.toDataURL('image/png'); link.click();
   }
-  applyColours(); sync();
+  sync();
   $$('[data-colour]', element).forEach(input => { const c = getComputedStyle(input.parentElement.firstElementChild).backgroundColor.match(/\d+/g); if (c) input.value = '#' + c.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join(''); });
   new ResizeObserver(() => { const w = Math.floor(plot.clientWidth); if (w && w !== width) { width = w; draw(); } }).observe(plot);
   return {focus: setView};

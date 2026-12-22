@@ -65,3 +65,9 @@ test('a wide monitor is filled, with the maps beside the traces', async ({page})
   await expect(page.locator('.trace-area.beside')).toBeVisible();
   await page.setViewportSize({width: 1500, height: 1000}); await expect(page.locator('.trace-area.beside')).toHaveCount(0);
 });
+test('laps take their team colours, a teammate a different one, and the full-lap strip waits for a zoom', async ({page}) => {
+  const lap = i => page.evaluate(n => document.documentElement.style.getPropertyValue('--lap' + n), i);
+  await open(page, 'telemetry?round=18&laps=ANT,NOR'); await expect(page.locator('.trace-over')).toBeHidden(); const [first, second] = [await lap(1), await lap(2)]; expect(first).not.toBe(second);
+  await page.locator('[data-act=in]').click(); await expect(page.locator('.trace-over')).toBeVisible();
+  await open(page, 'telemetry?round=18&laps=ANT,RUS'); expect(await lap(1)).toBe(first); expect([first, second]).not.toContain(await lap(2));
+});

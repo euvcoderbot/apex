@@ -2,7 +2,7 @@
 import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, emoji, trackFlag, nothing, range, sum, lights, split} from '../core.js';
 import {plot, lines, fitter, path, text, rect} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
-import {COLOURS} from './telemetry.js';
+import {colourOf, setLaps} from '../lap-colours.js';
 import {traceChart} from '../traces.js';
 
 const SPEEDS = [1, 2, 5, 10, 30, 60], MINI = {2051: 'purple', 2049: 'green', 2048: 'yellow', 2064: 'a'}, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], MAX = 4;
@@ -76,7 +76,8 @@ export async function render({data}) {
     const now = mode === 'now' ? list.map(p => ({p, l: {seconds: null, lap: current?.laps?.[p.driver]?.lap}, t: current?.laps?.[p.driver]})) : list.map(p => { const l = lapFor(p); return {p, l, t: l && traces.get(`${p.driver}:${l.lap ?? 'fastest'}:${l.seconds}`)}; });
     const ready = now.filter(x => x.t?.x?.length > 12), key = mode + '|' + now.map(x => `${x.p.driver}:${x.l?.lap}:${x.l?.seconds}:${x.t?.x?.length || 0}`).join('|'); if (key === shownKey) return; shownKey = key;
     const first = now[0]?.l;
-    $('#heads', root).innerHTML = now.map((x, i) => { const d = driver(x.p.driver); return `<button class="live-head" data-drop="${esc(x.p.driver)}" title="Remove ${esc(d.code)}">${photo({name: d.name === d.code ? '' : d.name, id: ids.get(d.code), number: d.number, colour: hex(d)}, 44)}<span><span class="who">${pill(d.number, hex(d))}<b>${esc(d.code)}</b></span><strong style="border-color:var(--${COLOURS[i]})">${x.l?.seconds ? clock(x.l.seconds) : x.l?.lap ? 'Lap ' + x.l.lap : ''}</strong></span></button>`; }).join('') + (now.length > 1 && finite(now[1].l?.seconds) && finite(first?.seconds) ? `<span class="live-gap"><small>Gap</small><strong>${signed(now[1].l.seconds - first.seconds)}</strong></span>` : '');
+    setLaps([...ready, ...now.filter(o => !ready.includes(o))].map(x => ({key: x.p.driver, colour: hex(driver(x.p.driver))})));
+    $('#heads', root).innerHTML = now.map((x, i) => { const d = driver(x.p.driver); return `<button class="live-head" data-drop="${esc(x.p.driver)}" title="Remove ${esc(d.code)}">${photo({name: d.name === d.code ? '' : d.name, id: ids.get(d.code), number: d.number, colour: hex(d)}, 44)}<span><span class="who">${pill(d.number, hex(d))}<b>${esc(d.code)}</b></span><strong style="border-color:${colourOf([...ready, ...now.filter(o => !ready.includes(o))].indexOf(x))}">${x.l?.seconds ? clock(x.l.seconds) : x.l?.lap ? 'Lap ' + x.l.lap : ''}</strong></span></button>`; }).join('') + (now.length > 1 && finite(now[1].l?.seconds) && finite(first?.seconds) ? `<span class="live-gap"><small>Gap</small><strong>${signed(now[1].l.seconds - first.seconds)}</strong></span>` : '');
     const why = now.some(x => x.l && !x.t?.x) ? (source?.kind === 'live' && source.authenticated === false ? 'Car data needs an F1 TV sign-in' : 'Waiting for telemetry') : 'Choose drivers in the timing table';
     if (!ready.length) { box.innerHTML = nothing(why); $('#where', root).innerHTML = ''; return; }
     const grid = alignLaps(ready.map(x => { const s = samples(x.t, x.l, year), marks = (x.t.corners || []).map(c => ({...c, number: String(c.number), fraction: finite(c.fraction) ? c.fraction : c.distance / x.t.x.at(-1)})); return {key: x.p.driver + mode, code: driver(x.p.driver).code, lap: x.l?.lap, time: x.l?.seconds ?? undefined, real: {time: x.l?.seconds, s1: x.l?.sectors?.[0]?.seconds, s2: x.l?.sectors?.[1]?.seconds, s3: x.l?.sectors?.[2]?.seconds}, samples: s, cornerMarkers: marks}; }));
@@ -84,7 +85,7 @@ export async function render({data}) {
     const corners = grid.markers.length ? grid.place(grid.markers).map(c => ({...c, label: `${c.number}${c.letter || ''}`})) : [], host = document.createElement('div'); box.replaceChildren(host);
     traceChart(host, series, {grid, corners, sections: corners.length ? grid.sections(corners) : [], small: true, memory: 'live', heading: 'Live', skip: mode === 'now' ? ['gap'] : [], label: 'Fastest laps compared'});
     const zones = corners.length && series.length > 1 && mode !== 'now' ? grid.sections(corners).filter(z => z.end > z.start).map(z => ({z, v: grid.sectionTime(series[1].samples, z) - grid.sectionTime(series[0].samples, z)})).filter(x => finite(x.v)) : [], big = [...zones].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 6).sort((a, b) => b.v - a.v), far = Math.max(.001, ...big.map(x => Math.abs(x.v)));
-    $('#where', root).innerHTML = big.length ? table([{label: 'Section', w: 90, cls: 'l'}, {label: '<span class="sr">Bar</span>', w: 160, cls: 'l'}, {label: `${esc(series[1].code)}, s`, w: 54, cls: 'b'}], big.map(({z, v}) => [z.kind === 'corner' ? 'Turn ' + esc(z.label) : esc(z.label.replace(/^(Straight|Link) /, '')), split(v, far, 'var(--a)', 'var(--b)'), signed(v)]), {row: 26}) : '';
+    $('#where', root).innerHTML = big.length ? table([{label: 'Section', w: 90, cls: 'l'}, {label: '<span class="sr">Bar</span>', w: 160, cls: 'l'}, {label: `${esc(series[1].code)}, s`, w: 54, cls: 'b'}], big.map(({z, v}) => [z.kind === 'corner' ? 'Turn ' + esc(z.label) : esc(z.label.replace(/^(Straight|Link) /, '')), split(v, far, colourOf(0), colourOf(1)), signed(v)]), {row: 26}) : '';
   }
 
   // ---------- drawing

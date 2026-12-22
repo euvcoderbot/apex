@@ -1,0 +1,42 @@
+// The colours of the compared laps. A driver keeps the team's colour; a lap that could be mistaken for one already in the
+// comparison (a teammate, or two teams with nearly the same colour) takes a clearly different one.
+const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const linear = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const light = hex => { const [r, g, b] = channels(hex).map(linear); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05);
+const mix = (a, b, k) => '#' + channels(a).map((v, i) => Math.round(v + (channels(b)[i] - v) * k).toString(16).padStart(2, '0')).join('');
+function oklab(hex) {
+  const [r, g, b] = channels(hex).map(linear), l = Math.cbrt(.4122 * r + .5363 * g + .0515 * b), m = Math.cbrt(.2119 * r + .6807 * g + .1074 * b), s = Math.cbrt(.0883 * r + .2817 * g + .63 * b);
+  return [.2105 * l + .7936 * m - .0041 * s, 1.978 * l - 2.4286 * m + .4506 * s, .0259 * l + .7828 * m - .8087 * s];
+}
+/** How different two colours look: hue counts more than lightness, because thin lines are told apart by hue. */
+export const apart = (a, b) => { const p = oklab(a), q = oklab(b); return Math.hypot((p[0] - q[0]) * .7, p[1] - q[1], p[2] - q[2]); };
+const GROUND = {dark: '#141414', light: '#ffffff'}, CLOSE = .105, CLEAR = .16;
+const SPARE = {dark: ['#ffffff', '#ffd23f', '#ff5fc4', '#4cc9f0', '#7ee081', '#b388ff', '#ff9d5c'], light: ['#15171c', '#c2188b', '#7a3ff2', '#a86a00', '#0b7fa8', '#2c8a3d', '#c4412a']};
+/** The team's colour, moved until a thin line in it reads on the card: 4.2:1 on black, 3:1 on white. */
+export function onCard(hex, theme) {
+  hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : '#8b8b93';
+  for (let i = 0; i < 60 && contrast(hex, GROUND[theme]) < (theme === 'dark' ? 4.2 : 3); i++) hex = mix(hex, theme === 'dark' ? '#ffffff' : '#000000', .03);
+  return hex;
+}
+/** One colour per lap. Every first car of a team is placed before any spare colour, so a teammate never takes a rival's colour. */
+export function lapColours(teams, theme) {
+  const out = teams.map(() => null), free = (c, least = CLOSE) => out.every(o => !o || apart(o, c) >= least);
+  teams.forEach((hex, i) => { const c = onCard(hex, theme); if (free(c)) out[i] = c; });
+  teams.forEach((_, i) => { if (!out[i]) out[i] = SPARE[theme].find(c => free(c, CLEAR)) || SPARE[theme].reduce((a, c) => { const gap = x => Math.min(...out.filter(Boolean).map(o => apart(o, x))); return gap(c) > gap(a) ? c : a; }); });
+  return out;
+}
+
+// ---------- on the page: --lap1, --lap2 and so on
+export const colourOf = i => `var(--lap${i + 1})`;
+/** The same colour for small words, strengthened towards the text colour. */
+export const wordOf = i => `color-mix(in oklab, ${colourOf(i)} 68%, var(--ink))`;
+let laps = []; const chosen = new Map();
+function apply() {
+  const root = document.documentElement, list = lapColours(laps.map(l => l.colour), root.dataset.theme === 'dark' ? 'dark' : 'light');
+  list.forEach((c, i) => root.style.setProperty(`--lap${i + 1}`, chosen.get(laps[i].key) || c));
+}
+/** laps: [{key, colour}] in the order they are drawn. */
+export function setLaps(list) { laps = list; apply(); }
+export function chooseColour(i, hex) { if (laps[i]) { chosen.set(laps[i].key, hex); apply(); } }
+if (typeof document !== 'undefined') new MutationObserver(apply).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});

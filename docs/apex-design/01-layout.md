@@ -42,7 +42,7 @@
 
 `next/traces.js` draws every comparison of laps along a distance, on Telemetry and Live. Do not draw another one.
 
-- Shown by default: speed, gap, throttle, brake, gear, corner numbers, sector lines and the full-lap strip.
+- Shown by default: speed, gap, throttle, brake, gear, corner numbers and sector lines. The full-lap strip appears under the chart only when it is zoomed.
 - Everything else is a button or sits in the Display menu, and the choice is remembered.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - A dashed line marks a stretch where the car sent no data.
