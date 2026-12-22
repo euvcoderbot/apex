@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {updateCheckout} from '../lib/local-update.mjs';
+import {ensurePackages} from '../lib/local-packages.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const serve = path.join(root, 'scripts/serve-local.mjs'), RESTART_FOR_UPDATE = 75;
@@ -24,6 +25,9 @@ if (process.env.APEX_LOCAL_SERVE === '1') {
         ? `Updated to the deployed code: ${result.from} → ${result.to} (${result.commits} new commit${result.commits === 1 ? '' : 's'} on ${result.upstream}).`
         : `Code: ${result.reason}.`);
     }
+    const packages = await ensurePackages(root).catch(error => ({missing: [], reason: error.message}));
+    if (packages.installed) console.log(`Installed missing Python packages: ${packages.missing.join(', ')}.`);
+    else if (packages.reason) console.log(`Python packages: ${packages.missing.length ? 'missing ' + packages.missing.join(', ') + '; ' : ''}${packages.reason}.`);
     child = spawn(process.execPath, [serve], {cwd: root, stdio: 'inherit', windowsHide: true, env: {...process.env, APEX_LOCAL_SUPERVISED: '1'}});
     const code = await new Promise(resolve => { child.once('exit', (c, s) => resolve(c ?? (s ? 1 : 0))); child.once('error', () => resolve(1)); });
     child = null;

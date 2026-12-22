@@ -13,7 +13,7 @@ await mkdir(logs,{recursive:true});
 let owned=false;
 try{
   // Coalesce simultaneous protocol activations; never launch competing parsers.
-  try{const age=Date.now()-(await stat(lock)).mtimeMs;if(age>120000)await unlink(lock);}catch(e){if(e.code!=='ENOENT')throw e;}
+  try{const age=Date.now()-(await stat(lock)).mtimeMs;if(age>660000)await unlink(lock);}catch(e){if(e.code!=='ENOENT')throw e;}
   if(!await localReady()){
     try{const handle=await open(lock,'wx');await handle.writeFile(token);await handle.close();owned=true;}
     catch(e){if(e.code!=='EEXIST')throw e;}
