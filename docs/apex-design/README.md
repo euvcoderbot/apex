@@ -54,7 +54,7 @@ The signature of the site. Any table that compares a set of values uses them.
 - Text is 4.5:1 or better in both themes.
 - Nothing is told by colour alone: add a number, a sign or a position.
 - Every control works by keyboard and shows a 2 px `driver-a` focus ring.
-- Checked at 1600, 1280 and 390 px wide, light and dark, with real data loaded and scrolled.
+- Checked at 2560, 1600, 1280 and 390 px wide, light and dark, with real data loaded and scrolled.
 - Before and after pictures for every change to the interface.
 
 ## Corners

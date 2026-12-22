@@ -1,7 +1,7 @@
 // Telemetry: laps from one session, compared from line to line.
 import {$, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, stats, legend, lapTime, fixed, signed, finite, range, sum, split, best, nothing} from '../core.js';
 import {plot, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
-import {traceChart, prefs, colourOf, STEPS, LAPS} from '../traces.js';
+import {traceChart, beside, WIDE, colourOf, STEPS, LAPS} from '../traces.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {pickSession, readSession, phaseBest, pushLaps, compoundNames, sessionBar, title, SHORT} from '../sessions.js';
 import {openDialog, closeDialog} from '../app.js';
@@ -147,7 +147,7 @@ export async function render(ctx) {
   const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0, trapGap = b ? top[1] - top[0] : 0;
   const html = `<div class="grid">
     ${card('', `<div class="compare" style="--n:${Math.min(3, picked.length)}">${picked.map((x, i) => lapPanel(x, i, picked, session)).join('')}</div>`)}
-    ${n ? `<div class="trace-area${prefs.beside ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div>', {right: segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')})}${card('Pedals', `<div class="split-row"><div id="pedals"></div><div id="shares"></div></div>`, {right: n > 1 ? segmented('pedal', ready.slice(0, 4).map((s, i) => [i, s.code]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
+    ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div>', {right: segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')})}${card('Pedals', `<div class="split-row"><div id="pedals"></div><div id="shares"></div></div>`, {right: n > 1 ? segmented('pedal', ready.slice(0, 4).map((s, i) => [i, s.code]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
     ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
     ${b && losses.length ? card(`${esc(b.code)} against ${esc(a.code)}`, stats([['In corners', signed(total(true)) + ' s'], ['Between corners', signed(total(false)) + ' s'], ['Top speed', signed(trapGap, 0) + ' km/h', `${fixed(top[1], 0)} and ${fixed(top[0], 0)}`], slow >= 0 && [`Slowest point, T${turns[slow].label}`, signed(diffs[slow], 0) + ' km/h'], ['Most lost', signed(Math.max(...losses.map(l => l.v))) + ' s', losses.reduce((m, l) => (l.v > m.v ? l : m)).name], ['Most gained', signed(Math.min(...losses.map(l => l.v))) + ' s', losses.reduce((m, l) => (l.v < m.v ? l : m)).name]])) : ''}
     ${turns.length ? card('Slowest speed in each corner, km/h', table([{label: 'Turn', w: 76, cls: 'l'}, ...turns.map(z => ({label: esc(z.label), w: 48, cls: 'c'}))], cornerRows, {row: 28}), {right: n === 2 ? legend([[`${a.code} faster`, colourOf(0)], [`${b.code} faster`, colourOf(1)]]) : ''}) : ''}
@@ -156,10 +156,12 @@ export async function render(ctx) {
   return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, bar, right: chips, html, mount(root) {
     root.addEventListener('click', e => { if (e.target.closest('[data-laps]')) lapPicker(session, picked, laps => go({round: event.round, session: name, laps: laps.map(key).join(',')})); });
     const marks = corners; let dot = () => {}, pedalDot = () => {};
-    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: 300}); };
-    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: prefs.beside ? 128 : 270, lap: i, tags: !prefs.beside, corners: marks}); $('#shares', root).innerHTML = PEDALS.map((p, j) => `<div style="display:flex;align-items:center;gap:7px;line-height:22px;font-size:12px"><i class="swatch" style="background:${p[1]}"></i><span class="mu">${p[0]}</span><b style="margin-left:auto">${fixed(share(ready[i])[j], 0)}%</b></div>`).join(''); };
+    const roomy = () => beside() && WIDE.matches; // Beside the chart, and wide enough for full-size maps.
+    const place = () => { if (!root.isConnected || !$('.trace-area', root)) return WIDE.removeEventListener('change', place); $('.trace-area', root).classList.toggle('beside', beside()); drawMap(); drawPedals(); };
+    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: roomy() ? 344 : 300}); };
+    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: roomy() ? 344 : beside() ? 128 : 270, lap: i, tags: roomy() || !beside(), corners: marks}); $('#shares', root).innerHTML = PEDALS.map((p, j) => `<div style="display:flex;align-items:center;gap:7px;line-height:22px;font-size:12px"><i class="swatch" style="background:${p[1]}"></i><span class="mu">${p[0]}</span><b style="margin-left:auto">${fixed(share(ready[i])[j], 0)}%</b></div>`).join(''); };
     let trace = {focus() {}};
-    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, sections, heading: `${event.testing ? event.name : event.location} ${SHORT[name] || name}`, onMove: i => { dot(i); pedalDot(i); }, onBeside: on => { $('.trace-area', root).classList.toggle('beside', on); drawMap(); drawPedals(); }}); }
+    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, sections, heading: `${event.testing ? event.name : event.location} ${SHORT[name] || name}`, onMove: i => { dot(i); pedalDot(i); }, onBeside: place}); WIDE.addEventListener('change', place); }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
       if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); }

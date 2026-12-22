@@ -8,7 +8,9 @@ export const colourOf = i => `var(--lap${i + 1})`;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 104], ['throttle', 'Throttle', '%', 66], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 62], ['rpm', 'RPM', '', 54]];
 const PRESETS = [['All', []], ['Speed and gap', ['throttle', 'brake', 'drs', 'gear', 'rpm']], ['Pedals and gear', ['gap', 'rpm']]];
 const KEY = 'apex-next-traces', saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-export const prefs = {hidden: ['rpm'], corners: true, speeds: false, beside: false, gapScale: 1, ...saved};
+/** Wide windows have room for the maps beside the chart. The reader's own choice comes first. */
+export const WIDE = matchMedia('(min-width:2000px)'), beside = () => prefs.beside ?? WIDE.matches;
+export const prefs = {hidden: ['rpm'], corners: true, speeds: false, beside: null, gapScale: 1, ...saved};
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private window */ } };
 const colours = {};
 export function applyColours() { for (const [i, c] of Object.entries(colours)) document.documentElement.style.setProperty(`--lap${Number(i) + 1}`, c); }
@@ -146,14 +148,14 @@ export function traceChart(element, series, {grid, corners = [], sections = [], 
   over.addEventListener('pointermove', e => { if (!strip) return; const f = spot(e), [a, b] = strip.view; if (strip.how === 'move') setView(a + f - strip.f, b + f - strip.f); else if (strip.how === 'start') setView(Math.min(f, b - NARROWEST), b); else if (strip.how === 'end') setView(a, Math.max(f, a + NARROWEST)); else if (Math.abs(f - strip.f) > NARROWEST) setView(Math.min(f, strip.f), Math.max(f, strip.f)); });
   over.addEventListener('pointerup', () => { strip = null; }); over.addEventListener('dblclick', () => setView(0, 1));
 
-  const sync = () => { $$('[data-channel]', element).forEach(b => { b.checked = !prefs.hidden.includes(b.dataset.channel); }); $$('[data-pref]', element).forEach(b => { b.checked = prefs[b.dataset.pref]; }); $$('[data-lap]', element).forEach(b => b.setAttribute('aria-pressed', String(!off.has(Number(b.dataset.lap))))); };
+  const sync = () => { $$('[data-channel]', element).forEach(b => { b.checked = !prefs.hidden.includes(b.dataset.channel); }); $$('[data-pref]', element).forEach(b => { b.checked = b.dataset.pref === 'beside' ? beside() : prefs[b.dataset.pref]; }); $$('[data-lap]', element).forEach(b => b.setAttribute('aria-pressed', String(!off.has(Number(b.dataset.lap))))); };
   const full = on => { card?.classList.toggle('trace-full', on); document.body.classList.toggle('no-scroll', on); $('[data-act=full]', element).setAttribute('aria-pressed', String(on)); draw(); };
   const escape = e => { if (!element.isConnected) { document.removeEventListener('keydown', escape); document.body.classList.remove('no-scroll'); return; } if (e.key === 'Escape' && card?.classList.contains('trace-full')) full(false); };
   document.addEventListener('keydown', escape);
   element.addEventListener('change', e => {
     const {channel, pref, colour} = e.target.dataset;
     if (channel) { prefs.hidden = e.target.checked ? prefs.hidden.filter(k => k !== channel) : [...prefs.hidden, channel]; keep(); draw(); }
-    if (pref) { prefs[pref] = e.target.checked; keep(); if (pref === 'beside') onBeside?.(prefs.beside); draw(); }
+    if (pref) { prefs[pref] = e.target.checked; keep(); if (pref === 'beside') onBeside?.(); draw(); }
     if (colour !== undefined) { colours[colour] = e.target.value; applyColours(); }
   });
   element.addEventListener('click', e => {

@@ -32,7 +32,8 @@
 
 ## Sizes
 
-- **1440 and wider:** sidebar 204 px, full layout.
+- **2000 and wider:** the page fills the window; there is no maximum width. On Telemetry the maps sit beside the traces.
+- **1440 to 1999:** sidebar 204 px, full layout.
 - **1100 to 1439:** sidebar becomes a 64 px icon rail with names on hover. Side cards drop below the main one.
 - **768 to 1099:** two columns of cards. Wide tables scroll sideways with the first column fixed.
 - **Under 768:** one column. A bottom bar holds Home, Telemetry, Live, Cars and More. Rows are 34 px, touch targets 44 px. The chart readout moves above the chart so a finger does not cover it.
@@ -43,5 +44,5 @@
 
 - Shown by default: speed, gap, throttle, brake, gear, corner numbers, sector lines and the full-lap strip.
 - Everything else is a button or sits in the Display menu, and the choice is remembered.
-- The chart takes the full width of the page. Maps go below it, or beside it when chosen in Display.
+- The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - A dashed line marks a stretch where the car sent no data.

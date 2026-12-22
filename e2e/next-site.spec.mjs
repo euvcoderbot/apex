@@ -59,3 +59,9 @@ test('race pace covers every team that ran, and a circuit opens from the list', 
   await open(page, 'tracks'); await page.getByRole('link', {name: /Silverstone/}).last().click();
   await expect(page.locator('header.top h1')).toHaveText('Silverstone');
 });
+test('a wide monitor is filled, with the maps beside the traces', async ({page}) => {
+  await page.setViewportSize({width: 2560, height: 1300}); await open(page, 'telemetry?round=18');
+  const box = await page.locator('main').boundingBox(); expect(box.x + box.width).toBeGreaterThan(2520);
+  await expect(page.locator('.trace-area.beside')).toBeVisible();
+  await page.setViewportSize({width: 1500, height: 1000}); await expect(page.locator('.trace-area.beside')).toHaveCount(0);
+});
