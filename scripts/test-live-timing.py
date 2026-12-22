@@ -12,6 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import live_timing as lt
+from f1tv_login import SavedLogin
 
 T0 = 1_780_000_000.0   # an arbitrary UTC second
 
@@ -396,11 +397,16 @@ class AutomaticRecording(unittest.TestCase):
 
     class Manager:
         def __init__(self):
-            self.source, self.started = None, 0
+            self.on, self.started, self.ended = False, 0, 0
 
-        def start_live(self):
-            self.started += 1
-            self.source = type('Live', (), {'kind': 'live', 'is_alive': lambda self: True})()
+        def recording(self):
+            return self.on
+
+        def record(self):
+            self.on, self.started = True, self.started + 1
+
+        def end_recording(self):
+            self.on, self.ended = False, self.ended + 1
 
     calendar = [{'name': 'Qatar Grand Prix', 'session_dates': {'Qualifying': '2026-11-28T18:00:00+00:00', 'Race': '2026-11-29T16:00:00+00:00'}}]
 
@@ -416,27 +422,103 @@ class AutomaticRecording(unittest.TestCase):
             watch.tick()
             self.assertEqual(manager.started, expected, offset)
 
-    def test_leaves_a_running_source_and_a_declined_session_alone(self):
+    def test_records_once_and_closes_the_recording_after_the_session(self):
         start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
         manager, watch = self.watch(start + 60)
-        manager.source = type('Replay', (), {'is_alive': lambda self: True})()
-        watch.tick()
-        self.assertEqual(manager.started, 0)
-        manager.source = None
-        watch.decline()
-        watch.tick()
-        self.assertEqual(manager.started, 0)
+        watch.tick(); watch.tick()
+        self.assertEqual(manager.started, 1)
+        for after, ended in ((95 * 60, 0), (2.6 * 3600, 1), (3 * 3600, 1)):
+            watch.clock = lambda now=start + after: now
+            watch.tick()
+            self.assertEqual(manager.ended, ended, after)
 
-    def test_without_a_sign_in_it_says_why_and_warns_before_the_next_session(self):
+    def test_records_without_a_sign_in_and_warns_before_the_next_session(self):
         start = lt._utc_seconds('2026-11-28T18:00:00+00:00')
         manager, watch = self.watch(start + 60, signed_in=False)
         watch.tick()
-        self.assertEqual(manager.started, 0)
-        self.assertEqual(watch.status()['reason'], 'sign-in')
+        self.assertEqual(manager.started, 1)
+        self.assertFalse(watch.status()['signed_in'])
         _, watch = self.watch(start - 86400, expires=start + 3600)
         status = watch.status()
         self.assertEqual(status['next']['session'], 'Qualifying')
         self.assertTrue(status['expires_before_next'])
+
+
+class Beside(unittest.TestCase):
+    """Watching a replay never costs the live session a lap."""
+
+    def test_a_replay_leaves_the_live_recording_running_and_live_comes_back_whole(self):
+        class Quiet(lt.LiveSource):
+            def run(self):
+                self.stop_event.wait(10)
+
+        real, lt.LiveSource = lt.LiveSource, Quiet
+        folder = tempfile.TemporaryDirectory()
+        try:
+            manager = lt.LiveManager(Path(folder.name))
+            manager.record()
+            live, state = manager.source, manager.state
+            state.apply('DriverList', {'1': {'Tla': 'NOR'}})
+            file = Path(folder.name) / 'none.txt'
+            file.write_text('')
+            manager.start_replay('/static/x/', recording=file)
+            self.assertIsNot(manager.state, state)
+            self.assertTrue(live.is_alive() and manager.recording())
+            state.apply('DriverList', {'81': {'Tla': 'PIA'}})
+            manager.start_live()
+            self.assertIs(manager.source, live)
+            self.assertIs(manager.state, state)
+            self.assertIn('81', manager.state.topics['DriverList'])
+            manager.start_live()
+            self.assertIs(manager.source, live)
+            manager.end_recording()
+            self.assertFalse(manager.recording())
+        finally:
+            lt.LiveSource = real
+            folder.cleanup()
+
+
+class KeptLogin(unittest.TestCase):
+    def kept(self, now, **more):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        flip = lambda data: bytes(b ^ 90 for b in data)
+        return SavedLogin(Path(folder.name) / 'login.bin', clock=lambda: now[0], seal=flip, unseal=flip, **{'supported': True, **more})
+
+    def test_renews_near_the_end_only_and_never_repeats_a_refused_sign_in(self):
+        now, calls = [1e9], []
+        login = self.kept(now)
+        self.assertFalse(login.renew({'available': False}, lambda *a: calls.append(a)))
+        login.save('a@b.c', 'secret')
+        self.assertNotIn(b'secret', login.file.read_bytes())
+        self.assertFalse(login.renew({'available': True, 'expires_at': 1e9 + 86400}, lambda *a: calls.append(a)))
+        self.assertTrue(login.renew({'available': True, 'expires_at': 1e9 + 3600}, lambda *a: calls.append(a)))
+        self.assertEqual(calls, [('a@b.c', 'secret')])
+        F1AuthError = type('F1AuthError', (Exception,), {})
+
+        def fail(message):
+            def sign_in(*_):
+                calls.append(message)
+                raise F1AuthError(message)
+            return sign_in
+        now[0] += 3600
+        login.renew({'available': False}, fail('Sign-in failed: no network'))
+        self.assertIsNone(login.error)
+        login.renew({'available': False}, fail('too soon'))
+        self.assertNotIn('too soon', calls)
+        now[0] += 3600
+        login.renew({'available': False}, fail('Wrong password'))
+        self.assertIn('Sign in again', login.error)
+        now[0] += 86400
+        login.renew({'available': False}, fail('again'))
+        self.assertNotIn('again', calls)
+        login.forget()
+        self.assertFalse(login.describe()['on'])
+
+    def test_nothing_is_kept_where_it_cannot_be_encrypted(self):
+        login = self.kept([0], supported=False)
+        self.assertFalse(login.save('a', 'b'))
+        self.assertFalse(login.file.exists())
 
 
 class Replay(unittest.TestCase):

@@ -12,10 +12,10 @@ export async function loadSeason({data, year}) {
   return {...s, year, done, table: standings, constructors, driver, team, teamAt, results, stats: s.driver_stats || {}, cell: id => { const d = driver(id); return driverCell(d.number, d.colour, d.family); }, code: id => { const d = driver(id); return driverCell(d.number, d.colour, d.code); }, teamCell: id => { const t = team(id); return teamCell(t.name, t.colour); }, heads: done.map(roundHead)};
 }
 /** A race result as F1 writes it: a place, or R, W, D, E, N for one without. */
-export const finishText = x => (!x ? '' : /^\d+$/.test(x.position_text) ? x.position_text : ({R: 'R', W: 'W', D: 'D', E: 'E', F: 'Q', N: 'N'})[x.position_text] || String(x.position_text || '').slice(0, 2));
+export const finishText = x => (!x ? '' : /^\d+$/.test(x.position_text) ? x.position_text : (x.position_text === 'W' && /withdr/i.test(x.status) ? 'WD' : {R: 'DNF', W: 'DNS', D: 'DSQ', E: 'DSQ', F: 'DNQ', N: 'NC'}[x.position_text]) || String(x.position_text || '').slice(0, 3));
 export function placeCell(text, field = 20) {
   if (!text) return ''; const n = Number(text);
-  if (!finite(n) || !n) return cell(text, text === 'W' ? 'n' : 'r');
+  if (!finite(n) || !n) return cell(text, /^(DNS|WD)$/.test(text) ? 'n' : 'r');
   if (n === 1) return cell(1, 'k'); const step = heatStep(n, 1, Math.max(15, field * .75)); return cell(n, step ? 'h' + step : '');
 }
 export const pointsBy = (row, sprint) => (row?.points || 0) + (sprint?.points || 0);

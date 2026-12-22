@@ -62,11 +62,13 @@ export function plot(element, label, draw, {onStop} = {}) {
 export const tipTable = (title, rows) => `<div class="mu">${esc(title)}</div><table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
 
 /** Name tags down the right edge, moved apart so none overlap, each joined to its line's end. */
+/** To the nearest whole screen pixel, so a box and the letters in it round together at any display scale. */
+export const snap = v => { const r = devicePixelRatio || 1; return Math.round(v * r) / r; };
 function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = Math.round(spots[i]); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks} = {}) {

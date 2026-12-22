@@ -7,13 +7,15 @@ const json = async response => {
   }
   return JSON.parse(new TextDecoder().decode(bytes));
 };
-const files = new Map();
+const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz$/;
 const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
   const held = files.get(path);
   if (held && (!index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
-  const promise = fetch('assets/data/' + path, {cache: 'no-cache'}).then(r => (r.ok ? json(r) : null));
+  // The page's head may have asked already (index.html). A file named by its content never changes, so a held copy is used as it is.
+  const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
+  const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'no-cache'})).then(r => (r.ok ? json(r) : null));
   promise.catch(() => files.delete(path));
   files.set(path, {promise, at: Date.now()});
   if (files.size > 160) files.delete(files.keys().next().value);

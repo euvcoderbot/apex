@@ -1,5 +1,5 @@
 // Compute on this PC: the same service, choice and lease as the classic site. Nothing on the PC is contacted until the
-// person has switched it on, because the browser may ask for local network permission.
+// person has switched it on or opened Live, because the browser may ask for local network permission.
 const ORIGIN = String(window.APEX_LOCAL_COMPUTE_ORIGIN || 'http://127.0.0.1:54123').replace(/\/$/, ''), KEY = 'apex-compute';
 const saved = value => { try { if (value) localStorage.setItem(KEY, value); return localStorage.getItem(KEY); } catch { return null; } };
 export const compute = {state: 'off'};
@@ -27,6 +27,11 @@ export async function useThisPC() {
   const data = await status();
   if (data) connected(data); else change('offline');
   return Boolean(data);
+}
+/** Live is only ever on this PC, so it looks for it unasked. Its address, or null. */
+export async function findPC() {
+  if (window.APEX_COMPUTE_ORIGIN) return window.APEX_COMPUTE_ORIGIN; const data = await status(); if (!data) return null;
+  if (saved() === 'off') return ORIGIN; saved('local'); connected(data); return ORIGIN;
 }
 export function stopUsingPC() { saved('off'); location.reload(); }
 /** Called after the launcher link opens: waits up to two minutes for the service to answer. */

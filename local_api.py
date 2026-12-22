@@ -67,9 +67,11 @@ def session_data(response: Response, year: int = Query(2025, ge=2014),
 # ---------- Live timing (this machine only; never part of the hosted site) ----------
 import asyncio
 import json as _json
+import logging
 import os
 import re
 import sqlite3
+import sys
 import threading
 from contextlib import closing
 from functools import lru_cache
@@ -79,11 +81,18 @@ from fastapi import Body
 from fastapi.responses import StreamingResponse
 
 import live_timing
+from f1tv_login import SavedLogin
+
+# FastF1 asks for a password in the terminal when a stored F1 TV sign-in has lapsed, and the request waits there unseen.
+# Without a terminal it carries on without one, and the Live page offers the sign-in instead.
+if sys.stdin is not None and sys.stdin.isatty():
+    sys.stdin = open(os.devnull)
 
 REPLAY_CACHE = Path(os.environ.get('APEX_REPLAY_CACHE') or server.CACHE)
 LIVE = live_timing.LiveManager(Path(os.environ.get('APEX_LIVE_DIR') or Path.home() / 'apex-data' / 'live'), str(REPLAY_CACHE))
 # Records every session from its start while this service runs (see live_timing.SessionWatch); APEX_LIVE_AUTO=0 turns it off.
-WATCH = live_timing.SessionWatch(LIVE, server.event_calendar)
+KEPT_LOGIN = SavedLogin(LIVE.recording_dir / 'f1tv-login.bin')
+WATCH = live_timing.SessionWatch(LIVE, server.event_calendar, renew=lambda auth: KEPT_LOGIN.renew(auth, _sign_in))
 threading.Thread(target=WATCH.run_forever, daemon=True, name='live-session-watch').start()
 _SESSION_DIR = re.compile(r'^\d{4}-\d{2}-\d{2}_(.+)$')
 
@@ -169,16 +178,21 @@ _ARCHIVE_LOCK = threading.Lock()
 
 def archive_replays(available):
     """Refresh without blocking entry to Live or starting a local replay."""
-    if not available:
-        return [], 'sign-in-required'
     with _ARCHIVE_LOCK:
+        if available and _ARCHIVE_INDEX['state'] == 'sign-in-required':
+            _ARCHIVE_INDEX['at'] = 0.0   # signed in since: ask again now
         if _ARCHIVE_INDEX['state'] != 'loading' and time.monotonic() >= _ARCHIVE_INDEX['at']:
             _ARCHIVE_INDEX['state'] = 'loading'
 
             def load():
-                this_year, failed = datetime.now(timezone.utc).year, False
+                this_year, failed, refused = datetime.now(timezone.utc).year, False, False
                 try:
                     current = live_timing.archive_sessions(this_year)
+                except PermissionError:
+                    # F1 wants a sign-in: the other seasons would be refused as well.
+                    with _ARCHIVE_LOCK:
+                        _ARCHIVE_INDEX.update(state='sign-in-required', at=time.monotonic() + 300)
+                    return
                 except Exception:
                     current, failed = [s for s in _ARCHIVE_INDEX['sessions'] if s['year'] == this_year], True
                 # This season is offered as soon as it is known; the earlier ones join it one by one.
@@ -189,10 +203,12 @@ def archive_replays(available):
                         continue
                     try:
                         _ARCHIVE_PAST[year] = live_timing.archive_sessions(year)
+                    except PermissionError:
+                        refused = True
                     except Exception:
                         failed = True
                 with _ARCHIVE_LOCK:
-                    _ARCHIVE_INDEX.update(state='unavailable' if failed else 'ready', at=time.monotonic() + (30 if failed else 600))
+                    _ARCHIVE_INDEX.update(state='unavailable' if failed else 'sign-in-required' if refused else 'ready', at=time.monotonic() + (30 if failed else 600))
 
             threading.Thread(target=load, daemon=True, name='live-replay-index').start()
         return _ARCHIVE_INDEX['sessions'], _ARCHIVE_INDEX['state']
@@ -207,11 +223,13 @@ def all_replays(available):
     bucket = int(time.monotonic() // 20)
     archive, state = archive_replays(available)
     choices = {}
-    for candidate in (*recorded_replays(bucket), *archive, *replay_sessions(bucket)):
+    for candidate in (*recorded_replays(bucket), *archive, *replay_sessions(bucket), *LIVE.store.sessions()):
         path = candidate['path']
         previous = choices.get(path)
         fallbacks = ((bool(previous.get('archive')), previous.get('recording')), *previous['fallbacks']) if previous else ()
-        choices[path] = {**candidate, 'fallbacks': fallbacks}
+        # The archive names a session as the calendar does; a copy on this PC keeps that name.
+        names = {k: previous[k] for k in ('event', 'session', 'date') if previous and previous.get(k)}
+        choices[path] = {**candidate, **names, 'fallbacks': fallbacks}
     ordered = sorted(choices.values(), key=lambda s: (s['date'], _SESSION_ORDER.get(s['session'], -1), s['path']), reverse=True)
     return ordered, state
 
@@ -221,7 +239,7 @@ def live_status(replays: bool = True):
     """replays=0 skips the replay catalogue (a scan of the FastF1 cache and recordings): the site polls with it from
     other pages only to keep the Live dot current."""
     browser = {'waiting': _BROWSER_SIGNIN['server'] is not None, 'url': _BROWSER_SIGNIN['url'], 'error': _BROWSER_SIGNIN['error']}
-    status = {**LIVE.status(), 'recording': WATCH.status()}
+    status = {**LIVE.status(), 'recording': WATCH.status(), 'keep': KEPT_LOGIN.describe()}
     if not replays:
         return {**status, 'browser_signin': browser}
     replays, archive = all_replays(status['auth'].get('available'))
@@ -251,7 +269,8 @@ def live_laps():
 
 
 @app.get('/api/live/lap')
-def live_lap(driver: str = Query(..., pattern=r'^\d{1,3}$'), lap: str = Query('fastest', pattern=r'^(fastest|latest|last|\d{1,3})$')):
+def live_lap(driver: str = Query(..., pattern=r'^\d{1,3}$'), lap: str = Query('fastest', pattern=r'^(fastest|latest|last|\d{1,3})$'),
+             code: str = Query('', pattern=r'^[A-Za-z]{0,3}$')):
     state = LIVE.state
     official, recorded = None, lap
     if lap == 'fastest':
@@ -267,7 +286,7 @@ def live_lap(driver: str = Query(..., pattern=r'^\d{1,3}$'), lap: str = Query('f
         trace = None
     # Where the samples came from: this PC's live recording, or published session data (OpenF1, FastF1) for a lap from
     # before the recording started.
-    trace = {**trace, 'origin': 'live'} if trace else _session_lap_trace(driver, lap, official)
+    trace = {**trace, 'origin': 'live'} if trace else _session_lap_trace(driver, lap, official, code.upper() if isinstance(code, str) else '')
     if not trace:
         raise HTTPException(404, 'Telemetry for this lap is not available yet.')
     return trace
@@ -291,7 +310,7 @@ def _archived_best_lap(year: int, gp: str, session: str, code: str, official: st
     return None
 
 
-def _session_lap_trace(number: str, lap: str, official: str | None = None) -> dict | None:
+def _session_lap_trace(number: str, lap: str, official: str | None = None, known: str = '') -> dict | None:
     """A completed lap the live feed holds without car data (a replay, or live without an F1 TV sign-in): the same lap from
     session analysis's telemetry (OpenF1, then FastF1), in the live trace's shape, so the comparison works either way."""
     state = LIVE.state
@@ -306,7 +325,7 @@ def _session_lap_trace(number: str, lap: str, official: str | None = None) -> di
              else ([l for l in laps if l.get('push')] or [None])[-1] if lap == 'latest'
              else (laps[-1] if laps else None) if lap == 'last'
              else next((l for l in laps if str(l['lap']) == lap), None))
-    code = ((state.topics.get('DriverList') or {}).get(number) or {}).get('Tla')
+    code = ((state.topics.get('DriverList') or {}).get(number) or {}).get('Tla') or known
     if not code:
         return None
     try:
@@ -341,7 +360,6 @@ def live_start(body: dict = Body(...)):
     if mode == 'live':
         return LIVE.start_live()
     if mode == 'replay':
-        WATCH.decline()   # someone watching a replay during a session keeps it
         path = str(body.get('path') or '')
         replays, _ = all_replays(live_timing.stored_token_status().get('available'))
         choice = next((s for s in replays if s['path'] == path), None)
@@ -351,7 +369,8 @@ def live_start(body: dict = Body(...)):
             speed, start = float(body.get('speed', 1)), float(body.get('start', 0))
         except (TypeError, ValueError):
             raise HTTPException(422, 'Speed and start must be numbers.')
-        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')), recording=choice.get('recording'), fallbacks=choice['fallbacks'])
+        return LIVE.start_replay(path, min(max(speed, .1), 200), max(start, 0), archive=bool(choice.get('archive')), recording=choice.get('recording'), fallbacks=choice['fallbacks'],
+                                 saved=bool(choice.get('saved')), session=choice)
     raise HTTPException(422, 'mode must be live or replay')
 
 
@@ -372,36 +391,50 @@ def live_replay(body: dict = Body(...)):
         raise HTTPException(409, str(exc))
 
 
+def _sign_in(email: str, password: str) -> None:
+    """FastF1's own sign-in, which talks only to Formula 1. It stores the token on this PC; the live connection then uses it."""
+    from fastf1.internals.f1account import token_manager
+    from fastf1.internals.f1account.login import login
+    token_manager.get(force_renew=True, auth_func=lambda: login(email, password))
+    LIVE.refresh_live_auth()
+
+
 @app.post('/api/live/signin')
 def live_signin(body: dict = Body(...)):
-    """Sign in to the F1 TV account with FastF1's own sign-in. The email and password are used for this one request,
-    passed straight to FastF1 (which talks only to Formula 1's sign-in service) and never stored or logged; FastF1
-    stores the resulting token on this PC, which the live connection then uses."""
+    """Sign in to the F1 TV account. The email and password are used for this one request and never logged. They are kept
+    only when the person asks to stay signed in ({keep: true}), encrypted by Windows (f1tv_login.py)."""
     # Copy-paste often brings a line break or tab along; those are never part of a password.
     email, password = str(body.get('email') or '').strip(), str(body.get('password') or '').strip('\r\n\t')
     if not email or not password:
         raise HTTPException(422, 'Enter your F1 TV email and password.')
     try:
         from fastf1.exceptions import F1AuthError
-        from fastf1.internals.f1account import token_manager
-        from fastf1.internals.f1account.login import login
     except Exception:
         raise HTTPException(501, 'FastF1 3.9.2 or newer is needed to sign in.')
+    kept = False
     try:
-        token_manager.get(force_renew=True, auth_func=lambda: login(email, password))
+        _sign_in(email, password)
+        if body.get('keep') is True:
+            try:
+                kept = KEPT_LOGIN.save(email, password)
+            except Exception:
+                logging.getLogger(__name__).exception('Could not keep the F1 TV sign-in')
+        else:
+            KEPT_LOGIN.forget()
     except F1AuthError as exc:
         raise HTTPException(401, str(exc) or 'Formula 1 did not accept the sign-in.')
+    except Exception as exc:
+        raise HTTPException(502, f'Formula 1\u2019s sign-in did not answer: {type(exc).__name__}. Try again, or sign in on F1\u2019s page.')
     finally:
         password = None
-    LIVE.refresh_live_auth()
-    return {'auth': live_timing.stored_token_status()}
+    return {'auth': live_timing.stored_token_status(), 'kept': kept}
 
 
 _BROWSER_SIGNIN = {'server': None, 'url': None, 'error': None, 'started': 0.0}
 
 
 @app.post('/api/live/signin-browser')
-def live_signin_browser():
+def live_signin_browser(body: dict = Body({})):
     """FastF1's browser sign-in, without blocking: start its short-lived local receiver, return the sign-in page address
     for the person to open, and finish in the background once FastF1's Companion add-on hands over the sign-in. The
     person signs in on Formula 1's own page in their own browser; nothing here sees the password."""
@@ -412,11 +445,16 @@ def live_signin_browser():
     except Exception:
         raise HTTPException(501, 'FastF1 3.9.2 or newer is needed to sign in.')
     state = _BROWSER_SIGNIN
+    if body.get('cancel'):
+        if state['server'] is not None:
+            state['server'].received.set()   # the receiver stops waiting; no sign-in came
+        state.update(cancelled=True, error=None)
+        return {'url': None, 'waiting': False}
     if state['server'] is not None and time.time() - state['started'] < 600:
         return {'url': state['url'], 'waiting': True}
     server = f1browser._AuthServer()
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    state.update(server=server, url=f'{f1browser.LOGIN_URL}?port={server.server_port}', error=None, started=time.time())
+    state.update(server=server, url=f'{f1browser.LOGIN_URL}?port={server.server_port}', error=None, cancelled=False, started=time.time())
 
     def receive():
         received = server.received.wait(timeout=600)
@@ -430,7 +468,7 @@ def live_signin_browser():
         try:
             result = receive()
             if isinstance(result, str):
-                state['error'] = result
+                state['error'] = None if state.get('cancelled') else result
             else:
                 token_manager.get(force_renew=True, auth_func=lambda: result)
                 LIVE.refresh_live_auth()
@@ -451,6 +489,7 @@ def live_signout():
         clear_token()
     except Exception as exc:
         raise HTTPException(500, f'Could not clear the stored sign-in: {exc}')
+    KEPT_LOGIN.forget()
     LIVE.refresh_live_auth()
     return {'auth': live_timing.stored_token_status()}
 
@@ -466,8 +505,9 @@ def live_backfill():
 
 @app.post('/api/live/stop')
 def live_stop():
-    if LIVE.source is not None and getattr(LIVE.source, 'kind', None) == 'live':
-        WATCH.decline()   # a deliberate disconnect during a session is not undone a minute later
+    """Closes a replay. A session being recorded goes on."""
+    if getattr(LIVE.source, 'kind', None) == 'live':
+        return LIVE.status()
     return LIVE.stop()
 
 
@@ -477,14 +517,16 @@ async def live_stream(request: Request, drivers: str = Query('', max_length=200)
     numbers = [d for d in drivers.split(',') if d.isdigit()][:6]
 
     async def events():
-        seen, seen_source, outline_seen, beat = -1, None, None, 0.0
+        seen, seen_source, outline_seen, beat = None, None, None, 0.0
         yield 'retry: 2000\n\n'
         while not await request.is_disconnected():
-            version = LIVE.state.version
+            version = (id(LIVE.state), LIVE.state.version)   # the state itself changes between a replay and the live session
             now = time.monotonic()
             source = LIVE.source
             status = source.describe() if source else None
             if version != seen or status != seen_source:
+                if seen and seen[0] != version[0]:
+                    outline_seen = None
                 seen, seen_source = version, status
                 payload = {'state': LIVE.state.snapshot(), 'source': status}
                 if numbers:

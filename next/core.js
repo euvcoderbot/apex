@@ -160,5 +160,4 @@ export function trackFlag(kind, size = 18) {
 }
 export const emoji = (mark, label) => `<span class="e" aria-hidden="true">${mark}</span>${label}`;
 export const MEDALS = ['🥇', '🥈', '🥉'];
-export const lights = text => `<div class="wait" role="status"><div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p>${esc(text)}</p></div>`;
 export const nothing = (title, detail = '', action = '') => `<div class="wait"><p><b>${esc(title)}</b></p>${detail ? `<p class="mu">${esc(detail)}</p>` : ''}${action}</div>`;

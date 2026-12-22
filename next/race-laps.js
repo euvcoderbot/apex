@@ -12,4 +12,4 @@ export function raceRound(data, year, event) {
   return kept.get(key);
 }
 /** Runs jobs a few at a time. */
-export async function pool(jobs, size = 6) { const queue = [...jobs]; await Promise.all(Array.from({length: size}, async () => { while (queue.length) await queue.shift()(); })); }
+export async function pool(jobs, size = 12) { const queue = [...jobs]; await Promise.all(Array.from({length: size}, async () => { while (queue.length) await queue.shift()(); })); }

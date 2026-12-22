@@ -42,9 +42,9 @@ if(process.env.APEX_LOCAL_SUPERVISED==='1'&&process.env.APEX_LOCAL_NO_UPDATE!=='
 }
 server.once('error',error=>{console.error(error.message);close(1);});
 // Do not print a usable URL until the local parser actually responds.
-const deadline=Date.now()+45000;
+const deadline=Date.now()+120000;
 while(!closed){try{const r=await fetch(sourceOrigin+'/openapi.json',{signal:AbortSignal.timeout(1500)});if(r.ok)break;}catch{}
-  if(Date.now()>deadline){close(1);throw new Error('Local parser did not start within 45 seconds.');}
+  if(Date.now()>deadline){close(1);throw new Error('Local parser did not start within 2 minutes.');}
   await new Promise(resolve=>setTimeout(resolve,250));
 }
 if(!closed)server.listen(uiPort,'127.0.0.1',()=>{

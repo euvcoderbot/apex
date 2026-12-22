@@ -420,6 +420,51 @@ class LiveState:
             if self.data_time is None or moment > self.data_time:
                 self.data_time = moment
 
+    # ---------- checkpoints (replays) ----------
+    TIMING_ONLY = ('topics', 'observed_sector_bests', 'lap_counts', 'lap_marks', 'lap_pit', 'lap_waiting', 'data_time')
+    TRACE_KEYS = ('t', 'd', *TRACE_CHANNELS, 'distance', 'spatial')
+
+    def checkpoint(self) -> dict[str, Any]:
+        """Everything the timing messages have built so far, without car data: a replay restores it to jump."""
+        with self.lock:
+            saved = {name: copy.deepcopy(getattr(self, name)) for name in self.TIMING_ONLY}
+            saved['laps'] = {number: {lap: {k: v for k, v in record.items() if k not in self.TRACE_KEYS} for lap, record in laps.items()}
+                             for number, laps in self.laps.items()}
+            return saved
+
+    def restore(self, saved: dict[str, Any] | None) -> None:
+        """Back to a checkpoint (or to the very start). What was learned about the circuit stays: it does not change."""
+        with self.lock:
+            geometry = (self.outline_loop, self.line_points, self.sector_points)
+            version = self.version
+            self.reset()
+            self.outline_loop, self.line_points, self.sector_points = geometry
+            self.version = version + 1
+            if saved:
+                for name in self.TIMING_ONLY:
+                    value = copy.deepcopy(saved[name])
+                    getattr(self, name).update(value) if name == 'lap_pit' else setattr(self, name, value)
+                for number, laps in saved['laps'].items():
+                    self.laps[number] = {lap: dict(record) for lap, record in laps.items()}
+
+    def adopt(self, index: 'ReplayIndex') -> None:
+        """Give the laps completed so far the telemetry the replay's index cut for them, and the circuit it learned."""
+        with self.lock:
+            if self.outline_loop is None and index.outline:
+                self.outline_loop = index.outline
+                self.paths.clear()
+            if len(self.line_points) < 5:
+                self.line_points.extend(index.line_points)
+            for mine, theirs in zip(self.sector_points, index.sector_points):
+                if len(mine) < 5:
+                    mine.extend(theirs)
+            for number, laps in self.laps.items():
+                whole = index.laps.get(number) or {}
+                for lap, record in laps.items():
+                    if not record.get('d') and (whole.get(lap) or {}).get('d'):
+                        record.update({k: whole[lap][k] for k in self.TRACE_KEYS if k in whole[lap]})
+            self.version += 1
+
     # ---------- completed laps ----------
     def _check_laps(self, patch: dict, moment: float | None = None) -> None:
         """A driver's lap count going from k-1 to k completes lap k. The lap is the car's telemetry between this change and
@@ -1198,6 +1243,30 @@ def _timing_coverage(events, laps):
     return True, covers_laps
 
 
+def archive_session():
+    """An HTTP session for F1's archive that sends the stored F1 TV sign-in when there is one. FastF1's own adapter signs in
+    again when the token has lapsed, which asks for a password in the terminal and waits there with nothing on the page;
+    this one never asks, and a refusal is reported so the page can offer the sign-in."""
+    import requests
+    from requests.adapters import HTTPAdapter
+
+    class StoredSignIn(HTTPAdapter):
+        def send(self, request, **kwargs):
+            try:
+                from fastf1.internals.f1account import token_manager
+                token = token_manager.get_stored()
+                if token is not None and token.is_valid():
+                    request = request.copy()
+                    request.headers['Authorization'] = token.authorization_header
+            except Exception:
+                logger.debug('No stored F1 TV sign-in to send', exc_info=True)
+            return super().send(request, **kwargs)
+
+    session = requests.Session()
+    session.mount('https://livetiming.formula1.com/', StoredSignIn(pool_connections=8, pool_maxsize=8))
+    return session
+
+
 def _archive_lines(session, path, topic):
     import requests
 
@@ -1210,7 +1279,8 @@ def _archive_lines(session, path, topic):
                         raise RuntimeError('Formula 1 has not returned the timing stream yet.')
                     return None
                 if 400 <= response.status_code < 500 and response.status_code not in (408, 425, 429):
-                    raise PermissionError(f'Formula 1 archive returned HTTP {response.status_code}.')
+                    raise PermissionError('Sign in to F1 TV to replay this session.' if response.status_code in (401, 403)
+                                          else f'Formula 1 archive returned HTTP {response.status_code}.')
                 response.raise_for_status()
                 lines = response.content.decode('utf-8-sig').splitlines()
                 if topic == 'TimingData':
@@ -1228,13 +1298,8 @@ def _archive_lines(session, path, topic):
 
 
 def archive_stream_reader() -> Callable[[str, str], list[str] | None]:
-    """Read replay streams with FastF1's stored F1 TV sign-in."""
-    import requests
-    from fastf1.internals.f1account import token_manager
-    from fastf1.internals.f1account.transport import LIVETIMING_URL, LivetimingAuthAdapter
-
-    session = requests.Session()
-    session.mount(LIVETIMING_URL, LivetimingAuthAdapter(token_manager))
+    """Read replay streams from F1's archive, with the stored F1 TV sign-in when there is one."""
+    session = archive_session()
 
     def read(path: str, topic: str) -> list[str] | None:
         return _archive_lines(session, path, topic)
@@ -1243,13 +1308,10 @@ def archive_stream_reader() -> Callable[[str, str], list[str] | None]:
 
 
 def archive_sessions(year: int) -> list[dict[str, Any]]:
-    """The season's sessions Formula 1 has published, from its archive index (needs the F1 TV sign-in)."""
-    import requests
-    from fastf1.internals.f1account import token_manager
-    from fastf1.internals.f1account.transport import LIVETIMING_URL, LivetimingAuthAdapter
-    session = requests.Session()
-    session.mount(LIVETIMING_URL, LivetimingAuthAdapter(token_manager))
-    response = session.get(f'https://livetiming.formula1.com/static/{year}/Index.json', timeout=30)
+    """The season's sessions Formula 1 has published, from its archive index. PermissionError: it wants a sign-in."""
+    response = archive_session().get(f'https://livetiming.formula1.com/static/{year}/Index.json', timeout=(8, 30))
+    if response.status_code in (401, 403):
+        raise PermissionError('Formula 1 asks for an F1 TV sign-in.')
     response.raise_for_status()
     index = json.loads(response.content.decode('utf-8-sig'))
     found = []
@@ -1263,6 +1325,114 @@ def archive_sessions(year: int) -> list[dict[str, Any]]:
     return found
 
 
+class ReplayStore:
+    """Replays kept on this PC. A session downloaded once plays again at once, without a sign-in or a connection."""
+    KEEP = 30
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = Path(folder)
+
+    def _place(self, path: str) -> Path:
+        name = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in path.removeprefix('/static/').strip('/'))
+        return self.folder / name
+
+    def sessions(self) -> list[dict[str, Any]]:
+        found = []
+        for file in self.folder.glob('*/session.json'):
+            try:
+                found.append({**json.loads(file.read_text(encoding='utf-8')), 'saved': True})
+            except (OSError, ValueError):
+                continue
+        return found
+
+    def reader(self) -> Callable[[str, str], list[str] | None]:
+        import gzip
+
+        def read(path: str, topic: str) -> list[str] | None:
+            file = self._place(path) / f'{topic}.gz'
+            if not file.exists():
+                return None
+            with gzip.open(file, 'rt', encoding='utf-8') as handle:
+                return handle.read().splitlines()
+        return read
+
+    def save(self, session: dict[str, Any], streams: dict[str, list[str]]) -> None:
+        """session.json is written last, so a save cut short is never offered."""
+        import gzip
+        import shutil
+        place = self._place(session['path'])
+        place.mkdir(parents=True, exist_ok=True)
+        for topic, lines in streams.items():
+            with gzip.open(place / f'{topic}.gz', 'wt', encoding='utf-8', compresslevel=1) as handle:
+                handle.write('\n'.join(lines))
+        (place / 'session.json').write_text(json.dumps({k: session[k] for k in ('path', 'year', 'event', 'session', 'date')}), encoding='utf-8')
+        held = sorted(self.folder.glob('*/session.json'), key=lambda f: f.stat().st_mtime, reverse=True)
+        for old in held[self.KEEP:]:
+            shutil.rmtree(old.parent, ignore_errors=True)
+
+
+class ReplayIndex:
+    """Made once per replay, in the background: timing checkpoints through the session, so a jump restores the nearest one
+    instead of playing everything again, and every lap's telemetry, so laps before a jump can still be compared."""
+    EVERY = 180.0
+
+    def __init__(self) -> None:
+        self.offsets: list[float] = []
+        self.marks: list[tuple[int, dict]] = []   # (first event not included, state)
+        self.laps: dict[str, dict[int, dict]] = {}
+        self.outline = None
+        self.line_points: list = []
+        self.sector_points: list[list] = [[], []]
+        self.complete = False
+
+    def before(self, offset: float) -> tuple[int, dict | None]:
+        i = bisect.bisect_right(self.offsets, offset) - 1
+        return self.marks[i] if i >= 0 else (0, None)
+
+    def build(self, events, clock, stopped: Callable[[], bool]) -> None:
+        state, due = LiveState(), self.EVERY
+        for i, (offset, topic, data) in enumerate(events):
+            if offset >= due:
+                if stopped():
+                    return
+                self.marks.append((i, state.checkpoint()))
+                self.offsets.append(events[i - 1][0] if i else 0.0)
+                due = offset + self.EVERY
+                time.sleep(.001)
+            if not topic.endswith('.z'):
+                state.apply(topic, data, clock(offset))
+        info = copy.deepcopy(state.topics.get('SessionInfo') or {})
+        # The circuit first (its outline, the timing line and the sector lines), then every lap cut against it.
+        learn = LiveState()
+        for i, (offset, topic, data) in enumerate(events):
+            if i % 400 == 0:
+                if stopped():
+                    return
+                time.sleep(.002)
+                if learn.outline_loop and len(learn.line_points) >= 60 and all(len(p) >= 60 for p in learn.sector_points):
+                    break
+            if topic in ('Position.z', 'TimingData', 'CarData.z'):
+                learn.apply(topic, data, clock(offset))
+        whole = LiveState()
+        whole.topics['SessionInfo'] = info
+        whole.outline_loop = learn.outline_loop
+        whole.line_points.extend(learn.line_points)
+        for mine, theirs in zip(whole.sector_points, learn.sector_points):
+            mine.extend(theirs)
+        for i, (offset, topic, data) in enumerate(events):
+            if i % 400 == 0:
+                if stopped():
+                    return
+                time.sleep(.002)
+            if topic in ('Position.z', 'TimingData', 'TimingAppData', 'CarData.z'):
+                whole.apply(topic, data, clock(offset))
+        whole._flush_laps(force=True)
+        self.outline, self.line_points = whole.outline_loop, list(whole.line_points)
+        self.sector_points = [list(p) for p in whole.sector_points]
+        self.laps = {number: dict(laps) for number, laps in whole.laps.items()}
+        self.complete = True
+
+
 class ReplaySource(Source):
     """A finished session's archived streams, replayed through the same state at `speed` times real time."""
     kind = 'replay'
@@ -1274,7 +1444,7 @@ class ReplaySource(Source):
     def __init__(self, state: LiveState, path: str, speed: float = 1.0, start: float = 0.0,
                  cache_dir: str | None = None, fetch: Callable | None = None, recording: Path | None = None,
                  hold: bool = False, cache: dict | None = None,
-                 fallbacks=()) -> None:
+                 fallbacks=(), fill: Callable | None = None, keep: Callable | None = None) -> None:
         super().__init__(state)
         self.path, self.speed, self.start_at = path, max(.1, float(speed)), max(0.0, float(start))
         self.cache_dir, self.fetch, self.recording = cache_dir, fetch, recording
@@ -1283,6 +1453,11 @@ class ReplaySource(Source):
         # run() directly do not. cache: the last loaded session's messages, kept by the service so playing it again is quick.
         self.hold, self.cache = hold, cache
         self.fallbacks = fallbacks
+        # fill: where to look for a stream the first source lacks (F1's archive, when the cached copy is incomplete).
+        # keep: called with the streams of a session downloaded in full, to save them on this PC.
+        self.fill, self.keep = fill, keep
+        self.replay_index: ReplayIndex | None = None
+        self.adopted = False
         self.download_failed = False
         # Playback clock: feed position `anchor` at monotonic time `anchor_wall`, advancing at `speed` unless paused.
         # Seeks, speed changes and pause act on this running replay; nothing is reloaded.
@@ -1316,26 +1491,49 @@ class ReplaySource(Source):
             events = sorted(((at - self.base, topic, data) for at, topic, data in messages), key=lambda e: e[0])
             return self._prepare_events(events, list(dict.fromkeys(topic for _, topic, _ in events)))
         fetch = self.fetch or cached_stream_reader(self.cache_dir)
-        events, found = [], []
+        events, found, streams = [], [], {}
         selected = topics or ('TimingData', 'LapCount', *(t for t in self.TOPICS.values() if t not in ('TimingData', 'LapCount')))
-        for topic in selected:
+        def read(topic):
+            """One stream as packets, or None. Timing must be there; anything else may be missing."""
             if self.stop_event.is_set():
-                return []
-            try:
-                lines = fetch(self.path, topic)
-            except (OSError, RuntimeError):
-                if topic == 'TimingData':
-                    raise
-                self.download_failed = True
-                continue
+                return None
+            lines, failed = None, None
+            for source in (fetch, self.fill):
+                if source is None or lines:
+                    continue
+                try:
+                    lines = source(self.path, topic)
+                except (OSError, RuntimeError) as exc:
+                    failed = failed or exc
             if not lines:
-                if topic == 'TimingData' and topics is None:
-                    return []
-                continue
-            packets = list(_replay_packets(lines, strict=topic == 'TimingData'))
-            if packets:
+                if failed and topic == 'TimingData':
+                    raise failed
+                self.download_failed = self.download_failed or bool(failed)
+                return None
+            streams[topic] = lines
+            return list(_replay_packets(lines, strict=topic == 'TimingData'))
+
+        # Timing first, since nothing plays without it; then the rest side by side.
+        self.detail['loading'] = {'done': 0, 'of': len(selected)}
+        results = {}
+        first = selected[0]
+        results[first] = read(first)
+        if self.stop_event.is_set() or (first == 'TimingData' and topics is None and not results[first]):
+            return []
+        self.detail['loading'] = {'done': 1, 'of': len(selected)}
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=5, thread_name_prefix='live-replay-load') as pool:
+            waiting = {pool.submit(read, topic): topic for topic in selected[1:]}
+            for future in as_completed(waiting):
+                results[waiting[future]] = future.result()
+                self.detail['loading'] = {'done': self.detail['loading']['done'] + 1, 'of': len(selected)}
+        if self.stop_event.is_set():
+            return []
+        for topic in selected:
+            if results.get(topic):
                 found.append(topic)
-                events.extend((offset, topic, data) for offset, data in packets)
+                events.extend((offset, topic, data) for offset, data in results[topic])
+        self.streams = streams
         events.sort(key=lambda e: e[0])
         self.base = self._utc_base(events)
         return self._prepare_events(events, found)
@@ -1422,9 +1620,11 @@ class ReplaySource(Source):
                 return []
             self.fetch, self.recording = fetch, recording
             key = (self.path, str(recording or ''), fetch is None and self.cache_dir)
+            self.streams = {}
             if self.cache is not None and self.cache.get('key') == key:
                 self.base = self.cache['base']
                 self.detail.update(topics=self.cache['topics'], laps=self.cache['laps'], markers=self.cache.get('markers', []))
+                self.replay_index = self.cache.get('index')
                 return self.cache['events']
             self.download_failed = False
             try:
@@ -1451,6 +1651,9 @@ class ReplaySource(Source):
                 events = sorted([row for row in events if row[1] != 'TimingData'] + retry, key=lambda row: row[0])
                 if _timing_coverage(events, laps) != (True, True):
                     continue
+            if self.keep and self.streams and not self.download_failed and not recording:
+                threading.Thread(target=self.keep, args=(self.streams,), daemon=True, name='live-replay-save').start()
+            self.streams = {}
             # A failed optional download or an ongoing/partial local recording must be read again next time.
             if self.cache is not None and not self.download_failed and not recording:
                 self.cache.clear()
@@ -1460,15 +1663,57 @@ class ReplaySource(Source):
             self.error = error
         return []
 
+    JUMP, CAR_WINDOW = 120.0, 150.0   # seconds: a longer way forward is a jump; car data kept from before one
+
+    def _start_index(self) -> None:
+        """Checkpoints and laps for this session, made in the background unless the last play already did."""
+        if not self.hold or self.replay_index:
+            return
+        index = self.replay_index = ReplayIndex()
+
+        def build() -> None:
+            try:
+                index.build(self.events, self._clock, self.stop_event.is_set)
+            except Exception:
+                logger.exception('Could not index the replay')
+            if index.complete and self.cache is not None and self.cache.get('events') is self.events:
+                self.cache['index'] = index
+
+        threading.Thread(target=build, daemon=True, name='live-replay-index-laps').start()
+
     def _rebuild(self, target: float) -> bool:
         """Bring the state to `target`: onward from where it is, or from the start after a reset when going back.
         Returns False when stopped or when another seek arrived (the caller then handles that one)."""
         events = self.events
         # Messages at the target itself are applied (a lap mark is the offset of that lap's first message), so a paused
-        # seek shows the moment asked for; going back past an applied message rebuilds from the start.
-        if self.index and events[self.index - 1][0] > target:
-            self.state.reset()
-            self.index = 0
+        # seek shows the moment asked for. Going back, or far forward, starts from the nearest checkpoint: the timing from
+        # there on, and only the last minutes of car data. Laps before that get their telemetry from the index.
+        behind = bool(self.index and events[self.index - 1][0] > target)
+        reached = events[self.index - 1][0] if self.index else 0.0
+        if behind or target - reached > self.JUMP:
+            end = bisect.bisect_right(self.offsets, target)
+            start, saved = self.replay_index.before(target) if self.replay_index else (0, None)
+            cars = bisect.bisect_left(self.offsets, target - self.CAR_WINDOW)
+            if behind or start > self.index:
+                self.state.restore(saved)
+            else:
+                start = self.index   # already past that checkpoint: carry on from here
+            for i in range(min(start, cars), end):
+                if i % 2000 == 0:
+                    if self.stop_event.is_set():
+                        return False
+                    with self.control:
+                        if self.seek_to != target:
+                            # Another jump came in half-way: nothing here can be built on.
+                            self.state.restore(None)
+                            self.index = 0
+                            return False
+                offset, topic, data = events[i]
+                if i >= (cars if topic.endswith('.z') else start):
+                    self.state.apply(topic, data, self._clock(offset))
+            self.index = end
+            if self.replay_index and self.replay_index.complete:
+                self.state.adopt(self.replay_index)
         while self.index < len(events) and events[self.index][0] <= target:
             if self.index % 2000 == 0:
                 if self.stop_event.is_set():
@@ -1497,12 +1742,18 @@ class ReplaySource(Source):
             self.detail['seeking'] = False
             return
         self.events = events
+        self.offsets = [event[0] for event in events]
+        self.detail.pop('loading', None)
+        self._start_index()
         duration = events[-1][0]
         with self.control:
             self.detail['duration'] = duration
             if self.seek_to is not None:
                 self.seek_to = min(self.seek_to, duration)
         while not self.stop_event.is_set():
+            if not self.adopted and self.replay_index and self.replay_index.complete:
+                self.state.adopt(self.replay_index)
+                self.adopted = True
             with self.control:
                 target = self.seek_to
             if target is not None:
@@ -1548,29 +1799,24 @@ def _offset(stamp: Any) -> float:
 
 # How long each kind of session keeps its feed open after its scheduled start (generous: delays and red flags).
 SESSION_HOURS = {'Race': 3.0, 'Sprint': 1.5}
+SESSION_LINGER = 3600.0     # a session can overrun, and its last laps are filled in from F1's archive afterwards
 SESSION_LEAD_MINUTES = 10   # connect this long before the start, so the first laps are recorded too
 
 
 class SessionWatch:
-    """Connects to live timing by itself while a session is on, so every lap is recorded from the start even when nobody
-    has the site open; opening Live late then finds the whole session. It only starts a connection when nothing else is
-    running (a replay someone is watching is left alone) and when an F1 TV sign-in is stored, since the car data that
-    lap telemetry comes from needs it. `schedule(year)` returns the site's calendar (server.event_calendar)."""
+    """Records every session by itself, from ten minutes before its start, for as long as this service runs: opening Live
+    late then finds every lap since the start. A replay someone is watching goes on; the session is recorded beside it.
+    Without an F1 TV sign-in the timing is still recorded, and the car data from the moment of signing in.
+    `schedule(year)` returns the site's calendar (server.event_calendar); `renew(auth)` may repeat a sign-in that is ending."""
 
     def __init__(self, manager: 'LiveManager', schedule: Callable[[int], list[dict]], clock: Callable[[], float] = time.time,
-                 auth: Callable[[], dict] | None = None) -> None:
+                 auth: Callable[[], dict] | None = None, renew: Callable[[dict], Any] | None = None) -> None:
         self.manager, self.schedule, self.clock = manager, schedule, clock
-        self.auth = auth or stored_token_status
+        self.auth, self.renew = auth or stored_token_status, renew
         self.enabled = os.environ.get('APEX_LIVE_AUTO', '1') != '0'
         self._calendar: dict[int, tuple[float, list[dict]]] = {}
         self.last: dict[str, Any] = {}
-        self.declined: float | None = None   # start of a session someone disconnected from: not reconnected
-
-    def decline(self) -> None:
-        """Disconnect or a replay during a session means the person chose that: leave this session alone."""
-        now = self.clock()
-        current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
-        self.declined = current['start'] if current else None
+        self.until: float | None = None   # when the recording this started may be closed
 
     def sessions(self, now: float) -> list[dict]:
         """Every scheduled session from yesterday onwards: start and end as UTC seconds."""
@@ -1608,19 +1854,20 @@ class SessionWatch:
                 'signed_in': bool(auth.get('available')), 'expires_before_next': lapses, **self.last}
 
     def tick(self) -> None:
+        if self.renew:
+            self.renew(self.auth())
         if not self.enabled:
             return
         now = self.clock()
         current = next((s for s in self.sessions(now) if s['opens'] <= now <= s['ends']), None)
-        source = self.manager.source
-        busy = source is not None and getattr(source, 'is_alive', lambda: False)()
-        if not current or busy or current['start'] == self.declined:
-            return
-        if not self.auth().get('available'):
-            self.last = {'skipped': f"{current['event']} · {current['session']}", 'reason': 'sign-in'}
-            return
-        self.manager.start_live()
-        self.last = {'started': f"{current['event']} · {current['session']}", 'started_at': now}
+        if current:
+            self.until = current['ends'] + SESSION_LINGER
+            if not self.manager.recording():
+                self.manager.record()
+                self.last = {'started': f"{current['event']} · {current['session']}", 'started_at': now}
+        elif self.until and now > self.until:
+            self.until = None
+            self.manager.end_recording()
 
     def run_forever(self, interval: float = 60.0) -> None:
         while True:
@@ -1637,8 +1884,11 @@ class LiveManager:
     def __init__(self, recording_dir: Path, cache_dir: str | None = None) -> None:
         self.state = LiveState()
         self.source: Source | None = None
+        # The live session being recorded while a replay is on screen: its connection and everything it has heard.
+        self.beside: tuple[LiveSource, LiveState] | None = None
         self.recording_dir, self.cache_dir = recording_dir, cache_dir
         self.lock = threading.Lock()
+        self.store = ReplayStore(recording_dir / 'replays')
         self.replay_cache: dict[str, Any] = {}   # the last replayed session's messages, so playing it again skips the load
         self.backfill_status: dict[str, Any] = {'running': False, 'laps': 0, 'error': None, 'finished_at': None, 'path': None}
 
@@ -1712,38 +1962,83 @@ class LiveManager:
         return dict(self.backfill_status)
 
     def refresh_live_auth(self) -> None:
-        source = self.source
-        if isinstance(source, LiveSource):
-            source.auth_changed.set()
+        for source in (self.source, self.beside and self.beside[0]):
+            if isinstance(source, LiveSource):
+                source.auth_changed.set()
+
+    def recording(self) -> bool:
+        """Whether a live session is being recorded, on screen or beside a replay."""
+        return any(isinstance(x, LiveSource) and x.is_alive() for x in (self.source, self.beside and self.beside[0]))
+
+    def _connect(self, state: LiveState) -> 'LiveSource':
+        source = LiveSource(state, self.recording_dir)
+        source.start()
+        threading.Thread(target=self._watch_missing_laps, args=(source,), daemon=True, name='live-backfill-watch').start()
+        return source
 
     def start_live(self) -> dict[str, Any]:
+        """Shows the live session. One already being recorded is shown as it is, with every lap so far."""
         with self.lock:
+            if isinstance(self.source, LiveSource) and self.source.is_alive():
+                return self.status()
             self._stop()
-            self.state.reset()
-            self.source = LiveSource(self.state, self.recording_dir)
-            self.source.start()
-            threading.Thread(target=self._watch_missing_laps, args=(self.source,), daemon=True, name='live-backfill-watch').start()
+            if self.beside and self.beside[0].is_alive():
+                (self.source, self.state), self.beside = self.beside, None
+                return self.status()
+            self.beside, self.state = None, LiveState()
+            self.source = self._connect(self.state)
             return self.status()
+
+    def record(self) -> None:
+        """Records the session that is on; a replay being watched stays on screen."""
+        with self.lock:
+            if self.recording():
+                return
+            if self.source and self.source.is_alive():
+                state = LiveState()
+                self.beside = (self._connect(state), state)
+                return
+        self.start_live()
+
+    def end_recording(self) -> None:
+        with self.lock:
+            if self.beside:
+                self.beside[0].stop()
+                self.beside = None
+            elif isinstance(self.source, LiveSource):
+                self._stop()
+
+    def _set_aside(self) -> None:
+        """Before a replay takes the screen: a live session goes on being recorded."""
+        if isinstance(self.source, LiveSource) and self.source.is_alive():
+            self.beside, self.source = (self.source, self.state), None
+        else:
+            self._stop()
+        self.state = LiveState()
 
     def _watch_missing_laps(self, source: 'Source', every: float = 90.0) -> None:
         """While connected live: when laps are missing (completed before connecting, or during a gap), load them from
         F1's archive. F1 publishes a session's archive when it ends, so this keeps trying until it succeeds."""
         while not source.stop_event.wait(every):
             status = self.backfill_status
-            path = ((self.state.topics.get('SessionInfo') or {}).get('Path') or '').strip('/')
+            path = ((source.state.topics.get('SessionInfo') or {}).get('Path') or '').strip('/')
             recent = status.get('finished_at') and time.time() - status['finished_at'] < every and status.get('path') == path and not status.get('error')
-            if path and not status.get('running') and not recent and self.state.missing_laps():
+            if path and not status.get('running') and not recent and source is self.source and source.state.missing_laps():
                 try:
                     self.backfill()
                 except ValueError:
                     pass
 
-    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False, recording: Path | None = None, fallbacks=()) -> dict[str, Any]:
+    def start_replay(self, path: str, speed: float = 1.0, start: float = 0.0, archive: bool = False, recording: Path | None = None, fallbacks=(),
+                     saved: bool = False, session: dict | None = None) -> dict[str, Any]:
         with self.lock:
-            self._stop()
-            self.state.reset()
-            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=archive_stream_reader() if archive else None,
+            self._set_aside()
+            fetch = self.store.reader() if saved else archive_stream_reader() if archive else None
+            complete = session and all(session.get(k) for k in ('path', 'year', 'event', 'session', 'date'))
+            self.source = ReplaySource(self.state, path, speed, start, self.cache_dir, fetch=fetch,
                                        recording=recording, hold=True, cache=self.replay_cache,
+                                       fill=None if archive or saved or recording else archive_stream_reader(),
+                                       keep=(lambda streams: self.store.save(session, streams)) if complete and not saved and not recording else None,
                                        fallbacks=tuple((archive_stream_reader() if remote else None, file) for remote, file in fallbacks))
             self.source.start()
             return self.status()

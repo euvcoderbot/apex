@@ -17,6 +17,7 @@ People come to compare laps, live and after a session. Everything else supports 
 - Put units once, in the title or column heading: "Slowest speed in each corner, km/h".
 - Use a real minus sign (−0.050) and tabular figures.
 - Leave a missing value blank, or a faint "–" named "Not recorded" in a shaded table. Never show 0 for "no data".
+- Use Formula 1's own terms: DNF, DNS, DSQ, DNQ, NC, WD, P2, fastest (not quickest), degradation (not wear), upgrades (not updates), out lap, in lap, push lap, cooldown, ideal lap, gap to P1. Never a one-letter code.
 - No fold-outs. If something matters it is on the page; if not, it is on another page.
 
 ## Shaded cells

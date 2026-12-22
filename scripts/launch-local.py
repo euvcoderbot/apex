@@ -1,4 +1,4 @@
-"""Windowless Windows protocol entrypoint; only the fixed local start action."""
+"""Windowless Windows protocol entrypoint; only the fixed local start action, or the start at Windows sign-in."""
 from pathlib import Path
 import os
 import re
@@ -8,8 +8,8 @@ import sys
 
 
 def main(args):
-    if len(args) != 1 or not re.fullmatch(r'apex-local://start/?', args[0], re.IGNORECASE):
-        raise ValueError('Only apex-local://start is supported.')
+    if args != ['--background'] and (len(args) != 1 or not re.fullmatch(r'apex-local://start/?', args[0], re.IGNORECASE)):
+        raise ValueError('Only apex-local://start and --background are supported.')
     root = Path(__file__).resolve().parents[1]
     node = shutil.which('node.exe') or r'C:\Program Files\nodejs\node.exe'
     if not Path(node).is_file():
@@ -18,7 +18,7 @@ def main(args):
     logs.mkdir(parents=True, exist_ok=True)
     with (logs / 'launcher.log').open('ab') as output:
         result = subprocess.run(
-            [node, str(root / 'scripts' / 'launch-local.mjs'), 'apex-local://start'],
+            [node, str(root / 'scripts' / 'launch-local.mjs'), '--background' if args == ['--background'] else 'apex-local://start'],
             cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
             check=False)

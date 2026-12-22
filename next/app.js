@@ -1,9 +1,12 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, lights, nothing, plain, dark, photo, picker} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker} from './core.js';
 import * as data from './data.js';
 import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
 const BASE = '/apex/';
+// One screen pixel in CSS pixels, for what must land on whole ones (see .pill). It changes with the browser's zoom.
+function measurePixel() { const ratio = devicePixelRatio || 1; document.documentElement.style.setProperty('--px', `calc(1px / ${ratio})`); matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', measurePixel, {once: true}); }
+measurePixel();
 const PAGES = {
   home: () => import('./pages/home.js'), telemetry: () => import('./pages/telemetry.js'), laps: () => import('./pages/laps.js'), live: () => import('./pages/live.js'),
   cars: () => import('./pages/cars.js'), season: () => import('./pages/season.js'), drivers: () => import('./pages/drivers.js'), tracks: () => import('./pages/tracks.js'),
@@ -89,26 +92,37 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   const main = $('#main');
   void frame(at);
   if (!quiet) { leave?.(); leave = null; }
-  const slow = setTimeout(() => { if (mine === visit && !quiet) main.innerHTML = lights('Loading ' + (NAV.find(n => n[0] === at.page)[2].find(([k]) => k === at.view)?.[1] || at.page).toLowerCase()); }, 300);
+  // The page being left stays until the next is ready, with a line along the top meanwhile.
+  const line = $('#busy'), slow = setTimeout(() => { if (mine === visit && !quiet) { line.hidden = false; line.style.removeProperty('--done'); } }, 200);
   const focus = quiet ? document.activeElement : null, focusKey = focus && focusPath(focus);
   try {
     const [module] = await Promise.all([PAGES[at.page](), photosReady]);
     resetCredits();
-    const page = await module.render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const p = $('.wait p', main); if (p && mine === visit) p.textContent = text; }});
+    const page = await module.render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     if (mine !== visit) { page?.leave?.(); return; }
-    clearTimeout(slow); if (quiet) leave?.(); leave = page.leave || null;
+    clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
     main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top"><h1>${page.heading || esc(page.title)}</h1>${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
     page.mount?.(main.firstElementChild);
+    // A page drawn from part of its data is drawn again, in place, when the rest has come.
+    if (page.rest) { line.hidden = false; page.rest.catch(() => {}).then(() => { if (mine === visit) void show({quiet: true}); }); }
     if (!quiet && !travelled) { scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
     if (focusKey) $(focusKey, main)?.focus({preventScroll: true});
   } catch (error) {
-    clearTimeout(slow); if (mine !== visit) return;
+    clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
     if (!(error instanceof data.NotPublished)) console.error(error);
     const missing = error instanceof data.NotPublished;
     main.innerHTML = `<section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? `<button class="btn" data-do="compute">Use this PC</button>` : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
   }
 }
+// A link pointed at is a page about to be opened: its code and its session's laps are fetched meanwhile.
+const warmed = new Set(); let pointed = null;
+function warm(link) {
+  if (!link || link.origin !== location.origin || !link.pathname.startsWith(BASE) || 'native' in link.dataset || warmed.has(link.href) || navigator.connection?.saveData) return; warmed.add(link.href);
+  const [page = ''] = link.pathname.replace(BASE, '').split('/'), q = Object.fromEntries(new URLSearchParams(link.search)), year = Number(q.year) || NOW; void (PAGES[page || 'home']?.() || Promise.resolve()).catch(() => {});
+  if (['telemetry', 'laps'].includes(page) && q.round) void import('./sessions.js').then(m => m.pickSession({data, year, params: q})).then(({event, name, open}) => { if (open?.has(name)) return data.session(year, event, name); }).catch(() => {});
+}
+document.addEventListener('pointerover', event => { const link = event.target.closest?.('a[href]'); if (link === pointed) return; pointed = link; if (link) setTimeout(() => { if (pointed === link) warm(link); }, 90); });
 const focusPath = el => (el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
 
 // ---------- dialogs
@@ -128,7 +142,7 @@ function settings() {
 window.addEventListener('apex-compute-state', event => {
   const button = $('.foot [data-state]'); if (button) button.dataset.state = event.detail;
   if (dialog.open && $('.settings', dialog)) settings();
-  if (event.detail === 'local' && ['telemetry', 'laps', 'live'].includes(read().page) && visit) void show();
+  const {page} = read(); if (visit && (event.detail === 'local' ? ['telemetry', 'laps', 'live'].includes(page) : page === 'live' && ['starting', 'offline'].includes(event.detail))) void show();
 });
 
 // ---------- search
@@ -189,7 +203,7 @@ const SMALLEST = .84;
 let fitting = 0;
 const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom === text) continue; t.style.zoom = text;
   // Rows, headings and pills stay an even number of whole pixels at the smaller size, or their text sits off centre.
-  const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--pill', whole(18)); } };
+  const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--px', `calc(1px / ${(devicePixelRatio || 1) * (Number(text) || 1)})`); } };
 const refit = () => { fitting ||= requestAnimationFrame(fit); };
 new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */

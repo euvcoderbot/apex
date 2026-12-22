@@ -5,9 +5,9 @@ import {rules} from './sessions.js';
 
 const PUSH_PACE = 1.04, PUSH_SECTOR = 1.02;
 const LAP_ROLES = {
-  out: ['Out', 'Out-lap, from the pit exit'], in: ['In', 'In-lap, into the pits'], inOut: ['In/out', 'Left the pits and came straight back'],
-  push: ['Push', 'Within 4% of the driver’s best in this part'], abort: ['Abort', 'Started at push pace, then lost the time'], warm: ['Warm', 'Slow lap before the first attempt'],
-  prep: ['Prep', 'Slow lap between two attempts on the same tyres'], cool: ['Cool', 'Slow lap after the last attempt'], flag: ['Flag', 'Slow lap under a flag'],
+  out: ['Out lap', 'Out lap, from the pit exit'], in: ['In lap', 'In lap, into the pits'], inOut: ['In/out', 'Left the pits and came straight back'],
+  push: ['Push lap', 'Within 4% of the driver’s best in this part'], abort: ['Aborted', 'Started at push pace, then lost the time'], warm: ['Warm-up', 'Slow lap before the first attempt'],
+  prep: ['Prep lap', 'Slow lap between two attempts on the same tyres'], cool: ['Cooldown', 'Slow lap after the last attempt'], flag: ['Flag', 'Slow lap under a flag'],
   deleted: ['Deleted', 'Time deleted by the stewards'], red: ['Red flag', 'A red flag stopped the session on this lap'],
 };
 export function lapRoles(laps, sessionName) {

@@ -82,5 +82,8 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 
 ## Live
 
+- Nothing to connect. The service on this PC starts with Windows and records every session; the page finds it. The only thing ever asked is the F1 TV sign-in.
+- A session that is on opens by itself. A replay never stops its recording: "Watch live" returns to it with every lap.
+- Track status, lap, closest battle, pit loss and weather are one 40 px line. From 1700 px timing, telemetry, map and race control share the first screen.
 - The session list is the calendar: every session of the season, those that cannot be played shown but not pressable. A replay that fails says why above the list.
 - A replay opens at the session's start. "Go to" holds the start, the laps and the flags.

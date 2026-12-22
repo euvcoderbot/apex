@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {validLaunchArguments,ensureLocalCompute,localReady} from '../lib/local-launcher.mjs';
 
-if(!validLaunchArguments(process.argv.slice(2)))throw new Error('Only apex-local://start is supported.');
+if(!validLaunchArguments(process.argv.slice(2)))throw new Error('Only apex-local://start and --background are supported.');
 if(process.platform!=='win32')throw new Error('The one-click launcher currently supports Windows.');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const logs=path.join(root,'.apex-cache/launcher'),lock=path.join(logs,'launch.lock'),token=randomUUID();
@@ -33,6 +33,8 @@ try{
     open:async url=>{
       // Allows startup verification in headless environments; never set by a URI.
       if(process.env.APEX_LAUNCHER_NO_BROWSER==='1')return;
+      // Started by Windows, or from the site's own page, which is waiting for it: no new tab.
+      if(process.argv.length>2)return;
       const child=spawn('explorer.exe',[url],{windowsHide:true,stdio:'ignore'});
       await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
       child.unref();

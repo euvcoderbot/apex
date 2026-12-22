@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Sign in to F1 TV · Apex Data on this PC</title>
+<style>
+:root{--bg:#eff1f5;--card:#fff;--ink:#0c0e12;--muted:#5c626d;--chip:#eceef2;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#141414;--ink:#f4f4f5;--muted:#a1a1a6;--chip:#262626;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+main{width:min(400px,100%);padding:26px;border-radius:18px;background:var(--card)}h1{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}p{margin:0 0 18px;color:var(--muted);font-size:13.5px}
+label{display:grid;gap:6px;margin-bottom:14px;font-size:13px;color:var(--muted)}input{height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--chip);color:var(--ink);font:inherit}
+.keep{display:flex;gap:10px;align-items:flex-start;line-height:1.4}.keep[hidden]{display:none}.keep input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ink)}button{width:100%;height:44px;border:0;border-radius:10px;background:var(--ink);color:var(--card);font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}[role=alert]{color:var(--bad);margin:14px 0 0}
+</style>
+</head>
+<body><main>
+<h1>Sign in to F1 TV</h1><p>This page runs on your PC. Your password goes only to Formula 1.</p>
+<form><label>F1 TV email<input name="email" type="email" autocomplete="username" required autofocus></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label class="keep" hidden><input name="keep" type="checkbox"><span>Keep me signed in. Windows encrypts the password for your account on this PC. Otherwise F1 asks again after about four days.</span></label><button>Sign in</button><p role="alert" hidden></p></form>
+</main>
+<script>
+const form = document.querySelector('form'), button = form.querySelector('button'), note = form.querySelector('[role=alert]');
+fetch('/api/live/status?replays=false').then(r => r.json()).then(v => { form.querySelector('.keep').hidden = !v.keep?.supported; }).catch(() => {});
+form.addEventListener('submit', async event => {
+  event.preventDefault(); button.disabled = true; button.textContent = 'Signing in'; note.hidden = true;
+  try {
+    const r = await fetch('/api/live/signin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email: form.email.value, password: form.password.value, keep: form.keep.checked})}), data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The sign-in did not work.');
+    document.querySelector('main').innerHTML = '<h1>Signed in</h1><p style="margin:0">Go back to Apex Data. Live updates by itself.</p>'; setTimeout(() => window.close(), 1500);
+  } catch (error) { note.textContent = error.message; note.hidden = false; form.password.value = ''; button.disabled = false; button.textContent = 'Sign in'; }
+});
+</script></body></html>

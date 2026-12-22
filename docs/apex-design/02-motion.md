@@ -28,7 +28,7 @@ Motion explains a change. If it does not help someone follow what changed, leave
 5. **Nobody waits.** A second click takes over at once, from where things are.
 6. **Leaving is quicker than arriving.**
 7. **At most three highlights a second** across the page. If more arrive, show them without the fade.
-8. **Nothing loops** except the start lights while loading.
+8. **Nothing loops** except the line along the top while loading.
 
 ## Each change
 
@@ -50,11 +50,12 @@ Motion explains a change. If it does not help someone follow what changed, leave
 | Flag changes | Swatch and word change at once. No flashing |
 | First view of a bar chart | Bars grow from zero together, 400 ms. Later updates just change length, 250 ms |
 | Theme | Colours only, 250 ms |
-| Opening a session or going live | Five red lights come on one by one, then go out as the data appears |
+| Opening a page or session | The page being left stays. After 200 ms a 3 px line runs along the top until the next is ready |
 
 ## Loading, old and missing data
 
-- Under 300 ms: show nothing. After that: start lights and the shape of the page.
+- Under 200 ms: show nothing. After that: the line along the top. Never dots or a blank page.
+- A page that needs many files is drawn from the first of them; the rest take their places without moving anything.
 - Never show zeros while waiting.
 - Live shows its state in words and the time of the last update: Live, Paused, Reconnecting, Offline.
 - When updates stop, values fade to 55% and the notice appears. When they return, jump to the present. Never replay what was missed.

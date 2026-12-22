@@ -1,4 +1,5 @@
-// Per-user registration only: no administrator, startup task or execution-policy change.
+// Per-user registration only: no administrator, scheduled task or execution-policy change. The service also starts when this
+// user signs in to Windows, so every session is recorded; Task Manager's Startup apps page turns that off.
 import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
@@ -22,4 +23,6 @@ if(previous&&!ours&&!stale)throw new Error('apex-local is already registered to 
 reg(['add',key,'/ve','/d','URL:Apex local compute','/f']);
 reg(['add',key,'/v','URL Protocol','/d','','/f']);
 reg(['add',key+'\\shell\\open\\command','/ve','/d',command,'/f']);
+reg(['add','HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run','/v','ApexData','/t','REG_SZ','/d',`"${pythonw}" "${wrapper}" "--background"`,'/f']);
+console.log('It starts with Windows from now on. To turn that off: Task Manager, Startup apps.');
 console.log(`Installed for this Windows user (${root}). "Start compute on this PC" on the site now starts this copy's compute service.`);

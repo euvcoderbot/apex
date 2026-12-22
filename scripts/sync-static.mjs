@@ -118,7 +118,13 @@ browserHash.update(islandsCode);
 // The site itself (next/): one entry and a chunk per page. Its files are content-hashed, except the entry and stylesheet,
 // which carry the release revision.
 const site=await build({entryPoints:{next:resolve(root,'next/app.js')},bundle:true,format:'esm',splitting:true,target:'es2022',
-  minify:!process.env.APEX_NO_MINIFY,write:false,legalComments:'none',outdir:resolve(root,'.next-site'),chunkNames:'next/[name]-[hash]',logLevel:'warning'});
+  minify:!process.env.APEX_NO_MINIFY,write:false,legalComments:'none',outdir:resolve(root,'.next-site'),chunkNames:'next/[name]-[hash]',metafile:true,logLevel:'warning'});
+// The files each page loads, for the head of index.html to ask for at once.
+const siteChunks=(()=>{
+  const outputs=Object.entries(site.metafile.outputs),short=name=>name.replace(/^.*\.next-site\//,''),of=name=>{const seen=new Set(),walk=n=>{if(seen.has(n))return;seen.add(n);for(const i of site.metafile.outputs[n]?.imports||[])if(i.kind==='import-statement')walk(i.path);};walk(name);return [...seen].map(short).filter(n=>n!=='next.js');};
+  const entry=outputs.find(([name])=>short(name)==='next.js')[0],pages=outputs.filter(([,o])=>/next\/pages\/\w+\.js$/.test(o.entryPoint||''));
+  return Object.fromEntries([['all',of(entry)],...pages.map(([name,o])=>[o.entryPoint.match(/(\w+)\.js$/)[1],of(name)])]);
+})();
 const siteStyles=await transformStyles(await readFile(resolve(root,'next/app.css'),'utf8'));
 for(const file of site.outputFiles)browserHash.update(file.contents);
 browserHash.update(siteStyles).update(await readFile(resolve(root,'next/index.html')));
@@ -156,7 +162,7 @@ for(const filename of ['index.html','ui-catalog.html','telemetry-frame.html']){
   const address=await readFile(resolve(destination,'url-state.js'),'utf8'),moved=address.replace("? '/apex/' : location.pathname","? '/apex/classic/' : location.pathname");
   if(moved===address)throw new Error('url-state.js no longer states its root path the expected way');
   await writeFile(resolve(destination,'url-state.js'),moved);
-  await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
+  await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace('{/*chunks*/}',()=>JSON.stringify(siteChunks)).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
   await writeFile(resolve(destination,'next.css'),siteStyles);
   for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.next-site').length+1);await mkdir(dirname(resolve(destination,name)),{recursive:true});await writeFile(resolve(destination,name),file.contents);}
 }
