@@ -1,4 +1,4 @@
-// Regressions found in the full interface pass (docs/redesign/full-pass): each test names the fault it guards.
+// Regressions found in the full interface pass: each test names the fault it guards.
 import {test, expect} from '@playwright/test';
 import {redesignStates} from '../scripts/redesign/states.mjs';
 

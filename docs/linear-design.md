@@ -4,7 +4,7 @@
 
 Everything Linear has published about its design, plus what `linear.app` itself runs in production CSS, in one place: the reference for every visual, motion, and layout decision on this site. Read it before any UI work, alongside [linear-design-spec.md](linear-design-spec.md) (normative Apex rules), [linear-components.md](linear-components.md) (how to build each element here), and [linear-look.md](linear-look.md) (how the look is wired into `skins.css`).
 
-- **Raw tokens:** [`design/linear-tokens.json`](../design/linear-tokens.json), custom properties declared on `:root`, `[data-theme="dark"]`, and `[data-theme="light"]`. Refresh with `node scripts/fetch-linear-tokens.mjs` and review the diff.
+- **Raw tokens:** [`design/linear-tokens.json`](../design/linear-tokens.json), custom properties declared on `:root`, `[data-theme="dark"]`, and `[data-theme="light"]`.
 - **Sources inspected:**
   - Live stylesheets on `linear.app/homepage`, `/features`, `/brand`, and `/now/*` (read 2026-11-28: **78 unique CSS sheets, 873 KB total CSS**, 60 non-grid `@keyframes`, 105 transition rules, 164 animation declarations, 26 timing functions, 831 non-hashed custom properties, and the embedded homepage product replica); earlier 46-sheet token capture (2026-11-09) and signed-in web app capture (2026-11-10, workspace `apexdata`, Chrome dark theme, 1043×959).
   - *Invisible details – Building contextual menus*, Andreas Eldh, 2020-09-17.

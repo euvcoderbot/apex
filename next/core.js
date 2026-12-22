@@ -77,7 +77,6 @@ export const teamShort = name => TEAM_NAMES[name] || name;
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
 export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
 export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;
-export const EMPTY = Symbol('empty');
 
 // ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)
 let photoList = null;

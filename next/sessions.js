@@ -61,4 +61,3 @@ export function lapTimeSeries(drivers, race, use = pushLaps) {
 export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
 export const title = (event, flag) => `${flag(event, 30)}${event.testing ? event.name : place(event)}`;
-export const sameDriver = (a, b) => plain(a) === plain(b);

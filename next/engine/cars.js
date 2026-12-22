@@ -299,49 +299,6 @@ export function summarisePaceTeams(teams,stat) {
   }
   return rows;
 }
-export function tyreComparisonRows(teams, grade, season, field='rate') {
-  const group=(rows,key)=>Object.values(Object.groupBy(rows,key));
-  const mid=values=>{
-    const v=values.filter(Number.isFinite).sort((a,b)=>a-b);
-    return v.length?(v[(v.length-1)>>1]+v[v.length>>1])/2:null;
-  };
-  const average=values=>values.reduce((a,b)=>a+b,0)/values.length;
-  const rows=teams.map(team=>{
-    const runs=team.tyreAgeStints.filter(s=>s.comparison && Number.isFinite(s.comparison[field])
-      && (grade==='OVERALL'||s.compound_grade===grade));
-    const events={};
-    for(const gp of group(runs,s=>s.event)){
-      const compounds=group(gp,s=>s.compound).map(c=>average(group(c,s=>s.driver).map(d=>
-        mid(group(d,s=>s.stint).map(st=>mid(st.map(s=>s.comparison[field])))))));
-      events[gp[0].event]=average(compounds);
-    }
-    const values=Object.values(events);
-    const score=values.length>=(season?5:1)?mid(values):null;
-    return {team,events,score,n:values.length,runs:runs.length,
-      laps:runs.reduce((n,s)=>n+s.comparison.laps,0),range:null,rank:null};
-  });
-  const active=rows.filter(r=>r.score!==null);
-  if(season && active.length>1){
-    // Re-draw the same calendar for every team, preserving paired observations.
-    const gps=[...new Set(active.flatMap(r=>Object.keys(r.events)))].sort();
-    let seed=312;
-    const draws=active.map(()=>[]);
-    for(let i=0;i<1000;i++){
-      const sample=gps.map(()=>gps[Math.floor(((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)*gps.length)]);
-      const scores=active.map(r=>mid(sample.map(g=>r.events[g])));
-      scores.forEach((v,j)=>{if(v!==null)draws[j].push([v,1+scores.filter(x=>x!==null&&x<v).length]);});
-    }
-    active.forEach((r,i)=>{
-      const bounds=k=>{
-        const v=draws[i].map(d=>d[k]).sort((a,b)=>a-b);
-        return [.05,.95].map(p=>v[Math.floor(p*v.length)]);
-      };
-      r.range=bounds(0);
-      r.rank=bounds(1);
-    });
-  }
-  return rows.sort((a,b)=>(a.score??Infinity)-(b.score??Infinity));
-}
 export function sprintPointsForTeam(selectedEvents,team) {
   let points=0,known=true;
   for(const event of selectedEvents){

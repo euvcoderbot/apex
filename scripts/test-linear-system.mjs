@@ -1,4 +1,4 @@
-// Safeguards for the one Linear design system (docs/linear-design-spec.md, docs/linear-migration-audit.md §3).
+// Safeguards for the one Linear design system (docs/linear-design-spec.md).
 // They stop the drift that produced the half-Linear look: version sections stacked on each other, extra cascade layers,
 // values from outside the spec's scales, decorative gradients and capitals.
 import test from 'node:test';

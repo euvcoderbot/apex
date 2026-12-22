@@ -6,7 +6,7 @@
 > filter bar is its ~68 px toolbar: the page title (Session: the loaded event) leads it; Session adds its views
 > (Telemetry · Lap times · Distribution · Driver summary) and Choose laps; Car performance adds the "On this page" menu.
 > The view below the bar is inset 8 px with 12 px corners. Drivers are chosen in the lap sheet at every width. Pages
-> stay invisible until the view the address names is on screen (no layout shift); see docs/redesign/ledger.md for the
+> stay invisible until the view the address names is on screen (no layout shift). See the git history for the
 > migration record. Rail measurements below are history.
 >
 > Historical research: numerical values in this document describe the earlier public-site study. For implementation, use docs/linear-design-spec.md and docs/linear-components.md. The signed-in app was measured on 2026-11-10; its 244 px rail, 450/500/600 weights and measured surfaces supersede the provisional values below.
