@@ -1,27 +1,19 @@
-# Apex (F1 Apex Data): instructions for coding agents
+# Apex (Apex Data): instructions for coding agents
 
-## UI work: read the design docs first
+The site is `next/`, served at `/apex/`. The previous site (every other page script and stylesheet at the root, and `src/`) is
+frozen: it stays available at `/apex/classic/` and gets no new features or restyling. Calculations it shares with the new site
+(`next/engine/`, `speed-domain.js`, `performance-format.js`, `lap-rules.js`) must keep giving both the same numbers.
 
-The site has one look, Linear's. Before adding or changing anything visible, read:
+## UI work: the Apex design system
 
-0. `docs/linear-design-spec.md`: the specification, measured in Linear's app. It wins where documents disagree.
-1. `docs/linear-design.md`: everything Linear has published about its design, its full token set (`design/linear-tokens.json`) and measurements of linear.app.
-2. `docs/linear-components.md`: recipes for cards, tiles, charts, buttons, tables, chips, and the checklist.
-3. `docs/linear-look.md`: Linear's published colours, type ramp, radii and motion, with sources.
-4. `docs/linear-workspace-spec.md`: the frame and layout (rail, header, content, inspector).
+Read `docs/apex-design/` before changing anything visible: `README.md` (rules), `01-layout.md` (where things go),
+`02-motion.md` (every animation), `tokens.json` (values). It replaces the Linear documents, which describe the classic site only.
 
-Follow the recipes and the checklist in `docs/linear-components.md`; check dark, light and 390 px width; run `npm run test:visual`.
-
-## The Linear design system: mandatory rules
-
-- `docs/linear-design-spec.md` is the specification (values measured in the signed-in Linear app win over every other document).
-- `skins.css` is the one authority for the look: one token block, then frame, rail, header and primitives. Change the rule that
-  owns a look; never add a cascade layer, a version section ("v6"), a second token block or `[data-skin][data-skin]` weight.
-- Weights 450/500/600 only; sentence case (no `text-transform: uppercase`); no decorative gradients or glows; one card level.
-- Verify visible changes by screenshot (dark, light, 1440 and 390 px) and run `node scripts/audit-linear.mjs --quick`;
-  `scripts/test-linear-system.mjs` enforces the rules above in `npm test`.
-- Chart values must be available to keyboard users: one tab stop per plot, arrow/Home/End navigation, exact accessible values,
-  visible focus and Escape dismissal. Preserve stable point identities when a background render replaces the chart.
-- Tooltip text updates must not trigger a full-page control scan. Imagery must not block Season data or reset its controls.
-- Visual verification must include loaded data, scrolled and expanded content. A load-error screen or duplicate scroll capture
-  is not evidence that a populated route was reviewed. Record browser/runtime limitations explicitly.
+- `next/app.css` has one token block per theme. Use its names; never type a colour, a radius or a duration by hand.
+- Corners: only `--r-pill`, `--r-cell`, `--r-control`, `--r-card`, `--r-panel` and `--r-full`. Never rounder than the scale.
+  Marks of 5px or less are the only exception. `scripts/test-next-design.mjs` checks this.
+- Dark is neutral black. Surfaces and shaded cells carry no hue; colour is only ever data.
+- Data only: no explanatory sentences on analysis pages, no fold-outs. Keep every value and three decimals on times and gaps.
+- Numbers never animate. Honour reduced motion.
+- Every chart has one tab stop, arrow, Home and End keys, exact values in words, and Escape to dismiss.
+- Look at dark and light, at 1440 and 390 px, with loaded data before calling a visible change done.

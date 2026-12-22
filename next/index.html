@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Every path under /apex/ (except /apex/classic/) loads this page; keep relative links rooted here. -->
+  <base href="/apex/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eff1f5">
+  <title>Apex Data</title>
+  <meta name="description" content="Compare Formula 1 laps, live and after every session: telemetry, timing, cars, drivers and tracks.">
+  <link rel="canonical" href="https://f1apexdata.eufrandota14.chatgpt.site/apex/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Apex Data">
+  <meta property="og:title" content="Apex Data">
+  <meta property="og:description" content="Compare Formula 1 laps, live and after every session.">
+  <meta property="og:url" content="https://f1apexdata.eufrandota14.chatgpt.site/apex/">
+  <meta property="og:image" content="https://f1apexdata.eufrandota14.chatgpt.site/apex/assets/f1apex-icon-180.png">
+  <link rel="icon" href="assets/f1apex-icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/f1apex-icon-180.png">
+  <script>
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem('apex-next-theme'); } catch {}
+      const theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#000000' : '#eff1f5';
+    })();
+  </script>
+  <link rel="preload" href="assets/fonts/inter/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="next.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="side" id="side"></aside>
+    <main id="main" tabindex="-1"><div class="wait"><p>Loading Apex Data</p></div></main>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Main, phone"></nav>
+  <dialog id="dialog"></dialog>
+  <noscript>Apex Data needs JavaScript.</noscript>
+  <script src="config.js"></script>
+  <script src="team-colours.js"></script>
+  <script type="module" src="next.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+# Apex Data
+
+The design system for the F1 telemetry site. Every page, chart and update follows it, in light and dark.
+
+## What it is for
+
+People come to compare laps, live and after a session. Everything else supports that. Three rules decide most questions:
+
+1. **Data first.** Keep every value the site has. Show three decimals on lap times and gaps.
+2. **Dense, not crowded.** Rows are 23 to 27 px. Space comes from grouping, not from making things bigger.
+3. **Colour means something.** If a colour does not carry data, it is grey, black or white.
+
+## Words on the page
+
+- Titles are names: "Corner speed", "Race control". No sentences, no explanations, no notes about how a chart works.
+- Sentence case everywhere. No capitals for emphasis.
+- Put units once, in the title or column heading: "Slowest speed in each corner, km/h".
+- Use a real minus sign (−0.050) and tabular figures.
+- Leave a missing value blank. Never show 0 for "no data".
+- No fold-outs. If something matters it is on the page; if not, it is on another page.
+
+## Shaded cells
+
+The signature of the site. Any table that compares a set of values uses them.
+
+- Shade runs from `well` to `heat-9`. Closer to the best is stronger. Shade each column on its own scale.
+- The best value sits in solid `ink` with `on-ink` text. In timing tables the best is `session-best` instead.
+- A driver with under half the season's starts is shown but never marked best.
+- The number is always printed, so shade is never the only signal.
+- Cells are 4 px apart with a 6.3 px radius (`radius-cell`). No lines between rows or columns.
+
+## Drivers
+
+- **Number pill** in every table, chart, map and list: team colour, car number, 25 by 17 px. White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
+- **Photo** only where a driver is the subject: Home podium and leader, the comparison header on Telemetry and Live, Profile, Head to head, the latest result, search. Never in a table row.
+- Photos sit on the team colour in a rounded square (radius 27% of size), at 32, 46, 64, 92 or 110 px.
+- Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
+- With no photo, use the number at photo size on the team colour.
+
+## Flags and emoji
+
+- **Country flags** are the SVG files in the site's `assets/flags`. Never flag emoji: Chrome on Windows shows letters instead. 18 by 14 px in lists, 14 by 10 above a round code, 30 by 22 in a title.
+- **Track flags** (green, yellow, red, safety car, virtual safety car, blue, white, chequered) are drawn swatches, always with the word beside them.
+- **Emoji** are allowed for these and nothing else: 🥇🥈🥉 podium, 🏆 title and wins, ☀️ ☁️ 🌧️ sky, 🌡️ air, 🛣️ track, 💨 wind, 💧 humidity. Never as a button or a page icon.
+
+## Comparing two laps
+
+- First lap `driver-a` blue, second `driver-b` red, on traces, maps, corner cells and bars alike, whatever the team. This keeps two teammates apart.
+- A third and fourth lap use `slower-pace` orange and `muted` grey.
+- One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
+
+## Before anything ships
+
+- Text is 4.5:1 or better in both themes.
+- Nothing is told by colour alone: add a number, a sign or a position.
+- Every control works by keyboard and shows a 2 px `driver-a` focus ring.
+- Checked at 1600, 1280 and 390 px wide, light and dark, with real data loaded and scrolled.
+- Before and after pictures for every change to the interface.
+
+## Corners
+
+- Every corner uses one of six names: `radius-pill` 5.4 px, `radius-cell` 6.3 px, `radius-control` 11 px, `radius-card` 18 px, `radius-panel` 22 px, `radius-full` for buttons, segmented controls and bars. Driver photos use 27% of their size.
+- Never type a radius by hand, and never go rounder than the scale. A big element uses `radius-card` or `radius-panel` however large it is.
+- Marks of 5 px or less (swatches, flags, sector strips) are the only exception.
+
+## Dark
+
+- Dark is black. The page is `ground` #000000, cards are #141414, and every surface above is a neutral grey with no blue in it.
+- Shaded cells step from near black to grey, and the best is white. Colour on a dark page is always data: a driver, a team, a tyre, a session best.
+
+## Keep separate things separate
+
+- Weather belongs to a lap. It sits in that lap's own panel, never in a row of comparison figures.
+- A page about two drivers shows only those two. All pairs of teammates have their own page.
+- Every point on a scatter chart is always drawn, on top. Its name sits beside it and never covers a point.

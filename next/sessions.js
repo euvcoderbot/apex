@@ -1,0 +1,54 @@
+// Which session a page shows, and what every session page works out from its laps.
+import '../lap-rules.js';
+import {finite, place, dataHex, plain} from './core.js';
+import {NotPublished} from './data.js';
+
+const rules = globalThis.ApexLapRules;
+export {rules};
+export const SHORT = {'Practice 1': 'FP1', 'Practice 2': 'FP2', 'Practice 3': 'FP3', Qualifying: 'Qualifying', Race: 'Race', Sprint: 'Sprint', 'Sprint Qualifying': 'Sprint quali', 'Sprint Shootout': 'Shootout'};
+const ALIAS = {q: 'Qualifying', r: 'Race', fp1: 'Practice 1', fp2: 'Practice 2', fp3: 'Practice 3', sq: 'Sprint Qualifying', s: 'Sprint'};
+const start = (event, name) => Date.parse(event.session_dates?.[name] || '') || 0;
+export const ordered = event => [...(event.sessions || [])].sort((a, b) => start(event, a) - start(event, b));
+const PREFERRED = ['Qualifying', 'Race', 'Sprint Qualifying', 'Sprint', 'Practice 3', 'Practice 2', 'Practice 1'];
+
+/** The round and session asked for, or the latest one that can be opened. */
+export async function pickSession({data, year, params}) {
+  const [races, tests] = await Promise.all([data.events(year), data.testing(year)]);
+  const all = [...tests, ...races], now = Date.now();
+  let event = all.find(e => e.round === Number(params.round)), open = event ? await data.availability(year, event) : null;
+  if (!event) {
+    const past = races.filter(e => Date.parse(e.session_dates?.[ordered(e)[0]] || e.date) < now).reverse();
+    for (const e of past) { const s = await data.availability(year, e); if (['Qualifying', 'Race'].some(n => s.has(n))) { event = e; open = s; break; } }
+    event ||= past[0] || races[0]; open ||= await data.availability(year, event);
+  }
+  if (!event) throw new NotPublished('No calendar');
+  const sessions = event.testing ? event.sessions : ordered(event);
+  const wanted = ALIAS[String(params.session || '').toLowerCase()] || params.session;
+  const name = sessions.includes(wanted) ? wanted : PREFERRED.find(n => sessions.includes(n) && open.has(n)) || (event.testing ? sessions.at(-1) : sessions.find(n => /quali/i.test(n)) || sessions[0]);
+  return {event, name, sessions, open, all};
+}
+/** The session's drivers, cleaned, in classification order, with each driver's bests. */
+export function readSession(raw) {
+  const drivers = (raw.drivers || []).map(d => {
+    const code = String(d.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4), laps = d.laps || [], timed = laps.filter(rules.timed);
+    const fastest = timed.reduce((a, b) => (!a || b.time < a.time ? b : a), null);
+    const sector = k => { const v = timed.map(l => l[k]).filter(x => finite(x) && x > 0); return v.length ? Math.min(...v) : null; };
+    const best = ['s1', 's2', 's3'].map(sector), trap = laps.map(l => l.speed_st).filter(finite);
+    const names = String(d.name || code).split(' '), family = names.slice(1).join(' ') || names[0];
+    return {code, number: d.number, name: names.map(nice).join(' '), family: nice(family), team: d.team, colour: dataHex(d.team_color), position: d.position, result: d.result, laps, timed, fastest, best,
+      ideal: best.every(finite) ? best.reduce((a, b) => a + b, 0) : null, trap: trap.length || d.trap ? Math.max(...trap, d.trap || 0) : null};
+  }).filter(d => d.code);
+  drivers.sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || (a.fastest?.time ?? 1e9) - (b.fastest?.time ?? 1e9));
+  const low = get => { const v = drivers.map(get).filter(finite); return v.length ? Math.min(...v) : null; };
+  const phases = [...new Set(drivers.flatMap(d => d.laps.map(l => l.phase)))].filter(Boolean).sort();
+  return {...raw, drivers, phases, record: low(d => d.fastest?.time), sectors: [0, 1, 2].map(i => low(d => d.best[i]))};
+}
+/** "Max VERSTAPPEN" to "Max Verstappen"; mixed-case names stay as they are. */
+const nice = word => word.split(/(\s|-)/).map(w => (w.length > 2 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)).join('');
+export const phaseBest = (driver, phase) => rules.bestTimed(driver.laps, phase);
+/** Laps within 7% of the driver's own best: the push laps every pace chart uses. */
+export const pushLaps = driver => driver.timed.filter(l => driver.fastest && l.time <= driver.fastest.time * 1.07);
+export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
+export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
+export const title = (event, flag) => `${flag(event, 30)}${event.testing ? event.name : place(event)}`;
+export const sameDriver = (a, b) => plain(a) === plain(b);

@@ -1,0 +1,210 @@
+// The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, lights, nothing, plain, dark, photo, picker} from './core.js';
+import * as data from './data.js';
+import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
+
+const BASE = '/apex/';
+const PAGES = {
+  home: () => import('./pages/home.js'), telemetry: () => import('./pages/telemetry.js'), laps: () => import('./pages/laps.js'), live: () => import('./pages/live.js'),
+  cars: () => import('./pages/cars.js'), season: () => import('./pages/season.js'), drivers: () => import('./pages/drivers.js'), tracks: () => import('./pages/tracks.js'),
+};
+export const NAV = [
+  ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
+  ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
+  ['season', 'Season', [['', 'Standings'], ['results', 'Results']]],
+  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
+  ['tracks', 'Tracks', [['', 'Circuit'], ['all', 'All circuits']]],
+];
+const NOW = new Date().getFullYear(), FIRST = 2018;
+const YEARS = Array.from({length: NOW - FIRST + 1}, (_, i) => NOW - i);
+
+// ---------- address
+/** Classic links keep working: each goes to the page that shows the same thing now. */
+function fromClassic(segments, q) {
+  const tab = segments[1] || '', p = Object.fromEntries(q);
+  if (segments[0] === 'session' || (!segments.length && q.has('round'))) return ['telemetry', '', p];
+  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'results', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', p.part === 'compare' ? 'all' : '', p]})[tab] || null;
+  if (segments[0] === 'cars') { const to = {straight: 'corners', braking: 'corners', pits: 'tyres', trend: 'pace', results: 'reliability'}[tab]; return to ? ['cars', to, p] : null; }
+  return null;
+}
+export function read() {
+  const q = new URLSearchParams(location.search), segments = location.pathname.replace(BASE, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const moved = fromClassic(segments, q);
+  let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)];
+  const entry = NAV.find(n => n[0] === page) || NAV[0]; page = entry[0];
+  if (!entry[2].some(([key]) => key === view)) view = '';
+  const year = Number(params.year);
+  return {page, view, params, year: YEARS.includes(year) ? year : remembered || NOW, moved: Boolean(moved)};
+}
+let remembered = 0;
+export function href(page, view = '', params = {}) {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false));
+  const text = q.toString().replace(/%2C/gi, ',');
+  return BASE + [page === 'home' ? '' : page, view].filter(Boolean).join('/') + (text ? '?' + text : '');
+}
+let visit = 0, leave = null;
+/** Changes part of the address and shows it. replace: a filter, not a new place. */
+export function go(change = {}, {replace = false, page, view, keep = true} = {}) {
+  const now = read(), params = {...(keep && !page ? now.params : {}), ...change};
+  if (Number(params.year) === NOW) delete params.year;
+  const next = href(page || now.page, view ?? (page ? '' : now.view), params);
+  if (next !== location.pathname + location.search) history[replace ? 'replaceState' : 'pushState']({}, '', next);
+  return show({quiet: replace});
+}
+
+// ---------- frame
+const yearParam = year => (year === NOW ? {} : {year});
+async function frame(at) {
+  const open = NAV.find(n => n[0] === at.page);
+  const link = ([page, label, views]) => {
+    const current = page === at.page, sub = current && views.length ? `<div class="sub">${views.map(([key, name]) => `<a href="${href(page, key, {...yearParam(at.year), ...(page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})})}"${key === at.view ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div>` : '';
+    return `<a href="${href(page, '', page === 'home' ? {} : yearParam(at.year))}"${current && !views.length ? ' aria-current="page"' : current ? ' class="open"' : ''}>${icon(page)}${label}</a>${sub}`;
+  };
+  const old = $('.rounds')?.scrollTop || 0;
+  $('#side').innerHTML = `<div class="brand">Apex Data<button class="round-btn" data-do="search" aria-label="Search">${icon('find', 14)}</button></div><nav aria-label="Main">${NAV.map(link).join('')}</nav>
+    <div class="year">${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}</div><div class="rounds" id="rounds"></div>
+    <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button><a href="${classicHref(at)}" data-native aria-label="Classic site" title="Classic site">${icon('back', 15)}</a></div>`;
+  $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${href(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
+  const season = await data.season(at.year).catch(() => null); if (!season || !$('#rounds')) return;
+  const page = ['laps', 'tracks'].includes(at.page) ? at.page : 'telemetry', shown = Number(at.params.round);
+  $('#rounds').innerHTML = season.rounds.map(r => {
+    const winner = r.race?.find(x => x.position === 1), d = winner && season.drivers[winner.driver];
+    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${d ? pill(d.number, teamHex(at.year, winner.team)) : `<time>${r.status === 'next' ? 'Next' : date(r.date)}</time>`}</a>`;
+  }).join('');
+  $('#rounds').scrollTop = old;
+  const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = on.offsetTop - 120;
+}
+/** The classic site, on the page nearest to this one. */
+function classicHref({page, view, params, year}) {
+  const q = keys => { const s = new URLSearchParams(Object.entries({year, ...Object.fromEntries(keys.filter(k => params[k]).map(k => [k, params[k]]))})); return '?' + s.toString().replace(/%2C/gi, ','); };
+  const to = {telemetry: 'session' + q(['round', 'session', 'laps']), laps: 'session' + q(['round', 'session', 'laps']), cars: 'cars' + ({corners: '/corners', tyres: '/tyres', starts: '/starts', reliability: '/results'}[view] || '') + q([]),
+    season: 'season/' + (view === 'results' ? 'results' : 'standings') + q([]), drivers: 'season/' + ({'head-to-head': 'h2h', teammates: 'h2h'}[view] || 'drivers') + q([]), tracks: 'season/tracks' + q([])}[page] || '';
+  return BASE + 'classic/' + to;
+}
+
+// ---------- pages
+export async function show({quiet = false, history: travelled = false} = {}) {
+  const mine = ++visit, at = read(); remembered = at.year;
+  if (at.moved) history.replaceState({}, '', href(at.page, at.view, at.params));
+  const main = $('#main');
+  void frame(at);
+  if (!quiet) { leave?.(); leave = null; }
+  const slow = setTimeout(() => { if (mine === visit && !quiet) main.innerHTML = lights('Loading ' + (NAV.find(n => n[0] === at.page)[2].find(([k]) => k === at.view)?.[1] || at.page).toLowerCase()); }, 300);
+  const focus = quiet ? document.activeElement : null, focusKey = focus && focusPath(focus);
+  try {
+    const [module] = await Promise.all([PAGES[at.page](), photosReady]);
+    resetCredits();
+    const page = await module.render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const p = $('.wait p', main); if (p && mine === visit) p.textContent = text; }});
+    if (mine !== visit) { page?.leave?.(); return; }
+    clearTimeout(slow); if (quiet) leave?.(); leave = page.leave || null;
+    document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
+    main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top"><h1>${page.heading || esc(page.title)}</h1>${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
+    page.mount?.(main.firstElementChild);
+    if (!quiet && !travelled) { scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
+    if (focusKey) $(focusKey, main)?.focus({preventScroll: true});
+  } catch (error) {
+    clearTimeout(slow); if (mine !== visit) return;
+    if (!(error instanceof data.NotPublished)) console.error(error);
+    const missing = error instanceof data.NotPublished;
+    main.innerHTML = `<section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? `<button class="btn" data-do="compute">Use this PC</button>` : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
+  }
+}
+const focusPath = el => (el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
+
+// ---------- dialogs
+const dialog = $('#dialog');
+export function openDialog(html, {wide = false, mount} = {}) {
+  dialog.className = wide ? 'wide' : ''; dialog.innerHTML = html;
+  if (!dialog.open) dialog.showModal();
+  mount?.(dialog);
+}
+export const closeDialog = () => dialog.open && dialog.close();
+dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+function settings() {
+  const text = {off: 'Published data only.', checking: 'Looking for this PC.', starting: 'Starting. Approve the browser’s prompt if one appears.', local: 'On. Anything not published is worked out on this PC.',
+    outdated: 'On, but its version differs from this site. Restart it from the latest checkout.', offline: 'No answer. Start it with the launcher or start-local.cmd, then try again.'}[compute.state];
+  openDialog(`<div class="settings"><h2>This PC</h2><p role="status">${text}</p><div class="row">${['local', 'outdated'].includes(compute.state) ? '<button class="btn" data-do="pc-off">Stop using this PC</button>' : `<button class="btn main" data-do="pc-on">Use this PC</button><a class="btn" href="apex-local://start" data-native data-do="pc-start">Start it</a>`}<button class="btn" data-do="close">Close</button></div></div>`);
+}
+window.addEventListener('apex-compute-state', event => {
+  const button = $('.foot [data-state]'); if (button) button.dataset.state = event.detail;
+  if (dialog.open && $('.settings', dialog)) settings();
+  if (event.detail === 'local' && ['telemetry', 'laps', 'live'].includes(read().page) && visit) void show();
+});
+
+// ---------- search
+async function search() {
+  const {year} = read(), season = await data.season(year).catch(() => null);
+  openDialog(`<div class="search"><label>${icon('find')}<input type="search" role="combobox" aria-expanded="true" aria-controls="found" aria-label="Driver, race or lap" placeholder="Driver, race or lap" autocomplete="off" spellcheck="false"></label><div class="results" id="found" role="listbox" aria-label="Results"></div></div>`, {mount: root => {
+    const input = $('input', root), list = $('.results', root); let at = 0;
+    const drivers = season ? Object.values(season.drivers) : [], rounds = season?.rounds || [];
+    const pages = NAV.flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => ({label: `${label}: ${name}`, href: href(page, key, yearParam(year)), icon: icon(page)})) : [{label, href: href(page), icon: icon(page)}]));
+    const draw = () => {
+      const words = plain(input.value).split(/\s+/).filter(Boolean);
+      const hit = text => words.every(w => plain(text).includes(w));
+      const some = (item, text) => words.some(w => plain(text).split(/[\s-]+/).some(part => part.startsWith(w)) && (item.used ||= []).push(w));
+      const ds = words.length ? drivers.map(d => ({d})).filter(x => some(x, `${d_(x.d)} ${x.d.number}`)) : [], rs = words.length ? rounds.map(r => ({r})).filter(x => some(x, `${x.r.name} ${x.r.locality} ${x.r.country} ${place(x.r)}`)) : [];
+      const covers = (...items) => words.every(w => items.some(i => i.used?.includes(w)) || /^(q|qualifying|race|lap|best|vs|and)$/.test(w));
+      const groups = [];
+      const both = ds.flatMap(x => rs.filter(y => y.r.status === 'done' && covers(x, y)).map(y => [x.d, y.r])).slice(0, 4);
+      const session = /\brace\b/.test(input.value.toLowerCase()) ? 'Race' : 'Qualifying';
+      if (both.length) groups.push(['Laps', both.map(([d, r]) => ({icon: photo({id: d.id, name: d.name, number: d.number, colour: teamHex(year, d.team)}, 28), label: d.family, note: `${place(r)}, ${session.toLowerCase()}, best lap`, href: href('telemetry', '', {...yearParam(year), round: r.round, session, laps: d.code})}))]);
+      if (ds.length >= 2 && covers(...ds)) groups.push(['Compare', [{icon: ds.slice(0, 2).map(x => pill(x.d.number, teamHex(year, x.d.team))).join(''), label: ds.slice(0, 2).map(x => x.d.family).join(' and '), note: 'Head to head', href: href('drivers', 'head-to-head', {...yearParam(year), a: ds[0].d.id, b: ds[1].d.id})}]]);
+      const only = ds.filter(x => covers(x)).slice(0, 5), races = rs.filter(x => covers(x)).slice(0, 5);
+      if (only.length) groups.push(['Drivers', only.map(({d}) => ({icon: photo({id: d.id, name: d.name, number: d.number, colour: teamHex(year, d.team)}, 28), label: d.name, note: season.teams[d.team]?.name, href: href('drivers', '', {...yearParam(year), driver: d.id})}))]);
+      if (races.length) groups.push(['Rounds', races.flatMap(({r}) => [{icon: flag(r, 22), label: place(r), note: `Round ${r.round}, ${date(r.date)}`, href: r.status === 'done' ? href('season', 'results', {...yearParam(year), round: r.round}) : href('tracks', '', {...yearParam(year), round: r.round})}])]);
+      const ps = pages.filter(p => !words.length || hit(p.label)).slice(0, words.length ? 5 : 8);
+      if (ps.length) groups.push(['Pages', ps]);
+      let i = 0;
+      list.innerHTML = groups.map(([name, items]) => `<h3>${name}</h3>${items.map(x => `<a role="option" id="hit${i}" href="${x.href}" aria-selected="${i++ === at}">${x.icon}<b>${esc(x.label)}</b><span class="mu">${esc(x.note || '')}</span></a>`).join('')}`).join('') || '<h3>No results</h3>';
+      input.setAttribute('aria-activedescendant', 'hit' + at);
+    };
+    const d_ = d => `${d.name} ${d.code}`;
+    input.addEventListener('input', () => { at = 0; draw(); });
+    input.addEventListener('keydown', event => {
+      const items = $$('[role=option]', list); if (!items.length) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[at]?.setAttribute('aria-selected', 'false'); at = (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[at].setAttribute('aria-selected', 'true'); items[at].scrollIntoView({block: 'nearest'}); input.setAttribute('aria-activedescendant', 'hit' + at); }
+      if (event.key === 'Enter') { event.preventDefault(); items[at]?.click(); }
+    });
+    draw(); input.focus();
+  }});
+}
+
+// ---------- events
+const ACTIONS = {
+  search: () => void search(), compute: settings, close: closeDialog, retry: () => location.reload(),
+  'pc-on': () => void useThisPC(), 'pc-off': stopUsingPC, 'pc-start': waitForLauncher,
+  theme: () => {
+    const next = dark() ? 'light' : 'dark'; document.documentElement.dataset.theme = next;
+    $('meta[name=theme-color]').content = next === 'dark' ? '#000000' : '#eff1f5';
+    try { localStorage.setItem('apex-next-theme', next); } catch { /* private window */ }
+    void show({quiet: true});
+  },
+  more: () => {
+    const at = read();
+    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><a href="${classicHref(at)}" data-native>${icon('back')}Classic site</a></nav>`);
+  },
+};
+document.addEventListener('click', event => {
+  const action = event.target.closest('[data-do]'); if (action && ACTIONS[action.dataset.do]) { ACTIONS[action.dataset.do](action); if (action.tagName !== 'A') return; }
+  const seg = event.target.closest('[data-seg] button');
+  if (seg) { seg.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name: seg.parentElement.dataset.seg, value: seg.dataset.value}})); return; }
+  const row = event.target.closest('[data-go]'), link = event.target.closest('a[href]') || (row && {getAttribute: () => row.dataset.go, dataset: {}, target: ''});
+  if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || link.target || 'native' in link.dataset) return;
+  const to = link.getAttribute('href');
+  if (to === '#main') { event.preventDefault(); $('#main').focus(); return; }
+  if (!to.startsWith(BASE) || to.startsWith(BASE + 'classic')) return;
+  event.preventDefault(); closeDialog();
+  if (to !== location.pathname + location.search) history.pushState({}, '', to);
+  void show();
+});
+document.addEventListener('change', event => {
+  const name = event.target.dataset?.pick; if (!name) return;
+  if (name === 'year') {
+    const at = read(), value = Number(event.target.value); remembered = value;
+    history.pushState({}, '', href(at.page, at.view, value === NOW ? {} : {year: value})); void show(); return;
+  }
+  event.target.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name, value: event.target.value}}));
+});
+addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); void search(); } });
+addEventListener('popstate', () => { closeDialog(); void show({history: true}); });
+void show();

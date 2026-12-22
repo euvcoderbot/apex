@@ -1,0 +1,65 @@
+# Motion
+
+Motion explains a change. If it does not help someone follow what changed, leave it out.
+
+## Durations and curves
+
+| Name | Time | Use |
+| --- | --- | --- |
+| instant | 0 ms | Every number, the chart cursor, live values |
+| quick | 100 ms | Press, and anything leaving |
+| fast | 150 ms | Hover, menus, readouts, page change |
+| base | 250 ms | Selection sliding, panels, rows changing place, theme |
+| slow | 400 ms | Sorting, changing a lap, bars on first view |
+| settle | 600 ms | The fade after a best lap, and nothing else |
+
+| Curve | Value | Use |
+| --- | --- | --- |
+| enter | `cubic-bezier(.2, 0, 0, 1)` | Arriving, moving |
+| exit | `cubic-bezier(.4, 0, 1, 1)` | Leaving |
+| linear | `linear` | Cars on the map, colour fades |
+
+## Rules
+
+1. **Numbers never animate.** No counting up, no fading, no rolling digits. F1 removed exactly this from its own live timing after people called it visual overload.
+2. **Only two things call for attention on Live:** a row changing place, and a session or personal best.
+3. **Things keep their identity.** A row, trace or point moves to its new place. It is never swapped for another one that looks the same.
+4. **Move one or two properties:** `transform` and `opacity`. Never width, height or top.
+5. **Nobody waits.** A second click takes over at once, from where things are.
+6. **Leaving is quicker than arriving.**
+7. **At most three highlights a second** across the page. If more arrive, show them without the fade.
+8. **Nothing loops** except the start lights while loading.
+
+## Each change
+
+| Change | What happens |
+| --- | --- |
+| Hover | Fill changes, 150 ms. No movement, no growing |
+| Press | Scale to 0.97, 100 ms |
+| Tab, filter or sidebar item | The selection slides, 250 ms |
+| Page or round | Content fades in and rises 6 px, 150 ms. Sidebar and header stay still |
+| Menu, search, lap picker | Scale from 0.96 and fade, from the button that opened it, 150 ms. Out in 100 ms |
+| Chart cursor | Follows the pointer exactly. Line, dots, readout and map point move together |
+| Change a driver or lap | The trace moves to its new shape, 400 ms. The other lap stays. If the scale changes, change it first, then the trace |
+| Zoom into a corner | Scale and traces move together, 400 ms |
+| Sort a table | Rows travel to their new places, 400 ms, all together |
+| Overtake | Two rows change places, 250 ms, the gaining car on top |
+| Best lap or sector | Cell turns full purple or green, then settles to its tint, 600 ms, once |
+| Cars on the map | Constant speed between updates |
+| New race control message | Slides in at the top, 250 ms |
+| Flag changes | Swatch and word change at once. No flashing |
+| First view of a bar chart | Bars grow from zero together, 400 ms. Later updates just change length, 250 ms |
+| Theme | Colours only, 250 ms |
+| Opening a session or going live | Five red lights come on one by one, then go out as the data appears |
+
+## Loading, old and missing data
+
+- Under 300 ms: show nothing. After that: start lights and the shape of the page.
+- Never show zeros while waiting.
+- Live shows its state in words and the time of the last update: Live, Paused, Reconnecting, Offline.
+- When updates stop, values fade to 55% and the notice appears. When they return, jump to the present. Never replay what was missed.
+- Live can always be paused.
+
+## Reduced motion
+
+With the system setting on, all of the above happen instantly. A best lap keeps its tint, a new position keeps its arrow. Nothing is lost.

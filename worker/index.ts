@@ -52,6 +52,10 @@ const worker = {
     const publish = dataWrite(url.pathname);
     if (publish) return acceptPublish(request, env, publish);
 
+    // The previous site, kept as an option at /apex/classic/.
+    if (/^\/apex\/classic(\/|$)/.test(url.pathname) && !/\.[a-z0-9]+$/i.test(url.pathname)) {
+      return env.ASSETS.fetch(new Request(new URL("/apex/classic/", request.url), request));
+    }
     // App paths such as /apex/cars/corners have no file of their own: serve
     // the one page, which reads its state from the path and query.
     if (url.pathname.startsWith("/apex/") && !/\.[a-z0-9]+$/i.test(url.pathname)) {

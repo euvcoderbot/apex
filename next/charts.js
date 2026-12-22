@@ -1,0 +1,162 @@
+// Charts, drawn as SVG strings with a shared keyboard and pointer reader (one tab stop per chart, arrows, Home, End, Escape).
+import {esc, fixed, range, finite, drawn, pillColours} from './core.js';
+import {niceTicks} from '../performance-format.js';
+
+const n1 = v => Number(v.toFixed(1));
+export const text = (x, y, value, {anchor = 'start', size = 10.5, weight = 400, fill = 'var(--muted)'} = {}) => `<text x="${n1(x)}" y="${n1(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(value)}</text>`;
+export const rect = (x, y, w, h, fill, r = h / 2, extra = '') => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(Math.max(.1, w))}" height="${n1(Math.max(.1, h))}" rx="${n1(Math.min(r, w / 2, h / 2))}" fill="${fill}" ${extra}/>`;
+export const path = (points, stroke, width = 2, extra = '') => `<path d="${line(points)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+/** Points to a path; a null breaks the line. */
+export function line(points) { let d = '', open = false; for (const p of points) { if (!p || !finite(p[1])) { open = false; continue; } d += `${open ? 'L' : 'M'}${n1(p[0])},${n1(p[1])}`; open = true; } return d; }
+const ticksOf = (lo, hi, count = 4) => (niceTicks(lo, hi, count) || []).filter(v => v >= lo - 1e-9 && v <= hi + 1e-9);
+
+const readers = new WeakMap();
+/**
+ * Puts a chart in an element, redrawn when its width changes. draw(width) returns {svg, stops: [{x, y, html, label}], w, h}.
+ * The nearest stop answers the pointer and the arrow keys; its label is what a screen reader hears.
+ */
+export function plot(element, label, draw) {
+  if (!element) return;
+  let chart = null, at = -1, width = 0;
+  element.classList.add('plot');
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
+  const say = document.createElement('span'); say.className = 'sr'; say.setAttribute('aria-live', 'polite');
+  const show = i => {
+    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop;
+    if (!stop) { say.textContent = ''; return; }
+    tip.innerHTML = stop.html; say.textContent = stop.label || tip.textContent;
+    const scale = element.clientWidth / chart.w, x = stop.x * scale;
+    tip.style.left = Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, x + 14 + tip.offsetWidth > element.clientWidth ? x - tip.offsetWidth - 14 : x + 14)) + 'px';
+    tip.style.top = Math.max(0, stop.y * scale - tip.offsetHeight / 2) + 'px';
+  };
+  const paint = () => {
+    const next = Math.floor(element.clientWidth);
+    if (!next || next === width) return;
+    width = next; chart = draw(width);
+    element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" aria-hidden="true">${chart.svg}</svg>`;
+    element.append(tip, say); tip.hidden = true;
+    const interactive = chart.stops?.length > 0;
+    element.tabIndex = interactive ? 0 : -1;
+    element.setAttribute('role', interactive ? 'application' : 'img');
+    element.setAttribute('aria-label', label + (interactive ? '. Arrow keys read the values.' : ''));
+  };
+  element.addEventListener('pointermove', event => {
+    if (!chart?.stops?.length) return;
+    const box = element.getBoundingClientRect(), k = chart.w / box.width, x = (event.clientX - box.left) * k, y = (event.clientY - box.top) * k;
+    let near = -1, distance = Infinity;
+    chart.stops.forEach((s, i) => { const d = chart.columns ? Math.abs(s.x - x) : Math.hypot(s.x - x, s.y - y); if (d < distance) { distance = d; near = i; } });
+    show(chart.columns || distance < 40 ? near : -1);
+  });
+  element.addEventListener('pointerleave', () => show(-1));
+  element.addEventListener('blur', () => show(-1));
+  element.addEventListener('keydown', event => {
+    const last = (chart?.stops?.length || 0) - 1, move = {ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at < 0 ? last : at - 1, ArrowUp: at < 0 ? last : at - 1, Home: 0, End: last}[event.key];
+    if (event.key === 'Escape') show(-1); else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
+  });
+  paint();
+  const watcher = new ResizeObserver(paint); watcher.observe(element); readers.set(element, watcher);
+}
+export const tipTable = (title, rows) => `<div class="mu">${esc(title)}</div><table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
+
+/** Name tags down the right edge, moved apart so none overlap, each joined to its line's end. */
+function endTags(tags, x, top, bottom) {
+  const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
+  for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
+  for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); return `<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}); }).join('');
+}
+/** Lines over rounds or laps. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+export function lines(series, labels, {height = 220, invert = false, lo, hi, format = v => fixed(v, 2), step, titles = labels, area = false, tags = true, dots = false} = {}) {
+  return w => {
+    const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
+    const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
+    const X = i => left + (count < 2 ? .5 : i / (count - 1)) * (w - left - right), Y = v => { const f = (v - min) / (max - min || 1); return top + (invert ? f : 1 - f) * (bottom - top); };
+    let svg = ticksOf(min, max).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
+    const every = step || Math.max(1, Math.ceil(count / ((w - left - right) / 38)));
+    labels.forEach((l, i) => { if (i % every === 0) svg += text(X(i), height - 5, l, {anchor: 'middle'}); });
+    const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
+    for (const s of ordered) {
+      const points = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)), colour = drawn(s.colour);
+      if (area && !s.quiet) svg += `<path d="${line(points)}L${n1(X(points.findLastIndex(Boolean)))},${bottom}L${n1(X(points.findIndex(Boolean)))},${bottom}Z" fill="${colour}" fill-opacity=".1"/>`;
+      svg += path(points, colour, s.quiet ? 1.2 : 2, `${s.quiet ? 'stroke-opacity=".3"' : ''} ${s.dash ? 'stroke-dasharray="5 4"' : ''}`);
+      points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; });
+    }
+    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), w - right + 10, top, bottom);
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (invert ? 1 : -1) * (a.values[i] - b.values[i]) * (invert ? 1 : 1)).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, format(s.values[i]), drawn(s.colour)]))} : null; }).filter(Boolean);
+    return {svg, w, h: height, stops, columns: true};
+  };
+}
+/** Columns. values: numbers or null; colour: one or a function (value, index). */
+export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value'} = {}) {
+  return w => {
+    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, bottom = height - 20, top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
+    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil(30 / step));
+    let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
+    values.forEach((v, i) => {
+      const x = left + i * step + step * .16, wide = step * .68;
+      if (finite(v)) { svg += rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); }
+      if (i % every === 0) svg += text(x + wide / 2, height - 4, labels[i], {anchor: 'middle'});
+    });
+    return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};
+  };
+}
+/**
+ * Points with names. Every point is always drawn at its exact place, on top of everything; its name tag sits beside it, never
+ * over any point, and a hairline joins them when the tag had to move further off.
+ */
+export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%'} = {}) {
+  return w => {
+    points = points.filter(p => finite(p.x) && finite(p.y)); if (!points.length) return {svg: '', w, h: height};
+    const left = 34, right = 14, top = 22, bottom = height - 38, mx = Math.max(...points.map(p => p.x)) * 1.12 || 1, my = Math.max(...points.map(p => p.y)) * 1.12 || 1;
+    const X = v => left + 8 + v / mx * (w - left - right - 8), Y = v => bottom - 8 - v / my * (bottom - top - 8);
+    let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
+    svg += text(w - right, height - 5, xLabel, {anchor: 'end', size: 11}) + text(left, 11, yLabel, {size: 11});
+    const spots = points.map(p => ({...p, px: X(p.x), py: Y(p.y)})), placed = [];
+    const wide = 32, tall = 17, dot = 5;
+    // A tag's place is free when it covers no dot (its own included) and no tag, and stays inside the plot.
+    const free = (cx, cy) => cx - wide / 2 > left - 2 && cx + wide / 2 < w - 2 && cy - tall / 2 > 14 && cy + tall / 2 < bottom + 4
+      && spots.every(s => Math.abs(s.px - cx) > wide / 2 + dot + 1 || Math.abs(s.py - cy) > tall / 2 + dot + 1) && placed.every(q => Math.abs(q[0] - cx) > wide + 2 || Math.abs(q[1] - cy) > tall + 2);
+    let tags = '', leaders = '';
+    // The most crowded points choose first.
+    const crowd = s => spots.reduce((n, q) => n + (Math.hypot(q.px - s.px, q.py - s.py) < 46 ? 1 : 0), 0);
+    for (const s of [...spots].sort((a, b) => crowd(b) - crowd(a))) {
+      let at = null;
+      for (let gap = 0; gap < 90 && !at; gap += 3) for (const angle of [0, 180, -90, 90, -35, 35, -145, 145, -65, 65, -115, 115]) {
+        const rad = angle * Math.PI / 180, cx = s.px + Math.cos(rad) * (wide / 2 + dot + 3 + gap), cy = s.py + Math.sin(rad) * (tall / 2 + dot + 3 + gap);
+        if (free(cx, cy)) { at = [cx, cy, gap]; break; }
+      }
+      if (!at) continue;
+      placed.push(at);
+      const [fill, ink] = pillColours(s.colour);
+      if (at[2] > 5) leaders += `<path d="M${n1(s.px)},${n1(s.py)}L${n1(at[0])},${n1(at[1])}" stroke="var(--muted)" stroke-opacity=".7"/>`;
+      tags += rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink});
+    }
+    const dots = spots.map(s => `<circle cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
+    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), format(s.x) + unit], [yLabel.replace(/, .*/, ''), format(s.y) + unit]])}))};
+  };
+}
+
+// ---------- track maps
+/** Turns and scales outline points to a box. rotation is the circuit's official map angle. */
+export function fitter(points, w, h, pad = 16, rotation = 0) {
+  const a = rotation * Math.PI / 180, turn = ([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const t = points.map(turn), xs = t.map(p => p[0]), ys = t.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((w - 2 * pad) / (x1 - x0 || 1), (h - 2 * pad) / (y1 - y0 || 1)), ox = (w - k * (x1 - x0)) / 2, oy = (h - k * (y1 - y0)) / 2;
+  return p => { const [x, y] = turn(p); return [ox + (x - x0) * k, h - oy - (y - y0) * k]; };
+}
+/** A lap drawn in pieces of one colour each. colours: one per segment between points. */
+export function colouredTrack(points, colours, width) {
+  let svg = path(points.concat([points[0]]), 'var(--track)', width + 5), start = 0;
+  for (let i = 1; i <= colours.length; i++) if (i === colours.length || colours[i] !== colours[start]) { svg += path(points.slice(start, i + 1), colours[start], width); start = i; }
+  return svg;
+}
+export function cornerTags(points, corners, centre) {
+  const placed = [];
+  return corners.map(c => {
+    const dx = c.x - centre[0], dy = c.y - centre[1], d = Math.hypot(dx, dy) || 1;
+    for (const r of [15, -15, 22, -22, 30]) { const x = c.x + dx / d * r, y = c.y + dy / d * r; if (placed.every(p => Math.hypot(p[0] - x, p[1] - y) > 13) && points.every((p, i) => i % 3 || Math.hypot(p[0] - x, p[1] - y) > 9)) { placed.push([x, y]); return text(x, y + 3.8, c.label, {anchor: 'middle', weight: 600}); } }
+    return '';
+  }).join('');
+}
+export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" width="100%" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
+export {range};

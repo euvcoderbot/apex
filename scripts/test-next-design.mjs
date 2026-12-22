@@ -1,0 +1,27 @@
+// The new site's design rules that a machine can check (docs/apex-design/README.md).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile, readdir} from 'node:fs/promises';
+
+const css = await readFile(new URL('../next/app.css', import.meta.url), 'utf8');
+const tokens = JSON.parse(await readFile(new URL('../docs/apex-design/tokens.json', import.meta.url), 'utf8'));
+const tooRound = text => [...text.matchAll(/border-radius:([^;}"'`]+)/g)].flatMap(([, value]) => [...value.matchAll(/(\d+(?:\.\d+)?)px/g)].map(m => Number(m[1]))).filter(px => px > 5);
+
+test('every corner uses the scale, and the scale matches the design system', () => {
+  assert.deepEqual(tooRound(css), []);
+  for (const {name, value} of tokens.radius.tokens) {
+    if (name === 'radius-full') continue;
+    assert.ok(css.includes(`--${name.replace('radius-', 'r-')}:${value}`), `${name} is ${value} in the design system`);
+  }
+});
+test('pages do not set their own corners', async () => {
+  const folder = new URL('../next/pages/', import.meta.url);
+  for (const file of await readdir(folder)) assert.deepEqual(tooRound(await readFile(new URL(file, folder), 'utf8')), [], file);
+});
+test('dark surfaces and shaded cells are neutral', () => {
+  const dark = css.slice(css.indexOf(':root[data-theme=dark]'), css.indexOf('*{box-sizing'));
+  for (const name of ['ground', 'card', 'well', 'chip', 'track', 'line', 'on', 'muted', 'h1', 'h5', 'h9']) {
+    const hex = dark.match(new RegExp(`--${name}:#([0-9a-f]{3,6})`))[1], part = hex.length === 3 ? [...hex] : hex.match(/../g);
+    assert.ok(part[0] === part[1] && part[1] === part[2], `--${name} is #${hex}`);
+  }
+});

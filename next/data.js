@@ -1,0 +1,195 @@
+// Data access. Published files are read first (the same files and version checks as the classic site); anything that is not
+// published is asked of this PC's compute service once the person has switched it on.
+const json = async response => {
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+};
+const files = new Map();
+const INDEX_LIFE = 60000;
+/** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
+function file(path, {index = false} = {}) {
+  const held = files.get(path);
+  if (held && (!index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
+  const promise = fetch('assets/data/' + path, {cache: 'no-cache'}).then(r => (r.ok ? json(r) : null));
+  promise.catch(() => files.delete(path));
+  files.set(path, {promise, at: Date.now()});
+  if (files.size > 160) files.delete(files.keys().next().value);
+  return promise;
+}
+const index = folder => file(folder + '/index.json', {index: true}).catch(() => null);
+const compatible = (family, revision) => {
+  const expected = {sourceRevision: window.APEX_SOURCE_VERSION, backendRevision: window.APEX_BACKEND_VERSION, measurementRevision: window.APEX_MEASUREMENT_VERSION}[family];
+  return Boolean(revision) && (revision === expected || (window.APEX_SNAPSHOT_COMPATIBILITY?.[family] || []).includes(revision));
+};
+const RENDERED = /^\/api\/(performance(\/(trace-batch|pits|sprint))?|session)$/;
+const GZIP_NAME = /^[a-f0-9]{24}\.json\.gz$/;
+
+function keyOf(url) {
+  const query = new URLSearchParams(url.search);
+  for (const key of ['fresh', 'refresh', '_t', 't']) query.delete(key);
+  if (url.pathname === '/api/session') for (const key of ['status', 'data_schema']) query.delete(key);
+  query.sort();
+  return url.pathname + '?' + query;
+}
+
+async function published(path) {
+  const url = new URL(path, 'http://local'), key = keyOf(url), year = Number(url.searchParams.get('year'));
+  if (url.pathname.startsWith('/api/season')) {
+    const entry = (await index('season'))?.entries?.[url.pathname + '?year=' + year];
+    const name = typeof entry === 'string' ? entry : entry?.file;
+    return name ? file('season/' + name) : null;
+  }
+  const captures = await index('local-captures');
+  const family = /^\/api\/(events|session)$/.test(url.pathname) ? 'sourceRevision' : /-corners$/.test(url.pathname) ? 'measurementRevision' : 'backendRevision';
+  const capture = captures?.entries?.[key];
+  if (capture && GZIP_NAME.test(capture.file || '') && compatible(family, capture[family] || captures[family])) return file('local-captures/' + capture.file);
+  if (RENDERED.test(url.pathname)) {
+    const rendered = await index('prerendered');
+    const revision = url.pathname === '/api/session' ? rendered?.sourceRevision : rendered?.revision;
+    const name = rendered?.entries?.[key];
+    if (name && compatible(url.pathname === '/api/session' ? 'sourceRevision' : 'backendRevision', revision)) return file('prerendered/' + name);
+  }
+  if (url.pathname === '/api/events' && year >= 2014) return file(`events/${year}.json`);
+  if (url.pathname === '/api/session') {
+    const name = (await index('sessions'))?.[`${year}:${url.searchParams.get('gp')}:${url.searchParams.get('session')}`];
+    if (name) return file('sessions/' + name);
+  }
+  return null;
+}
+
+export class NotPublished extends Error {}
+const pending = new Map();
+export function api(path) {
+  if (!pending.has(path)) {
+    const request = (async () => {
+      const saved = await published(path).catch(() => null);
+      if (saved && saved.availability !== 'unavailable') return saved;
+      await window.apexComputeReady;
+      const origin = window.APEX_COMPUTE_ORIGIN;
+      if (!origin) throw new NotPublished('Not published yet');
+      const batch = path.length > 12000;
+      const response = await fetch(origin + '/api/data' + (batch ? '' : '?' + new URLSearchParams({path})), batch
+        ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path})} : {signal: AbortSignal.timeout(180000)});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `Data unavailable (${response.status})`);
+      return data;
+    })();
+    pending.set(path, request);
+    request.catch(() => pending.delete(path));
+    if (pending.size > 200) pending.delete(pending.keys().next().value);
+  }
+  return pending.get(path);
+}
+const query = values => new URLSearchParams(Object.entries(values).filter(([, v]) => v !== undefined && v !== null)).toString();
+
+export const season = year => api('/api/season?year=' + year);
+export const upgrades = year => api('/api/season/upgrades?year=' + year);
+export const powerUnits = year => api('/api/season/power-units?year=' + year);
+export const events = async year => (await api('/api/events?year=' + year)).filter(event => !event.testing);
+export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
+export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
+export const startRecords = async () => (await file('start-execution.json'))?.races || [];
+export const performance = (year, gp, session) => api('/api/performance?' + query({year, gp, session}));
+export const sprintResult = (year, gp, round) => api('/api/performance/sprint?' + query({year, gp, session: 'S', round}));
+export const pits = (year, gp) => api('/api/performance/pits?' + query({year, gp, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3');
+export const publishedOnly = path => published(path).catch(() => null);
+
+const SHORT = {'Qualifying': 'Q', 'Race': 'R'};
+const TEST = /^Day \d+$/;
+/** Pre-season tests, listed beside the race weekends. */
+export async function testing(year) {
+  if (year < 2018 || year > 2026) return [];
+  return (await file('testing/index.json').catch(() => null))?.[year] || [];
+}
+async function testFile(name) {
+  const renamed = (await file('testing/index.json'))?.files?.[name];
+  return file(renamed ? 'local-telemetry/' + renamed : `testing/${encodeURIComponent(name)}.json.gz`);
+}
+export async function session(year, event, name) {
+  if (event.testing) {
+    const pack = event.packs?.[name];
+    if (!pack) throw new NotPublished('Not recorded');
+    return testFile(pack);
+  }
+  const path = code => '/api/session?' + query({year, gp: event.name, session: code, round: event.round}), code = SHORT[name];
+  if (!code) return api(path(name));
+  // Qualifying and race laps are published twice: the long name has the full lap list, the short one the qualifying parts,
+  // corner positions and speed traps. Matching laps are joined; neither file's times are changed.
+  const [full, extra, result, review] = await Promise.all([published(path(name)).catch(() => null), published(path(code)).catch(() => null),
+    published('/api/performance?' + query({year, gp: event.name, session: code})).catch(() => null), code === 'R' ? file('../../tyre-review.json').catch(() => null) : null]);
+  if (!full && !extra) return api(path(name));
+  const session = structuredClone(full || extra), other = full && extra ? new Map(extra.drivers.map(d => [d.code, new Map(d.laps.map(l => [l.lap, l]))])) : null;
+  const traps = new Map();
+  for (const team of result?.teams || []) {
+    for (const lap of [...(team.laps || []), ...(team.telemetry_candidates || [])]) if (lap.speed_st) traps.set(lap.driver + ':' + lap.lap, lap.speed_st);
+    for (const d of team.race_speed_drivers || []) if (d.race_speed_trap_max) traps.set(d.driver, d.race_speed_trap_max);
+  }
+  for (const d of session.drivers) {
+    d.trap = traps.get(d.code);
+    for (const lap of d.laps) {
+      const twin = other?.get(d.code)?.get(lap.lap);
+      if (twin && (twin.time === lap.time || Math.abs(twin.time - lap.time) < .01)) { lap.phase ||= twin.phase; for (const key of ['speed_st', 'track_status', 'accurate', 'lap_start_seconds', 'lap_end_seconds', 'date_start', 'neutralised']) lap[key] ??= twin[key]; }
+      lap.speed_st ??= traps.get(d.code + ':' + lap.lap);
+    }
+  }
+  if (!session.corners?.length && extra?.corners?.length) session.corners = extra.corners;
+  session.compounds ||= extra?.compounds;
+  const checked = review?.[`${year} ${event.name}`];
+  if (checked) session.drivers = reviewedTyres(session.drivers, checked);
+  return session;
+}
+/** Tyre sets corrected by the season's review (a few early races only). */
+const reviewedTyres = (drivers, review) => drivers.map(driver => {
+  const sets = review[driver.code]?.sets; if (!sets) return driver;
+  return {...driver, laps: driver.laps.map(lap => {
+    const i = sets.findLastIndex(([first]) => first <= lap.lap); if (i < 0) return lap;
+    const [first, compound, age] = sets[i];
+    return {...lap, stint: i + 1, compound, tyre_life: age === null ? null : age + lap.lap - first};
+  })};
+});
+/** Which of a weekend's sessions are published (so a menu can mark the ones that need this PC). */
+export async function availability(year, event) {
+  const lists = await Promise.all([index('local-captures'), index('prerendered'), index('sessions')]);
+  const keys = [...Object.keys(lists[0]?.entries || {}), ...Object.keys(lists[1]?.entries || {})];
+  const open = new Set(Object.keys(lists[2] || {}).filter(k => k.startsWith(`${year}:${event.name}:`)).map(k => k.split(':')[2]));
+  for (const key of keys) {
+    if (!key.startsWith('/api/session?')) continue;
+    const q = new URLSearchParams(key.slice(13));
+    if (q.get('gp') === event.name && Number(q.get('year')) === year) open.add({Q: 'Qualifying', R: 'Race'}[q.get('session')] || q.get('session'));
+  }
+  return open;
+}
+
+/** One lap's raw samples: {samples, corners, source}. */
+export async function telemetry({year, event, sessionName, data, driver, lap}) {
+  if (event.testing || TEST.test(sessionName)) {
+    const name = data.traces?.[driver.code], recorded = name && (await testFile(name))?.[lap.lap];
+    if (!recorded) throw new NotPublished('No telemetry for this lap');
+    const [start, rows] = recorded;
+    let distance = 0;
+    return {source: 'FastF1', corners: data.corners, samples: rows.map(([ms, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y], i) => {
+      if (i) distance += Speed * (ms - rows[i - 1][0]) / 3600;
+      return {ElapsedSeconds: ms / 1000, Timestamp: (start + ms) / 1000, Distance: distance, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y};
+    })};
+  }
+  const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key;
+  for (const folder of ['local-telemetry', 'telemetry']) {
+    const list = await index(folder), name = list?.entries?.[identity];
+    if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
+    const pack = await file(`${folder}/${name}`).catch(() => null), found = pack?.laps?.[lap.lap];
+    if (!found?.samples?.length || (key && pack.sessionKey && String(pack.sessionKey) !== String(key))) continue;
+    if (lap.time > 0 && Math.abs(found.samples.at(-1).ElapsedSeconds - lap.time) > .005) continue;
+    return structuredClone(found);
+  }
+  await window.apexComputeReady;
+  const origin = window.APEX_COMPUTE_ORIGIN;
+  if (!origin) throw new NotPublished('No telemetry published for this lap');
+  const next = driver.laps.find(item => item.lap === lap.lap + 1);
+  const path = '/api/telemetry?' + query({year, gp: event.name, session: sessionName, round: event.round, driver: driver.code, lap: lap.lap, alignment: 3,
+    driver_number: driver.number || undefined, session_key: key || undefined, lap_start_seconds: lap.lap_start_seconds, lap_end_seconds: lap.lap_end_seconds,
+    lap_time: lap.time || undefined, ...(key && lap.date_start && lap.time ? {lap_start: lap.date_start, next_start: next?.date_start} : {}), ...(lap.out_lap ? {pit_out: 'true'} : {})});
+  return api(path).then(structuredClone);
+}

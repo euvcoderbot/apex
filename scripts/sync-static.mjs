@@ -109,11 +109,19 @@ for(const [file] of [...UI_STYLES,...LOCAL_STYLES])browserHash.update(file).upda
 browserHash.update(JSON.stringify(snapshotPolicy({sourceRevision:rawRevision,backendRevision,measurementRevision})));
 browserHash.update(await readFile(resolve(root,'lib/ui-style-build.mjs')));
 // React views (src/): one esbuild bundle next to the page.
-const {build}=await import('esbuild');
+const {build,transform:esbuildTransform}=await import('esbuild');
+const transformStyles=async css=>process.env.APEX_NO_MINIFY?css:(await esbuildTransform(css,{loader:'css',minify:true,logLevel:'warning'})).code;
 const islands=await build({entryPoints:[resolve(root,'src/islands.tsx')],bundle:true,format:'esm',target:'es2022',
   jsx:'automatic',minify:true,write:false,legalComments:'none',define:{'process.env.NODE_ENV':'"production"'},logLevel:'warning'});
 const islandsCode=islands.outputFiles[0].contents;
 browserHash.update(islandsCode);
+// The site itself (next/): one entry and a chunk per page. Its files are content-hashed, except the entry and stylesheet,
+// which carry the release revision.
+const site=await build({entryPoints:{next:resolve(root,'next/app.js')},bundle:true,format:'esm',splitting:true,target:'es2022',
+  minify:!process.env.APEX_NO_MINIFY,write:false,legalComments:'none',outdir:resolve(root,'.next-site'),chunkNames:'next/[name]-[hash]',logLevel:'warning'});
+const siteStyles=await transformStyles(await readFile(resolve(root,'next/app.css'),'utf8'));
+for(const file of site.outputFiles)browserHash.update(file.contents);
+browserHash.update(siteStyles).update(await readFile(resolve(root,'next/index.html')));
 const browserRevision=browserHash.digest('hex').slice(0,20);
 
 await rm(destination, { recursive: true, force: true });
@@ -134,6 +142,23 @@ for(const file of [...staticFiles.filter(file=>file.endsWith('.js')),'react-isla
 for(const filename of ['index.html','ui-catalog.html','telemetry-frame.html']){
   const page=await readFile(resolve(destination,filename),'utf8');
   await writeFile(resolve(destination,filename),page.replace(/((?:src|href)="[^"/:?]+\.(?:js|css))(?:\?[^" ]*)?("[^>]*>)/g,`$1?v=${browserRevision}$2`));
+}
+// The previous site stays available, unchanged, at /apex/classic/. Its files keep their places beside the new site's; only
+// its page moves, its own addresses gain /classic/, and a small link leads back to the main site.
+{
+  const versioned=await readFile(resolve(destination,'index.html'),'utf8');
+  const back='<a href="/apex/" title="New site" aria-label="New site" style="position:fixed;z-index:9999;right:14px;bottom:14px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#111;color:#fff;box-shadow:0 0 0 1px #ffffff2e,0 6px 18px #0006"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l3.500 3.500L10 10M13.500 6.500h-7a4 4 0 0 0 0 7.500H9"/></svg></a>';
+  const classic=versioned.replace(/<link rel="canonical"[^>]*>/,'<link rel="canonical" href="https://f1apexdata.eufrandota14.chatgpt.site/apex/">')
+    .replace('content="index, follow"','content="noindex"').replace('</body>',back+'</body>');
+  if(!classic.includes(back))throw new Error('The classic page has no </body> to place its link before');
+  await mkdir(resolve(destination,'classic'),{recursive:true});
+  await writeFile(resolve(destination,'classic/index.html'),classic);
+  const address=await readFile(resolve(destination,'url-state.js'),'utf8'),moved=address.replace("? '/apex/' : location.pathname","? '/apex/classic/' : location.pathname");
+  if(moved===address)throw new Error('url-state.js no longer states its root path the expected way');
+  await writeFile(resolve(destination,'url-state.js'),moved);
+  await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
+  await writeFile(resolve(destination,'next.css'),siteStyles);
+  for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.next-site').length+1);await mkdir(dirname(resolve(destination,name)),{recursive:true});await writeFile(resolve(destination,name),file.contents);}
 }
 // One compiled sheet: explicit ownership replaces accidental specificity wars.
 const ui=await buildUiStyles(file=>readFile(resolve(root,file),'utf8'));

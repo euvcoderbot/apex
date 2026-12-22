@@ -1,0 +1,23 @@
+// What the season file holds, with names, colours and the lookups every season page shares.
+import {teamHex, finite, driverCell, teamCell, cell, heatStep, roundHead} from './core.js';
+
+export async function loadSeason({data, year}) {
+  const s = await data.season(year), done = s.rounds.filter(r => r.status === 'done' || r.race?.length), standings = s.standings.drivers.at(-1)?.table || [], constructors = s.standings.teams.at(-1)?.table || [];
+  const teamAt = (id, round) => round?.race?.find(x => x.driver === id)?.team || s.drivers[id]?.team;
+  const driver = id => { const d = s.drivers[id] || {id, code: String(id).slice(0, 3).toUpperCase(), number: '', family: id, name: id}; return {...d, colour: teamHex(year, d.team), teamName: s.teams[d.team]?.name || ''}; };
+  const team = id => ({id, name: s.teams[id]?.name || id, colour: teamHex(year, id)});
+  const results = new Map();
+  for (const id of Object.keys(s.drivers)) results.set(id, new Map());
+  for (const r of done) for (const x of r.race || []) { if (!results.has(x.driver)) results.set(x.driver, new Map()); results.get(x.driver).set(r.round, x); }
+  return {...s, year, done, table: standings, constructors, driver, team, teamAt, results, stats: s.driver_stats || {}, cell: id => { const d = driver(id); return driverCell(d.number, d.colour, d.family); }, code: id => { const d = driver(id); return driverCell(d.number, d.colour, d.code); }, teamCell: id => { const t = team(id); return teamCell(t.name, t.colour); }, heads: done.map(roundHead)};
+}
+/** A race result as F1 writes it: a place, or R, W, D, E, N for one without. */
+export const finishText = x => (!x ? '' : /^\d+$/.test(x.position_text) ? x.position_text : ({R: 'R', W: 'W', D: 'D', E: 'E', F: 'Q', N: 'N'})[x.position_text] || String(x.position_text || '').slice(0, 2));
+export function placeCell(text, field = 20) {
+  if (!text) return ''; const n = Number(text);
+  if (!finite(n) || !n) return cell(text, text === 'W' ? 'n' : 'r');
+  if (n === 1) return cell(1, 'k'); const step = heatStep(n, 1, Math.max(15, field * .75)); return cell(n, step ? 'h' + step : '');
+}
+export const pointsBy = (row, sprint) => (row?.points || 0) + (sprint?.points || 0);
+export const sprintOf = (round, id) => round.sprint?.find(x => x.driver === id);
+export const winner = round => round.race?.find(x => x.position === 1);

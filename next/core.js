@@ -1,0 +1,142 @@
+// Shared helpers: formats, colours, small HTML parts and tables. No page state beyond the theme.
+import {TEAM_HEX, TEAM_HEX_BY_YEAR} from './team-colours.js';
+import {grandPrixCountryCode} from '../performance-identity.js';
+import {finite} from '../performance-format.js';
+
+export {finite};
+export const $ = (selector, root = document) => root.querySelector(selector);
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+export const range = n => Array.from({length: n}, (_, i) => i);
+export const best = (rows, get, high = false) => { const v = rows.map(get).filter(finite); return v.length ? Math[high ? 'max' : 'min'](...v) : null; };
+export const sum = values => values.reduce((a, b) => a + b, 0);
+export const fixed = (value, digits = 3) => (finite(value) ? (Math.abs(value) < .5 * 10 ** -digits ? 0 : value).toFixed(digits).replace('-', '−') : '');
+export const signed = (value, digits = 3) => (finite(value) ? (value >= .5 * 10 ** -digits ? '+' : '') + fixed(value, digits) : '');
+export const clock = (seconds, digits = 3) => {
+  if (!finite(seconds)) return '';
+  const units = Math.round(Math.abs(seconds) * 10 ** digits), scale = 10 ** digits, minutes = Math.floor(units / scale / 60);
+  const rest = ((units - minutes * 60 * scale) / scale).toFixed(digits);
+  return (seconds < 0 ? '−' : '') + (minutes ? minutes + ':' + rest.padStart(digits ? digits + 3 : 2, '0') : rest);
+};
+export const lapTime = clock;
+const day = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short'});
+const weekday = new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+export const date = value => { const d = new Date(value); return Number.isFinite(+d) ? day.format(d) : ''; };
+export const dateTime = value => { const d = new Date(value); return Number.isFinite(+d) ? weekday.format(d) : ''; };
+
+// ---------- colour
+const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const luminance = hex => { const [r, g, b] = channels(hex).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+export const mix = (a, b, k) => '#' + channels(a).map((v, i) => Math.round(v + (channels(b)[i] - v) * k).toString(16).padStart(2, '0')).join('');
+export const dark = () => document.documentElement.dataset.theme === 'dark';
+const validHex = hex => (/^#?[0-9a-f]{6}$/i.test(hex || '') ? '#' + String(hex).replace('#', '').toLowerCase() : '#8b8b93');
+const pillMemo = new Map();
+/** A pill's fill and its text colour, at 4.5:1 or better: the fill is darkened a little where neither black nor white reaches it. */
+export function pillColours(hex) {
+  if (String(hex).startsWith('var(')) return [hex, 'var(--card)'];
+  hex = validHex(hex);
+  if (!pillMemo.has(hex)) {
+    let fill = hex;
+    while (contrast('#ffffff', fill) > 3.2 && contrast('#ffffff', fill) < 4.55 && contrast('#0b0d10', fill) < 6) fill = mix(fill, '#000000', .02);
+    pillMemo.set(hex, [fill, contrast('#ffffff', fill) >= 4.5 ? '#ffffff' : '#0b0d10']);
+  }
+  return pillMemo.get(hex);
+}
+/** The colour a line, bar or dot uses on a card: the team's own, moved until it can be seen on this theme. */
+export function drawn(hex) {
+  if (String(hex).startsWith('var(')) return hex;
+  hex = validHex(hex);
+  const ground = dark() ? '#141414' : '#ffffff', toward = dark() ? '#ffffff' : '#000000';
+  for (let i = 0; i < 40 && contrast(hex, ground) < (dark() ? 3 : 1.7); i++) hex = mix(hex, toward, .04);
+  return hex;
+}
+export const teamHex = (year, id) => TEAM_HEX_BY_YEAR[year]?.[id] || TEAM_HEX[id] || '#8b8b93';
+export const dataHex = value => window.apexTeamColour?.(validHex(value)) || validHex(value);
+
+// ---------- parts
+export const icon = (name, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+const ICONS = {
+  home: 'M2.5 7.5 8 2.8l5.5 4.7V13a.6.6 0 0 1-.6.6H9.8V10H6.2v3.6H3.1a.6.6 0 0 1-.6-.6z', telemetry: 'M1.5 10h2.2L6 4l3.4 9L11.600 8h2.900', laps: 'M3 3h10M3 6.500h10M3 10h6M3 13.500h4',
+  live: 'M8 8h.01M4.600 11.400a4.800 4.800 0 0 1 0-6.800M11.400 4.600a4.800 4.800 0 0 1 0 6.800M2.500 13.500a7.800 7.800 0 0 1 0-11M13.500 2.500a7.800 7.800 0 0 1 0 11', cars: 'M3 13.500V8M8 13.500v-11M13 13.500V6',
+  season: 'M5 2.500h6V7a3 3 0 0 1-6 0zM5 4H2.500c0 2.200 1 3.300 2.700 3.500M11 4h2.500c0 2.200-1 3.300-2.700 3.500M8 10v3.500M5.500 13.500h5', drivers: 'M8 8a2.800 2.800 0 1 0 0-5.600A2.800 2.800 0 0 0 8 8zM2.800 13.800c.5-2.700 2.500-4 5.200-4s4.700 1.300 5.200 4',
+  tracks: 'M4.500 13.500C1 13.500 2 9 4.500 9H11c3.500 0 3-6 0-6-2.500 0-2 3-4.500 3S4 3 6 2.500', find: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.400-3.400', theme: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 2v12M8 5.500l4.600-1M8 9l6-1M8 12.500l4-1.200',
+  plus: 'M8 3v10M3 8h10', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
+};
+export const pill = (number, colour) => { const [fill, text] = pillColours(colour); return `<span class="pill" style="background:${fill};color:${text}">${esc(number)}</span>`; };
+// The 2026 Bahrain Grand Prix ran at Sepang: the flag follows the place, not the race's name.
+const flagCode = event => (typeof event === 'string' ? event : /Kuala Lumpur|Sepang/.test(event.location || event.locality || '') ? 'my' : grandPrixCountryCode(event) || '').toLowerCase();
+export const flag = (event, size = 18) => { const code = flagCode(event); return /^[a-z]{2}$/.test(code) ? `<img class="flag" src="assets/flags/${code}.svg" alt="" width="${size}" height="${Math.round(size * .75)}">` : ''; };
+const SHORT_NAMES = {'70th anniversary': 'ANN', 'abu dhabi': 'ABU', australian: 'AUS', austrian: 'AUT', azerbaijan: 'AZE', bahrain: 'BHR', barcelona: 'BAR', belgian: 'BEL', brazilian: 'BRA', british: 'GBR', canadian: 'CAN', chinese: 'CHN', dutch: 'NED', eifel: 'EIF', 'emilia romagna': 'EMI', french: 'FRA', german: 'GER', hungarian: 'HUN', italian: 'ITA', japanese: 'JPN', 'las vegas': 'LVG', mexic: 'MEX', miami: 'MIA', monaco: 'MON', portuguese: 'POR', qatar: 'QAT', russian: 'RUS', sakhir: 'SKH', 'saudi arabian': 'KSA', singapore: 'SIN', 'sao paulo': 'BRA', spanish: 'ESP', styrian: 'STY', turkish: 'TUR', tuscan: 'TUS', 'united states': 'USA'};
+export const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const roundCode = event => { const name = plain(event.name); return Object.entries(SHORT_NAMES).find(([key]) => name.includes(key))?.[1] || name.slice(0, 3).toUpperCase(); };
+const PLACES = {'Marina Bay': 'Singapore', 'Miami Gardens': 'Miami', 'Yas Island': 'Abu Dhabi', 'Yas Marina': 'Abu Dhabi', 'Spa-Francorchamps': 'Spa', 'Montréal': 'Montreal', 'Monte-Carlo': 'Monte Carlo', Sakhir: 'Sakhir'};
+export const place = event => { const name = event.locality || event.location || event.name; return PLACES[name] || name; };
+export const TEAM_NAMES = {'Red Bull Racing': 'Red Bull', 'Haas F1 Team': 'Haas'};
+export const teamShort = name => TEAM_NAMES[name] || name;
+export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
+export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
+export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;
+export const EMPTY = Symbol('empty');
+
+// ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)
+let photoList = null;
+export const photosReady = fetch('assets/drivers/credits.json').then(r => (r.ok ? r.json() : {})).then(data => { photoList = data.photos || {}; }).catch(() => { photoList = {}; });
+export function photoId(id, name) {
+  if (photoList?.[id]) return id;
+  const wanted = plain(name).replace(/[^a-z]+/g, ' ').trim();
+  if (!wanted || !photoList) return null;
+  const all = Object.entries(photoList), family = wanted.split(' ').at(-1);
+  return (all.find(([, p]) => plain(p.name) === wanted) || all.find(([, p]) => plain(p.name).split(' ').at(-1) === family))?.[0] || null;
+}
+const shown = new Set();
+export function photo({id, name, colour, number}, size = 56) {
+  const key = photoId(id, name), [fill, text] = pillColours(colour);
+  const box = `width:${size}px;height:${size}px;border-radius:${Math.round(size * .27)}px;background:${fill};color:${text};font-size:${Math.round(size * .36)}px`;
+  if (!key) return `<span class="photo" style="${box}">${esc(number)}</span>`;
+  shown.add(key);
+  return `<span class="photo" style="${box}"><img src="assets/drivers/${encodeURIComponent(key)}.webp" alt="${esc(name)}" width="${size}" height="${size}"></span>`;
+}
+export const resetCredits = () => shown.clear();
+export const credits = () => (shown.size ? `<p class="credits">Photos: ${[...shown].map(id => { const p = photoList[id]; return `<a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.name.split(' ').at(-1))}</a> by ${esc(p.author)}, <a href="${esc(p.licence_url)}" target="_blank" rel="noopener">${esc(p.licence)}</a>`; }).join('; ')}. Cropped, background removed.</p>` : '');
+
+// ---------- cards, controls, tables
+export const card = (title, body, {right = '', cls = '', style = '', id = ''} = {}) => `<section class="card ${cls}"${style ? ` style="${style}"` : ''}${id ? ` id="${id}"` : ''}>${title || right ? `<header><h2>${title}</h2>${right}</header>` : ''}<div class="body">${body}</div></section>`;
+/** items: [[value, label], …]. A change fires a bubbling 'choose' event with {name, value}. */
+export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
+export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${items.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('down', 14)}</label>`;
+export const legend = items => `<div class="legend">${items.map(([name, colour]) => `<span><i style="background:${colour}"></i>${esc(name)}</span>`).join('')}</div>`;
+export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value || '<span class="mu">None</span>'}${note ? ` <small>${esc(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+/** How dark a cell is: 0 (worst) to 9, by closeness to the column's best. */
+export const heatStep = (value, low, high, higherIsBest = false) => { if (!finite(value) || low === high) return 0; const f = (value - low) / (high - low); return Math.round(Math.min(1, Math.max(0, higherIsBest ? f : 1 - f)) ** 1.5 * 9); };
+export const cell = (text, state = '') => `<span class="q${state ? ' ' + state : ''}">${text}</span>`;
+/** A column of shaded cells. The best value is solid; ties share it; a missing value stays empty. */
+export function heatColumn(rows, get, format, {high = false, best: mark = 'k', low, top} = {}) {
+  const values = rows.map(get), known = values.filter(finite), lo = low ?? Math.min(...known), hi = top ?? Math.max(...known);
+  return values.map(v => {
+    if (!finite(v)) return '';
+    const isBest = lo !== hi && known.length > 1 && format(v) === format(high ? hi : lo), step = heatStep(v, lo, hi, high);
+    return cell(format(v), isBest ? mark : step ? 'h' + step : '');
+  });
+}
+/** columns: [{label, w, cls, sort, title}], rows: arrays of cell HTML. */
+export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true} = {}) {
+  const total = sum(columns.map(c => c.w));
+  return `<div class="scroll"><table class="t ${cls}" style="--row:${row}px;min-width:${min || Math.round(total * .92)}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${c.label || '<span class="sr">Position</span>'}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${c ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+export const roundHead = event => ({label: `<span class="round">${flag(event, 14)}${roundCode(event)}</span>`, w: 38, cls: 'c', title: event.name});
+export const bar = (share, colour, {from = 0} = {}) => `<span class="bar"><i style="left:${(from * 100).toFixed(1)}%;width:${Math.max(1.5, share * 100).toFixed(1)}%;background:${colour}"></i></span>`;
+/** Bars either side of a centre line. */
+export const split = (value, widest, up, down) => bar(Math.abs(value) / widest / 2, value >= 0 ? up : down, {from: value >= 0 ? .5 : .5 - Math.abs(value) / widest / 2});
+export const TYRES = {SOFT: ['S', 'soft'], MEDIUM: ['M', 'medium'], HARD: ['H', 'hard'], INTERMEDIATE: ['I', 'inter'], WET: ['W', 'wet'], HYPERSOFT: ['HS', 'soft'], ULTRASOFT: ['US', 'soft'], SUPERSOFT: ['SS', 'soft'], SUPERHARD: ['SH', 'hard']};
+export const tyre = (compound, age) => { const [letter, name] = TYRES[String(compound || '').toUpperCase()] || []; return letter ? `<span class="tyre"><i class="${name}">${letter}</i>${finite(age) ? age : ''}</span>` : ''; };
+const FLAG_FILL = {green: '#17b45b', yellow: '#ffc400', red: '#e8112d', blue: '#1f6bff', white: '#ffffff', black: '#0c0e12'};
+export function trackFlag(kind, size = 18) {
+  if (kind === 'chequered') return `<svg class="tflag" width="${size}" height="${size * .75}" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" fill="#fff"/><path fill="#0c0e12" d="${range(6).flatMap(x => range(4).filter(y => (x + y) % 2 === 0).map(y => `M${x * 4},${y * 4.5}h4v4.5h-4z`)).join('')}"/></svg>`;
+  if (kind === 'SC' || kind === 'VSC') return `<span class="tflag tag">${kind}</span>`;
+  return FLAG_FILL[kind] ? `<span class="tflag" style="width:${size}px;height:${size * .75}px;background:${FLAG_FILL[kind]}"></span>` : '';
+}
+export const emoji = (mark, label) => `<span class="e" aria-hidden="true">${mark}</span>${label}`;
+export const MEDALS = ['🥇', '🥈', '🥉'];
+export const lights = text => `<div class="wait" role="status"><div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p>${esc(text)}</p></div>`;
+export const nothing = (title, detail = '', action = '') => `<div class="wait"><p><b>${esc(title)}</b></p>${detail ? `<p class="mu">${esc(detail)}</p>` : ''}${action}</div>`;

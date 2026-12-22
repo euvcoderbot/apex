@@ -1,0 +1,36 @@
+# Layout and navigation
+
+## Where things live
+
+| Section | Pages | The question it answers |
+| --- | --- | --- |
+| Home | one page | What just happened, what is next |
+| Telemetry | one page | Where was one lap faster than another |
+| Laps | one page | Who did what, lap by lap |
+| Live | one page | What is happening now |
+| Cars | Overview, Pace, Corners and straights, Tyres and stops, Starts, Upgrades, Reliability | Which car is good at what |
+| Season | Standings, Results | Who is winning |
+| Drivers | Profile, Head to head, All drivers | How one driver compares |
+| Tracks | Circuit, All circuits | What a circuit is like |
+
+## Adding something new
+
+1. Name the question it answers. Put it on the page that already answers that question.
+2. If no page does, add a page to a section. A new top-level section needs a very good reason.
+3. A page holds one main table or chart and up to about six supporting cards. When it passes that, split it.
+4. Each value has one home. Other pages link to it rather than repeat it.
+
+## The page
+
+- 12 px around the page and between cards. Cards align to the top and share a row height.
+- The main table or chart comes first and full width. Supporting cards follow.
+- Header: title on the left with its filters, actions on the right, appearance button last.
+- The sidebar opens only the current section. The list of rounds appears only on pages about one race.
+- Headings in the Cars overview open the page behind them.
+
+## Sizes
+
+- **1440 and wider:** sidebar 204 px, full layout.
+- **1100 to 1439:** sidebar becomes a 64 px icon rail with names on hover. Side cards drop below the main one.
+- **768 to 1099:** two columns of cards. Wide tables scroll sideways with the first column fixed.
+- **Under 768:** one column. A bottom bar holds Home, Telemetry, Live, Cars and More. Rows are 34 px, touch targets 44 px. The chart readout moves above the chart so a finger does not cover it.
