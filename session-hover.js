@@ -386,9 +386,15 @@ function updateTelemetryVisibility() {
   card.classList.toggle('is-empty', empty);
   card.classList.toggle('has-generic-map', genericMap);
   const emptyState = $('#telemetryEmpty');
-  if (emptyState) emptyState.hidden = !empty || genericMap;
+  if (emptyState) {
+    emptyState.hidden = !empty;
+    // Nothing loaded yet: load a session. A session without laps: choose some.
+    const text = genericMap ? ['No laps chosen', 'Choose laps to compare their sector times and telemetry.', 'Choose laps']
+      : ['No telemetry to compare yet', 'Load a session, then choose laps to see their sector times and telemetry.', 'Load the selected session'];
+    for (const [i, selector] of ['strong', 'p', 'button'].entries()) { const node = emptyState.querySelector?.(selector); if (node && node.textContent !== text[i]) node.textContent = text[i]; }
+  }
 }
-document.addEventListener('click', event => { if (event.target.closest?.('#telemetryEmptyLoad')) $('#loadSession')?.click(); });
+document.addEventListener('click', event => { if (event.target.closest?.('#telemetryEmptyLoad')) (document.querySelector('#telemetryCard.has-generic-map') ? $('#lapWorkspaceToggle') : $('#loadSession'))?.click(); });
 
 // The brake change nearest a lap position (within reach metres): the interval between the last packet in the old state and
 // the first in the new one, where the real change happened somewhere. Unknown readings break the pair.

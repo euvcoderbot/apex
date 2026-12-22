@@ -138,7 +138,7 @@
       ${sortable('spread', 'Spread of the middle half of representative laps, in seconds')}
       ${sortable('clean', 'Share of laps that were representative')}${hasTrap ? sortable('trap') : ''}${sortable('laps')}${sortable('stints')}`}</tr></thead>
       <tbody>${body}</tbody></table></div>
-      <p class="session-summary-note">${qualifying ? 'Ranked by fastest lap across qualifying. ' + (rounds.length ? 'Phase gap compares that lap with the fastest in the same qualifying phase. ' : '') : ''}Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">${qualifying ? 'Ideal combines personal best sectors. To ideal shows seconds left across multiple complete laps.' : `Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).`}</span></p></section>`;
+      <p class="session-summary-note explanation-only">${qualifying ? 'Ranked by fastest lap across qualifying. ' + (rounds.length ? 'Phase gap compares that lap with the fastest in the same qualifying phase. ' : '') : ''}Select a best time to add or remove that lap. Underlined times are in the comparison. <span class="explanation-only">${qualifying ? 'Ideal combines personal best sectors. To ideal shows seconds left across multiple complete laps.' : `Representative laps are timed, within 107% of the driver’s best, and exclude in- and out-laps. Consistency is the spread of the middle half of them (seconds).`}</span></p></section>`;
   }
 
   function readout(rows) {

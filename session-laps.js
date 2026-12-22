@@ -352,19 +352,15 @@ function renderLoaded() {
   const pitNotice = $('#pitLapNotice');
   if (pitNotice) pitNotice.hidden = !loaded.some(item => item.real?.in_lap || item.real?.out_lap);
   if (!loaded.length) {
-    root.innerHTML = '<span class="section-empty">No laps loaded yet. Choose laps, or select a best time in Driver summary, to compare them here.</span>';
+    root.innerHTML = '';   // the empty state under it says what to do
     return;
   }
   
-  const fullTime = item => ApexLapRules.timed({...item.real, time: item.time}) ? item.time : null;
-  const referenceTime = fullTime(loaded[0]);
+  // Chips say which laps are compared, which one is the reference, and remove one; times and gaps are on the cards below.
   replaceUI(root, loaded.map((item, index) => {
-    const measured = fullTime(item);
-    const gap = index && referenceTime != null && measured != null ? measured - referenceTime : null;
-    const difference = gap == null ? '' : (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(3) + ' s';
     return `
     <div class="loaded-lap-pill ${index === 0 ? 'reference' : ''}" style="--team:${getLapColor(item)}" data-motion-key="comparison-${telemetryKey(item)}" data-index="${index}">
-      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${telemetryKey(item)}" aria-pressed="${index === 0}" title="Use ${lapName(item)} lap ${item.lap} as reference"><b>${lapName(item)}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><strong>${item.real?.display_time_estimated ? '~' : ''}${time(Number.isFinite(item.real?.display_time) ? item.real.display_time : item.time)}</strong>${difference ? '<small class="comparison-lap-gap">' + difference + '</small>' : ''}<span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${telemetryKey(item)}" data-remove="${index}" aria-label="Remove ${lapName(item)} lap ${item.lap}">×</button>
+      <button class="loaded-lap-main ${index === 0 ? 'reference' : ''}" data-motion-key="reference-${telemetryKey(item)}" aria-pressed="${index === 0}" title="Use ${lapName(item)} lap ${item.lap} as reference"><b>${lapName(item)}</b><span>L${item.lap}${item.real?.in_lap && item.real?.out_lap ? ' IN/OUT' : item.real?.out_lap ? ' OUT' : item.real?.in_lap ? ' IN' : ''}</span><span class="visually-hidden">, ${index === 0 ? 'reference lap' : 'set as reference'}</span></button><button class="remove" data-motion-key="remove-${telemetryKey(item)}" data-remove="${index}" aria-label="Remove ${lapName(item)} lap ${item.lap}">×</button>
     </div>`;
   }).join(''));
   

@@ -117,12 +117,12 @@ export function PaceView(p: PaceViewProps) {
         <div className="performance-visual-grid pace-visual-grid">
           <BarChart rows={p.qualyChart.rows} options={p.qualyChart.options} />
           <BarChart rows={p.raceChart.rows} options={p.raceChart.options} />
+          <PaceComparison qualy={p.qualyChart} race={p.raceChart} />
           {p.tradeOff ? <div className="pace-tradeoff-slot" dangerouslySetInnerHTML={{__html: p.tradeOff}} /> : null}
         </div>
         {!p.rows.some(row => finite(row.team.race)) && <p role="status" className="performance-quality-status">
           Insufficient comparable laps for this race pace selection.
         </p>}
-        <PaceComparison qualy={p.qualyChart} race={p.raceChart} />
       </Card>
       <details className="performance-evidence">
         <summary>Pace table by team</summary>

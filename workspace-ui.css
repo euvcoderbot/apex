@@ -50,7 +50,7 @@ body:not(.trace-focus) .chart.compact .chart-heading { margin-bottom: 5px; }
 .performance-visual-cell:last-child:nth-child(odd) { grid-column: 1 / -1; max-width: calc(50% - 7px); width: 100%; }
 .performance-visual-cell .performance-band-options { flex-wrap: wrap; overflow: visible; }
 .performance-split-view { display: grid; grid-template-columns: minmax(330px,.88fr) minmax(0,1.12fr); gap: 16px; align-items: start; margin: 14px 0; }
-.performance-chart-card { padding: 14px; margin: 12px 0; min-width: 0; }
+.performance-chart-card { padding: 14px; min-width: 0; }
 .performance-split-view > .performance-chart-card, .performance-visual-grid > .performance-chart-card { margin: 0; }
 .is-standalone-chart { max-width: 820px; }
 .performance-bars { display: grid; gap: 0; }

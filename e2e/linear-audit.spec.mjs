@@ -42,9 +42,8 @@ for(const category of ['starts','braking','tyres'])test('Mobile '+category,async
     await triggers.last().evaluate(e=>{e.closest('.select-shell').remove();e.click()});
     expect(errors).toEqual([]);
   }else if(category==='braking'){
-    const cards=panel.locator('.performance-highlight');
-    await expect(cards.first()).toBeVisible();
-    expect(await cards.evaluateAll(es=>new Set(es.map(e=>e.offsetTop)).size)).toBe(2);
+    // One ranked chart: no highlight strip repeating its first rows.
+    await expect(panel.locator('.performance-highlight')).toHaveCount(0);
     const row=panel.locator('.performance-bar-row[data-entrant]').first();
     await row.press('Enter');
     await expect(row).toHaveAttribute('aria-pressed','true');

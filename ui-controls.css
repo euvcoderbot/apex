@@ -156,10 +156,10 @@ main.sidebar-collapsed #lapSelectionBody > #stintPanels { grid-area: 1 / 1; }
 body.trace-focus .telemetry-analysis-grid { display: block; }
 body.trace-focus #cornerAnalysis { display: none; }
 /* Shared chart rows align actual data, not just the outer card edges. */
-.performance-visual-grid { align-items: stretch; grid-template-rows: auto auto 1fr auto; column-gap: 12px; row-gap: 8px; }
+.performance-visual-grid { align-items: stretch; grid-template-rows: auto auto 1fr auto; gap: 16px; }
 .performance-visual-grid:has(> .performance-visual-cell:nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .performance-visual-grid > .performance-visual-cell { display: contents; }
-.performance-visual-grid .performance-chart-card { display: grid; grid-template-rows: subgrid; grid-row: 1 / 5; margin: 0; min-width: 0; padding: 10px; }
+.performance-visual-grid .performance-chart-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 8px; margin: 0; min-width: 0; padding: 14px; }
 .performance-visual-grid .perf-chart-header { grid-row: 1; min-height: 32px; margin: 0; padding: 0 0 7px; }
 .performance-visual-grid .performance-chart-controls { grid-row: 2; min-height: 29px; display: flex; align-items: center; }
 .performance-visual-grid .performance-chart-controls > :is(.performance-metric-toolbar,.performance-stat-toggle,.straight-summary-controls,.performance-range-control) { margin: 0; padding: 0; gap: 7px; }

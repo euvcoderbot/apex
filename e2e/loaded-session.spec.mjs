@@ -251,8 +251,10 @@ for (const width of [1440,390]) {
         const isRed=getComputedStyle(node.querySelector('.summary-lap-time > .summary-delta')).color===negative;
         const ordered=width===1440
           ? driver.right<=conditions.left && conditions.right<=sectors.left && node.getBoundingClientRect().height<=56
-          : driver.right<=conditions.left && conditions.bottom<=sectors.top;
-        return ordered && isRed && sectors.right<=total.left && gap.right<=time.left &&
+          : driver.bottom<=conditions.top && conditions.bottom<=sectors.top;
+        // Desktop: one line, the gap before the time. Phone: the time and its gap top right, the sectors under everything.
+        const placed=width===1440 ? sectors.right<=total.left && gap.right<=time.left : total.bottom<=conditions.top && gap.top>=time.bottom-1;
+        return ordered && isRed && placed &&
           [...node.querySelectorAll('.summary-condition')].every(reading=>{
             const label=reading.querySelector('.summary-condition-label').getBoundingClientRect();
             const value=reading.querySelector('strong').getBoundingClientRect();
@@ -296,7 +298,9 @@ for (const width of [1440,390]) {
     }
     await dialog.getByRole('button',{name:'Close lap chooser'}).click();
     await expect(dialog).toBeHidden();
-    await expect(page.locator('#loadedLaps .comparison-lap-gap').first()).toHaveText(/^[+−]\d+\.\d{3} s$/);
+    // The chips name the laps; the time and the gap to the reference are on the lap card below, once.
+    await expect(page.locator('#loadedLaps .loaded-lap-pill').first()).not.toContainText(/\d:\d\d\.\d{3}/);
+    await expect(page.locator('#sectorRows .summary-lap-time').filter({hasText:/[+−]\d+\.\d{3}/}).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
@@ -351,13 +355,14 @@ test('qualifying phases, empty comparison alignment and compute settings remain 
   const errors = await loaded(page);
   await expect(page.locator('.run-segment strong').filter({hasText: /^Stint/})).toHaveCount(0);
   await page.locator('#clearComparison').click();
-  const alignment = await page.locator('#telemetryCard .comparison-tray').evaluate(root => {
-    const heading = root.querySelector('.comparison-tray-heading').getBoundingClientRect();
-    const message = root.querySelector('.section-empty').getBoundingClientRect();
-    return [Math.abs(heading.left - message.left), message.top - heading.bottom];
-  });
-  expect(alignment[0]).toBeLessThan(1);
-  expect(alignment[1]).toBeGreaterThan(0);
+  // With every lap removed the page says so once, centred, and its button opens the lap chooser (not a session reload).
+  const empty = page.locator('#telemetryEmpty');
+  await expect(empty).toBeVisible();
+  await expect(empty.locator('strong')).toHaveText('No laps chosen');
+  await expect(page.locator('#telemetryCard .comparison-tray')).toBeHidden();
+  await empty.getByRole('button', {name: 'Choose laps'}).click();
+  await expect(page.locator('#lapSelectionBody')).toBeVisible();
+  await page.keyboard.press('Escape');
   // Compute on this PC is offered in Compute settings; nothing on the PC is contacted until it is chosen.
   await page.getByRole('button', {name: 'Compute settings', exact: true}).click();
   await expect(page.locator('#computeSettings')).toBeVisible();

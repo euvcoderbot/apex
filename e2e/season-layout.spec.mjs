@@ -209,7 +209,7 @@ test('head-to-head pace shading stops on both sides of a missing round', async (
   const rounds = fixture.rounds.filter(round => round.race.length);
   const race = Object.fromEntries(rounds.map(({round}, i) => [round,
     i < 5 ? {RUS: 0, ...(i === 2 ? {} : {ANT: 0.2})} : {LEC: 0}]));
-  await page.route('**/assets/data/season-pace/2026.json', r => r.fulfill({json: {race}}));
+  await page.route('**/assets/data/season-pace/2026.json', r => r.fulfill({json: {method: 'season-pace-v2', race}}));
   await page.goto('/apex/classic/season/h2h?year=2026&part=pace&a=antonelli&b=russell');
   const chart = page.locator('svg[aria-label="Race pace by round"]');
   const trace = chart.locator('path.line[data-id="antonelli"]');

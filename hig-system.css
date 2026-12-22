@@ -401,7 +401,7 @@ body.trace-focus #telemetryCard { scrollbar-gutter: stable; padding: 8px 16px 24
 /* One filled action per area. Fastest is an option until it is chosen. */
 
 /* Sections sit on the window, not in a box around more boxes. Their own cards still group what belongs together. */
-#performanceMetricPanel .performance-card + .performance-card { margin-top: 28px; }
+#performanceMetricPanel .performance-card + .performance-card { margin-top: 16px; }
 .speed-chart-controls { padding: 0; }
 
 /* The mark and the bar already carry the team; a third colour cue beside the name is noise. */
@@ -454,8 +454,9 @@ body.trace-focus #telemetryCard { scrollbar-gutter: stable; padding: 8px 16px 24
     position: sticky; top: var(--ui-toolbar-height); align-self: start; box-sizing: border-box; height: calc(100dvh - var(--ui-toolbar-height) - var(--ui-pane-gap)); overflow: hidden auto; overscroll-behavior: contain;
     -webkit-backdrop-filter: blur(36px) saturate(170%);
   }
-  body > footer, body:not(.is-sidebar-hidden) > footer { padding-left: calc(var(--ui-sidebar-width) + 24px); }
 }
+body > footer { padding-left: var(--linear-content-pad, 20px); }   /* in line with the page: the sidebar it cleared is gone */
+body > footer .design-system-link { display: inline-block; margin-block: -5px; padding-block: 5px; }   /* a finger-sized target without a taller footer */
 @media (prefers-reduced-transparency:reduce) {
   body > main#top > .app-sidebar, body > #carPerformance > .app-sidebar, body > main#top > .app-inspector { -webkit-backdrop-filter: none; }
 }
@@ -605,8 +606,8 @@ body > #carPerformance .performance-table td small { white-space: nowrap; }
 .trend-board .performance-tyre-age-chart, .trend-board .trend-chart { flex: 1 1 auto; }
 
 /* Teams and drivers side by side, rather than one chart stretched across the page. */
-.subject-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 12px; margin-bottom: 12px; }
-.subject-bands { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start; gap: 12px; margin-bottom: 12px; }
+.subject-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 16px; margin-bottom: 16px; }
+.subject-bands { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start; gap: 16px; margin-bottom: 16px; }
 @media (max-width:1180px) { .subject-pair, .subject-bands { grid-template-columns: minmax(0,1fr); } }
 
 /* Every telemetry chart can be dragged to zoom. */

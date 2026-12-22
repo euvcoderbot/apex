@@ -139,7 +139,7 @@
 :root[data-skin="linear"] #liveTiming .live-minis i[data-s="personal"] { background: var(--f1-green); }
 :root[data-skin="linear"] #liveTiming .live-minis i[data-s="slower"] { background: var(--f1-yellow); }
 :root[data-skin="linear"] #liveTiming .live-minis i[data-s="pit"] { background: var(--ui-rain); }
-:root[data-skin="linear"] #liveTiming .live-moved { margin-left: 4px; font: 500 10px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+:root[data-skin="linear"] #liveTiming .live-moved { margin-left: 4px; font: 500 11px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
 :root[data-skin="linear"] #liveTiming .live-moved.is-up { color: var(--ui-positive); }
 :root[data-skin="linear"] #liveTiming .live-moved.is-down { color: var(--ui-negative); }
 :root[data-skin="linear"] #liveTiming .live-tower-mode { margin-left: auto; }
@@ -222,7 +222,7 @@
   margin: 4px 0 0; min-height: 18px; color: var(--ui-secondary); font: 500 12px/18px var(--ui-font);
   font-variant-numeric: tabular-nums; text-wrap: balance;
 }
-:root[data-skin="linear"] #liveTiming .live-gap-readout:empty::before { content: "Point to a lap or use the arrow keys to inspect gaps"; color: var(--ui-tertiary); }
+:root[data-skin="linear"] body:not(.is-descriptions-hidden) #liveTiming .live-gap-readout:empty::before { content: "Point to a lap or use the arrow keys to inspect gaps"; color: var(--ui-tertiary); }
 :root[data-skin="linear"] #liveTiming .live-gap-svg { display: block; width: 100%; height: auto; overflow: visible; }
 :root[data-skin="linear"] #liveTiming .live-gap-svg:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 6px; }
 :root[data-skin="linear"] #liveTiming .live-gap-grid { stroke: var(--lin-hairline); stroke-width: 1; }
@@ -290,7 +290,7 @@
 :root[data-skin="linear"] #liveTiming .live-table .live-best-time:hover { background: var(--lin-nav-hover); text-decoration: underline; }
 :root[data-skin="linear"] #liveTiming .live-weather { gap: 10px 12px; padding-block: 2px; }
 :root[data-skin="linear"] #liveTiming .live-rc { gap: 0; }
-:root[data-skin="linear"] #liveTiming .live-rc li { background: transparent; border-radius: 0; padding: 9px 0; line-height: 1.45; }
+:root[data-skin="linear"] #liveTiming .live-rc li { background: transparent; border-radius: 0; padding: 9px 0 9px 10px; line-height: 1.45; }
 :root[data-skin="linear"] #liveTiming .live-rc li + li { border-top: 1px solid var(--lin-hairline); }
 :root[data-skin="linear"] #liveTiming .live-lap-history summary small { margin-inline-start: 6px; color: var(--ui-tertiary); font-weight: 450; }
 :root[data-skin="linear"] #liveTiming .live-source-row { justify-content: flex-start; gap: 8px 12px; }
