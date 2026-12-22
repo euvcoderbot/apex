@@ -30,6 +30,7 @@ export async function pickSession({data, year, params}) {
 /** The session's drivers, cleaned, in classification order, with each driver's bests. */
 export function readSession(raw) {
   const drivers = (raw.drivers || []).map(d => {
+    const dated = (d.laps || []).some(l => l.date_start && !finite(l.lap_end_seconds)); if (dated) for (const l of d.laps) { const t = Date.parse(l.date_start) / 1000; if (finite(t)) { l.lap_start_seconds ??= t; if (l.time > 0) l.lap_end_seconds ??= t + l.time; } }
     const code = String(d.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4), laps = d.laps || [], timed = laps.filter(rules.timed);
     const fastest = timed.reduce((a, b) => (!a || b.time < a.time ? b : a), null);
     const sector = k => { const v = timed.map(l => l[k]).filter(x => finite(x) && x > 0); return v.length ? Math.min(...v) : null; };

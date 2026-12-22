@@ -2,7 +2,7 @@
 import {test, expect} from '@playwright/test';
 
 const pages = ['', 'telemetry?round=18', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
-  'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/form', 'drivers/all', 'tracks', 'tracks/all'];
+  'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18'];
 const open = async (page, path) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   // This checkout's car files are from an earlier calculation version; the published site has current ones.
@@ -21,7 +21,7 @@ for (const [name, width] of [['desktop', 1440], ['phone', 390]]) {
 }
 test('each lap keeps its own weather, apart from the comparison', async ({page}) => {
   await open(page, 'telemetry?round=18');
-  await expect(page.locator('.lap .weather')).toHaveCount(2);
+  await expect(page.locator('.lap .weather')).toHaveCount(2); await expect(page.locator('#traces [data-corner]')).toHaveCount(20);
   await expect(page.locator('.card', {hasText: 'In corners'}).filter({hasText: 'Humidity'})).toHaveCount(0);
 });
 test('head to head shows only the two drivers', async ({page}) => {
@@ -40,7 +40,8 @@ test('every car has a visible dot, and no name covers one', async ({page}) => {
 });
 test('the trace reads from the keyboard, and links go both ways to the classic site', async ({page}) => {
   await open(page, 'telemetry?round=18');
-  await page.locator('#traces').focus(); await page.keyboard.press('End'); await expect(page.locator('#traces .tip')).toBeVisible();
+  await page.locator('.trace-plot').focus(); await page.keyboard.press('End'); await expect(page.locator('#traces .tip')).toBeVisible();
+  await page.keyboard.press('+'); await expect(page.locator('.trace-view')).not.toHaveText('Whole lap'); await page.keyboard.press('0'); await expect(page.locator('.trace-view')).toHaveText('Whole lap'); await page.keyboard.press('Home');
   await page.keyboard.press('Escape'); await expect(page.locator('#traces .tip')).toBeHidden();
   await page.getByRole('link', {name: 'Classic site'}).click(); await expect(page).toHaveURL(/\/apex\/classic\/session/);
   await page.getByRole('link', {name: 'New site'}).click(); await expect(page).toHaveURL(/\/apex\/$/);
@@ -50,4 +51,11 @@ test('a lapped finisher reads as laps down, and standings can be read after an e
   await expect(page.locator('#one tbody tr').filter({hasText: 'Sainz'})).toContainText('+1 lap');
   await open(page, 'season?after=10');
   await expect(page.locator('#drivers tbody tr').first()).toContainText('204');
+});
+test('race pace covers every team that ran, and a circuit opens from the list', async ({page}) => {
+  await open(page, 'cars/pace');
+  // Seen gaps only: McLaren did not start in China, Cadillac in Austria; Aston Martin ran too few laps in Monaco and Mexico.
+  await expect(page.locator('.pace .none')).toHaveCount(4);
+  await open(page, 'tracks'); await page.getByRole('link', {name: /Silverstone/}).last().click();
+  await expect(page.locator('header.top h1')).toHaveText('Silverstone');
 });

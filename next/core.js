@@ -61,7 +61,7 @@ const ICONS = {
   live: 'M8 8h.01M4.600 11.400a4.800 4.800 0 0 1 0-6.800M11.400 4.600a4.800 4.800 0 0 1 0 6.800M2.500 13.500a7.800 7.800 0 0 1 0-11M13.500 2.500a7.800 7.800 0 0 1 0 11', cars: 'M3 13.500V8M8 13.500v-11M13 13.500V6',
   season: 'M5 2.500h6V7a3 3 0 0 1-6 0zM5 4H2.500c0 2.200 1 3.300 2.700 3.500M11 4h2.500c0 2.200-1 3.300-2.700 3.500M8 10v3.500M5.500 13.500h5', drivers: 'M8 8a2.800 2.800 0 1 0 0-5.600A2.800 2.800 0 0 0 8 8zM2.800 13.800c.5-2.700 2.500-4 5.200-4s4.700 1.300 5.200 4',
   tracks: 'M4.500 13.500C1 13.500 2 9 4.500 9H11c3.500 0 3-6 0-6-2.500 0-2 3-4.500 3S4 3 6 2.500', find: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.400-3.400', theme: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 2v12M8 5.500l4.600-1M8 9l6-1M8 12.500l4-1.200',
-  plus: 'M8 3v10M3 8h10', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
+  plus: 'M8 3v10M3 8h10', save: 'M8 2.500v7.500M4.800 7 8 10.200 11.200 7M3 13.500h10', expand: 'M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
 };
 export const pill = (number, colour) => { const [fill, text] = pillColours(colour); return `<span class="pill" style="background:${fill};color:${text}">${esc(number)}</span>`; };
 // The 2026 Bahrain Grand Prix ran at Sepang: the flag follows the place, not the race's name.
@@ -111,25 +111,35 @@ export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filt
 export const heatStep = (value, low, high, higherIsBest = false) => { if (!finite(value) || low === high) return 0; const f = (value - low) / (high - low); return Math.round(Math.min(1, Math.max(0, higherIsBest ? f : 1 - f)) ** 1.5 * 9); };
 export const cell = (text, state = '') => `<span class="q${state ? ' ' + state : ''}">${text}</span>`;
 /** A column of shaded cells. The best value is solid; ties share it; a missing value stays empty. */
-export function heatColumn(rows, get, format, {high = false, best: mark = 'k', low, top} = {}) {
+export function heatColumn(rows, get, format, {high = false, best: mark = 'k', low, top, tip} = {}) {
   const values = rows.map(get), known = values.filter(finite), lo = low ?? Math.min(...known), hi = top ?? Math.max(...known);
-  return values.map(v => {
+  return values.map((v, i) => {
     if (!finite(v)) return '';
     const isBest = lo !== hi && known.length > 1 && format(v) === format(high ? hi : lo), step = heatStep(v, lo, hi, high);
-    return cell(format(v), isBest ? mark : step ? 'h' + step : '');
+    const html = cell(format(v), isBest ? mark : step ? 'h' + step : ''), words = tip?.(rows[i]);
+    return words ? html.replace('<span', `<span title="${esc(words)}"`) : html;
   });
 }
 /** columns: [{label, w, cls, sort, title}], rows: arrays of cell HTML. */
-export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true} = {}) {
-  const total = sum(columns.map(c => c.w));
-  return `<div class="scroll"><table class="t ${cls}" style="--row:${row}px;--min:${min || Math.round(total * .92)}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${c.label || '<span class="sr">Position</span>'}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${c ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const NAMES = /^(Team|Driver|Circuit)$/;
+export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true, sort = true, gaps = true} = {}) {
+  const total = sum(columns.map(c => c.w)), named = columns.filter(c => NAMES.test(c.label)).length;
+  // Rows that are teams, drivers or circuits can be put in order of any column by pressing its heading.
+  const sortable = sort && head && named === 1 && rows.length > 3 && columns.slice(0, 2).some(c => NAMES.test(c.label)), label = c => (!c.label ? '<span class="sr">Position</span>' : sortable && !/class="sr"/.test(c.label) ? `<button type="button" data-sort>${c.label}</button>` : c.label);
+  // In a column of shaded values, a value nobody recorded is marked, so it cannot be taken for a fault.
+  const show = (c, j) => (gaps && c === '' && columns[j].label && /\bc\b/.test(columns[j].cls || '') ? '<span class="none" title="Not recorded">–</span>' : c ?? '');
+  return `<div class="scroll"><table class="t ${cls}" style="--row:${row}px;--min:${min || total}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${label(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${show(c, j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 export const roundHead = event => ({label: `<span class="round">${flag(event, 14)}${roundCode(event)}</span>`, w: 38, cls: 'c', title: event.name});
 export const bar = (share, colour, {from = 0} = {}) => `<span class="bar"><i style="left:${(from * 100).toFixed(1)}%;width:${Math.max(1.5, share * 100).toFixed(1)}%;background:${colour}"></i></span>`;
 /** Bars either side of a centre line. */
 export const split = (value, widest, up, down) => bar(Math.abs(value) / widest / 2, value >= 0 ? up : down, {from: value >= 0 ? .5 : .5 - Math.abs(value) / widest / 2});
 export const TYRES = {SOFT: ['S', 'soft'], MEDIUM: ['M', 'medium'], HARD: ['H', 'hard'], INTERMEDIATE: ['I', 'inter'], WET: ['W', 'wet'], HYPERSOFT: ['HS', 'soft'], ULTRASOFT: ['US', 'soft'], SUPERSOFT: ['SS', 'soft'], SUPERHARD: ['SH', 'hard']};
-export const tyre = (compound, age) => { const [letter, name] = TYRES[String(compound || '').toUpperCase()] || []; return letter ? `<span class="tyre"><i class="${name}">${letter}</i>${finite(age) ? age : ''}</span>` : ''; };
+/** A tyre seen from the side: black rubber, the compound's colour in two arcs, its letter in the middle. */
+export const tyre = (compound, age, size = 19) => {
+  const [letter, name] = TYRES[String(compound || '').toUpperCase()] || []; if (!letter) return '';
+  return `<span class="tyre" title="${esc(compound[0] + compound.slice(1).toLowerCase())}"><svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(compound.toLowerCase())}"><circle cx="12" cy="12" r="11.4" fill="var(--rubber)" stroke="var(--rubber-edge)" stroke-width=".8"/><path d="M4.6,7.4A8.7,8.7 0 0 1 19.4,7.4M19.4,16.6A8.7,8.7 0 0 1 4.6,16.6" fill="none" stroke="var(--${name})" stroke-width="2.7" stroke-linecap="round"/><text x="12" y="${letter.length > 1 ? 15.2 : 16}" text-anchor="middle" font-size="${letter.length > 1 ? 8.6 : 11.2}" font-weight="800" fill="var(--rubber-ink)">${letter}</text></svg>${finite(age) ? age : ''}</span>`;
+};
 const FLAG_FILL = {green: '#17b45b', yellow: '#ffc400', red: '#e8112d', blue: '#1f6bff', white: '#ffffff', black: '#0c0e12'};
 export function trackFlag(kind, size = 18) {
   if (kind === 'chequered') return `<svg class="tflag" width="${size}" height="${size * .75}" viewBox="0 0 24 18" aria-hidden="true"><rect width="24" height="18" fill="#fff"/><path fill="#0c0e12" d="${range(6).flatMap(x => range(4).filter(y => (x + y) % 2 === 0).map(y => `M${x * 4},${y * 4.5}h4v4.5h-4z`)).join('')}"/></svg>`;

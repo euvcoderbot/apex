@@ -12,8 +12,8 @@ export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
   ['season', 'Season', [['', 'Standings'], ['results', 'Results']]],
-  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['form', 'Form'], ['all', 'All drivers']]],
-  ['tracks', 'Tracks', [['', 'Circuit'], ['all', 'All circuits']]],
+  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
+  ['tracks', 'Tracks', []],
 ];
 const NOW = new Date().getFullYear(), FIRST = 2018;
 const YEARS = Array.from({length: NOW - FIRST + 1}, (_, i) => NOW - i);
@@ -23,7 +23,7 @@ const YEARS = Array.from({length: NOW - FIRST + 1}, (_, i) => NOW - i);
 function fromClassic(segments, q) {
   const tab = segments[1] || '', p = Object.fromEntries(q);
   if (segments[0] === 'session' || (!segments.length && q.has('round'))) return ['telemetry', '', p];
-  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'results', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', p.part === 'compare' ? 'all' : '', p]})[tab] || null;
+  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'results', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', '', p]})[tab] || null;
   if (segments[0] === 'cars') { const to = {straight: 'corners', braking: 'corners', pits: 'tyres', trend: 'pace', results: 'reliability'}[tab]; return to ? ['cars', to, p] : null; }
   return null;
 }
@@ -185,8 +185,23 @@ const ACTIONS = {
     openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button><a href="${classicHref(at)}" data-native>${icon('back')}Classic site</a></nav>`);
   },
 };
+/** A table a little wider than its card is drawn smaller, so its last columns are not cut off; past that it scrolls. */
+const SMALLEST = .84;
+let fitting = 0;
+const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom !== text) t.style.zoom = text; } };
+const refit = () => { fitting ||= requestAnimationFrame(fit); };
+new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
+/** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
+function sortRows(th) {
+  const body = th.closest('table').tBodies[0], i = [...th.parentElement.children].indexOf(th), up = th.getAttribute('aria-sort') !== 'ascending';
+  const read = row => { const t = (row.cells[i]?.innerText || '').trim().replace('−', '-'), clock = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t); return !t || t === '–' ? null : clock ? Number(clock[1] || 0) * 60 + Number(clock[2]) : /^[+-]?\d/.test(t) ? parseFloat(t) : t.toLowerCase(); };
+  const rows = [...body.rows].map(row => [read(row), row]), compare = (a, b) => (typeof a === typeof b ? (typeof a === 'number' ? a - b : a.localeCompare(b)) : typeof a === 'number' ? -1 : 1);
+  rows.sort(([a], [b]) => (a === null || b === null ? (a === null) - (b === null) : compare(a, b) * (up ? 1 : -1))); body.append(...rows.map(x => x[1]));
+  for (const other of th.parentElement.children) other.removeAttribute('aria-sort'); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+}
 document.addEventListener('click', event => {
   const action = event.target.closest('[data-do]'); if (action && ACTIONS[action.dataset.do]) { ACTIONS[action.dataset.do](action); if (action.tagName !== 'A') return; }
+  const heading = event.target.closest('[data-sort]'); if (heading) { sortRows(heading.closest('th')); return; }
   const seg = event.target.closest('[data-seg] button');
   if (seg) { seg.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name: seg.parentElement.dataset.seg, value: seg.dataset.value}})); return; }
   const row = event.target.closest('[data-go]'), link = event.target.closest('a[href]') || (row && {getAttribute: () => row.dataset.go, dataset: {}, target: ''});

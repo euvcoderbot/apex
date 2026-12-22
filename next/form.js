@@ -1,6 +1,7 @@
 // Driver pace through a season: the same method as the classic site's Form and Head-to-head pages.
 import '../lap-rules.js';
 import {finite, sum} from './core.js';
+import {raceRound, pool} from './race-laps.js';
 
 export const median = v => { const k = v.filter(finite).sort((a, b) => a - b); return k.length ? (k[(k.length - 1) >> 1] + k[k.length >> 1]) / 2 : null; };
 const poleSeconds = r => { const v = (r.qualifying || []).flatMap(q => [q.q1, q.q2, q.q3]).filter(finite); return v.length ? Math.min(...v) : 90; };
@@ -27,39 +28,17 @@ export function qualifyingGaps(done) {
   return out;
 }
 const eventsOf = async (data, year) => new Map((await data.events(year).catch(() => [])).map(e => [e.round, e]));
-/** Race pace (% off the quickest) and median speed trap by round and driver. A round the season file lacks is read from its race analysis. */
+/** Race pace, % off the quickest, by round and driver id, from the race's own laps; a race whose laps are not published uses the season file. */
 export async function racePace(data, s) {
-  const saved = await data.seasonPace(s.year), ids = Object.fromEntries(Object.entries(s.drivers).filter(([, d]) => d.code).map(([id, d]) => [d.code, id])), race = {}, speed = {}, weights = {...saved?.weights};
-  const named = values => Object.fromEntries(Object.entries(values || {}).filter(([c, v]) => finite(v) && ids[c]).map(([c, v]) => [ids[c], v]));
-  const missing = [];
-  for (const r of s.done) {
-    const known = saved?.method === 'season-pace-v2' ? named(saved.race?.[r.round]) : {}, low = Math.min(...Object.values(known));
-    speed[r.round] = named(saved?.speed?.[r.round]);
-    if (Object.keys(known).length) race[r.round] = Object.fromEntries(Object.entries(known).map(([id, v]) => [id, v - low])); else if (weights[r.round] !== 0) missing.push(r);
-  }
-  if (missing.length) {
-    const events = await eventsOf(data, s.year);
-    await Promise.all(missing.map(async r => {
-      const event = events.get(r.round), result = event && await data.performance(s.year, event.name, 'R').catch(() => null);
-      const rows = (result?.teams || []).flatMap(t => t.race_drivers || []).filter(x => finite(x.pace) && ids[x.driver]); if (!rows.length) return;
-      const low = Math.min(...rows.map(x => x.pace)); weights[r.round] = result.race_conditions?.weight ?? 1;
-      race[r.round] = Object.fromEntries(rows.map(x => [ids[x.driver], x.pace - low]));
-      speed[r.round] = Object.fromEntries((result.teams || []).flatMap(t => t.race_speed_drivers || []).filter(x => finite(x.race_speed_trap_median) && ids[x.driver]).map(x => [ids[x.driver], x.race_speed_trap_median]));
-    }));
-  }
-  return {race, speed, weights};
+  const ids = Object.fromEntries(Object.entries(s.drivers).filter(([, d]) => d.code).map(([id, d]) => [d.code, id])), race = {}, [events, saved] = await Promise.all([eventsOf(data, s.year), data.seasonPace(s.year)]);
+  await pool(s.done.map(r => async () => {
+    const fit = events.get(r.round) && (await raceRound(data, s.year, events.get(r.round)))?.all, values = fit ? Object.entries(fit.drivers).map(([c, d]) => [ids[c], d.pace]) : Object.entries(saved?.race?.[r.round] || {}).map(([c, v]) => [ids[c], v]), known = values.filter(([id, v]) => id && finite(v)), low = Math.min(...known.map(x => x[1]));
+    if (known.length) race[r.round] = Object.fromEntries(known.map(([id, v]) => [id, v - low]));
+  }));
+  return {race, weights: {}};
 }
 /** One driver's gaps in seconds on each weekend's pole lap: [[round, seconds], …], outliers left out. */
 export const series = (gaps, done, id) => { const pole = new Map(done.map(r => [r.round, poleSeconds(r)])); return kept(done.filter(r => finite(gaps[r.round]?.[id])).map(r => [r.round, gaps[r.round][id]])).map(([n, v]) => [n, v / 100 * pole.get(n)]); };
-/** Drivers ranked by rolling pace. `roll` and `season` read from the quickest; `move` is the change in rank since the round before. */
-export function ranking(gaps, done, ids, weights) {
-  const rounds = done.map(r => r.round).filter(n => gaps[n]), points = new Map(ids.map(id => [id, series(gaps, done, id)]));
-  const order = upTo => ids.map(id => { const own = done.filter(r => r.round <= upTo); return [id, rolling(series(gaps, own, id), weights)]; }).filter(x => x[1] !== null).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-  const now = rounds.length ? order(rounds.at(-1)) : [], before = rounds.length > 1 ? order(rounds.at(-2)) : [];
-  const rows = now.map(id => ({id, points: points.get(id), roll: rolling(points.get(id), weights), season: rolling(points.get(id), weights, 1), move: before.includes(id) ? before.indexOf(id) - now.indexOf(id) : 0})).filter(r => r.points.length > 1);
-  const low = Math.min(...rows.map(r => r.roll)), base = Math.min(...rows.map(r => r.season));
-  return rows.map(r => ({...r, roll: r.roll - low, season: r.season - base}));
-}
 /** Best timed lap of every driver in every practice session: [{r, name, best: {code: seconds}}]. */
 export async function practice(data, s) {
   const [events, saved] = await Promise.all([eventsOf(data, s.year), data.seasonPace(s.year)]), jobs = [];

@@ -90,8 +90,25 @@ export const upgrades = year => api('/api/season/upgrades?year=' + year);
 export const powerUnits = year => api('/api/season/power-units?year=' + year);
 export const events = async year => (await api('/api/events?year=' + year)).filter(event => !event.testing);
 export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
+/** One round's profile; a round not profiled yet borrows the last season's at the same circuit, marked with its year. */
+export async function trackProfile(year, name, place) {
+  // The results call one round the Brazilian Grand Prix, the calendar the São Paulo Grand Prix.
+  const other = {'Brazilian Grand Prix': 'São Paulo Grand Prix', 'São Paulo Grand Prix': 'Brazilian Grand Prix'}[name];
+  for (const y of [year, year - 1, year - 2]) { const all = await trackProfiles(y).catch(() => ({})), p = all[name] || all[other] || Object.values(all).find(x => place && x.circuit === place); if (p) return y === year ? p : {...p, borrowed: y}; }
+  return null;
+}
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
-export const startRecords = async () => (await file('start-execution.json'))?.races || [];
+/** Start records, with the cars whose first packets were too far apart for the main file filled in from their lap 1 telemetry. */
+export const startRecords = async () => {
+  const [main, lap1] = await Promise.all([file('start-execution.json'), file('start-lap1.json').catch(() => null)]), races = (main?.races || []).map(r => ({...r}));
+  for (const extra of lap1?.races || []) {
+    const own = races.find(r => r.year === extra.year && r.event === extra.event && (r.session || 'Race') === extra.session); if (!own) { races.push(extra); continue; }
+    const have = new Map((own.standing || []).map(x => [x.driver, x])); own.standing = [...new Set([...have.keys(), ...extra.standing.map(x => x.driver)])].map(code => { const a = have.get(code), b = extra.standing.find(x => x.driver === code); return a && b ? {...a, marks: {...b.marks, ...a.marks}} : a || b; });
+  }
+  return races;
+};
+/** A race's laps as published (no compute service needed for past races). */
+export const raceLaps = async (year, event) => { const path = '/api/session?' + query({year, gp: event.name, session: 'Race', round: event.round}); return (await publishedOnly(path)) || (window.APEX_COMPUTE_ORIGIN ? api(path) : null); };
 export const performance = (year, gp, session) => api('/api/performance?' + query({year, gp, session}));
 export const sprintResult = (year, gp, round) => api('/api/performance/sprint?' + query({year, gp, session: 'S', round}));
 export const pits = (year, gp) => api('/api/performance/pits?' + query({year, gp, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3');

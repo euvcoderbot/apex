@@ -11,7 +11,9 @@ function everyLap(session, link) {
   const {drivers} = session, parts = session.phases.length ? session.phases : null, cols = [], at = [];
   if (parts) for (const p of parts) { const n = Math.max(...drivers.map(d => d.laps.filter(l => l.phase === p).length)); range(n).forEach(i => { cols.push({label: i ? String(i + 1) : p, w: 52, cls: 'c'}); at.push(d => d.laps.filter(l => l.phase === p)[i]); }); }
   else { const first = Math.min(...drivers.flatMap(d => d.laps.map(l => l.lap))), last = Math.max(...drivers.flatMap(d => d.laps.map(l => l.lap))); range(last - first + 1).forEach(i => { const n = first + i; cols.push({label: String(n), w: 52, cls: 'c'}); at.push(d => (d.at ||= new Map(d.laps.map(l => [l.lap, l]))).get(n)); }); }
-  const quick = session.record, slow = quick * 1.035;
+  const quick = session.record, slow = quick * 1.035, race = /^(Race|Sprint)$/.test(session.session), leads = new Map();
+  // A race lap is shaded against that lap's quickest, since fuel makes every later lap quicker.
+  if (race) for (const d of drivers) for (const l of d.laps) if (l.time > 0 && !l.in_lap && !l.out_lap) leads.set(l.lap, Math.min(leads.get(l.lap) ?? Infinity, l.time));
   const show = (d, l) => {
     if (!l) return '';
     const url = `data-go="${esc(link(d, l))}"`;
@@ -20,7 +22,7 @@ function everyLap(session, link) {
     if (view === 'tyre') return cell(tyre(l.compound, l.tyre_life), 'n');
     const label = view === 'gap' ? fixed(l.time - quick) : view === 'trap' ? (finite(l.speed_st) ? fixed(l.speed_st, 0) : '') : lapTime(l.time); if (!label) return '';
     if (l.deleted) return `<span class="q n" title="Deleted"><s>${label}</s></span>`;
-    const own = d.fastest === l, step = heatStep(l.time, quick, slow), state = own && l.time === quick ? 'p' : own ? 'g' : step ? 'h' + step : '';
+    const own = d.fastest === l, step = race ? heatStep(l.time, leads.get(l.lap), leads.get(l.lap) * 1.025) : heatStep(l.time, quick, slow), state = own && l.time === quick ? 'p' : own ? 'g' : step ? 'h' + step : '';
     const caution = rules.neutralised(l) ? 'SC' : '';
     return `<button class="q ${state}" style="width:100%" ${url} title="Lap ${l.lap}${caution ? ', neutralised' : ''}">${label}</button>`;
   };

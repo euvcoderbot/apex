@@ -2,7 +2,8 @@
 import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, emoji, trackFlag, nothing, range, sum, lights, split} from '../core.js';
 import {plot, lines, fitter, path, text, rect} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
-import {traceChart, COLOURS} from './telemetry.js';
+import {COLOURS} from './telemetry.js';
+import {traceChart} from '../traces.js';
 
 const SPEEDS = [1, 2, 5, 10, 30, 60], MINI = {2051: 'purple', 2049: 'green', 2048: 'yellow', 2064: 'a'}, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], MAX = 4;
 const seconds = value => { const m = String(value || '').match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
@@ -81,7 +82,7 @@ export async function render({data}) {
     const grid = alignLaps(ready.map(x => { const s = samples(x.t, x.l, year), marks = (x.t.corners || []).map(c => ({...c, number: String(c.number), fraction: finite(c.fraction) ? c.fraction : c.distance / x.t.x.at(-1)})); return {key: x.p.driver + mode, code: driver(x.p.driver).code, lap: x.l?.lap, time: x.l?.seconds ?? undefined, real: {time: x.l?.seconds, s1: x.l?.sectors?.[0]?.seconds, s2: x.l?.sectors?.[1]?.seconds, s3: x.l?.sectors?.[2]?.seconds}, samples: s, cornerMarkers: marks}; }));
     const N = 720, series = grid.laps.map((l, k) => { const read = f => range(N + 1).map(i => grid.value(l.samples, i / N, f)); return {...l, speed: read('Speed'), throttle: read('Throttle'), brake: read('Brake'), gear: read('nGear'), rpm: read('RPM'), drs: range(N + 1).map(() => null), gap: range(N + 1).map(i => (k && mode !== 'now' ? grid.gap(l.samples, i / N) : 0))}; });
     const corners = grid.markers.length ? grid.place(grid.markers).map(c => ({...c, label: `${c.number}${c.letter || ''}`})) : [], host = document.createElement('div'); box.replaceChildren(host);
-    traceChart(host, series, {grid, corners, small: true, skip: mode === 'now' ? ['gap', 'rpm'] : ['rpm'], label: 'Fastest laps compared'});
+    traceChart(host, series, {grid, corners, sections: corners.length ? grid.sections(corners) : [], small: true, memory: 'live', heading: 'Live', skip: mode === 'now' ? ['gap'] : [], label: 'Fastest laps compared'});
     const zones = corners.length && series.length > 1 && mode !== 'now' ? grid.sections(corners).filter(z => z.end > z.start).map(z => ({z, v: grid.sectionTime(series[1].samples, z) - grid.sectionTime(series[0].samples, z)})).filter(x => finite(x.v)) : [], big = [...zones].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 6).sort((a, b) => b.v - a.v), far = Math.max(.001, ...big.map(x => Math.abs(x.v)));
     $('#where', root).innerHTML = big.length ? table([{label: 'Section', w: 90, cls: 'l'}, {label: '<span class="sr">Bar</span>', w: 160, cls: 'l'}, {label: `${esc(series[1].code)}, s`, w: 54, cls: 'b'}], big.map(({z, v}) => [z.kind === 'corner' ? 'Turn ' + esc(z.label) : esc(z.label.replace(/^(Straight|Link) /, '')), split(v, far, 'var(--a)', 'var(--b)'), signed(v)]), {row: 26}) : '';
   }

@@ -16,7 +16,7 @@ People come to compare laps, live and after a session. Everything else supports 
 - Sentence case everywhere. No capitals for emphasis.
 - Put units once, in the title or column heading: "Slowest speed in each corner, km/h".
 - Use a real minus sign (−0.050) and tabular figures.
-- Leave a missing value blank. Never show 0 for "no data".
+- Leave a missing value blank, or a faint "–" named "Not recorded" in a shaded table. Never show 0 for "no data".
 - No fold-outs. If something matters it is on the page; if not, it is on another page.
 
 ## Shaded cells
@@ -46,7 +46,7 @@ The signature of the site. Any table that compares a set of values uses them.
 ## Comparing two laps
 
 - First lap `driver-a` blue, second `driver-b` red, on traces, maps, corner cells and bars alike, whatever the team. This keeps two teammates apart.
-- A third and fourth lap use `slower-pace` orange and `muted` grey.
+- Laps three to six use `lap-3` to `lap-6`. A lap's colour can be changed on its chip.
 - One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
 
 ## Before anything ships

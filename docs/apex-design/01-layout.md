@@ -10,8 +10,8 @@
 | Live | one page | What is happening now |
 | Cars | Overview, Pace, Corners and straights, Tyres and stops, Starts, Upgrades, Reliability | Which car is good at what |
 | Season | Standings, Results | Who is winning |
-| Drivers | Profile, Head to head, All drivers | How one driver compares |
-| Tracks | Circuit, All circuits | What a circuit is like |
+| Drivers | Profile, Head to head, Teammates, All drivers | How one driver compares |
+| Tracks | All circuits; a circuit opens from its card | What a circuit is like |
 
 ## Adding something new
 
@@ -26,6 +26,8 @@
 - The main table or chart comes first and full width. Supporting cards follow.
 - Header: title on the left with its filters, actions on the right, appearance button last.
 - The sidebar opens only the current section. The list of rounds appears only on pages about one race.
+- A table slightly too wide for its card shrinks to fit, down to 84%. Past that it scrolls sideways.
+- Tables that rank things sort by any heading.
 - Headings in the Cars overview open the page behind them.
 
 ## Sizes
@@ -34,3 +36,12 @@
 - **1100 to 1439:** sidebar becomes a 64 px icon rail with names on hover. Side cards drop below the main one.
 - **768 to 1099:** two columns of cards. Wide tables scroll sideways with the first column fixed.
 - **Under 768:** one column. A bottom bar holds Home, Telemetry, Live, Cars and More. Rows are 34 px, touch targets 44 px. The chart readout moves above the chart so a finger does not cover it.
+
+## The trace tool
+
+`next/traces.js` draws every comparison of laps along a distance, on Telemetry and Live. Do not draw another one.
+
+- Shown by default: speed, gap, throttle, brake, gear, corner numbers, sector lines and the full-lap strip.
+- Everything else is a button or sits in the Display menu, and the choice is remembered.
+- The chart takes the full width of the page. Maps go below it, or beside it when chosen in Display.
+- A dashed line marks a stretch where the car sent no data.

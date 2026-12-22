@@ -21,10 +21,13 @@ export function plot(element, label, draw) {
   element.classList.add('plot');
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
   const say = document.createElement('span'); say.className = 'sr'; say.setAttribute('aria-live', 'polite');
-  const show = i => {
+  const show = (i, y) => {
     const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop;
+    // The line under the pointer comes forward; the others step back.
+    const near = stop?.ys && finite(y) ? stop.ys.map(([s, v], row) => [Math.abs(v - y), s, row]).sort((a, b) => a[0] - b[0])[0] : null, on = near && near[0] < 26 ? near : null;
+    element.classList.toggle('picking', Boolean(on)); for (const g of element.querySelectorAll('.series')) g.classList.toggle('on', on !== null && Number(g.dataset.series) === on[1]);
     if (!stop) { say.textContent = ''; return; }
-    tip.innerHTML = stop.html; say.textContent = stop.label || tip.textContent;
+    tip.innerHTML = stop.html; if (on) tip.querySelectorAll('tr')[on[2]]?.classList.add('on'); say.textContent = stop.label || tip.textContent;
     const scale = element.clientWidth / chart.w, x = stop.x * scale;
     tip.style.left = Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, x + 14 + tip.offsetWidth > element.clientWidth ? x - tip.offsetWidth - 14 : x + 14)) + 'px';
     tip.style.top = Math.max(0, stop.y * scale - tip.offsetHeight / 2) + 'px';
@@ -45,7 +48,7 @@ export function plot(element, label, draw) {
     const box = element.getBoundingClientRect(), k = chart.w / box.width, x = (event.clientX - box.left) * k, y = (event.clientY - box.top) * k;
     let near = -1, distance = Infinity;
     chart.stops.forEach((s, i) => { const d = chart.columns ? Math.abs(s.x - x) : Math.hypot(s.x - x, s.y - y); if (d < distance) { distance = d; near = i; } });
-    show(chart.columns || distance < 40 ? near : -1);
+    show(chart.columns || distance < 40 ? near : -1, y);
   });
   element.addEventListener('pointerleave', () => show(-1));
   element.addEventListener('blur', () => show(-1));
@@ -63,26 +66,27 @@ function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); return `<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}); }).join('');
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** Lines over rounds or laps. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, lo, hi, format = v => fixed(v, 2), step, titles = labels, area = false, tags = true, dots = false} = {}) {
+export function lines(series, labels, {height = 220, invert = false, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
-    const X = i => left + (count < 2 ? .5 : i / (count - 1)) * (w - left - right), Y = v => { const f = (v - min) / (max - min || 1); return top + (invert ? f : 1 - f) * (bottom - top); };
+    const X = i => left + (count < 2 ? .5 : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
     let svg = ticksOf(min, max).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     const every = step || Math.max(1, Math.ceil(count / ((w - left - right) / 38)));
     labels.forEach((l, i) => { if (i % every === 0) svg += text(X(i), height - 5, l, {anchor: 'middle'}); });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
+      svg += `<g class="series" data-series="${series.indexOf(s)}">`;
       const points = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)), colour = drawn(s.colour);
       if (area && !s.quiet) svg += `<path d="${line(points)}L${n1(X(points.findLastIndex(Boolean)))},${bottom}L${n1(X(points.findIndex(Boolean)))},${bottom}Z" fill="${colour}" fill-opacity=".1"/>`;
       svg += path(points, colour, s.quiet ? 1.2 : 2, `${s.quiet ? 'stroke-opacity=".3"' : ''} ${s.dash ? 'stroke-dasharray="5 4"' : ''}`);
-      points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; });
+      points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; }); svg += '</g>';
     }
-    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), w - right + 10, top, bottom);
-    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (invert ? 1 : -1) * (a.values[i] - b.values[i]) * (invert ? 1 : 1)).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, format(s.values[i]), drawn(s.colour)]))} : null; }).filter(Boolean);
+    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), w - right + 10, top, bottom);
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (invert ? 1 : -1) * (a.values[i] - b.values[i]) * (invert ? 1 : 1)).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), ys: pick && series.length > 2 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
     return {svg, w, h: height, stops, columns: true};
   };
 }

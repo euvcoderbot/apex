@@ -3,6 +3,7 @@
 The site is `next/`, served at `/apex/`. The previous site (every other page script and stylesheet at the root, and `src/`) is
 frozen: it stays available at `/apex/classic/` and gets no new features or restyling. Calculations it shares with the new site
 (`next/engine/`, `speed-domain.js`, `performance-format.js`, `lap-rules.js`) must keep giving both the same numbers.
+Race pace and tyre wear are the exception: `next/race-pace.js` replaced the old method on the new site only (`scripts/test-race-pace.mjs`).
 
 ## UI work: the Apex design system
 
