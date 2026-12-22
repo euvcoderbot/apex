@@ -1,5 +1,5 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, tag, place, date, teamHex, resetCredits, credits, photosReady, lights, nothing, plain, dark, photo, picker} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, lights, nothing, plain, dark, photo, picker} from './core.js';
 import * as data from './data.js';
 import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
@@ -69,8 +69,7 @@ async function frame(at) {
   const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
   const page = ['laps', 'tracks'].includes(at.page) ? at.page : 'telemetry', shown = Number(at.params.round);
   $('#rounds').innerHTML = season.rounds.map(r => {
-    const winner = r.race?.find(x => x.position === 1), d = winner && season.drivers[winner.driver];
-    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${d ? tag(d.code, teamHex(at.year, winner.team)) : `<time>${r === ahead ? 'Next' : date(r.date)}</time>`}</a>`;
+    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${r.status === 'done' ? '' : `<time>${r === ahead ? 'Next' : date(r.date)}</time>`}</a>`;
   }).join('');
   $('#rounds').scrollTop = old;
   const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = Math.round((on.offsetTop - 130) / 26) * 26;

@@ -101,7 +101,7 @@ test('numbers sit in the middle of their pills', async ({page}) => {
 });
 test('a driver with no name beside it is a coloured box with three letters', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, '');
-  await expect(page.locator('#rounds .pill').first()).toHaveText(/^[A-Z]{3}$/); await expect(page.locator('.strip .pill').first()).toHaveText(/^[A-Z]{3}$/);
+  await expect(page.locator('#rounds a').first()).toBeVisible(); await expect(page.locator('#rounds .pill')).toHaveCount(0); await expect(page.locator('.strip .pill').first()).toHaveText(/^[A-Z]{3}$/);
   for (const path of ['', 'tracks', 'laps?round=18']) { await open(page, path); const bare = await page.locator('.pill').evaluateAll(list => list.filter(p => /^\d+$/.test(p.textContent) && !p.nextElementSibling?.textContent.trim()).length); expect(bare).toBe(0); }
 });
 test('gaps are red when slower and green when faster than the reference, and any lap can be the reference', async ({page}) => {
@@ -115,4 +115,15 @@ test('the Display panel stays on a phone screen, and the picture is saved with i
   await page.locator('[data-pref=corners]').uncheck(); await expect(page.locator('[data-corner]')).toHaveCount(0); await page.getByRole('button', {name: 'Reset display'}).click(); await expect(page.locator('[data-corner]')).not.toHaveCount(0);
   await page.locator('summary', {hasText: 'Screenshot'}).click(); const saved = page.waitForEvent('download'); await page.locator('[data-shot=cards]').click();
   const file = readFileSync(await (await saved).path()); expect(file.subarray(1, 4).toString()).toBe('PNG'); expect(file.readUInt32BE(16)).toBeGreaterThan(2000);
+});
+test('every corner has its speed on the chart, the same as in the corner table where the car slows for it', async ({page}) => {
+  await page.setViewportSize({width: 1700, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.trace-plot svg')).toBeVisible();
+  const corners = await page.locator('[data-corner]').count(), labels = await page.locator('.trace-plot [font-size="11"][font-weight="650"]').evaluateAll(list => list.map(t => t.textContent).filter(t => /^\d{2,3}$/.test(t) && Number(t) > 40));
+  expect(corners).toBe(20); expect(labels.length).toBeGreaterThanOrEqual(corners * 2);
+  const table = page.locator('.card', {has: page.getByText('Slowest speed in each corner')}).locator('tbody tr'); for (const row of [0, 1]) for (const turn of [1, 8, 13, 20]) expect(labels).toContain((await table.nth(row).locator('td').nth(turn).innerText()).trim());
+  await page.getByRole('button', {name: '11', exact: true}).first().click(); await expect(page.locator('.trace-view')).not.toHaveText('Whole lap'); await page.locator('.trace-view').click(); await expect(page.locator('.trace-view')).toHaveText('Whole lap');
+});
+test('a sector is purple, green or yellow, as in F1 timing', async ({page}) => {
+  await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.sector')).toHaveCount(6); await expect(page.locator('.sector:is(.purple,.green,.yellow)')).toHaveCount(6);
+  const fills = await page.locator('.sector').evaluateAll(list => new Set(list.map(s => getComputedStyle(s).backgroundColor)).size); expect(fills).toBe(3);
 });

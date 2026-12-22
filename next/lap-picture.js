@@ -51,8 +51,8 @@ export async function lapPicture(svg, laps, {heading, flag, note, cards}) {
     write(l.time, right, y0 + 39, 26, 600, 'var(--ink)', 'right'); if (finite(l.gap)) write(signed(l.gap), right, y0 + 57, 13, 600, tone(l.gap), 'right'); else if (i === 0 && laps.length > 1) write('Reference', right, y0 + 57, 12, 400, 'var(--muted)', 'right');
     const each = (wide - 32 - 12) / 3;
     l.sectors.forEach((s, j) => {
-      const sx = left + j * (each + 6), sy = y0 + 74, strong = s.tone === 'purple' || s.tone === 'green'; box(sx, sy, each, 42, 11, strong ? `var(--${s.tone}-tint)` : 'var(--well)');
-      const lead = write(`S${j + 1}`, sx + 9, sy + 21, 11.5, 400, 'var(--muted)'); write(finite(s.time) ? fixed(s.time) : 'No time', sx + 16 + lead, sy + 21, 15, 600, strong ? `var(--${s.tone})` : finite(s.time) ? 'var(--ink)' : 'var(--muted)');
+      const sx = left + j * (each + 6), sy = y0 + 74, strong = Boolean(s.tone); box(sx, sy, each, 42, 11, strong ? `var(--${s.tone}-tint)` : 'var(--well)');
+      const lead = write(`S${j + 1}`, sx + 9, sy + 21, 11.5, 400, 'var(--muted)'); write(finite(s.time) ? fixed(s.time) : 'No time', sx + 16 + lead, sy + 21, 15, 600, strong ? `var(--${s.tone}${s.tone === 'yellow' ? '-text' : ''})` : finite(s.time) ? 'var(--ink)' : 'var(--muted)');
       if (finite(s.gap)) write(signed(s.gap), sx + each - 9, sy + 21, 11.5, 600, tone(s.gap), 'right');
       const minis = s.minis.length ? s.minis : [s.tone || 'track'], step = (each - 18 + 1.5) / minis.length; minis.forEach((m, n) => box(sx + 9 + n * step, sy + 30, step - 1.5, 4, 1, `var(--${m})`));
     });

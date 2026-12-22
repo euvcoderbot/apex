@@ -47,7 +47,9 @@
 - Display holds the views, the channels, and every option as a switch, grouped into Labels, Colour and Layout, with a reset at the end. Screenshot saves or copies three pictures (`next/lap-picture.js`): flag, round, full lap cards as on the page, charts, photo credits. The lap cards and the picture read the same facts (`lapFacts`), so change both there.
 - Words on a chart have a halo in the panel's colour, and speed labels keep clear of the sector lines.
 - A new option goes there, and the choice is remembered. The estimated alignment is not remembered.
-- Speed annotations mark real dips and peaks only, and never sit on a line.
+- Every corner carries its speed: the slowest, as in the corner table, or the speed at the corner where nobody slows. Peaks are marked too. All laps in one corner use the same measure. A label never sits on a line; one moved away is joined by a hairline.
+- Zoom is one control: minus, the stretch shown (press it for the whole lap), plus. Dragging across the chart, pressing a corner number or a heading in the corner table also zooms.
+- Sector boxes are purple, green or yellow, never neutral, unless there is no time.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - The gap panel draws the reference lap as a line at zero, in its own colour.
 - A dashed line marks a stretch where the car sent no data.

@@ -32,7 +32,7 @@ The signature of the site. Any table that compares a set of values uses them.
 ## Drivers
 
 - **Number pill** only where the driver's name or code stands beside it: team colour, car number, 26 by 18 px.
-- **Name box** where no name stands beside it (round lists, season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
+- **Name box** where no name stands beside it (season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
 - Both: White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
 - **Photo** only where a driver is the subject: Home podium and leader, the comparison header on Telemetry and Live, Profile, Head to head, the latest result, search. Never in a table row.
 - Photos sit on the team colour in a rounded square (radius 27% of size), at 32, 46, 64, 92 or 110 px.
