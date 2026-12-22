@@ -3,7 +3,7 @@ import {isolate, replayFixture} from './helpers.mjs';
 
 test('ranked charts pair up while their bars keep room, and stack before labels squeeze them', async ({page}) => {
   await isolate(page); await replayFixture(page);
-  await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   await page.locator('#performanceMetricPanel:not([aria-busy="true"])').waitFor();
   const grid = page.locator('.performance-visual-grid').first();
   // A 1024 px window pairs them (the panel is 958 px wide): each bar track keeps at least 160 px.
@@ -24,8 +24,8 @@ test('ranked charts pair up while their bars keep room, and stack before labels 
 // The view bar's primary action (Load session, Analyse) must share the filter chips' top edge. Their rows can be taller
 // than a chip, and an old rule pinned Analyse to the bottom of its box, offsetting it by 7 px (docs/linear-design-spec.md §6).
 for (const [name, path, action, fixture] of [
-  ['Session analysis', '/apex/?year=2026', '#loadSession', 'session-view.json.gz'],
-  ['Car performance before an analysis', '/apex/cars?year=2026', '#performanceLoad', undefined],
+  ['Session analysis', '/apex/classic/?year=2026', '#loadSession', 'session-view.json.gz'],
+  ['Car performance before an analysis', '/apex/classic/cars?year=2026', '#performanceLoad', undefined],
 ]) {
   test(`${name}: the primary action lines up with the filter chips`, async ({page}) => {
     await isolate(page); await replayFixture(page, fixture);

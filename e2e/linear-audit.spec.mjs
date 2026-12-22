@@ -25,7 +25,7 @@ test('Lap counts take precedence over a conflicting elapsed margin',()=>{
 for(const category of ['starts','braking','tyres'])test('Mobile '+category,async({page})=>{
   await isolate(page);
   await replayFixture(page);
-  await page.goto('/apex/cars/'+category+'?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/'+category+'?year=2026&scope=tracks&races=16,17,18&run=1');
   const panel=page.locator('#performanceMetricPanel');
   await expect(panel).toBeVisible({timeout:40000});
   await expect(page.locator('#performanceCancel')).toBeHidden({timeout:40000});
@@ -62,7 +62,7 @@ for(const category of ['starts','braking','tyres'])test('Mobile '+category,async
 test('Long launch tables keep all distances available on a phone',async({page})=>{
   await isolate(page);
   await replayFixture(page);
-  await page.goto('/apex/cars/starts?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/starts?year=2026&scope=tracks&races=16,17,18&run=1');
   const distance=page.locator('select[aria-label="Distance"]');
   await expect(distance).toHaveCount(1,{timeout:35000});
   const marks=await distance.locator('option').allTextContents();

@@ -66,10 +66,11 @@ async function frame(at) {
     <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button><a href="${classicHref(at)}" data-native aria-label="Classic site" title="Classic site">${icon('back', 15)}</a></div>`;
   $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${href(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
   const season = await data.season(at.year).catch(() => null); if (!season || !$('#rounds')) return;
+  const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
   const page = ['laps', 'tracks'].includes(at.page) ? at.page : 'telemetry', shown = Number(at.params.round);
   $('#rounds').innerHTML = season.rounds.map(r => {
     const winner = r.race?.find(x => x.position === 1), d = winner && season.drivers[winner.driver];
-    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${d ? pill(d.number, teamHex(at.year, winner.team)) : `<time>${r.status === 'next' ? 'Next' : date(r.date)}</time>`}</a>`;
+    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${d ? pill(d.number, teamHex(at.year, winner.team)) : `<time>${r === ahead ? 'Next' : date(r.date)}</time>`}</a>`;
   }).join('');
   $('#rounds').scrollTop = old;
   const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = on.offsetTop - 120;
@@ -181,7 +182,7 @@ const ACTIONS = {
   },
   more: () => {
     const at = read();
-    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><a href="${classicHref(at)}" data-native>${icon('back')}Classic site</a></nav>`);
+    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button><a href="${classicHref(at)}" data-native>${icon('back')}Classic site</a></nav>`);
   },
 };
 document.addEventListener('click', event => {

@@ -30,7 +30,7 @@ async function openLive(page, theme, requests = [], {state = race.state, status 
   await page.route('**/api/live/laps', route => route.fulfill({json: race.laps}));
   await page.route('**/api/live/outline', route => route.fulfill({json: race.outline}));
   await page.route('**/api/live/backfill', route => route.fulfill({json: {running: false}}));
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await expect(page.locator('#liveTiming tr[data-number="1"]')).toBeVisible();
   return errors;
@@ -113,7 +113,7 @@ test('the compute pop-up keeps its actions apart', async ({page}) => {
   await page.route('**/config.js*', route => route.fulfill({contentType: 'text/javascript',
     body: 'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;'}));
   await page.route('http://127.0.0.1:54123/**', route => route.abort());
-  await page.goto('/apex/session');
+  await page.goto('/apex/classic/session');
   await page.locator('#liveSetupButton').click();
   await page.locator('[data-compute-use]').click();
   const actions = page.locator('#computeSettings .compute-actions > :is(button, a):visible');
@@ -172,7 +172,7 @@ test('compute on this PC from an older checkout is reported, not used silently',
     sourceRevision: 'ee687c9caceb6bed2c0b', backendRevision: 'c18f75bc4ecbc34e05f2', measurementRevision: '267fe2622a3941ad629a'}}));
   await page.route('http://127.0.0.1:54123/**', route => route.fallback());
   await page.addInitScript(() => localStorage.setItem('apex-compute', 'local'));
-  await page.goto('/apex/session');
+  await page.goto('/apex/classic/session');
   const trigger = page.locator('[popovertarget="computeSettings"]');
   await expect(trigger).toHaveAttribute('data-compute', 'outdated');
   await trigger.click();

@@ -12,7 +12,7 @@ for (const width of [1440,390]) for (const theme of ['dark','light']) test('Janu
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   for(const tab of ['home','schedule','drivers','tracks']){
-    await page.goto('/apex/season/'+tab+'?year=2027');
+    await page.goto('/apex/classic/season/'+tab+'?year=2027');
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
     await expect(page.locator('#seasonHub')).toContainText(tab==='tracks'?'2025 qualifying':tab==='schedule'?'Bahrain':'Camara',{timeout:6500});
 
@@ -23,7 +23,7 @@ for (const width of [1440,390]) for (const theme of ['dark','light']) test('Janu
   expect(errors).toEqual([]);
 });
 test('testing and race sessions have separate identities',async({page})=>{
-  await page.goto('/apex/session');
+  await page.goto('/apex/classic/session');
   await expect(page.locator('#gp option')).toHaveCount(25);
   await page.selectOption('#gp','90',{force:true});
   await expect(page.locator('#session option')).toHaveCount(4);
@@ -35,7 +35,7 @@ test('testing and race sessions have separate identities',async({page})=>{
 
 test('all 24 preseason circuit references have a labelled lap, and new profiles win',async({page})=>{
   test.setTimeout(60000);
-  await page.goto('/apex/season/tracks?year=2027');
+  await page.goto('/apex/classic/season/tracks?year=2027');
   const buttons=page.locator('.season-track-choice');
   await expect(buttons).toHaveCount(24);
   for(let i=0;i<24;i++){
@@ -44,6 +44,6 @@ test('all 24 preseason circuit references have a labelled lap, and new profiles 
   }
   const prior = await page.evaluate(async()=> (await (await fetch('assets/data/track-profiles/2025.json')).json()).tracks['Bahrain Grand Prix']);
   await page.route('**/track-profiles/2027.json',r=>r.fulfill({json:{year:2027,tracks:{'Bahrain Grand Prix':prior}}}));
-  await page.goto('/apex/season/tracks?year=2027&track=Bahrain+Grand+Prix');
+  await page.goto('/apex/classic/season/tracks?year=2027&track=Bahrain+Grand+Prix');
   await expect(page.locator('.season-track-head')).toContainText('Fastest qualifying lap');
 });

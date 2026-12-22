@@ -4,7 +4,7 @@ import {isolate} from './helpers.mjs';
 test.beforeEach(async ({page})=>{ await isolate(page); });
 
 test('zone selections work from both the table and the map',async({page})=>{
-  await page.goto('/apex/season/tracks?year=2026&track=Mexico+City+Grand+Prix');
+  await page.goto('/apex/classic/season/tracks?year=2026&track=Mexico+City+Grand+Prix');
   const chips=page.locator('button[data-zone-pick]');
   await chips.first().press('Enter');
   const paths=page.locator('path[data-zone-pick]');
@@ -16,7 +16,7 @@ test('zone selections work from both the table and the map',async({page})=>{
 });
 
 test('Standings gap follows the two pinned entrants and clears with Escape',async({page})=>{
-  await page.goto('/apex/season/standings?year=2026');
+  await page.goto('/apex/classic/season/standings?year=2026');
   const rows=page.locator('.season-standings tbody tr[data-id]');
   for(const i of [0,1])await rows.nth(i).locator('td').last().click();
   await expect(page.locator('.standings-swing').first()).toContainText('Gap');

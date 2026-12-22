@@ -63,7 +63,7 @@ for (const theme of ['dark', 'light']) test(`Live uses official fastest times wh
     await route.fulfill({json: {...record, ...channels, driver, t: [0, 46, record.seconds]}});
   });
 
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   const replay = page.getByRole('button', {name: 'Replay', exact: true});
   const replaySettings = page.getByRole('group', {name: 'Replay settings', includeHidden: true});
@@ -249,7 +249,7 @@ test('published Live entry explains setup without probing this PC', async ({page
     body: 'window.APEX_API_ORIGIN="";window.APEX_SNAPSHOT_MODE=true;window.APEX_LOCAL_MODE=false;',
   }));
   await page.route('http://127.0.0.1:54123/**', route => { probes++; return route.abort(); });
-  await page.goto('/apex/session');
+  await page.goto('/apex/classic/session');
   const setup = page.locator('#liveSetupButton');
   await expect(setup).toBeVisible();
   await setup.click();
@@ -281,7 +281,7 @@ test('replay controls act on the playing replay: seek, speed and pause keep timi
     if ('paused' in request) source.paused = request.paused;
     return route.fulfill({json:{source}});
   });
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   const progress = page.getByRole('slider',{name:'Replay position'});
   await expect(progress).toHaveAttribute('aria-valuetext','2 min 5 s elapsed');
@@ -329,7 +329,7 @@ test('while the PC repositions a replay the last timing stays and the badge says
     };
   }, [JSON.stringify({state, source: {...source, seeking:false, position:100}}), JSON.stringify({state: {session: state.session, drivers: []}, source})]);
   await page.route('**/api/live/status*', route => route.fulfill({json:{source:{...source, seeking:false}, auth:{available:true}, replays:[]}}));
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await expect(page.locator('[data-live="badge"]')).toHaveText('Positioning replay…');
   await expect(page.getByRole('slider',{name:'Replay position'})).toHaveAttribute('aria-valuetext','3 min 20 s elapsed');
@@ -373,7 +373,7 @@ test('Live setup connects, disconnects, opens browser sign-in and starts a selec
     return route.fulfill({json:status()});
   });
 
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await expect(page.locator('#liveReplay')).toHaveValue('fixture');
   const connect = page.getByRole('button', {name:'Connect', exact:true});

@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {isolate, replayFixture, waitForSettledPerformance} from './helpers.mjs';
 
 test('Season result facts keep consistent insets without clipping on narrow screens', async ({page}, info) => {
-  await page.goto('/apex/season/results?year=2026');
+  await page.goto('/apex/classic/season/results?year=2026');
   const facts = page.locator('.season-numbers-card .season-numbers');
   await expect(facts.locator(':scope > div')).toHaveCount(7);
   for (const width of [1440,1024,390]) {
@@ -22,7 +22,7 @@ test('Season result facts keep consistent insets without clipping on narrow scre
 });
 
 test('historical standings follow the selected round for drivers and constructors', async ({page}) => {
-  await page.goto('/apex/season/standings?year=2026');
+  await page.goto('/apex/classic/season/standings?year=2026');
   const picker = page.locator('select[aria-label="Standings after Grand Prix"]');
   const first = await picker.locator('option').last().getAttribute('value');
   const points = page.locator('.season-standings tbody tr').first().locator('td.season-points');
@@ -40,7 +40,7 @@ test('historical standings follow the selected round for drivers and constructor
 
 test('Car performance race search preserves selected races across filters', async ({page}, info) => {
   await isolate(page);
-  await page.goto('/apex/cars?year=2026&scope=tracks');
+  await page.goto('/apex/classic/cars?year=2026&scope=tracks');
   const tray = page.getByRole('region', {name:'Grand Prix selection'});
   const search = tray.getByRole('searchbox', {name:'Find a Grand Prix'});
   const pills = tray.locator('.track-pill:visible');
@@ -67,7 +67,7 @@ test('Car performance race search preserves selected races across filters', asyn
 });
 
 test('Head-to-head shows discrete margins and keeps focus when changing sessions', async ({page}, info) => {
-  await page.goto('/apex/season/h2h?year=2026&a=antonelli&b=russell&part=points');
+  await page.goto('/apex/classic/season/h2h?year=2026&a=antonelli&b=russell&part=points');
   const chart = page.locator('.season-battle-log');
   await expect(chart.locator('.battle-bar').first()).toBeVisible();
   const card = chart.locator('..');
@@ -88,7 +88,7 @@ test('Head-to-head shows discrete margins and keeps focus when changing sessions
 
 for (const width of [1440, 390]) test(`a Calendar round opens its results and standings at ${width}px`, async ({page}, info) => {
   await page.setViewportSize({width, height:900});
-  await page.goto('/apex/season/schedule?year=2026&round=1');
+  await page.goto('/apex/classic/season/schedule?year=2026&round=1');
   const round = page.locator('[data-calendar-round="1"]');
   const search = page.getByRole('searchbox', {name:'Find a Grand Prix'});
   await search.fill('r1');
@@ -139,7 +139,7 @@ test.describe('phone investigation', () => {
   test.use({viewport:{width:390, height:844}});
   test('inspect tyre laps and follow a development round on a phone', async ({page}, info) => {
     await isolate(page); await replayFixture(page);
-    await page.goto('/apex/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
+    await page.goto('/apex/classic/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
     await waitForSettledPerformance(page);
     await page.getByRole('button', {name:'Inspect a stint'}).click();
     const plot = page.locator('.performance-tyre-stint-plot');

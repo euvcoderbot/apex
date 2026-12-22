@@ -16,7 +16,7 @@ for (const width of [1440, 1024, 390]) for (const theme of ['dark', 'light']) {
       await page.addInitScript(t => localStorage.setItem('apex-theme', t), theme);
       const checkWidth = async label => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), label).toBeLessThanOrEqual(1);
       for (const tab of ['schedule', 'tracks', 'results', 'standings', 'form', 'drivers', 'h2h', 'upgrades', 'units']) {
-        await page.goto(`/apex/season/${tab}?year=2026`);
+        await page.goto(`/apex/classic/season/${tab}?year=2026`);
         await expect(page.locator('#seasonHub .season-body > :not(.season-loading)').first()).toBeVisible();
         await expect(page.locator('#seasonHub .season-body')).not.toContainText('Could not load');
         await expect(page.locator('#seasonHub .season-body > *').first()).toBeVisible();
@@ -30,7 +30,7 @@ for (const width of [1440, 1024, 390]) for (const theme of ['dark', 'light']) {
       }
       await isolate(page); await replayFixture(page);
       for (const metric of ['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results']) {
-        await page.goto(`/apex/cars/${metric}?year=2026&scope=tracks&races=16,17,18&run=1`);
+        await page.goto(`/apex/classic/cars/${metric}?year=2026&scope=tracks&races=16,17,18&run=1`);
         await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true', {timeout: 30000});
         await expect(page.locator('#performanceMetricPanel .is-loading')).toHaveCount(0, {timeout: 30000});
         await page.waitForLoadState('networkidle');

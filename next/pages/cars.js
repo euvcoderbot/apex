@@ -1,1 +1,231 @@
-export const render = async () => ({title: 'cars', html: ''});
+// Cars: how the cars compare, measure by measure. Every number comes from the same calculations as the classic site.
+import {$, card, segmented, picker, table, cell, heatColumn, heatStep, teamCell, driverCell, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, nothing} from '../core.js';
+import {plot, scatter, lines, text, rect, tipTable} from '../charts.js';
+import {loadSeason} from '../season-model.js';
+import {press} from './telemetry.js';
+import * as E from '../engine/cars.js';
+import {speedDomainSeason, speedDomainTradeOff} from '../../speed-domain.js';
+import {fastestTeamTelemetrySelections, repeatQualifyingTelemetrySelections, driverPhaseSelections, driverPhaseWindows, speedBatchPath} from '../../qualifying-telemetry.js';
+
+const TAGS = {'Red Bull Racing': 'RBR', Ferrari: 'FER', Mercedes: 'MER', McLaren: 'MCL', 'Racing Bulls': 'RB', Alpine: 'ALP', Audi: 'AUD', 'Haas F1 Team': 'HAA', 'Aston Martin': 'AST', Williams: 'WIL', Cadillac: 'CAD', 'Kick Sauber': 'SAU', RB: 'RB', AlphaTauri: 'AT', 'Alfa Romeo': 'ALF', Renault: 'REN', 'Racing Point': 'RP'};
+const tag = name => TAGS[name] || name.slice(0, 3).toUpperCase();
+export const render = ctx => ({pace, corners, tyres, starts, upgrades, reliability})[ctx.view]?.(ctx) || overview(ctx);
+
+// ---------- loading: one GP is one record, kept for every page
+const store = new Map();
+async function pool(jobs, size = 6) { const queue = [...jobs]; await Promise.all(range(size).map(async () => { while (queue.length) await queue.shift()(); })); }
+/** The rounds in scope: the latest three with results, the season, or a list chosen by hand. */
+async function scopeOf(ctx, fallback = 'recent') {
+  const events = await ctx.data.events(ctx.year), now = Date.now(), ran = events.filter(e => E.completed(e, 'Race', now) || E.completed(e, 'Qualifying', now));
+  const known = await Promise.all(ran.map(e => ctx.data.availability(ctx.year, e))), usable = ran.filter((e, i) => known[i].has('Race') || known[i].has('Qualifying')), list = usable.length ? usable : ran;
+  const both = list.filter((e, i) => usable.length ? known[ran.indexOf(e)].has('Race') : true), chosen = String(ctx.params.races || '').split(',').map(Number).filter(n => ran.some(e => e.round === n));
+  const scope = chosen.length ? 'races' : ctx.params.scope === 'season' ? 'season' : ctx.params.scope === 'recent' ? 'recent' : fallback, recent = (both.length >= 3 ? both : list).slice(-3);
+  return {scope, all: ran, recent, rounds: scope === 'races' ? ran.filter(e => chosen.includes(e.round)) : scope === 'season' ? ran : recent};
+}
+async function load(ctx, rounds, {speed = null, pits = false, sprint = false} = {}) {
+  const {data, year} = ctx, now = Date.now(), items = rounds.map(e => { const key = year + ':' + e.round; if (!store.has(key)) store.set(key, {...e, traces: {}}); return store.get(key); });
+  let done = 0; const jobs = [], quiet = p => p.catch(() => null), step = f => async () => { await f(); ctx.progress(`${++done} of ${jobs.length}`); };
+  for (const e of items) {
+    if (e.Q === undefined) jobs.push(step(async () => { e.Q = await quiet(data.performance(year, e.name, 'Q')); }));
+    if (e.R === undefined && E.sessionAvailable(e, 'Race', now)) jobs.push(step(async () => { e.R = await quiet(data.performance(year, e.name, 'R')); }));
+    if (sprint && e.S === undefined && (e.sessions || []).includes('Sprint') && E.sessionAvailable(e, 'Sprint', now)) jobs.push(step(async () => { e.S = await quiet(data.sprintResult(year, e.name, e.round)); }));
+    if (pits && e.pits === undefined && E.sessionAvailable(e, 'Race', now)) jobs.push(step(async () => { e.pits = await quiet(data.pits(year, e.name)); }));
+  }
+  await pool(jobs);
+  if (speed) { done = 0; jobs.length = 0; for (const e of items) if (e.Q?.teams && !e.speedDomain?.[speed] && !e['tried' + speed]) jobs.push(step(() => loadSpeed(ctx, e, speed))); await pool(jobs, 4); }
+  return items.filter(e => e.Q || e.R || e.pits);
+}
+/** The same choice of laps as the classic site: two laps per entrant where published, otherwise each entrant's fastest. */
+async function loadSpeed({data, year}, e, subject) {
+  e['tried' + subject] = true;
+  const picked = driverPhaseSelections(e.Q.teams), repeat = repeatQualifyingTelemetrySelections(e.Q.teams, subject);
+  if (subject === 'driver') e.qualifyingDrivers ||= (picked || []).map(p => ({team: p.driver, color: p.color, teamName: p.teamName, number: p.number}));
+  let result = null, policy = 'single';
+  if (repeat.length) { const path = speedBatchPath(year, e.name, repeat), full = await (window.APEX_COMPUTE_ORIGIN ? data.api(path).catch(() => null) : data.publishedOnly(path)); if (Object.values(full?.speed_domain?.cars || {}).filter(c => c.lap_evidence?.laps >= 2).length >= 3) { result = full; policy = 'repeat'; } }
+  if (!result) { const windows = subject === 'team' ? fastestTeamTelemetrySelections(e.Q.teams) : driverPhaseWindows(picked); if (windows.length >= 3) result = await data.api(speedBatchPath(year, e.name, windows)).catch(() => null); }
+  if (Object.keys(result?.speed_domain?.cars || {}).length) (e.speedDomain ||= {})[subject] = {...result.speed_domain, ...(policy === 'repeat' ? {samplePolicy: 'repeat'} : {})};
+}
+const SPEED = [['slow', 'corner_low'], ['medium', 'corner_medium'], ['fast', 'corner_high'], ['exit', 'traction'], ['straights', 'track_straights'], ['braking', 'braking']];
+/** Every measure for the rounds loaded, one record per team (or driver, for the telemetry measures). */
+function measure(events, year, stat = 'median', model = 'dry') {
+  E.useEvents(events, year, model);
+  const teams = E.summarisePaceTeams(E.calculateAggregate(), stat), several = events.length > 1, rows = new Map(teams.map(t => [t.team, {name: t.team, colour: dataHex(t.color), qualifying: t.qualy, race: t.race, team: t}])), of = name => rows.get(name);
+  for (const [key, metric] of SPEED) for (const [name, v] of telemetry(events, 'team', metric, several)) if (of(name)) of(name)[key] = v;
+  for (const r of E.tyreComparisonRows(teams, 'OVERALL', several)) if (of(r.team.team) && r.score !== null) of(r.team.team).tyre = r.score;
+  for (const r of E.trendRows(teams)) if (of(r.team.team)) { of(r.team.team).change = r.change; of(r.team.team).trend = r; }
+  const pit = E.pitSummary(events, teams); for (const p of pit.teams) if (of(p.team)) Object.assign(of(p.team), {pitMedian: p.stop.median, pitMean: p.stop.mean, pitBest: p.stop.fastest, pitSpread: finite(p.stop.p75) && finite(p.stop.p25) ? p.stop.p75 - p.stop.p25 : null, stop: p.stop, lane: p.lane, laneRelative: p.laneRelative});
+  for (const row of rows.values()) { const t = row.team, sprint = E.sprintPointsForTeam(events, t.team); row.racePoints = t.pointsKnown ? t.points : null; row.sprintPoints = sprint.known ? sprint.points : null; row.points = t.pointsKnown && sprint.known ? t.points + sprint.points : null; row.perStart = t.starts && t.pointsKnown ? t.points / t.starts : null; row.finishes = t.finishes; row.starts = t.starts; }
+  return {rows: [...rows.values()].sort((a, b) => (a.qualifying ?? 99) - (b.qualifying ?? 99)), pit, teams};
+}
+/** One telemetry measure as [entrant, deficit to the best]. Several GPs use the share of the lap, as the classic site does. */
+function telemetry(events, subject, metric, several) {
+  const key = several && /^(corner_|track_)/.test(metric) ? metric + '_lap' : metric, list = speedDomainSeason(events, subject, key).rows.filter(r => finite(r.value)), low = Math.min(...list.map(r => r.value));
+  return list.map(r => [r.name, r.value - low]);
+}
+const scopeBar = (at, tabs) => segmented('scope', [['recent', at.recent.length ? `R${at.recent[0].round}–R${at.recent.at(-1).round}` : 'Latest'], ['season', 'Season'], ...(tabs === false ? [] : [['races', at.scope === 'races' ? at.rounds.map(roundCode).slice(0, 4).join(' ') : 'Races']])], at.scope);
+/** The scope control, and the round picker behind "Races". */
+function scoped(root, ctx, at) {
+  root.addEventListener('choose', e => {
+    if (e.detail.name !== 'scope') return; const {value} = e.detail;
+    if (value !== 'races') { void ctx.go({scope: value, races: ''}); return; }
+    ctx.openDialog(`<div class="settings"><h2>Races</h2><div class="lap-chips" style="margin:14px 0">${at.all.map(r => `<button data-race="${r.round}" aria-pressed="${at.rounds.includes(r)}">${flag(r)}${esc(place(r))}</button>`).join('')}</div><div class="row"><button class="btn main" data-use>Compare</button><button class="btn" data-do="close">Cancel</button></div></div>`, {mount: d => { d.onclick = x => { const b = x.target.closest('[data-race]'); if (b) b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); if (x.target.closest('[data-use]')) { const picked = [...d.querySelectorAll('[data-race][aria-pressed=true]')].map(y => y.dataset.race); d.onclick = null; ctx.closeDialog(); if (picked.length) void ctx.go({races: picked.join(','), scope: ''}); } }; }});
+  });
+}
+const withDialog = async ctx => { const {openDialog, closeDialog} = await import('../app.js'); return {...ctx, openDialog, closeDialog}; };
+const who = r => teamCell(r.name, r.colour), num = d => v => fixed(v, d);
+const COLUMNS = {
+  qualifying: ['Qualifying', num(2)], race: ['Race pace', num(2)], change: ['Change', v => signed(v, 2)], slow: ['Slow corners', num(2)], medium: ['Medium corners', num(2)], fast: ['Fast corners', num(2)], exit: ['Corner exit', num(3)], straights: ['Straights', num(2)], braking: ['Braking distance', num(1)],
+  tyre: ['Tyre loss, 10 laps', v => signed(v, 2)], pitMedian: ['Pit median', num(2)], pitMean: ['Pit mean', num(2)], pitBest: ['Pit best', num(2)], pitSpread: ['Pit spread', num(2)], points: ['Points', num(0), 1], racePoints: ['Race pts', num(0), 1], sprintPoints: ['Sprint pts', num(0), 1], perStart: ['Pts a start', num(1), 1],
+};
+function measures(rows, keys, {labels = {}, row = 31, first = 118, name = who, label = 'Team', after = [], cls = ''} = {}) {
+  const kept = keys.filter(k => rows.some(r => finite(r[k]))), made = kept.map(k => heatColumn(rows, r => r[k], COLUMNS[k][1], {high: Boolean(COLUMNS[k][2])}));
+  return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: labels[k] || COLUMNS[k][0], w: 60, cls: 'c'})), ...after.map(a => ({label: a[0], w: 52, cls: 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls});
+}
+const points = (rows, x, y) => rows.map(r => ({name: teamShort(r.name), tag: tag(r.name), colour: r.colour, x: r[x], y: r[y]}));
+const missing = (at, events) => { const n = at.rounds.length - events.length; return n > 0 ? `<span class="mu">${events.length} of ${at.rounds.length} rounds published</span>` : ''; };
+
+// ---------- overview
+async function overview(base) {
+  const ctx = await withDialog(base), at = await scopeOf(ctx), events = await load(ctx, at.rounds, {speed: 'team', pits: true, sprint: true}); if (!events.length) throw new ctx.data.NotPublished('');
+  const m = measure(events, ctx.year), {rows} = m, trade = tradeRows(events, rows);
+  const rank = k => { const v = rows.map(r => r[k]); return v.map(x => (finite(x) ? 1 + v.filter(y => finite(y) && y < x - 1e-9).length : null)); }, ranked = [['qualifying', 'Quali'], ['race', 'Race'], ['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast'], ['straights', 'Straights'], ['exit', 'Exit']].filter(([k]) => rows.some(r => finite(r[k]))), ranks = ranked.map(([k]) => rank(k)), full = {qualifying: 'Qualifying', race: 'Race pace', slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', straights: 'Straights', exit: 'Corner exit'};
+  const strongest = i => { const v = ranks.map(r => r[i]).filter(finite), low = Math.min(...v), k = ranks.findIndex(r => r[i] === low); return k < 0 ? '' : full[ranked[k][0]]; }, label = at.rounds.length > 1 ? `Change R${events[0].round}–R${events.at(-1).round}` : 'Change';
+  const html = `<div class="grid">${card('', measures(rows, Object.keys(COLUMNS), {labels: {change: label}, after: [['Finishes', r => `${r.finishes}/${r.starts}`]]}))}
+    ${card('Ranking', table([{label: 'Team', w: 112, cls: 'l'}, ...ranked.map(([, l]) => ({label: l, w: 60, cls: 'c'})), {label: 'Strongest at', w: 104, cls: 'l mu'}], rows.map((r, i) => [who(r), ...ranks.map(v => (finite(v[i]) ? cell(v[i], v[i] === 1 ? 'k' : ((h => (h ? 'h' + h : ''))(heatStep(v[i], 1, rows.length)))) : '')), strongest(i)]), {row: 24}), {cls: 's5'})}
+    ${trade.length ? card('Straights and corners', '<div id="trade"></div>', {cls: 's4', right: '<span class="mu">% of lap</span>'}) : ''}${card('Qualifying and race', '<div id="qr"></div>', {cls: trade.length ? 's3' : 's7'})}</div>`;
+  return {title: 'Cars', heading: 'Cars', bar: scopeBar(at), right: missing(at, events), html, mount(root) { scoped(root, ctx, at); plot($('#trade', root), 'Time lost on straights and in corners by team', scatter(trade, {height: 268, xLabel: 'Straights, %', yLabel: 'Corners, %'})); plot($('#qr', root), 'Qualifying and race pace by team', scatter(points(rows, 'qualifying', 'race'), {height: 268, xLabel: 'Qualifying, %', yLabel: 'Race, %'})); }};
+}
+/** Straights against corners on the same cars and weekends, each from the best. */
+function tradeRows(events, rows) {
+  const {rows: list} = speedDomainTradeOff(events, events.length > 1); if (!list.length) return [];
+  const lx = Math.min(...list.map(r => r.x)), ly = Math.min(...list.map(r => r.y));
+  return list.map(r => { const t = rows.find(x => x.name === r.name); return t && {name: teamShort(r.name), tag: tag(r.name), colour: t.colour, x: r.x - lx, y: r.y - ly}; }).filter(Boolean);
+}
+
+// ---------- pace
+let paceSubject = 'team', paceKind = 'race';
+async function pace(base) {
+  const ctx = await withDialog(base), {data, year} = ctx, at = await scopeOf(ctx, 'season'), events = await load(ctx, at.rounds), model = ['dry', 'wet', 'all'].includes(ctx.params.track) ? ctx.params.track : 'dry', views = events.some(e => e.R?.teams?.some(t => t.pace_views));
+  if (!events.length) throw new data.NotPublished('');
+  const {rows} = measure(events, year, 'median', model), heads = events.map(e => ({...roundHead(e), w: 42})), drivers = new Map();
+  for (const e of events) for (const t of e.R?.teams || []) for (const d of E.selectedRace(t).race_drivers || []) if (finite(d.pace)) { if (!drivers.has(d.driver)) drivers.set(d.driver, {name: d.driver, colour: dataHex(t.color), team: t.team, race: new Map()}); drivers.get(d.driver).race.set(e.round, d.pace); }
+  for (const e of events) for (const t of e.Q?.teams || []) for (const d of driverPhaseSelections([t]) || []) { if (!drivers.has(d.driver)) drivers.set(d.driver, {name: d.driver, colour: dataHex(t.color), team: t.team, race: new Map()}); (drivers.get(d.driver).quali ||= new Map()).set(e.round, d.time); drivers.get(d.driver).number = d.number; }
+  const list = () => (paceSubject === 'team' ? rows.map(r => ({...r, at: new Map(paceKind === 'race' ? r.team.raceCoverage.map(x => [events.find(e => e.name === x.event)?.round, x.value]) : r.team.q.map(x => [x.round, x.pace]))})) : [...drivers.values()].map(d => ({...d, at: (paceKind === 'race' ? d.race : d.quali) || new Map()})).filter(d => d.at.size));
+  const grid = () => {
+    const all = list(), low = new Map(events.map(e => [e.round, best(all, r => r.at.get(e.round))])), time = paceSubject === 'driver' && paceKind === 'qualifying';
+    for (const r of all) { r.gaps = events.map(e => { const v = r.at.get(e.round), b = low.get(e.round); return !finite(v) ? null : time ? (v / b - 1) * 100 : Math.max(0, ((100 + v) / (100 + b) - 1) * 100); }); const s = r.gaps.filter(finite).sort((a, b) => a - b); r.middle = s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; }
+    all.sort((a, b) => (a.middle ?? 99) - (b.middle ?? 99)); const cols = events.map((_, i) => heatColumn(all, r => r.gaps[i], num(2)));
+    return table([{label: paceSubject === 'team' ? 'Team' : 'Driver', w: 118, cls: 'l'}, ...heads, {label: 'Median', w: 54, cls: 'c'}], all.map((r, i) => [paceSubject === 'team' ? who(r) : driverCell(r.number ?? '', r.colour, r.name), ...cols.map(c => c[i]), `<b>${fixed(r.middle, 2)}</b>`]), {row: 27, cls: 'pace'});
+  };
+  const both = [...rows].filter(r => finite(r.qualifying) || finite(r.race)).sort((a, b) => (a.race ?? 99) - (b.race ?? 99)), widest = Math.max(...both.flatMap(r => [r.qualifying, r.race]).filter(finite), .1), trends = rows.filter(r => finite(r.change)).sort((a, b) => a.change - b.change), far = Math.max(...trends.map(r => Math.abs(r.change)), .1);
+  const dumbbell = r => { const a = (r.qualifying ?? r.race) / widest * 96, b = (r.race ?? r.qualifying) / widest * 96, c = drawn(r.colour); return `<svg viewBox="0 0 120 10" width="100%" height="12" preserveAspectRatio="none" aria-hidden="true"></svg><span class="bar" style="margin-top:-9px"><i style="left:${Math.min(a, b)}%;width:${Math.max(1, Math.abs(a - b))}%;background:${c};opacity:.4"></i>${finite(r.qualifying) ? `<i style="left:calc(${a}% - 1px);top:-2px;width:10px;height:10px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 2.5px ${c}"></i>` : ''}${finite(r.race) ? `<i style="left:calc(${b}% - 1px);top:-2px;width:10px;height:10px;border-radius:50%;background:${c}"></i>` : ''}</span>`; };
+  const html = `<div class="grid">${card('% off the quickest', `<div id="grid">${grid()}</div>`, {right: `<div style="display:flex;gap:8px;flex-wrap:wrap">${segmented('kind', [['race', 'Race'], ['qualifying', 'Qualifying']], paceKind)}${segmented('subject', [['team', 'Teams'], ['driver', 'Drivers']], paceSubject)}</div>`})}
+    ${card('Qualifying and race', table([{label: 'Team', w: 108, cls: 'l'}, {label: '<span class="sr">Range</span>', w: 130, cls: 'l'}, {label: 'Quali', w: 44}, {label: 'Race', w: 44, cls: 'b'}], both.map(r => [who(r), dumbbell(r), fixed(r.qualifying, 2), fixed(r.race, 2)]), {row: 28}), {cls: 's4'})}
+    ${events.length > 1 ? card(`${paceKind === 'race' ? 'Race' : 'Qualifying'} by round`, '<div id="rounds-line"></div>', {cls: 's5'}) : ''}
+    ${trends.length && events.length > 1 ? card(`Change, R${events[0].round} to R${events.at(-1).round}`, table([{label: 'Team', w: 100, cls: 'l'}, {label: '<span class="sr">Change</span>', w: 90, cls: 'l'}, {label: 'pp', w: 50, cls: 'b'}], trends.map(r => [who(r), split(r.change, far, 'var(--slower)', 'var(--quicker)'), signed(r.change, 2)]), {row: 28}), {cls: 's3'}) : ''}</div>`;
+  return {title: 'Pace', heading: 'Pace', bar: scopeBar(at), right: missing(at, events) + (views ? segmented('track', [['dry', 'Dry'], ['wet', 'Wet'], ['all', 'All']], model) : ''), html, mount(root) {
+    scoped(root, ctx, at); const chart = () => { const el = $('#rounds-line', root); if (!el) return; const next = el.cloneNode(false); next.className = ''; el.replaceWith(next); const series = rows.map((r, i) => { const src = paceKind === 'race' ? new Map(r.team.raceCoverage.map(x => [x.event, x.value])) : new Map(r.team.q.map(x => [x.event, x.pace])); return {name: teamShort(r.name), tag: tag(r.name), colour: r.colour, quiet: i > 5, values: events.map(e => src.get(e.name) ?? null)}; }); plot(next, 'Pace by round, percent off the quickest', lines(series, events.map(roundCode), {height: 300, invert: true, lo: 0, titles: events.map(e => e.name), format: v => fixed(v, 1)})); };
+    chart(); root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'track') void ctx.go({track: value === 'dry' ? '' : value}, {replace: true}); if (name === 'kind' || name === 'subject') { if (name === 'kind') paceKind = value; else paceSubject = value; press(e); $('#grid', root).innerHTML = grid(); chart(); } });
+  }};
+}
+
+// ---------- corners and straights
+let cornerSubject = 'team';
+async function corners(base) {
+  const ctx = await withDialog(base), {data, year} = ctx, at = await scopeOf(ctx), subject = cornerSubject, events = await load(ctx, at.rounds, {speed: subject}), several = events.length > 1; if (!events.length) throw new data.NotPublished('');
+  E.useEvents(events, year); const names = new Map(); for (const e of events) for (const t of subject === 'team' ? e.Q?.teams || [] : e.qualifyingDrivers || []) if (!names.has(t.team)) names.set(t.team, {name: t.team, colour: dataHex(t.color), number: t.number});
+  for (const [key, metric] of [...SPEED, ['mid', 'straight_mid'], ['top', 'straight_top'], ['fade', 'energy']]) for (const [name, v] of telemetry(events, subject, metric, several)) if (names.has(name)) names.get(name)[key] = v;
+  const total = r => (['slow', 'medium', 'fast', 'straights'].every(k => finite(r[k])) ? r.slow + r.medium + r.fast + r.straights : 99), rows = [...names.values()].filter(r => SPEED.some(([k]) => finite(r[k]))).sort((a, b) => total(a) - total(b)), name = r => (subject === 'team' ? who(r) : driverCell(r.number, r.colour, r.name));
+  const unit = several ? '%' : 's', digits = several ? 2 : 3, cols = [['slow', `Slow, ${unit}`, digits], ['medium', `Medium, ${unit}`, digits], ['fast', `Fast, ${unit}`, digits], ['exit', 'Exit, s', 3], ['straights', `Straights, ${unit}`, digits], ['mid', '160 to 250, s', 3], ['top', 'Over 250, s', 3], ['fade', 'Speed loss, km/h', 0], ['braking', 'Braking, %', 1]].filter(([k]) => rows.some(r => finite(r[k])));
+  const made = cols.map(([k, , d]) => heatColumn(rows, r => r[k], num(d))), speeds = new Map(); for (const e of events) for (const [k, v] of E.topSpeedValues(e, subject)) { if (!speeds.has(k)) speeds.set(k, new Map()); speeds.get(k).set(e.round, v.peak ?? v.median); }
+  const trap = [...speeds].map(([k, v]) => ({...(names.get(k) || {name: k, colour: '#8b8b93'}), at: v})), races = events.filter(e => trap.some(r => finite(r.at.get(e.round)))), tcols = races.map(e => heatColumn(trap, r => r.at.get(e.round), num(0), {high: true})), middle = r => { const v = [...r.at.values()].sort((a, b) => a - b); return (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2; };
+  const spots = (x, y) => rows.map(r => ({name: subject === 'team' ? teamShort(r.name) : r.name, tag: subject === 'team' ? tag(r.name) : r.name, colour: r.colour, x: r[x], y: r[y]}));
+  const html = `<div class="grid">${rows.length ? `${card('Time lost', table([{label: subject === 'team' ? 'Team' : 'Driver', w: 112, cls: 'l'}, ...cols.map(([, l]) => ({label: l, w: 60, cls: 'c'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i])]), {row: subject === 'team' ? 30 : 26, cls: 'wrap'}), {cls: 's7'})}<div class="col s5">${card('Slow and fast corners', '<div id="sf"></div>')}${subject === 'team' ? card('Straights and corners', '<div id="sc"></div>') : card('Straights and braking', '<div id="sb"></div>')}</div>` : card('', nothing('No qualifying telemetry published for these races'))}
+    ${races.length ? card('Race speed trap, km/h', table([{label: subject === 'team' ? 'Team' : 'Driver', w: 112, cls: 'l'}, ...races.map(e => ({...roundHead(e), w: 46})), {label: 'Median', w: 54, cls: 'b'}], trap.sort((a, b) => middle(b) - middle(a)).map((r, i) => [name(r), ...tcols.map((_, j) => heatColumn(trap, q => q.at.get(races[j].round), num(0), {high: true})[i]), fixed(middle(r), 0)]), {row: 27})) : ''}</div>`;
+  return {title: 'Corners and straights', heading: 'Corners and straights', bar: scopeBar(at), right: missing(at, events) + segmented('subject', [['team', 'Teams'], ['driver', 'Drivers']], subject), html, mount(root) {
+    scoped(root, ctx, at); root.addEventListener('choose', e => { if (e.detail.name === 'subject') { cornerSubject = e.detail.value; void ctx.go({}); } });
+    plot($('#sf', root), 'Slow and fast corners', scatter(spots('slow', 'fast'), {height: 236, xLabel: `Slow, ${unit}`, yLabel: `Fast, ${unit}`, unit: several ? '%' : ' s'}));
+    plot($('#sc', root), 'Straights and corners', scatter(tradeRows(events, rows), {height: 236, xLabel: 'Straights', yLabel: 'Corners', unit: several ? '%' : ' s'})); plot($('#sb', root), 'Straights and braking', scatter(spots('straights', 'braking'), {height: 236, xLabel: 'Straights', yLabel: 'Braking'}));
+  }};
+}
+
+// ---------- tyres and stops
+let grade = 'OVERALL';
+async function tyres(base) {
+  const ctx = await withDialog(base), {year, data} = ctx, at = await scopeOf(ctx), [events, s] = await Promise.all([load(ctx, at.rounds, {pits: true}), loadSeason(ctx).catch(() => null)]); if (!events.length) throw new data.NotPublished('');
+  const {rows, pit, teams} = measure(events, year), colour = new Map(rows.map(r => [r.name, r.colour])), grades = [...new Set(teams.flatMap(t => t.tyreAgeStints.map(s => s.compound_grade)))].filter(Boolean).sort();
+  if (!grades.includes(grade)) grade = 'OVERALL';
+  const loss = () => { const list = E.tyreComparisonRows(teams, grade, events.length > 1).filter(r => r.score !== null), far = Math.max(...list.map(r => Math.abs(r.score)), .1); return list.length ? table([{label: 'Team', w: 104, cls: 'l'}, {label: '<span class="sr">Loss</span>', w: 130, cls: 'l'}, {label: 's', w: 54, cls: 'b'}, {label: 'Laps', w: 40, cls: 'mu'}], list.map(r => [teamCell(r.team.team, colour.get(r.team.team)), split(r.score, far, 'var(--slower)', 'var(--quicker)'), signed(r.score, 3), r.laps]), {row: 27}) : nothing('Too few comparable laps'); };
+  const st = pit.teams.filter(t => t.stop.count).sort((a, b) => a.stop.median - b.stop.median).map(t => ({...t, name: t.team, colour: colour.get(t.team) || dataHex(t.color)})), lane = pit.teams.filter(t => t.lane.count).sort((a, b) => (a.laneRelative.median ?? 99) - (b.laneRelative.median ?? 99)).map(t => ({...t, name: t.team, colour: colour.get(t.team) || dataHex(t.color)})), spread = t => t.stop.p75 - t.stop.p25;
+  const matrix = (list, cols) => { const made = cols.map(([, get, f, high]) => heatColumn(list, get, f, {high})); return table([{label: 'Team', w: 124, cls: 'l'}, ...cols.map(([l]) => ({label: l, w: 48, cls: 'c'}))], list.map((t, i) => [teamCell(t.name, t.colour), ...made.map(m => m[i])]), {row: 27}); };
+  const drivers = pit.drivers.filter(d => d.stop.count).sort((a, b) => a.stop.median - b.stop.median), half = Math.ceil(drivers.length / 2), number = new Map(events.flatMap(e => (e.pits?.entrants || []).map(x => [x.driver, x.driver_number]))), dcell = d => driverCell(number.get(d.driver) || '', colour.get(d.team) || '#8b8b93', d.driver);
+  const quickest = pit.visits.filter(v => finite(v.stop_duration)).sort((a, b) => a.stop_duration - b.stop_duration).slice(0, 10), event = name => events.find(e => e.name === name);
+  const html = `<div class="grid">${st.length ? card('Stationary, s', matrix(st, [['Median', t => t.stop.median, num(2)], ['Mean', t => t.stop.mean, num(2)], ['Best', t => t.stop.fastest, num(2)], ['Spread', spread, num(2)], ['Stops', t => t.stop.count, num(0), true]]), {cls: 's4'}) : ''}
+    ${lane.length ? card('Pit lane, s', matrix(lane, [['Median', t => t.lane.median, num(2)], ['Quickest', t => t.lane.fastest, num(2)], ['To field', t => t.laneRelative.median, v => signed(v, 2)], ['Visits', t => t.lane.count, num(0), true]]), {cls: 's4'}) : ''}
+    ${card('Tyre loss against rivals, 10 laps', `<div id="loss">${loss()}</div>`, {cls: 's4', right: grades.length > 1 ? segmented('grade', [['OVERALL', 'All'], ...grades.map(g => [g, g])], grade) : ''})}
+    ${st.length ? card('Spread of stops, s', '<div id="range"></div>', {cls: 's4'}) : ''}
+    ${drivers.length ? card('Median by driver, s', table([{label: 'Driver', w: 80, cls: 'l'}, {label: 's', w: 50}, {label: 'Driver', w: 88, cls: 'l'}, {label: 's', w: 50}], range(half).map(i => [dcell(drivers[i]), fixed(drivers[i].stop.median, 3), drivers[half + i] ? `<span style="padding-left:14px">${dcell(drivers[half + i])}</span>` : '', drivers[half + i] ? fixed(drivers[half + i].stop.median, 3) : '']), {row: 25}), {cls: 's4'}) : ''}
+    ${quickest.length ? card('Quickest stops', table([{label: '', w: 22, cls: 'mu'}, {label: 'Driver', w: 74, cls: 'l'}, {label: 'Round', w: 100, cls: 'l'}, {label: 'Lap', w: 40, cls: 'mu'}, {label: 's', w: 56, cls: 'c'}], quickest.map((v, i) => [i + 1, dcell(v), `<span class="who">${flag(event(v.event))}${esc(place(event(v.event)))}</span>`, v.lap, cell(fixed(v.stop_duration, 2), i ? 'h' + Math.max(1, 9 - i) : 'k')]), {row: 27}), {cls: 's4'}) : ''}
+    ${s?.pit_stops?.teams?.length ? card('Pit lane, whole season, s', table([{label: 'Team', w: 112, cls: 'l'}, {label: 'Stops', w: 50, cls: 'c'}, {label: 'Median', w: 60, cls: 'c'}, {label: 'Quickest', w: 60, cls: 'c'}, {label: 'To field', w: 60, cls: 'c'}], (list => { const a = heatColumn(list, t => t.median, num(2)), b = heatColumn(list, t => t.best, num(2)), c = heatColumn(list, t => t.vs_field, v => signed(v, 2)); return list.map((t, i) => [s.teamCell(t.team), t.stops, a[i], b[i], c[i]]); })(s.pit_stops.teams), {row: 27}), {cls: 's6'}) : ''}
+    ${s?.pit_stops?.fastest?.length ? card('Quickest through the pit lane, whole season', table([{label: '', w: 22, cls: 'mu'}, {label: 'Driver', w: 110, cls: 'l'}, {label: 'Round', w: 120, cls: 'l'}, {label: 'Lap', w: 40, cls: 'mu'}, {label: 's', w: 60, cls: 'b'}], s.pit_stops.fastest.map((x, i) => { const r = s.rounds.find(y => y.round === x.round); return [i + 1, s.cell(x.driver), `<span class="who">${flag(r)}${esc(place(r))}</span>`, x.lap, fixed(x.seconds)]; }), {row: 27}), {cls: 's6'}) : ''}</div>`;
+  return {title: 'Tyres and stops', heading: 'Tyres and stops', bar: scopeBar(at), right: missing(at, events), html, mount(root) {
+    scoped(root, ctx, at); root.addEventListener('choose', e => { if (e.detail.name === 'grade') { grade = e.detail.value; press(e); $('#loss', root).innerHTML = loss(); } });
+    if (st.length) plot($('#range', root), 'Spread of pit stops by team', w => { const h = st.length * 27 + 22, lo = Math.min(...st.map(t => t.stop.fastest)), hi = Math.max(...st.map(t => t.stop.p75)), left = 104, X = v => left + (Math.min(v, hi) - lo) / (hi - lo || 1) * (w - left - 50); let svg = ''; const stops = st.map((t, i) => { const y = i * 27 + 16, c = drawn(t.colour); svg += text(0, y + 4, teamShort(t.name), {size: 13, weight: 600, fill: 'var(--ink)'}) + rect(X(t.stop.fastest), y - 1.5, X(t.stop.p75) - X(t.stop.fastest), 3, 'var(--track)') + rect(X(t.stop.p25), y - 3, Math.max(4, X(t.stop.p75) - X(t.stop.p25)), 6, c, 3, 'fill-opacity=".45"') + `<circle cx="${X(t.stop.median).toFixed(1)}" cy="${y}" r="5" fill="${c}" stroke="var(--card)" stroke-width="2"/>` + text(w, y + 4, fixed(t.stop.median, 2), {anchor: 'end', size: 12.5, weight: 600, fill: 'var(--ink)'}); return {x: X(t.stop.median), y, html: tipTable(teamShort(t.name), [['Quickest', fixed(t.stop.fastest, 2)], ['Quarter', fixed(t.stop.p25, 2)], ['Median', fixed(t.stop.median, 2)], ['Three quarters', fixed(t.stop.p75, 2)]])}; }); return {svg, w, h, stops}; });
+  }};
+}
+
+// ---------- starts
+let metres = '10';
+async function starts(ctx) {
+  const {data, year, go, params} = ctx, [records, s] = await Promise.all([data.startRecords(), loadSeason(ctx)]), rounds = [];
+  // A sprint weekend has two starts on file under one name; the race is the later record's grid match.
+  for (const r of s.done) { const found = records.filter(x => x.year === year && x.event === r.name && x.standing?.length), grid = new Map(r.race.map(x => [s.driver(x.driver).code, x.grid])), right = found.map(x => ({x, n: x.standing.filter(d => grid.get(d.driver) === d.grid).length / x.standing.length})).sort((a, b) => b.n - a.n)[0]; if (right && (found.length === 1 || right.n >= .8)) rounds.push({r, list: right.x.standing}); }
+  if (!rounds.length) return {title: 'Starts', html: `<section class="card">${nothing('No start data for this season')}</section>`};
+  const drivers = Object.values(s.drivers).map(d => ({...s.driver(d.id), at: new Map(rounds.map(({r, list}) => [r.round, list.find(x => x.driver === d.code)]))})).filter(d => [...d.at.values()].some(Boolean)), order = new Map(s.table.map((d, i) => [d.id, i])); drivers.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
+  const at = rounds.find(x => x.r.round === Number(params.round)) || rounds.at(-1), marks = ['5', '10', '20', '50', '100'].filter(k => at.list.some(x => x.marks?.[k]));
+  const grid = () => { const cols = rounds.map(({r}) => heatColumn(drivers, d => d.at.get(r.round)?.marks?.[metres]?.seconds, num(2))), middle = drivers.map(d => { const v = rounds.map(({r}) => d.at.get(r.round)?.marks?.[metres]?.seconds).filter(finite).sort((a, b) => a - b); return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : null; }); return table([{label: 'Driver', w: 118, cls: 'l'}, ...rounds.map(({r}) => ({...roundHead(r), w: 46})), {label: 'Median', w: 54, cls: 'b'}], drivers.map((d, i) => [driverCell(d.number, d.colour, d.family), ...cols.map(c => c[i]), fixed(middle[i], 2)]), {row: 25, cls: 'starts'}); };
+  const list = [...at.list].sort((a, b) => a.grid - b.grid), known = code => drivers.find(d => d.code === code), one = marks.flatMap(k => [heatColumn(list, x => x.marks?.[k]?.seconds, num(2)), heatColumn(list, x => x.marks?.[k]?.kmh, num(0), {high: true})]);
+  const html = `<div class="grid">${card(`Time to <span id="to">${metres}</span> m, s`, grid(), {right: segmented('metres', [['5', '5 m'], ['10', '10 m'], ['20', '20 m'], ['50', '50 m'], ['100', '100 m']], metres)})}
+    ${card(`${flag(at.r, 20)}${esc(place(at.r))}: seconds and km/h`, table([{label: 'Driver', w: 78, cls: 'l'}, {label: 'Grid', w: 36, cls: 'mu'}, ...marks.flatMap(k => [{label: k + ' m', w: 48, cls: 'c'}, {label: 'km/h', w: 42, cls: 'c'}])], list.map((x, i) => { const d = known(x.driver); return [driverCell(d?.number ?? '', d?.colour ?? '#8b8b93', x.driver), 'P' + x.grid, ...one.map(c => c[i])]; }), {row: 24}), {cls: 's7 full', right: picker('round', rounds.map(({r}) => [r.round, `${r.round}. ${place(r)}`]), at.r.round, 'Round')})}${card('Speed off the line, km/h', '<div id="off"></div>', {cls: 's5 full'})}</div>`;
+  return {title: 'Starts', heading: 'Starts', html, mount(root) {
+    root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'metres') { metres = value; press(e); $('#to', root).textContent = value; $('.starts', root).closest('.scroll').outerHTML = grid(); } if (name === 'round') void go({round: value}, {replace: true}); });
+    const steps = ['0', '5', '10', '15', '20', '25', '50', '75', '100'], top = [...list].slice(0, 6); plot($('#off', root), 'Speed off the line', lines(top.map((x, i) => { const d = known(x.driver); return {name: x.driver, tag: x.driver, colour: d?.colour ?? '#8b8b93', dash: top.slice(0, i).some(y => known(y.driver)?.team === d?.team), values: steps.map(k => (k === '0' ? 0 : x.marks?.[k]?.kmh ?? null))}; }), steps, {height: 420, lo: 0, format: v => fixed(v, 0), titles: steps.map(k => k + ' m')}));
+  }};
+}
+
+// ---------- upgrades
+let running = 'each', teamPick = 'all', shown = 40;
+async function upgrades(ctx) {
+  const {data, year} = ctx, [u, s] = await Promise.all([data.upgrades(year).catch(() => null), loadSeason(ctx)]); if (!u?.items?.length) return {title: 'Upgrades', html: `<section class="card">${nothing('No declarations for this season', year < 2022 ? 'The FIA publishes them from 2022.' : '')}</section>`};
+  const items = u.items, rounds = (u.events || []).map(e => s.rounds.find(r => r.round === e.round)).filter(Boolean), count = (list, key) => { const m = new Map(); for (const x of list) m.set(x[key], (m.get(x[key]) || 0) + 1); return m; }, total = count(items, 'team'), teams = [...total].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const part = x => String(x.component || 'Other').trim().replace(/\s+/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase()), parts = new Map(); for (const x of items) parts.set(part(x), (parts.get(part(x)) || 0) + 1);
+  const common = [...parts].sort((a, b) => b[1] - a[1]).slice(0, 16).map(x => x[0]), at = (t, f) => items.filter(x => x.team === t && f(x)).length, reasons = new Map(); for (const x of items) { const k = x.reason_type || 'Unspecified'; reasons.set(k, (reasons.get(k) || 0) + 1); }
+  const kinds = [...reasons].sort((a, b) => b[1] - a[1]).map(x => x[0]), tone = ['var(--a)', 'var(--yellow)', 'var(--c3)', 'var(--c5)', 'var(--c6)', 'var(--b)', 'var(--muted)'];
+  const byRound = () => { const v = teams.map(t => { let n = 0; return rounds.map(r => { const k = at(t, x => x.round === r.round); return running === 'total' ? (n += k) : k; }); }), most = rounds.map((_, i) => Math.max(...v.map(x => x[i]), 1)); return table([{label: 'Team', w: 118, cls: 'l'}, ...rounds.map(r => ({...roundHead(r), w: 46})), {label: 'Total', w: 50, cls: 'b'}], [...teams.map((t, i) => [s.teamCell(t), ...v[i].map((n, j) => (n ? cell(n, n === most[j] ? 'k' : 'h' + Math.max(1, heatStep(n, 0, most[j], true))) : '')), total.get(t)]), ['<span class="mu">All teams</span>', ...rounds.map((r, i) => `<span class="mu">${running === 'total' ? sum(v.map(x => x[i])) : items.filter(x => x.round === r.round).length}</span>`), items.length]], {row: 26, cls: 'by-round'}); };
+  const list = () => { const f = items.filter(x => teamPick === 'all' || x.team === teamPick).sort((a, b) => b.round - a.round), some = f.slice(0, shown); return table([{label: 'Round', w: 96, cls: 'l'}, {label: 'Team', w: 112, cls: 'l'}, {label: 'Part', w: 130, cls: 'l b'}, {label: 'Reason', w: 100, cls: 'l'}, {label: 'For', w: 120, cls: 'l mu'}, {label: 'Change', w: 420, cls: 'l mu'}], some.map(x => { const r = s.rounds.find(y => y.round === x.round); return [`<span class="who">${r ? flag(r) : ''}${esc(r ? place(r) : x.event)}</span>`, s.teamCell(x.team), esc(part(x)), esc(x.reason_type || ''), esc(x.reason_detail || ''), `<span title="${esc([x.geometry, x.description].filter(Boolean).join(' '))}">${esc(x.geometry || x.description || '')}</span>`]; }), {row: 26}) + (f.length > shown ? `<div style="padding-top:12px"><button class="btn" data-all>All ${f.length}</button></div>` : ''); };
+  const events = count(items, 'round'), busy = [...events].sort((a, b) => b[1] - a[1])[0], perf = items.filter(x => /perform/i.test(x.reason_type || '')).length;
+  const html = `<div class="grid">${card('', stats([['Updates', String(items.length)], ['Per round', fixed(items.length / rounds.length, 1), `${rounds.length} rounds`], ['Most updated', esc(s.team(teams[0]).name), String(total.get(teams[0]))], busy && ['Busiest weekend', esc(place(s.rounds.find(r => r.round === busy[0]) || {name: ''})), String(busy[1])], ['For performance', Math.round(perf / items.length * 100) + '%', String(perf)]]))}
+    ${card('Updates by round', byRound(), {right: segmented('running', [['each', 'Each round'], ['total', 'Running total']], running)})}
+    ${card('Updates by part', table([{label: 'Team', w: 118, cls: 'l'}, ...common.map(p => ({label: esc(p.replace('/', ' / ')), w: 62, cls: 'c'})), {label: 'Other', w: 50, cls: 'c'}], [...teams.map(t => [s.teamCell(t), ...common.map(p => { const n = at(t, x => part(x) === p), m = Math.max(...teams.map(q => at(q, x => part(x) === p))); return n ? cell(n, n === m ? 'k' : 'h' + Math.max(1, heatStep(n, 0, m, true))) : ''; }), `<span class="mu">${at(t, x => !common.includes(part(x))) || ''}</span>`]), ['<span class="mu">All teams</span>', ...common.map(p => `<b>${parts.get(p)}</b>`), `<b>${sum([...parts].filter(([p]) => !common.includes(p)).map(x => x[1]))}</b>`]], {row: 26, cls: 'wrap'}))}
+    ${card('Reasons', `${table([{label: 'Team', w: 118, cls: 'l'}, {label: '<span class="sr">Share</span>', w: 560, cls: 'l'}, ...kinds.map(k => ({label: esc(k), w: 80, cls: 'mu'})), {label: 'Total', w: 46, cls: 'b'}], teams.map(t => { const v = kinds.map(k => at(t, x => (x.reason_type || 'Unspecified') === k)); return [s.teamCell(t), `<span style="display:flex;gap:2px;height:8px;width:${total.get(t) / total.get(teams[0]) * 100}%">${v.map((n, i) => (n ? `<i style="flex:${n};border-radius:3px;background:${tone[i % tone.length]}"></i>` : '')).join('')}</span>`, ...v.map(n => n || ''), total.get(t)]; }), {row: 26})}`, {right: legend(kinds.map((k, i) => [k, tone[i % tone.length]]))})}
+    ${card('Declared updates', `<div id="list">${list()}</div>`, {right: picker('team', [['all', 'All teams'], ...teams.map(t => [t, s.team(t).name])], teamPick, 'Team')})}</div>`;
+  return {title: 'Upgrades', heading: 'Upgrades', html, mount(root) { root.addEventListener('choose', e => { if (e.detail.name === 'running') { running = e.detail.value; press(e); $('.by-round', root).closest('.scroll').outerHTML = byRound(); } if (e.detail.name === 'team') { teamPick = e.detail.value; shown = 40; $('#list', root).innerHTML = list(); } }); root.addEventListener('click', e => { if (e.target.closest('[data-all]')) { shown = 1e4; $('#list', root).innerHTML = list(); } }); }};
+}
+
+// ---------- reliability
+const MAKERS = [[/RBPT/, 'Honda RBPT'], [/RB Ford|\bFord\b/, 'Red Bull Ford'], [/Honda/, 'Honda'], [/Mercedes/, 'Mercedes'], [/Ferrari/, 'Ferrari'], [/Audi/, 'Audi'], [/Renault/, 'Renault']];
+async function reliability(base) {
+  const ctx = await withDialog(base), {data, year} = ctx, [s, pu, at] = await Promise.all([loadSeason(ctx), data.powerUnits(year).catch(() => null), scopeOf(ctx, 'season')]), events = await load(ctx, at.rounds), causes = events.flatMap(e => (e.R?.teams || []).flatMap(t => (t.retirements || []).map(x => ({...x, team: t.team, colour: dataHex(t.color), e}))));
+  const out = x => /^[RWDENF]/.test(x.position_text || ''), teams = s.constructors.map(t => t.id), gone = (t, r) => r.race.filter(x => x.team === t && out(x)), total = t => sum(s.done.map(r => gone(t, r).filter(x => x.position_text !== 'W').length));
+  const rows = [...teams].sort((a, b) => total(b) - total(a)), field = teams.map(t => { const all = s.done.flatMap(r => r.race.filter(x => x.team === t)), dns = all.filter(x => x.position_text === 'W').length, retired = all.filter(x => out(x) && x.position_text !== 'W').length, name = causes.filter(c => matches(c.team, s.team(t).name)); const starts = all.length - dns; return {t, starts, rate: starts ? (starts - retired) / starts * 100 : null, retired, failures: name.filter(c => c.is_mechanical).length, dns}; }).sort((a, b) => b.rate - a.rate);
+  const made = [['Finished, %', f => f.rate, num(0), true], ['Retired', f => f.retired, num(0)], ['Failures', f => f.failures, num(0)], ['Not started', f => f.dns, num(0)]].map(([l, get, f, high]) => ({l, v: heatColumn(field, get, f, {high})}));
+  const el = pu?.elements || [], used = r => sum(el.map(k => r.elements[k] || 0)), prow = (pu?.rows || []).map(r => ({...r, team: s.drivers[r.driver]?.team || r.team})).sort((a, b) => used(b) - used(a)), units = (list, get, row, label, w = 134) => { const cols = el.map(k => heatColumn(list, r => r.elements[k], v => String(v), {high: true})); return table([{label, w, cls: 'l'}, ...el.map(k => ({label: k.replace('PU-', ''), title: k, w: 47, cls: 'c'})), {label: 'Total', w: 46, cls: 'b'}], list.map((r, i) => [get(r), ...cols.map(c => c[i]), used(r)]), {row}); };
+  const byTeam = [...new Set(prow.map(r => r.team))].map(t => { const list = prow.filter(r => r.team === t); return {team: t, maker: MAKERS.find(([re]) => re.test(list[0].label))?.[1] || '', elements: Object.fromEntries(el.map(k => [k, sum(list.map(r => r.elements[k] || 0))]))}; }).sort((a, b) => used(b) - used(a)), fresh = (pu?.history || []).filter(h => Object.keys(h.new || {}).length);
+  const html = `<div class="grid">${card('Retirements by round', table([{label: 'Team', w: 122, cls: 'l'}, ...s.heads.map(h => ({...h, w: 50})), {label: 'Total', w: 46, cls: 'b'}], rows.map(t => [s.teamCell(t), ...s.done.map(r => { const g = gone(t, r); return g.length ? `<span class="q ${g.every(x => x.position_text === 'W') ? 'y' : 'r'}" style="font-size:${g.length > 1 ? 10.5 : 12}px" title="${esc(g.map(x => s.driver(x.driver).name).join(', '))}">${g.map(x => s.driver(x.driver).code).join(' ')}</span>` : ''; }), total(t)]), {row: 27}), {right: legend([['Retired', 'var(--b)'], ['Did not start', 'var(--yellow)']])})}
+    ${prow.length ? `${card('Power unit elements used', units(prow, r => (r.driver ? s.cell(r.driver) : esc('#' + r.number)), 25, 'Driver'), {cls: 's6 full', right: `<span class="mu">After ${esc(place(s.rounds.find(r => r.round === pu.round) || {name: pu.round_name}))}</span>`})}<div class="col s6 full">${card('Power units by team', units(byTeam, r => `<span class="who">${s.teamCell(r.team)}<span class="mu">${esc(r.maker)}</span></span>`, 26, 'Team', 204))}` : '<div class="col">'}
+    ${card('Finishing', table([{label: 'Team', w: 116, cls: 'l'}, {label: 'Starts', w: 50, cls: 'mu'}, ...made.map(m => ({label: m.l, w: 70, cls: 'c'}))], field.map((f, i) => [s.teamCell(f.t), f.starts, ...made.map(m => m.v[i])]), {row: 25}))}</div>
+    ${causes.length ? card('Causes', `<div id="causes">${table([{label: 'Round', w: 110, cls: 'l'}, {label: 'Driver', w: 90, cls: 'l'}, {label: 'Team', w: 120, cls: 'l'}, {label: 'Type', w: 110, cls: 'l mu'}, {label: 'Cause', w: 260, cls: 'l'}], causes.sort((a, b) => b.e.round - a.e.round).map(c => { const d = Object.values(s.drivers).find(x => x.code === c.driver); return [`<span class="who">${flag(c.e)}${esc(place(c.e))}</span>`, d ? s.code(d.id) : esc(c.driver), teamCell(c.team, c.colour), esc(String(c.category || '').replace('PU-related', 'Power unit').replace(/^Chassis.*/, 'Chassis')), esc(String(c.cause || 'Unknown').replace(/^nowrap \| */, ''))]; }), {row: 25, attrs: causes.map((_, i) => (i > 19 ? 'hidden' : ''))})}${causes.length > 20 ? `<div style="padding-top:12px"><button class="btn" data-all>All ${causes.length}</button></div>` : ''}</div>`) : ''}
+    ${fresh.length ? card('New elements by round', table([{label: 'Driver', w: 118, cls: 'l'}, ...fresh.map(h => { const r = s.rounds.find(x => x.round === h.round); return r ? {...roundHead(r), w: 64} : {label: String(h.round), w: 64, cls: 'c'}; })], prow.map(r => [r.driver ? s.cell(r.driver) : '#' + r.number, ...fresh.map(h => { const n = h.new[r.driver] ?? h.new[r.number]; return n ? cell(n, 'h' + Math.min(9, n + 1)) : ''; })]), {row: 25})) : ''}</div>`;
+  return {title: 'Reliability', heading: 'Reliability', html, mount(root) { root.addEventListener('click', e => { const b = e.target.closest('[data-all]'); if (b) { root.querySelectorAll('#causes tr[hidden]').forEach(r => { r.hidden = false; }); b.remove(); } }); }};
+}
+const matches = (a, b) => teamShort(a).toLowerCase() === teamShort(b).toLowerCase();

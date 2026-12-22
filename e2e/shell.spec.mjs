@@ -19,7 +19,7 @@ const observe = () => {
   addEventListener('load', () => { window.__metrics.loadAt = performance.now(); });
 };
 
-async function open(page, path = '/apex/session') {
+async function open(page, path = '/apex/classic/session') {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await isolate(page);
@@ -64,16 +64,16 @@ test('opening Car performance loads it, shows the view and updates the route and
   await open(page);
   await page.getByRole('tab', {name: 'Car performance'}).click();
   await expect(page.locator('body')).toHaveClass(/performance-view/);
-  await expect(page).toHaveURL(/\/apex\/cars(\?year=\d{4}(&run=1)?)?$/);   // the published season analysis starts by itself
+  await expect(page).toHaveURL(/\/apex\/classic\/cars(\?year=\d{4}(&run=1)?)?$/);   // the published season analysis starts by itself
   await expect(page).toHaveTitle(/^Pace · Car performance/);
   await page.goBack();
   await expect(page.locator('body')).not.toHaveClass(/performance-view/);
 });
 
 test('a shared car-performance address keeps its category and year while the module loads', async ({page}) => {
-  await open(page, '/apex/cars/braking?year=2026');
+  await open(page, '/apex/classic/cars/braking?year=2026');
   await expect(page.locator('body')).toHaveClass(/performance-view/);
-  await expect(page).toHaveURL(/\/apex\/cars\/braking\?year=2026/);
+  await expect(page).toHaveURL(/\/apex\/classic\/cars\/braking\?year=2026/);
   await expect(page).toHaveTitle(/^Braking · Car performance 2026/);
 });
 
@@ -94,7 +94,7 @@ test('every selection control in the toolbar and sidebar is operable by keyboard
 });
 
 test('Car performance with no data says which sessions failed and stays usable', async ({page}) => {
-  await open(page, '/apex/cars');
+  await open(page, '/apex/classic/cars');
   await expect(page.locator('body')).toHaveClass(/performance-view/);
   await page.getByRole('group', {name: 'Analysis scope'}).getByRole('button', {name: 'Tracks'}).click();
   const pills = page.locator('.track-pill');

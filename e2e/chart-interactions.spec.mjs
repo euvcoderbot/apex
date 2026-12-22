@@ -6,7 +6,7 @@ for (const theme of ['dark', 'light']) for (const width of [1440, 390]) {
   test.use({viewport: {width, height: 1000}});
   test(`Season chart values support focus, arrows, Escape and bounded tooltips: ${theme} ${width}`, async ({page}) => {
     await page.addInitScript(t => localStorage.setItem('apex-theme', t), theme);
-    await page.goto('/apex/season/standings?year=2026');
+    await page.goto('/apex/classic/season/standings?year=2026');
     const chart = page.locator('.season-chart').first(), marks = chart.locator('[data-tip]');
     await expect(marks.first()).toHaveAttribute('tabindex', '0');
     await marks.first().focus();
@@ -30,7 +30,7 @@ for (const metric of ['pace', 'trend', 'tyres']) {
   test(`${metric} values have a single keyboard entry per plot and reveal exact values`, async ({page}) => {
     test.setTimeout(60000);
     await isolate(page); await replayFixture(page);
-    await page.goto(`/apex/cars/${metric}?year=2026&scope=tracks&races=16,17,18&run=1`);
+    await page.goto(`/apex/classic/cars/${metric}?year=2026&scope=tracks&races=16,17,18&run=1`);
     await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true');
     await page.waitForLoadState('networkidle');
     const first = page.locator('#performanceMetricPanel [data-chart-value]').first();
@@ -59,7 +59,7 @@ for (const metric of ['pace', 'trend', 'tyres']) {
 test('straight-versus-corner scatter points expose their measured values to the keyboard', async ({page}) => {
   test.setTimeout(60000);
   await isolate(page); await replayFixture(page);
-  await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true');
   await page.waitForLoadState('networkidle');
   const measure = page.locator('[data-profile-load]');

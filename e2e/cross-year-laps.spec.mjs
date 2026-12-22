@@ -34,7 +34,7 @@ async function austin(page){
     }
     return route.fulfill({status:payload?200:404,contentType:'application/json',body:JSON.stringify(payload||{detail:'Not available in this fixture'})});
   });
-  await page.goto('/apex/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8');
+  await page.goto('/apex/classic/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8');
   await page.waitForFunction(()=>loaded.length===2&&loaded.every(lap=>telemetryCache.get(telemetryKey(lap))?.length));
   return errors;
 }

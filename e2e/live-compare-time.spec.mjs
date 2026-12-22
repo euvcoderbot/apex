@@ -39,7 +39,7 @@ test('Live Compare explains where the time went between the compared laps', asyn
     const driver = new URL(r.request().url()).searchParams.get('driver');
     return r.fulfill({json: {...(driver === '1' ? fast : slow), driver, ...laps[driver][0]}});
   });
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await page.getByRole('button', {name: 'Compare', exact: true}).click();
   for (const code of ['NOR', 'PIA']) await page.locator('[data-live="chartDrivers"] button', {hasText: code}).click();
@@ -71,7 +71,7 @@ test('a new fastest lap is offered for comparison, and Follow top two keeps the 
   await page.route('**/api/live/outline', r => r.fulfill({json: race.outline}));
   await page.route('**/api/live/backfill', r => r.fulfill({json: {running: false}}));
   await page.route('**/api/live/lap?*', r => r.fulfill({json: {...race.trace, driver: new URL(r.request().url()).searchParams.get('driver')}}));
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await page.getByRole('button', {name: 'Compare', exact: true}).click();
   const chips = page.locator('[data-live="chartDrivers"] [aria-pressed="true"]');
@@ -123,7 +123,7 @@ test('laps recorded live get their corners from the circuit guide, placed along 
   await page.route('**/api/live/backfill', r => r.fulfill({json: {running: false}}));
   await page.route('**/api/circuit-guide*', r => r.fulfill({json: guide}));
   await page.route('**/api/live/lap?*', r => r.fulfill({json: {...bare, driver: new URL(r.request().url()).searchParams.get('driver')}}));
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   await page.locator('#liveViewButton').click();
   await page.getByRole('button', {name: 'Compare', exact: true}).click();
   await page.locator('[data-live="chartDrivers"] button', {hasText: 'NOR'}).click();

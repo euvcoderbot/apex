@@ -33,7 +33,7 @@ test.beforeEach(async ({page}) => {
 
 test('expanding calendar results keeps the other desktop column in place', async ({page}) => {
   await page.setViewportSize({width: 1440, height: 1000});
-  await page.goto('/apex/season/schedule?year=2026');
+  await page.goto('/apex/classic/season/schedule?year=2026');
   const columns = page.locator('#seasonCalendarRounds[data-two-columns] .season-round-column');
   const first = columns.first().locator('.season-round').first();
   const other = columns.last().locator('.season-round').first();
@@ -51,7 +51,7 @@ for (const width of [1440, 1024, 768, 390]) test.describe(`Forecast at ${width}p
   test(`detailed session forecasts fit the panel at ${width}px`, async ({page}) => {
     await page.clock.setFixedTime(new Date(Date.parse(next.sessions[0].start) - 60_000));
     await page.addInitScript(theme => localStorage.setItem('apex-theme', theme), width === 390 ? 'light' : 'dark');
-    await page.goto('/apex/');
+    await page.goto('/apex/classic/');
     await expect(page.getByRole('link', {name: 'Circuit guide'})).toHaveAttribute('href', /season\/tracks.*track=Las\+Vegas\+Grand\+Prix/);
     for (const selector of ['.season-forecast-humid', '.season-forecast-cloud', '.season-forecast-light', '.season-rain-strip'])
       await expect(page.locator(selector)).toHaveCount(next.sessions.length);
@@ -75,7 +75,7 @@ test('Las Vegas FP1 switches to the observed wet track as the session ends', asy
   await page.setViewportSize({width: 390, height: 1000});
   const fp1End = Date.parse(next.sessions[0].start) + 60 * 60_000;
   await page.clock.install({time: new Date(fp1End - 60_000)});
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   const sessions = page.locator('.season-sessions');
   const fp1 = sessions.locator('li').filter({hasText: 'Practice 1'});
   const fp2 = sessions.locator('li').filter({hasText: 'Practice 2'});
@@ -104,7 +104,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({width,height:1000});
     await page.addInitScript(theme => localStorage.setItem('apex-theme',theme),width===390?'dark':'light');
     await page.route('**/assets/data/season/' + entry.file, route => route.fulfill({json:afterVegas}));
-    await page.goto('/apex/season/tracks?year=2026&track=Las+Vegas+Grand+Prix');
+    await page.goto('/apex/classic/season/tracks?year=2026&track=Las+Vegas+Grand+Prix');
     await expect(page.getByRole('group',{name:'Track',exact:true}).getByRole('button')).toHaveCount(23);
     await expect(page.locator('.season-track-head')).toContainText('1:33.893');
     await expect(page.locator('.season-track-head')).not.toContainText('Next race');
@@ -126,7 +126,7 @@ for (const width of [1440, 390]) {
     delete profiles[1].tracks['Qatar Grand Prix'];
     delete profiles[1].tracks[vegas];
     await page.route('**/assets/data/track-profiles/2026.json', route => route.fulfill({json: profiles[1]}));
-    await page.goto('/apex/season/tracks?year=2026');
+    await page.goto('/apex/classic/season/tracks?year=2026');
     const choice = page.getByRole('group', {name: 'Track'}).locator('button[title="Las Vegas Grand Prix"]');
     const header = page.locator('.season-track-head');
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
@@ -154,7 +154,7 @@ for (const width of [1440, 390]) {
 
     profiles[1].tracks[vegas] = {...nextLap, lap_time: 91.234};
     await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));
-    await page.goto('/apex/season/tracks?year=2026');
+    await page.goto('/apex/classic/season/tracks?year=2026');
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
     await expect(header).toContainText('1:31.234');
     await expect(header).not.toContainText('Next race');
@@ -165,7 +165,7 @@ for (const width of [1440, 390]) {
     await expect(header).toContainText('São Paulo');
     delete profiles[1].tracks[vegas];
     await page.route('**/assets/data/season/' + entry.file, route => route.fulfill({json:afterVegas}));
-    await page.goto('/apex/season/tracks?year=2026&track=Qatar+Grand+Prix');
+    await page.goto('/apex/classic/season/tracks?year=2026&track=Qatar+Grand+Prix');
     await expect(header).toContainText('2025 qualifying lap');
     await expect(page.getByRole('group', {name: 'Track'}).getByRole('button', {name: 'Qatar Grand Prix'})).toHaveAttribute('aria-pressed','true');
     await expect(page.getByRole('group', {name: 'Track'}).getByRole('button', {name: 'Abu Dhabi Grand Prix'})).toBeVisible();
@@ -179,7 +179,7 @@ for (const width of [1440, 390]) {
   test(`tracks and reliability use consistent section controls at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height: 1000});
     await page.addInitScript(theme => localStorage.setItem('apex-theme', theme), width === 390 ? 'light' : 'dark');
-    await page.goto('/apex/season/tracks?year=2026&track=Brazilian+Grand+Prix');
+    await page.goto('/apex/classic/season/tracks?year=2026&track=Brazilian+Grand+Prix');
     const zones = page.locator('.season-zones-section');
     await expect(zones.locator('.season-track-source')).toContainText('São Paulo');
     await expect(zones.getByRole('table', {name: 'Straight mode zones'})).toBeVisible();
@@ -191,7 +191,7 @@ for (const width of [1440, 390]) {
     expect(await zones.locator('.season-table-wrap').evaluate(n => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
     await zones.screenshot({path: test.info().outputPath('drs.png')});
 
-    await page.goto('/apex/season/units?year=2026');
+    await page.goto('/apex/classic/season/units?year=2026');
     let section = page.locator('.season-data-section').filter({has: page.getByRole('heading', {name: 'Power unit elements', exact: false})});
     await expect(section.getByRole('group', {name: 'Group by'})).toBeVisible();
     await page.getByRole('button', {name: 'Changes by round', exact: true}).click();
@@ -210,7 +210,7 @@ test('head-to-head pace shading stops on both sides of a missing round', async (
   const race = Object.fromEntries(rounds.map(({round}, i) => [round,
     i < 5 ? {RUS: 0, ...(i === 2 ? {} : {ANT: 0.2})} : {LEC: 0}]));
   await page.route('**/assets/data/season-pace/2026.json', r => r.fulfill({json: {race}}));
-  await page.goto('/apex/season/h2h?year=2026&part=pace&a=antonelli&b=russell');
+  await page.goto('/apex/classic/season/h2h?year=2026&part=pace&a=antonelli&b=russell');
   const chart = page.locator('svg[aria-label="Race pace by round"]');
   const trace = chart.locator('path.line[data-id="antonelli"]');
   await expect(trace).toHaveAttribute('d', /^M[^M]+M[^M]+$/);
@@ -230,7 +230,7 @@ test('head-to-head pace shading stops on both sides of a missing round', async (
 });
 
 test('race review keeps its selected Grand Prix when opening the race', async ({page}) => {
-  await page.goto('/apex/');
+  await page.goto('/apex/classic/');
   const select = page.locator('select[aria-label="Grand Prix to review"]');
   await expect(select).toBeAttached();
   const latest = Number(await select.inputValue());
@@ -251,7 +251,7 @@ test('race details fit a phone and preserve row focus and sideways scroll', asyn
   await page.setViewportSize({width: 390, height: 1000});
   await page.addInitScript(() => localStorage.setItem('apex-theme', 'light'));
   const round = fixture.rounds.find(r => r.race.length);
-  await page.goto('/apex/season/results?year=2026');
+  await page.goto('/apex/classic/season/results?year=2026');
   const results = page.getByRole('region', {name: 'Race results'});
   const highlights = page.locator('.season-stats', {hasText: 'Most wins'});
   await expect(highlights.getByText('Biggest climb')).toBeVisible();
@@ -292,7 +292,7 @@ test('qualifying is visible before the race and links open the requested session
   vegas.qualifying = completed.qualifying;
   vegas.race = [];
   await page.route('**/assets/data/season/' + entry.file, r => r.fulfill({json: preview}));
-  await page.goto('/apex/season/results?year=2026');
+  await page.goto('/apex/classic/season/results?year=2026');
   await expect(page.getByRole('table', {name: 'Race results'}).getByRole('button', {name: vegas.name})).toHaveCount(0);
   await page.getByRole('group', {name: 'Session', exact: true}).getByRole('button', {name: 'Qualifying', exact: true}).click();
   const qualifying = page.getByRole('table', {name: 'Qualifying results', exact: true});
@@ -316,7 +316,7 @@ test('qualifying is visible before the race and links open the requested session
 });
 
 test('Tracks keeps the Season pills and clears selection on leaving', async ({page}) => {
-  await page.goto('/apex/season/tracks?year=2026');
+  await page.goto('/apex/classic/season/tracks?year=2026');
   // Tracks is its own item in the top bar (lit on Tracks) and a Season pill.
   await expect(page.locator('#tracksViewButton')).toHaveAttribute('aria-pressed', 'true');
   const season = page.locator('#seasonViewButton');
@@ -337,7 +337,7 @@ test('Tracks keeps the Season pills and clears selection on leaving', async ({pa
 for (const width of [390, 1024]) test.describe(`Head-to-head at ${width}px`, () => {
   test.use({viewport:{width, height:1000}});
   test(`head-to-head keeps both drivers readable at ${width}px`, async ({page}) => {
-    await page.goto('/apex/season/h2h?year=2026');
+    await page.goto('/apex/classic/season/h2h?year=2026');
     const hero = page.locator('.season-h2h-hero');
     await expect(hero).toBeVisible();
     const layout = await hero.evaluate(n => {
@@ -357,7 +357,7 @@ for (const width of [390, 1024]) test.describe(`Head-to-head at ${width}px`, () 
 for (const width of [390, 1440]) {
   test(`both head-to-head sections use one split bar and visible driver names at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:1000});
-    await page.goto('/apex/season/h2h?year=2026&part=sessions');   // qualifying and race in detail live in the Sessions view
+    await page.goto('/apex/classic/season/h2h?year=2026&part=sessions');   // qualifying and race in detail live in the Sessions view
     const cards=page.locator('.season-h2h-sessions > .season-card');
     await expect(cards).toHaveCount(2);
     for(const card of await cards.all()){
@@ -372,7 +372,7 @@ for (const width of [390, 1440]) {
 }
 
 test('Tracks remains accessible from Season and team markers stay circular in rectangular slots',async({page})=>{
-  await page.goto('/apex/season/standings?year=2026');
+  await page.goto('/apex/classic/season/standings?year=2026');
   await page.locator('.season-tabs [data-season-tab="tracks"]').click();
   await expect(page.locator('#seasonHub h1')).toHaveText('Tracks');
   const dot=await page.evaluate(()=>{

@@ -13,5 +13,5 @@ const bugs = {
 export default [
   {ignores: ['node_modules/**', 'public/**', 'dist/**', '.next/**', '.vinext/**', '.wrangler/**', '.venv*/**', 'build/**', 'scripts/fixtures/**', 'styles.css', '.apex-cache/**', '.fastf1-cache/**']},
   {files: ['**/*.{js,mjs}'], languageOptions: {ecmaVersion: 'latest', sourceType: 'script', globals: {...globals.browser, ...globals.node}}, rules: bugs},
-  {files: ['**/*.mjs', 'car-performance.js', 'race-cornering.js', 'corner-geometry.js', 'qualifying-telemetry.js', 'speed-domain.js', 'performance-format.js', 'performance-identity.js', 'react-islands.js', 'scripts/**/*.js'], languageOptions: {sourceType: 'module'}},
+  {files: ['**/*.mjs', 'next/**/*.js', 'car-performance.js', 'race-cornering.js', 'corner-geometry.js', 'qualifying-telemetry.js', 'speed-domain.js', 'performance-format.js', 'performance-identity.js', 'react-islands.js', 'scripts/**/*.js'], languageOptions: {sourceType: 'module'}},
 ];

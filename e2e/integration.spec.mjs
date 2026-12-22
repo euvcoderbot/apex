@@ -9,7 +9,7 @@ import {BACKEND_REVISION} from '../lib/cache-revision.mjs';
 // person actually reads; the catalogue shows the controls, these show what they are used for.
 const CATEGORIES = [['pace', 'Pace'], ['corners', 'Cornering'], ['straight', 'Straight line'], ['braking', 'Braking'], ['pits', 'Pit stops'],
   ['tyres', 'Tyre trend'], ['trend', 'Development'], ['results', 'Finishes']];
-const carUrl = category => `/apex/cars/${category}?year=2026&scope=tracks&races=16,17,18&run=1`;
+const carUrl = category => `/apex/classic/cars/${category}?year=2026&scope=tracks&races=16,17,18&run=1`;
 
 async function open(page, category = 'pace') {
   await isolate(page);
@@ -47,7 +47,7 @@ test('a saved expanded batch uses the same lap selection', async ({page})=>{
   }}));
   await page.route('**/assets/data/local-captures/'+file,r=>r.fulfill({json:source}));
   const {round}=fixture['/api/events?year=2026'].find(event=>event.name===gp);
-  await page.goto(`/apex/cars/braking?year=2026&scope=tracks&races=${round}&run=1`);
+  await page.goto(`/apex/classic/cars/braking?year=2026&scope=tracks&races=${round}&run=1`);
   const panel=page.locator('#performanceMetricPanel');
   // Car performance is data only (no lap-sample note or evidence tables): the saved batch is what the ranked rows use.
   await expect(panel.locator('.performance-bar-row:not(.is-unranked)').first()).toBeVisible();

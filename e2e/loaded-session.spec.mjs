@@ -27,7 +27,7 @@ async function loaded(page,{missing=false,partial=false,corners=null,wind=null}=
     }
     return route.fulfill({status:payload?200:404,contentType:'application/json',body:JSON.stringify(payload||{detail:'Not available in this fixture'})});
   });
-  await page.goto('/apex/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8');
+  await page.goto('/apex/classic/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8');
   await expect(page.locator('#driverPills .driver-pill')).toHaveCount(22);
   return errors;
 }

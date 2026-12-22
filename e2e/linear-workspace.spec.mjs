@@ -7,7 +7,7 @@ for (const theme of ['dark','light']) {
     await replayFixture(page);
     await page.addInitScript(t => localStorage.setItem('apex-theme', t), theme);
     await page.setViewportSize({width:1440,height:900});
-    await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+    await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
     const tabs = page.locator('#performanceResults .performance-mode');
     const pace = tabs.getByRole('tab',{name:'Pace',exact:true});
     const corners = tabs.getByRole('tab',{name:'Cornering',exact:true});
@@ -92,7 +92,7 @@ test('Car performance has no On this page menu; one entrant pins across the char
   await isolate(page);
   await replayFixture(page);
   await page.setViewportSize({width: 1440, height: 900});
-  await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   const bars = page.locator('#performanceMetricPanel .performance-bar-row[data-entrant]');
   await expect(bars.first()).toBeVisible();
   await expect(page.getByRole('button', {name: 'On this page'})).toHaveCount(0);
@@ -172,7 +172,7 @@ test('real recorded laps load in the redesigned workspace without changing value
 test('all eight performance categories work from the page pills with flat bars', async ({page}) => {
   test.setTimeout(90000);
   await isolate(page); await replayFixture(page);
-  await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
   await expect(page.locator('#performanceMetricPanel')).toBeVisible({timeout: 30000});
   await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true', {timeout: 30000});
   for (const metric of ['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results']) {

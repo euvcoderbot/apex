@@ -42,7 +42,7 @@ for(const theme of ['dark','light'])test(`shared shell and loaded tyre view meet
   test.setTimeout(60000); // Axe scans the full loaded data view in WebKit.
   await isolate(page);await replayFixture(page);
   await page.addInitScript(t=>localStorage.setItem('apex-theme',t),theme);
-  await page.goto('/apex/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
   await page.waitForLoadState('networkidle');
   const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
   expect(result.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
@@ -51,7 +51,7 @@ for(const theme of ['dark','light'])test(`shared shell and loaded tyre view meet
 test('tyre chart stays inside its card after narrowing from desktop to phone',async({page})=>{
   test.setTimeout(60000);
   await isolate(page);await replayFixture(page);
-  await page.goto('/apex/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
+  await page.goto('/apex/classic/cars/tyres?year=2026&scope=tracks&races=16,17,18&run=1');
   await page.waitForLoadState('networkidle');
   for(const width of [1440,1024,768,390,320]){
     await page.setViewportSize({width,height:900});await page.waitForTimeout(450);

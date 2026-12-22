@@ -7,7 +7,7 @@ for (const theme of ['dark', 'light']) for (const width of [1440, 390]) {
     test('comparison bars sit on one line with their name and value, and the folded race picker stays compact', async ({page}) => {
       await isolate(page); await replayFixture(page);
       await page.addInitScript(t => localStorage.setItem('apex-theme', t), theme);
-      await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+      await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
       await expect(page.locator('#performanceMetricPanel')).not.toHaveAttribute('aria-busy', 'true');
       await page.waitForLoadState('networkidle');
       const row = page.locator('.performance-visual-grid .performance-bar-row').first();
@@ -30,7 +30,7 @@ for (const theme of ['dark', 'light']) for (const width of [1440, 390]) {
 
     test('Standings identifies the page and gives the table a primary column', async ({page}, info) => {
       await page.addInitScript(t => localStorage.setItem('apex-theme', t), theme);
-      await page.goto('/apex/season/standings?year=2026');
+      await page.goto('/apex/classic/season/standings?year=2026');
       await expect(page.getByRole('heading', {level: 1, name: 'Standings', exact: true})).toBeVisible();
       const table = page.locator('.season-standings');
       await expect(table).toBeVisible();

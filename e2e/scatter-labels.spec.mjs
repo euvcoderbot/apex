@@ -7,7 +7,7 @@ for (const width of [390, 1440]) test.describe(`scatter ${width}`, () => {
   test(`scatter labels fit at ${width}`, async ({page}, info) => {
     test.setTimeout(90000);
     await isolate(page); await replayFixture(page);
-    await page.goto('/apex/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
+    await page.goto('/apex/classic/cars/pace?year=2026&scope=tracks&races=16,17,18&run=1');
     const plot = page.locator('svg.trade-off-plot');
     await expect(plot).toBeVisible({timeout: 60000});
     await page.waitForLoadState('networkidle');
