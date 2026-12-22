@@ -102,6 +102,8 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
           ink += path(points, colourOf(j), k === 'speed' || k === 'gap' ? 2 : 1.7);
           if (k === 'speed' || k === 'throttle') for (const [a, b] of dropouts(s)) { const part = seen.filter(i => i / STEPS >= a - 1 / STEPS && i / STEPS <= b + 1 / STEPS).map(i => (finite(s[k][i]) ? [X(i / STEPS), Y(s[k][i])] : null)); if (part.length > 1) ink += path(part, 'var(--card)', 3, 'stroke-dasharray="3 5"').replace('stroke-linecap="round"', ''); }
         });
+        // The reference lap is the line at zero, in its own colour and named at the end.
+        if (k === 'gap' && !off.has(0)) ink = `<path d="M${left},${Y(0).toFixed(1)}H${left + W}" stroke="${colourOf(0)}" stroke-width="2" data-reference/>` + ink;
         front += k === 'gap' ? `<g clip-path="url(#gap-${memory || 'main'})">${ink}</g>` : ink;
         if (k === 'speed') { live.forEach(([s, j]) => dots.push([s, colourOf(j), Y])); if (prefs.speeds) front += speedLabels(X, Y, f0, f1, y, y + h); }
       }
@@ -116,7 +118,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     const step = [.05, .1, .2, .5, 1, 2].find(s => (f1 - f0) * km / s <= W / 80) || 2; let axis = '';
     for (let q = Math.ceil(f0 * km / step) * step; q <= f1 * km + 1e-9; q += step) if (q > 0 && X(q / km) < w - 16 && prefs.axis) axis += text(X(q / km), bottom + 13, `${Number(q.toFixed(2))} km`, {anchor: 'middle'});
     geometry = {X, left, W, dots, bottom, top, w, bands};
-    plot.innerHTML = `<svg viewBox="0 0 ${w} ${bottom + (prefs.axis ? 18 : 4)}" aria-hidden="true"><defs>${defs}</defs>${back}${front}${marks}${axis}<rect class="drag" y="${top}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".12" visibility="hidden"/><g class="cursor" visibility="hidden"><path d="M0,${top}V${bottom}" stroke="var(--ink)" stroke-width="1.5" stroke-opacity=".55"/>${dots.map(([, c]) => `<circle r="5" fill="${c}" stroke="var(--card)" stroke-width="2.5"/>`).join('')}</g></svg><div class="tip" hidden></div>`;
+    plot.innerHTML = `<svg viewBox="0 0 ${w} ${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}" style="width:${w}px;height:${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}px" aria-hidden="true"><defs>${defs}</defs>${back}${front}${marks}${axis}<rect class="drag" y="${top}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".12" visibility="hidden"/><g class="cursor" visibility="hidden"><path d="M0,${top}V${bottom}" stroke="var(--ink)" stroke-width="1.5" stroke-opacity=".55"/>${dots.map(([, c]) => `<circle r="5" fill="${c}" stroke="var(--card)" stroke-width="2.5"/>`).join('')}</g></svg><div class="tip" hidden></div>`;
     const base = series[0].speed, sLo = Math.min(...base.filter(finite)), sHi = Math.max(...base.filter(finite)), OX = f => left + f * W, small1 = base.map((v, i) => (i % 3 || !finite(v) ? null : [OX(i / STEPS), 25 - (v - sLo) / (sHi - sLo) * 20])).filter(Boolean);
     over.hidden = f1 - f0 > .999; // Only a zoomed chart needs the strip that shows where it is.
     over.innerHTML = `<svg viewBox="0 0 ${w} 30">${rect(left, 1, W, 28, 'var(--chip)', 6)}${path(small1, 'var(--muted)', 1.3)}${f1 - f0 < .999 ? `<rect x="${OX(f0).toFixed(1)}" y="1" width="${((f1 - f0) * W).toFixed(1)}" height="28" rx="5" fill="var(--ink)" fill-opacity=".14" stroke="var(--ink)" stroke-width="1.5"/>` : ''}</svg>`;

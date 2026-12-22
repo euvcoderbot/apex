@@ -122,13 +122,14 @@ export function heatColumn(rows, get, format, {high = false, best: mark = 'k', l
 }
 /** columns: [{label, w, cls, sort, title}], rows: arrays of cell HTML. */
 const NAMES = /^(Team|Driver|Circuit)$/;
+// Rows are always an even height: an 18px number pill then sits on whole pixels, with its digits in the middle.
 export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true, sort = true, gaps = true} = {}) {
   const total = sum(columns.map(c => c.w)), named = columns.filter(c => NAMES.test(c.label)).length;
   // Rows that are teams, drivers or circuits can be put in order of any column by pressing its heading.
   const sortable = sort && head && named === 1 && rows.length > 3 && columns.slice(0, 2).some(c => NAMES.test(c.label)), label = c => (!c.label ? '<span class="sr">Position</span>' : sortable && !/class="sr"/.test(c.label) ? `<button type="button" data-sort>${c.label}</button>` : c.label);
   // In a column of shaded values, a value nobody recorded is marked, so it cannot be taken for a fault.
   const show = (c, j) => (gaps && c === '' && columns[j].label && /\bc\b/.test(columns[j].cls || '') ? '<span class="none" title="Not recorded">–</span>' : c ?? '');
-  return `<div class="scroll"><table class="t ${cls}" style="--row:${row}px;--min:${min || total}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${label(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${show(c, j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="t ${cls}" style="--row:${Math.ceil(row / 2) * 2}px;--min:${min || total}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${label(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${show(c, j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 export const roundHead = event => ({label: `<span class="round">${flag(event, 14)}${roundCode(event)}</span>`, w: 38, cls: 'c', title: event.name});
 export const bar = (share, colour, {from = 0} = {}) => `<span class="bar"><i style="left:${(from * 100).toFixed(1)}%;width:${Math.max(1.5, share * 100).toFixed(1)}%;background:${colour}"></i></span>`;

@@ -74,3 +74,12 @@ The signature of the site. Any table that compares a set of values uses them.
 - Weather belongs to a lap. It sits in that lap's own panel, never in a row of comparison figures.
 - A page about two drivers shows only those two. All pairs of teammates have their own page.
 - Every point on a scatter chart is always drawn, on top. Its name sits beside it and never covers a point.
+
+## Whole pixels
+
+Text in a small box looks off centre when the box lands between two pixels. So:
+
+- Every line height, row, box and drawing has a whole number of pixels. Table rows are always even (`table()` rounds up).
+- Number pills are 18px high. Never set a text line height as a plain factor on something above a table or chart.
+- A chart or map gets its height in pixels, never `height: auto` from a width.
+- Check at 100% and at 90% or 125% browser zoom: the digits may be off by at most half a pixel at 100%, one screen pixel otherwise.

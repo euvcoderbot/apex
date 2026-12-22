@@ -47,6 +47,7 @@
 - Display holds the channels and every option of the classic menu; Screenshot holds the three pictures. A new option goes there, and the choice is remembered. The estimated alignment is not remembered.
 - Speed annotations mark real dips and peaks only, and never sit on a line.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
+- The gap panel draws the reference lap as a line at zero, in its own colour.
 - A dashed line marks a stretch where the car sent no data.
 
 ## The compared laps

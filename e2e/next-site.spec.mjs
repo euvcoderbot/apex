@@ -1,5 +1,6 @@
 // The site at /apex/: every page loads with real published data, without errors, at desktop and phone width.
 import {test, expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
 
 const pages = ['', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18'];
@@ -85,4 +86,16 @@ test('the quicker map has no grey unless asked, and three lap cards stay inside 
   const greys = () => page.locator('#map path[stroke*="color-mix"]').count(); await expect(page.locator('#map path').first()).toBeVisible(); expect(await greys()).toBe(0);
   await page.locator('summary', {hasText: 'Display'}).click(); await page.locator('[data-pref=level]').check(); expect(await greys()).toBeGreaterThan(0);
   expect(await page.locator('.lap').evaluateAll(list => list.filter(l => [...l.querySelectorAll('*')].some(x => x.getBoundingClientRect().right > l.getBoundingClientRect().right + 1)).length)).toBe(0);
+});
+test('mini sectors are drawn one by one in their own colours, and the gap chart has its reference line', async ({page}) => {
+  // This checkout's session files are older than the mini sectors; these are Austin's, from the published site.
+  const minis = JSON.parse(readFileSync(new URL('./fixtures/austin-minis.json', import.meta.url), 'utf8'));
+  await page.addInitScript(minis => { const add = o => { for (const d of Array.isArray(o?.drivers) ? o.drivers : []) for (const l of d.laps || []) if (minis[`${d.code}.${l.lap}`]) l.minis = minis[`${d.code}.${l.lap}`]; return o; }, parse = JSON.parse, json = Response.prototype.json; JSON.parse = (...a) => add(parse(...a)); Response.prototype.json = async function () { return add(await json.call(this)); }; }, minis);
+  await open(page, 'telemetry?round=18&laps=VER,ANT');
+  await expect(page.locator('.lap').first().locator('.minis-row i')).toHaveCount(22); const colours = await page.locator('.lap').nth(1).locator('.minis-row i').evaluateAll(list => new Set(list.map(i => getComputedStyle(i).backgroundColor)).size); expect(colours).toBe(3);
+  await expect(page.locator('#traces [data-reference]')).toHaveAttribute('stroke', 'var(--lap1)');
+});
+test('numbers sit in the middle of their pills', async ({page}) => {
+  await page.setViewportSize({width: 1700, height: 1000}); await open(page, 'season'); await page.waitForTimeout(900); // The page has slid in.
+  const off = await page.locator('table .pill').evaluateAll(list => list.map(p => { const r = document.createRange(); r.selectNodeContents(p); return Math.round(p.getBoundingClientRect().top * 100) % 100; })); expect(new Set(off)).toEqual(new Set([0]));
 });

@@ -36,7 +36,7 @@ export function plot(element, label, draw) {
     const next = Math.floor(element.clientWidth);
     if (!next || next === width) return;
     width = next; chart = draw(width);
-    element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" aria-hidden="true">${chart.svg}</svg>`;
+    element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" style="width:${chart.w}px;height:${chart.h}px" aria-hidden="true">${chart.svg}</svg>`;
     element.append(tip, say); tip.hidden = true;
     const interactive = chart.stops?.length > 0;
     element.tabIndex = interactive ? 0 : -1;
@@ -66,17 +66,17 @@ function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = Math.round(spots[i]); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
-/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true} = {}) {
+/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
-    const X = i => left + (count < 2 ? .5 : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
+    const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
     let svg = ticksOf(min, max).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     const every = step || Math.max(1, Math.ceil(count / ((w - left - right) / 38)));
-    labels.forEach((l, i) => { if (i % every === 0) svg += text(X(i), height - 5, l, {anchor: 'middle'}); });
+    let edge = -99; labels.forEach((l, i) => { if (at ? X(i) - edge > 26 : i % every === 0) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
       svg += `<g class="series" data-series="${series.indexOf(s)}">`;
@@ -162,5 +162,5 @@ export function cornerTags(points, corners, centre) {
     return '';
   }).join('');
 }
-export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" width="100%" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
+export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
 export {range};

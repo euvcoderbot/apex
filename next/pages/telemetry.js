@@ -67,7 +67,7 @@ export function trackMap(element, series, {mode = 'gain', corners = [], rotation
   else { const lo = Math.min(...s.speed.filter(finite)), hi = Math.max(...s.speed.filter(finite)); colours = range(STEPS).map(i => { const f = Math.round((s.speed[i] - lo) / (hi - lo) * 8) / 8; return `color-mix(in oklab, var(--quicker) ${Math.round(f * 100)}%, var(--slower))`; }); }
   const cx = sum(points.map(p => p[0])) / points.length, cy = sum(points.map(p => p[1])) / points.length;
   const at = c => { const p = points[Math.round(c.fraction * STEPS)]; return {x: p[0], y: p[1], label: c.label}; };
-  element.innerHTML = `<svg viewBox="0 0 ${w} ${height}" width="100%" role="img" aria-label="Track map">${colouredTrack(points, colours, tags ? 9 : 6)}${tags ? cornerTags(points, corners.map(at), [cx, cy]) : ''}<circle r="6" fill="var(--ink)" stroke="var(--card)" stroke-width="2.5" visibility="hidden"/></svg>`;
+  element.innerHTML = `<svg viewBox="0 0 ${w} ${height}" style="display:block;width:${w}px;max-width:100%;height:${height}px" role="img" aria-label="Track map">${colouredTrack(points, colours, tags ? 9 : 6)}${tags ? cornerTags(points, corners.map(at), [cx, cy]) : ''}<circle r="6" fill="var(--ink)" stroke="var(--card)" stroke-width="2.5" visibility="hidden"/></svg>`;
   const dot = $('circle', element);
   return i => { if (i < 0) dot.setAttribute('visibility', 'hidden'); else { dot.setAttribute('visibility', 'visible'); dot.setAttribute('cx', points[i][0]); dot.setAttribute('cy', points[i][1]); } };
 }
