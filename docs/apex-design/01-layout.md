@@ -77,7 +77,7 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 
 ## Laps
 
-- Qualifying shows the best lap in each part. Medians and spreads are for races and practice, where laps repeat.
+- Push laps are dots in a tinted column with one bar across them. In a race or practice the bar is the median; in qualifying it is the best lap, and drivers go in that order.
 - A view is shaded by its own measure: the trap by speed, never by the lap's time.
 
 ## Live

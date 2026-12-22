@@ -75,8 +75,11 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
     const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
     let svg = (ticks || ticksOf(min, max)).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
-    const every = step || Math.max(1, Math.ceil(count / ((w - left - right) / 38)));
-    let edge = -99; labels.forEach((l, i) => { if (at ? X(i) - edge > 26 : i % every === 0) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
+    // As many labels as fit, and always the last one.
+    const room = Math.max(...labels.map(l => String(l).length)) * 6.4 + 7, every = step || Math.max(1, Math.ceil(count * room / (w - left - right))), end = count - 1, laps = !step && count > 30 && labels.every(l => /^\d+$/.test(l)), gap = every > 5 ? 10 : 5;
+    // Laps are numbered 1, 5, 10 and on; rounds and anything else at even steps.
+    const due = (l, i) => (laps ? i === 0 || Number(l) % gap === 0 : i % every === 0);
+    let edge = -99; labels.forEach((l, i) => { if (at ? X(i) - edge > 26 : i === end || (due(l, i) && X(end) - X(i) >= room)) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
       svg += `<g class="series" data-series="${series.indexOf(s)}">`;
@@ -96,7 +99,7 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
 export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value'} = {}) {
   return w => {
     const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, bottom = height - 20, top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
-    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil(30 / step));
+    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil((Math.max(...labels.map(l => String(l).length)) * 6.4 + 7) / step));
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {
       const x = left + i * step + step * .16, wide = step * .68;

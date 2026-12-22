@@ -1,5 +1,5 @@
 // Home: what is next, what just happened, and how the season stands.
-import {$, icon, card, esc, table, stats, flag, photo, pill, tag, place, date, dateTime, drawn, segmented, sum, leaders, emoji, trackFlag, MEDALS, roundCode, teamHex, fixed, signed, clock, finite, roundHead} from '../core.js';
+import {$, icon, card, esc, table, stats, flag, photo, pill, tag, place, date, dateTime, drawn, segmented, sum, leaders, teamTag, emoji, trackFlag, MEDALS, roundCode, teamHex, fixed, signed, clock, finite, roundHead} from '../core.js';
 import {loadSeason, finishText, placeCell, winner, pointsBy, sprintOf} from '../season-model.js';
 import {outline, plot, lines} from '../charts.js';
 import {press} from './telemetry.js';
@@ -44,11 +44,9 @@ export async function render(ctx) {
       const box = $('#race-of', root); if (!box) return; const fresh = document.createElement('div'); fresh.id = 'race-of'; box.replaceWith(fresh);
       const teams = shownTable === 'teams', tables = new Map((teams ? s.standings.teams : s.standings.drivers).map(t => [t.round, new Map(t.table.map(x => [x.id, x.points]))])), ids = (teams ? s.constructors : s.table).slice(0, 8).map(x => x.id);
       const team = id => (teams ? id : s.drivers[id]?.team);
-      plot(fresh, teams ? 'Constructors’ points through the season' : 'Drivers’ points through the season', lines(ids.map((id, i) => { const d = teams ? s.team(id) : s.driver(id); return {name: teams ? d.name : d.family, tag: teams ? teamCode(d.name) : d.code, colour: d.colour, dash: ids.slice(0, i).some(o => team(o) === team(id)), values: s.rounds.map(r => tables.get(r.round)?.get(id) ?? null)}; }), labels, {height: 268, lo: 0, format: v => fixed(v, 0), titles, dots: false}));
+      plot(fresh, teams ? 'Constructors’ points through the season' : 'Drivers’ points through the season', lines(ids.map((id, i) => { const d = teams ? s.team(id) : s.driver(id); return {name: teams ? d.name : d.family, tag: teams ? teamTag(d.name) : d.code, colour: d.colour, dash: ids.slice(0, i).some(o => team(o) === team(id)), values: s.rounds.map(r => tables.get(r.round)?.get(id) ?? null)}; }), labels, {height: 268, lo: 0, format: v => fixed(v, 0), titles, dots: false}));
     };
     root.addEventListener('choose', e => { if (e.detail.name === 'table') { shownTable = e.detail.value; press(e); draw(); } }); draw();
   }};
 }
 let shownTable = 'drivers';
-/** Three letters for a team's tag. */
-const teamCode = name => ({'Red Bull': 'RBR', 'Racing Bulls': 'RCB', 'Aston Martin': 'AMR'})[name] || name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();

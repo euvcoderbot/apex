@@ -79,6 +79,9 @@ const PLACES = {'Marina Bay': 'Singapore', 'Miami Gardens': 'Miami', 'Yas Island
 export const place = event => { const name = event.locality || event.location || event.name; return PLACES[name] || name; };
 export const TEAM_NAMES = {'Red Bull Racing': 'Red Bull', 'Haas F1 Team': 'Haas'};
 export const teamShort = name => TEAM_NAMES[name] || name;
+/** Three letters for a team, the same everywhere a chart names one. */
+const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'RCB', RB: 'RCB', 'Aston Martin': 'AMR', AlphaTauri: 'ALT', 'Alfa Romeo': 'ALF', 'Racing Point': 'RPT', 'Kick Sauber': 'SAU', McLaren: 'MCL'};
+export const teamTag = name => TEAM_TAGS[teamShort(name)] || teamShort(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
 export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
 export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;

@@ -135,8 +135,8 @@ test('results show every name in full, a part-season driver is never marked best
   expect(near).toEqual([]);
 });
 test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/pages/live.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });
-test('the trap view is coloured by speed, qualifying shows its three parts, and table rows are whole pixels', async ({page}) => {
-  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('#parts svg')).toBeVisible(); await expect(page.locator('#spread')).toHaveCount(0);
+test('the trap view is coloured by speed, qualifying marks the best lap, and table rows are whole pixels', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('.card', {hasText: 'Push laps and best lap'}).locator('#spread svg')).toBeVisible();
   await page.locator('[data-seg=laps] [data-value=trap]').click(); const speeds = await page.locator('.every button.q').evaluateAll(list => list.map(b => [Number(b.textContent), b.classList.contains('p')])), top = Math.max(...speeds.map(s => s[0]));
   expect(speeds.every(([v, purple]) => purple === (v === top))).toBe(true);
   expect(await page.locator('.every tbody tr').first().evaluate(r => Math.abs(r.getBoundingClientRect().height - Math.round(r.getBoundingClientRect().height)))).toBeLessThan(.02);
@@ -160,4 +160,10 @@ test('Live lists sessions that arrive late, says why a replay failed, and starts
   const send = source => page.evaluate(s => window.feeds.at(-1).onmessage({data: JSON.stringify({state: {drivers: []}, source: s})}), source);
   await page.waitForTimeout(200); await send({kind: 'replay', running: false, error: 'No timing stream.'}); await expect(page.getByRole('alert')).toContainText('No timing stream.');
   await page.locator('[data-replay]').click(); await page.waitForTimeout(200); await send({kind: 'replay', running: true, duration: 7000, position: 0, speed: 10, markers: [[3360, 'Session started', null]]}); await expect.poll(() => posted[0]?.position).toBe(3355);
+});
+test('no upgrade text is cut, the better driver never has the shorter bar, and one stop has no spread', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'cars/upgrades'); expect(await page.locator('.words td').evaluateAll(l => l.filter(c => c.scrollWidth > c.clientWidth + 1).length)).toBe(0);
+  await open(page, 'drivers/head-to-head?a=antonelli&b=russell'); const wrong = await page.locator('.duel > div').evaluateAll(l => l.filter(d => { const [x, y] = [...d.querySelectorAll('.bar i')].map(i => parseFloat(i.style.width)), won = [...d.children].findIndex(c => c.classList.contains('win')); return won === 0 ? x < y : won === 4 ? y < x : false; }).map(d => d.textContent)); expect(wrong).toEqual([]);
+  await open(page, 'cars/tyres'); const single = await page.locator('.card', {hasText: 'Stationary, s'}).locator('tbody tr').evaluateAll(l => l.filter(r => r.lastElementChild.textContent.trim() === '1').map(r => r.children[4].textContent.trim())); expect(single.every(v => v === '–')).toBe(true);
+  await open(page, 'drivers/teammates'); await expect(page.locator('.rounds-won')).toHaveCount(0);
 });
