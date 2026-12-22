@@ -13,10 +13,13 @@ function oklab(hex) {
 export const apart = (a, b) => { const p = oklab(a), q = oklab(b); return Math.hypot((p[0] - q[0]) * .7, p[1] - q[1], p[2] - q[2]); };
 const GROUND = {dark: '#141414', light: '#ffffff'}, CLOSE = .105, CLEAR = .16;
 const SPARE = {dark: ['#ffffff', '#ffd23f', '#ff5fc4', '#4cc9f0', '#7ee081', '#b388ff', '#ff9d5c'], light: ['#15171c', '#c2188b', '#7a3ff2', '#a86a00', '#0b7fa8', '#2c8a3d', '#c4412a']};
-/** The team's colour, moved until a thin line in it reads on the card: 4.2:1 on black, 3:1 on white. */
+/**
+ * The team's colour exactly as formula1.com shows it. Only one that could not be seen on the card moves: near-black teams of
+ * past seasons on black, near-white ones on white (Haas uses formula1.com's own darker colour there).
+ */
 export function onCard(hex, theme) {
-  hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : '#8b8b93';
-  for (let i = 0; i < 60 && contrast(hex, GROUND[theme]) < (theme === 'dark' ? 4.2 : 3); i++) hex = mix(hex, theme === 'dark' ? '#ffffff' : '#000000', .03);
+  hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : '#8b8b93'; if (theme === 'light' && hex === '#dee1e2') return '#667175';
+  for (let i = 0; i < 60 && contrast(hex, GROUND[theme]) < (theme === 'dark' ? 2.5 : 1.7); i++) hex = mix(hex, theme === 'dark' ? '#ffffff' : '#000000', .03);
   return hex;
 }
 /** One colour per lap. Every first car of a team is placed before any spare colour, so a teammate never takes a rival's colour. */

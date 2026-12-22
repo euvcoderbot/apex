@@ -17,3 +17,6 @@ test('two teams with different colours both keep them', () => {
 test('six laps, three teams of two: all different', () => {
   for (const theme of ['dark', 'light']) { const list = lapColours(['mercedes', 'mercedes', 'red_bull', 'red_bull', 'ferrari', 'ferrari'].map(t => TEAM_HEX[t]), theme); for (const [i, a] of list.entries()) for (const b of list.slice(i + 1)) assert.ok(apart(a, b) >= .105, `${theme} ${list}`); }
 });
+test('every 2026 team is drawn in the exact formula1.com colour on black, and all but the near-white ones on white', () => {
+  for (const [team, hex] of Object.entries(TEAM_HEX)) { assert.equal(onCard(hex, 'dark'), hex, team); if (!['mercedes', 'haas', 'sauber'].includes(team)) assert.equal(onCard(hex, 'light'), hex, team); }
+});

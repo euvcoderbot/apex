@@ -45,7 +45,7 @@ The signature of the site. Any table that compares a set of values uses them.
 
 ## Comparing two laps
 
-- On Telemetry and Live a lap takes its team's colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
+- On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
 - A lap's colour can be changed on its chip.
 - Head to head keeps `driver-a` blue and `driver-b` red.
 - One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
