@@ -11,7 +11,7 @@ const race = JSON.parse(gunzipSync(readFileSync(new URL('../../e2e/fixtures/live
 export function redesignStates(origin) {
   const states = qaStates(origin);
   const seasonTab = tab => async page => {
-    await page.goto(`${origin}/apex/season/${tab}?year=2026`);
+    await page.goto(`${origin}/apex/classic/season/${tab}?year=2026`);
     await page.locator('#seasonHub .season-body > :not(.season-loading)').first().waitFor({timeout: 30000});
     await page.waitForTimeout(1200);
   };
@@ -24,9 +24,9 @@ export function redesignStates(origin) {
   };
   states['session-empty'] = async page => {
     await isolate(page); await replayFixture(page, 'session-view.json.gz');
-    await page.goto(origin + '/apex?year=2026'); await page.waitForSelector('#gp option', {state: 'attached'}); await page.waitForTimeout(800);
+    await page.goto(origin + '/apex/classic/?year=2026'); await page.waitForSelector('#gp option', {state: 'attached'}); await page.waitForTimeout(800);
   };
-  states['cars-empty'] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/cars?year=2026`); await page.waitForTimeout(2500); };
+  states['cars-empty'] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/classic/cars?year=2026`); await page.waitForTimeout(2500); };
   const live = workspace => async page => {
     await isolate(page);
     await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
@@ -38,7 +38,7 @@ export function redesignStates(origin) {
     await page.route('**/api/live/outline', r => r.fulfill({json: race.outline}));
     await page.route('**/api/live/backfill', r => r.fulfill({json: {running: false}}));
     await page.route('**/api/live/lap?*', r => r.fulfill({json: {...race.trace, driver: new URL(r.request().url()).searchParams.get('driver')}}));
-    await page.goto(origin + '/apex/');
+    await page.goto(origin + '/apex/classic/');
     await page.locator('#liveViewButton').click();
     await page.locator('#liveTiming tr[data-number="1"]').first().waitFor({timeout: 30000});
     if (workspace) await page.locator('#liveTiming').getByRole('button', {name: workspace, exact: true}).click();
@@ -86,11 +86,11 @@ export function redesignStates(origin) {
   states['menu-h2h'] = then('season-h2h', page => page.locator('#seasonHub .select-trigger:visible').last().click());
   states['live-disconnected'] = async page => {
     await isolate(page); await page.addInitScript(() => { window.APEX_LOCAL_MODE = true; });
-    await page.goto(origin + '/apex/'); await page.locator('#liveViewButton').click(); await page.waitForTimeout(2500);
+    await page.goto(origin + '/apex/classic/'); await page.locator('#liveViewButton').click(); await page.waitForTimeout(2500);
   };
   states['season-error'] = async page => {
     await page.route('**/assets/data/season/**', r => r.fulfill({status: 500, body: ''})); await page.route('**/api/**', r => r.fulfill({status: 500, body: ''}));
-    await page.goto(origin + '/apex/season/results?year=2026'); await page.waitForTimeout(4000);
+    await page.goto(origin + '/apex/classic/season/results?year=2026'); await page.waitForTimeout(4000);
   };
   return states;
 }

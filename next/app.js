@@ -12,7 +12,7 @@ export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
   ['season', 'Season', [['', 'Standings'], ['results', 'Results']]],
-  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
+  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['form', 'Form'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', [['', 'Circuit'], ['all', 'All circuits']]],
 ];
 const NOW = new Date().getFullYear(), FIRST = 2018;

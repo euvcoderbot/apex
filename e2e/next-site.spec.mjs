@@ -2,7 +2,7 @@
 import {test, expect} from '@playwright/test';
 
 const pages = ['', 'telemetry?round=18', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
-  'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks/all'];
+  'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/form', 'drivers/all', 'tracks', 'tracks/all'];
 const open = async (page, path) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   // This checkout's car files are from an earlier calculation version; the published site has current ones.
@@ -44,4 +44,10 @@ test('the trace reads from the keyboard, and links go both ways to the classic s
   await page.keyboard.press('Escape'); await expect(page.locator('#traces .tip')).toBeHidden();
   await page.getByRole('link', {name: 'Classic site'}).click(); await expect(page).toHaveURL(/\/apex\/classic\/session/);
   await page.getByRole('link', {name: 'New site'}).click(); await expect(page).toHaveURL(/\/apex\/$/);
+});
+test('a lapped finisher reads as laps down, and standings can be read after an earlier round', async ({page}) => {
+  await open(page, 'season/results?round=9');
+  await expect(page.locator('#one tbody tr').filter({hasText: 'Sainz'})).toContainText('+1 lap');
+  await open(page, 'season?after=10');
+  await expect(page.locator('#drivers tbody tr').first()).toContainText('204');
 });

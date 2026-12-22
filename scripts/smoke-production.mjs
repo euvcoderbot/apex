@@ -8,8 +8,8 @@ const output=path.resolve(process.argv[3]||'test-results/production-smoke');awai
 const browser=await chromium.launch();const report={origin,checked_at:new Date().toISOString(),pages:[]};
 try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
-  for(const [name,url] of [['qualifying','/apex/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8'],
-    ['historical-calendar','/apex/?year=2025'],...['pace','corners','straight','braking','pits','tyres','trend','results'].map(c=>[c,`/apex/cars/${c}?year=2026&scope=tracks&races=16,17,18&run=1`])]){
+  for(const [name,url] of [['qualifying','/apex/classic/?year=2026&round=18&session=Qualifying&laps=ANT.14,VER.8'],
+    ['historical-calendar','/apex/classic/?year=2025'],...['pace','corners','straight','braking','pits','tyres','trend','results'].map(c=>[c,`/apex/classic/cars/${c}?year=2026&scope=tracks&races=16,17,18&run=1`])]){
     const errors=[],failures=[];
     const onError=e=>errors.push(e.message),onResponse=r=>{if(r.status()>=400)failures.push({status:r.status(),path:new URL(r.url()).pathname+new URL(r.url()).search});};
     page.on('pageerror',onError);page.on('response',onResponse);

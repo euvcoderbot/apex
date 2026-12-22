@@ -137,7 +137,7 @@ const LAYOUT = () => {
 
 const session = async page => {
   await isolate(page); await replayFixture(page, 'session-view.json.gz');
-  await page.goto(origin + '/apex?year=2026'); await page.waitForSelector('#gp option[value="16"]', {state: 'attached'});
+  await page.goto(origin + '/apex/classic/?year=2026'); await page.waitForSelector('#gp option[value="16"]', {state: 'attached'});
   await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); }; set('gp', '16'); set('session', 'Qualifying'); });
   await page.evaluate(() => document.getElementById('loadSession').click());
   await page.waitForFunction(() => document.querySelectorAll('#driverPills button').length > 4, null, {timeout: 60000});
@@ -147,18 +147,18 @@ const session = async page => {
   await page.waitForTimeout(2500);
 };
 const STATES = {
-  'session-empty': async page => { await isolate(page); await replayFixture(page, 'session-view.json.gz'); await page.goto(origin + '/apex?year=2026'); await page.waitForSelector('#gp option', {state: 'attached'}); await page.waitForTimeout(800); },
+  'session-empty': async page => { await isolate(page); await replayFixture(page, 'session-view.json.gz'); await page.goto(origin + '/apex/classic/?year=2026'); await page.waitForSelector('#gp option', {state: 'attached'}); await page.waitForTimeout(800); },
   'session-loaded': session,
   'session-lap-sheet': async page => { await session(page); await page.evaluate(() => document.getElementById('lapWorkspaceToggle').click()); await page.waitForTimeout(800); },
   'session-compute': async page => { await session(page); await page.evaluate(() => document.getElementById('computeSettings')?.showPopover?.()); await page.waitForTimeout(400); },
   'session-explanations': async page => { await session(page); await page.evaluate(() => document.getElementById('explanationsToggle')?.click()); await page.waitForTimeout(600); },
 };
 for (const m of ['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results', 'starts'])
-  STATES['cars-' + m] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/cars/${m}?year=2026&scope=tracks&races=${m==='starts'?'6':'16,17,18'}&run=1`); await page.locator('#performanceMetricPanel:not([aria-busy="true"])').waitFor({timeout: 30000}); await page.waitForTimeout(1200); };
-STATES['cars-empty'] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/cars?year=2026`); await page.waitForTimeout(2500); };
+  STATES['cars-' + m] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/classic/cars/${m}?year=2026&scope=tracks&races=${m==='starts'?'6':'16,17,18'}&run=1`); await page.locator('#performanceMetricPanel:not([aria-busy="true"])').waitFor({timeout: 30000}); await page.waitForTimeout(1200); };
+STATES['cars-empty'] = async page => { await isolate(page); await replayFixture(page); await page.goto(`${origin}/apex/classic/cars?year=2026`); await page.waitForTimeout(2500); };
 for (const t of ['home', 'schedule', 'results', 'standings', 'form', 'drivers', 'h2h', 'upgrades', 'units', 'tracks'])
   STATES['season-' + t] = async page => {
-    await page.goto(`${origin}/apex/season/${t}?year=2026`);
+    await page.goto(`${origin}/apex/classic/season/${t}?year=2026`);
     await page.locator('#seasonHub .season-body > :not(.season-loading)').first().waitFor({timeout: 30000});
     if (/Could not load|Failed to fetch/i.test(await page.locator('#seasonHub .season-body').innerText())) throw new Error('Season data did not load; check static QA assets.');
     await page.waitForTimeout(900);

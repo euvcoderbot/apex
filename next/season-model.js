@@ -21,3 +21,10 @@ export function placeCell(text, field = 20) {
 export const pointsBy = (row, sprint) => (row?.points || 0) + (sprint?.points || 0);
 export const sprintOf = (round, id) => round.sprint?.find(x => x.driver === id);
 export const winner = round => round.race?.find(x => x.position === 1);
+
+/** A finisher's gap to the winner. A lapped car reads as laps down: its published seconds are only the distance to the line. */
+export function finishGap(race, row) {
+  const lead = race.find(x => x.position === 1)?.laps, down = finite(lead) && finite(row.laps) ? lead - row.laps : 0;
+  const lapped = row.position > 0 && down > 0 && (/^(?:finished|classified|lapped|\+?\d+ laps?)$/i.test(row.status || '') || (!row.status && /^\+?\d/.test(row.gap || '')));
+  return lapped ? `+${down} lap${down > 1 ? 's' : ''}` : row.gap || row.status;
+}

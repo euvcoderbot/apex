@@ -11,7 +11,7 @@ const PROPS = ['display', 'position', 'width', 'height', 'margin-top', 'margin-r
   'padding-bottom', 'padding-left', 'border-top-width', 'border-top-color', 'border-left-width', 'border-left-color', 'border-bottom-color', 'background-color',
   'background-image', 'color', 'font-size', 'font-weight', 'line-height', 'overflow-x', 'overflow-y', 'opacity', 'transform', 'grid-template-columns',
   'min-height', 'max-height', 'box-shadow', 'clip', 'white-space', 'flex-direction', 'gap'];
-const pages = ['/apex', '/apex/ui-catalog.html', ...['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results'].map(c => `/apex/cars/${c}?year=2026&scope=tracks&races=16,17,18&run=1`)];
+const pages = ['/apex', '/apex/ui-catalog.html', ...['pace', 'corners', 'straight', 'braking', 'pits', 'tyres', 'trend', 'results'].map(c => `/apex/classic/cars/${c}?year=2026&scope=tracks&races=16,17,18&run=1`)];
 const out = {};
 const browser = await chromium.launch();
 for (const [width, height] of [[1440, 900], [390, 844]]) for (const scheme of ['dark', 'light']) {
