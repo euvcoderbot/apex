@@ -42,11 +42,21 @@
 
 `next/traces.js` draws every comparison of laps along a distance, on Telemetry and Live. Do not draw another one.
 
-- Shown by default: speed, gap, throttle, brake, gear, corner numbers and sector lines. The full-lap strip appears under the chart only when it is zoomed.
-- Everything else is a button or sits in the Display menu, and the choice is remembered.
+- Shown by default: speed, gap, throttle, brake, gear, corner numbers, speed annotations and sector lines. The full-lap strip appears under the chart only when it is zoomed.
+- Each channel is its own panel with a clear space between panels. Its name and unit stand beside its axis, never between two panels. Throttle, gear and RPM have the same height.
+- Display holds the channels and every option of the classic menu; Screenshot holds the three pictures. A new option goes there, and the choice is remembered. The estimated alignment is not remembered.
+- Speed annotations mark real dips and peaks only, and never sit on a line.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - A dashed line marks a stretch where the car sent no data.
 
 ## The compared laps
 
 Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather, lap time. Narrower, it is three short rows. The panel stays low so the traces start as high on the page as possible.
+
+## Choosing laps
+
+- Telemetry opens with nothing chosen: `next/lap-chooser.js` is the page until laps are picked. Never choose laps for the reader. The reader's own last choice comes back for the same session.
+- The chooser shows every run and lap with what the lap was (out, push, in, deleted), its run, time and tyre.
+- Every lap in the bar has its own remove button.
+- The Quicker map gives every stretch to the quickest lap. Grey for level stretches is an option in Display.
+- Lap times run upwards: the slowest is at the top. Outside a race the chart goes by attempt, not lap number.

@@ -1,7 +1,7 @@
 // The site at /apex/: every page loads with real published data, without errors, at desktop and phone width.
 import {test, expect} from '@playwright/test';
 
-const pages = ['', 'telemetry?round=18', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
+const pages = ['', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18'];
 const open = async (page, path) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -20,7 +20,7 @@ for (const [name, width] of [['desktop', 1440], ['phone', 390]]) {
   });
 }
 test('each lap keeps its own weather, apart from the comparison', async ({page}) => {
-  await open(page, 'telemetry?round=18');
+  await open(page, 'telemetry?round=18&laps=ANT,LEC');
   await expect(page.locator('.lap .weather')).toHaveCount(2); await expect(page.locator('#traces [data-corner]')).toHaveCount(20);
   await expect(page.locator('.card', {hasText: 'In corners'}).filter({hasText: 'Humidity'})).toHaveCount(0);
 });
@@ -39,7 +39,7 @@ test('every car has a visible dot, and no name covers one', async ({page}) => {
   }
 });
 test('the trace reads from the keyboard, and links go both ways to the classic site', async ({page}) => {
-  await open(page, 'telemetry?round=18');
+  await open(page, 'telemetry?round=18&laps=ANT,LEC');
   await page.locator('.trace-plot').focus(); await page.keyboard.press('End'); await expect(page.locator('#traces .tip')).toBeVisible();
   await page.keyboard.press('+'); await expect(page.locator('.trace-view')).not.toHaveText('Whole lap'); await page.keyboard.press('0'); await expect(page.locator('.trace-view')).toHaveText('Whole lap'); await page.keyboard.press('Home');
   await page.keyboard.press('Escape'); await expect(page.locator('#traces .tip')).toBeHidden();
@@ -60,7 +60,7 @@ test('race pace covers every team that ran, and a circuit opens from the list', 
   await expect(page.locator('header.top h1')).toHaveText('Silverstone');
 });
 test('a wide monitor is filled, with the maps beside the traces', async ({page}) => {
-  await page.setViewportSize({width: 2560, height: 1300}); await open(page, 'telemetry?round=18');
+  await page.setViewportSize({width: 2560, height: 1300}); await open(page, 'telemetry?round=18&laps=ANT,LEC');
   const box = await page.locator('main').boundingBox(); expect(box.x + box.width).toBeGreaterThan(2520);
   await expect(page.locator('.trace-area.beside')).toBeVisible();
   await page.setViewportSize({width: 1500, height: 1000}); await expect(page.locator('.trace-area.beside')).toHaveCount(0);
@@ -70,4 +70,19 @@ test('laps take their team colours, a teammate a different one, and the full-lap
   await open(page, 'telemetry?round=18&laps=ANT,NOR'); await expect(page.locator('.trace-over')).toBeHidden(); const [first, second] = [await lap(1), await lap(2)]; expect(first).not.toBe(second);
   await page.locator('[data-act=in]').click(); await expect(page.locator('.trace-over')).toBeVisible();
   await open(page, 'telemetry?round=18&laps=ANT,RUS'); expect(await lap(1)).toBe(first); expect([first, second]).not.toContain(await lap(2));
+});
+test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
+  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled();
+  await page.locator('[data-add=VER]').click(); await expect(page.locator('.lap-tile[aria-pressed=true]')).toHaveCount(0);
+  await expect(page.locator('.lap-tile.is-out')).not.toHaveCount(0); await expect(page.locator('.lap-tile.is-deleted')).toHaveCount(1);
+  await page.locator('.lap-tile.is-push').click(); await page.locator('[data-add=ANT]').click(); await page.locator('[data-lap^="ANT."][data-best]').click(); await page.locator('[data-apply]').click();
+  await expect(page.locator('.lap-chip')).toHaveCount(2); await expect(page.locator('.trace-plot svg')).toBeVisible();
+  await page.getByRole('button', {name: /^Remove Verstappen/}).click(); await expect(page.locator('.lap-chip')).toHaveCount(1);
+  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.lap-picker')).toBeVisible();
+});
+test('the quicker map has no grey unless asked, and three lap cards stay inside their columns', async ({page}) => {
+  await page.setViewportSize({width: 1210, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT,RUS');
+  const greys = () => page.locator('#map path[stroke*="color-mix"]').count(); await expect(page.locator('#map path').first()).toBeVisible(); expect(await greys()).toBe(0);
+  await page.locator('summary', {hasText: 'Display'}).click(); await page.locator('[data-pref=level]').check(); expect(await greys()).toBeGreaterThan(0);
+  expect(await page.locator('.lap').evaluateAll(list => list.filter(l => [...l.querySelectorAll('*')].some(x => x.getBoundingClientRect().right > l.getBoundingClientRect().right + 1)).length)).toBe(0);
 });

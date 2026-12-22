@@ -9,7 +9,8 @@ const telemetryKey = lap => lap.key;
 const updateAlignmentStatus = () => {};
 
 /** Aligns laps on one circuit path. laps: [{key, code, lap, time, real, samples, cornerMarkers}], first = timing reference. */
-export function alignLaps(laps) {
+export function alignLaps(laps, {estimate = false} = {}) {
+  estimateAlignmentCorrection = estimate;
   telemetryCache.clear();
   loaded = laps.filter(lap => lap.samples?.length);
   for (const lap of loaded) telemetryCache.set(lap.key, lap.samples);

@@ -49,6 +49,15 @@ const nice = word => word.split(/(\s|-)/).map(w => (w.length > 2 && w === w.toUp
 export const phaseBest = (driver, phase) => rules.bestTimed(driver.laps, phase);
 /** Laps within 7% of the driver's own best: the push laps every pace chart uses. */
 export const pushLaps = driver => driver.timed.filter(l => driver.fastest && l.time <= driver.fastest.time * 1.07);
+/**
+ * Lap times for a line chart. A race goes by lap number; anywhere else drivers run at different times, so it goes by attempt:
+ * each driver's first push lap, second, and so on (within 4% of the driver's best).
+ */
+export function lapTimeSeries(drivers, race, use = pushLaps) {
+  const lists = drivers.map(d => (race ? use(d) : d.timed.filter(l => d.fastest && l.time <= d.fastest.time * 1.04)));
+  const numbers = race ? [...new Set(lists.flat().map(l => l.lap))].sort((a, b) => a - b) : [...Array(Math.max(0, ...lists.map(l => l.length))).keys()].map(i => i + 1);
+  return {numbers, titles: numbers.map(n => (race ? 'Lap ' : 'Attempt ') + n), values: lists.map(list => { const at = new Map(list.map((l, i) => [race ? l.lap : i + 1, l.time])); return numbers.map(n => at.get(n) ?? null); })};
+}
 export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
 export const title = (event, flag) => `${flag(event, 30)}${event.testing ? event.name : place(event)}`;

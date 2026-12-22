@@ -4,7 +4,7 @@ import {niceTicks} from '../performance-format.js';
 
 const n1 = v => Number(v.toFixed(1));
 export const text = (x, y, value, {anchor = 'start', size = 10.5, weight = 400, fill = 'var(--muted)'} = {}) => `<text x="${n1(x)}" y="${n1(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(value)}</text>`;
-export const rect = (x, y, w, h, fill, r = h / 2, extra = '') => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(Math.max(.1, w))}" height="${n1(Math.max(.1, h))}" rx="${n1(Math.min(r, w / 2, h / 2))}" fill="${fill}" ${extra}/>`;
+export const rect = (x, y, w, h, fill, r = h / 2, extra = '') => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(Math.max(.1, w))}" height="${n1(Math.max(.1, h))}" rx="${n1(Math.max(0, Math.min(r, w / 2, h / 2)))}" fill="${fill}" ${extra}/>`;
 export const path = (points, stroke, width = 2, extra = '') => `<path d="${line(points)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
 /** Points to a path; a null breaks the line. */
 export function line(points) { let d = '', open = false; for (const p of points) { if (!p || !finite(p[1])) { open = false; continue; } d += `${open ? 'L' : 'M'}${n1(p[0])},${n1(p[1])}`; open = true; } return d; }
@@ -68,8 +68,8 @@ function endTags(tags, x, top, bottom) {
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
   return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, spots[i] + 3.8, t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
-/** Lines over rounds or laps. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true} = {}) {
+/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
@@ -86,7 +86,7 @@ export function lines(series, labels, {height = 220, invert = false, lo, hi, for
       points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; }); svg += '</g>';
     }
     if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), w - right + 10, top, bottom);
-    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (invert ? 1 : -1) * (a.values[i] - b.values[i]) * (invert ? 1 : 1)).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), ys: pick && series.length > 2 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), ys: pick && series.length > 2 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
     return {svg, w, h: height, stops, columns: true};
   };
 }
