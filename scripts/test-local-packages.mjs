@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ensurePackages, prepareCopy, NEEDED} from '../lib/local-packages.mjs';
+import {ensurePackages, prepareCopy, pythonsHere, NEEDED} from '../lib/local-packages.mjs';
 
 const machine = ({missing, uv = true, pip = true}) => { const calls = []; let left = [...missing]; return {calls, run: async (file, args) => {
   if (args[0] === '-c') return {ok: true, out: left.join(','), err: ''};
@@ -23,4 +23,8 @@ test('a new copy gets its environment, packages and build tools, and a ready one
   const m = machine({missing: ['fastf1']}), have = new Set(); await prepareCopy('/copy', {python: '/copy/py', run: async (...a) => m.run(...a), exists: f => have.has(f) || /npm-cli/.test(f), say() {}});
   assert.ok(m.calls.some(c => /^uv venv --python 3\.12 \.venv$/.test(c))); assert.ok(m.calls.some(c => / ci --no-audit/.test(c)));
   const ready = machine({missing: []}); await prepareCopy('/copy', {python: '/copy/py', run: ready.run, exists: () => true, say() {}}); assert.deepEqual(ready.calls, []);
+});
+test('a PC with neither uv nor py on its path uses the Python uv keeps', () => {
+  const list = folder => (/uv.python$/.test(folder) ? ['cpython-3.11.9-windows-x86_64-none', 'cpython-3.12-windows-x86_64-none', 'cpython-3.14-windows-x86_64-none', '.lock'] : /Programs.Python$/.test(folder) ? ['Python311', 'Launcher'] : []);
+  assert.deepEqual(pythonsHere({list, windows: true, env: {APPDATA: 'C:\\R', LOCALAPPDATA: 'C:\\L'}}).slice(0, 3).map(x => x[0]), ['C:\\R\\uv\\python\\cpython-3.12-windows-x86_64-none\\python.exe', 'C:\\R\\uv\\python\\cpython-3.11.9-windows-x86_64-none\\python.exe', 'C:\\L\\Programs\\Python\\Python311\\python.exe']);
 });
