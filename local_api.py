@@ -162,6 +162,8 @@ def recorded_replays(bucket):
 
 
 _ARCHIVE_INDEX = {'at': 0.0, 'sessions': [], 'state': 'idle'}
+_ARCHIVE_FIRST_YEAR = 2018   # the first season Formula 1's timing archive covers
+_ARCHIVE_PAST = {}   # finished seasons' indexes do not change, so each is read once
 _ARCHIVE_LOCK = threading.Lock()
 
 
@@ -174,14 +176,23 @@ def archive_replays(available):
             _ARCHIVE_INDEX['state'] = 'loading'
 
             def load():
+                this_year, failed = datetime.now(timezone.utc).year, False
                 try:
-                    sessions = live_timing.archive_sessions(datetime.now(timezone.utc).year)
+                    current = live_timing.archive_sessions(this_year)
                 except Exception:
+                    current, failed = [s for s in _ARCHIVE_INDEX['sessions'] if s['year'] == this_year], True
+                # This season is offered as soon as it is known; the earlier ones join it one by one.
+                for year in range(this_year - 1, _ARCHIVE_FIRST_YEAR - 2, -1):
                     with _ARCHIVE_LOCK:
-                        _ARCHIVE_INDEX.update(state='unavailable', at=time.monotonic() + 30)
-                else:
-                    with _ARCHIVE_LOCK:
-                        _ARCHIVE_INDEX.update(sessions=sessions, state='ready', at=time.monotonic() + 600)
+                        _ARCHIVE_INDEX['sessions'] = [*current, *(s for rows in _ARCHIVE_PAST.values() for s in rows)]
+                    if year < _ARCHIVE_FIRST_YEAR or year in _ARCHIVE_PAST:
+                        continue
+                    try:
+                        _ARCHIVE_PAST[year] = live_timing.archive_sessions(year)
+                    except Exception:
+                        failed = True
+                with _ARCHIVE_LOCK:
+                    _ARCHIVE_INDEX.update(state='unavailable' if failed else 'ready', at=time.monotonic() + (30 if failed else 600))
 
             threading.Thread(target=load, daemon=True, name='live-replay-index').start()
         return _ARCHIVE_INDEX['sessions'], _ARCHIVE_INDEX['state']

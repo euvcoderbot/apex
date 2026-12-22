@@ -187,7 +187,9 @@ const ACTIONS = {
 /** A table a little wider than its card is drawn smaller, so its last columns are not cut off; past that it scrolls. */
 const SMALLEST = .84;
 let fitting = 0;
-const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom !== text) t.style.zoom = text; } };
+const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom === text) continue; t.style.zoom = text;
+  // Rows, headings and pills stay an even number of whole pixels at the smaller size, or their text sits off centre.
+  const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--pill', whole(18)); } };
 const refit = () => { fitting ||= requestAnimationFrame(fit); };
 new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */

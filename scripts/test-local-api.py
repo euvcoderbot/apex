@@ -59,6 +59,29 @@ class ReplayCatalogueTests(unittest.TestCase):
         self.assertFalse(rows[0].get('archive', False))
         self.assertEqual(rows[0]['fallbacks'], ((True, None), (False, recording)))
 
+    def test_archive_offers_every_season_and_survives_one_that_fails(self):
+        import threading, time
+        asked = []
+
+        def index(year):
+            asked.append(year)
+            if year == 2021:
+                raise RuntimeError('no answer')
+            return [{'path': f'/{year}', 'year': year, 'date': f'{year}-03-01', 'session': 'Race', 'archive': True}]
+
+        fresh = {'at': 0.0, 'sessions': [], 'state': 'idle'}
+        with patch.object(local_api, '_ARCHIVE_INDEX', fresh), patch.object(local_api, '_ARCHIVE_PAST', {}), \
+             patch.object(live_timing, 'archive_sessions', side_effect=index):
+            self.assertEqual(local_api.archive_replays(True)[1], 'loading')
+            for thread in threading.enumerate():
+                if thread.name == 'live-replay-index':
+                    thread.join(5)
+            sessions, state = local_api.archive_replays(True)
+        this_year = datetime.now(timezone.utc).year
+        self.assertEqual(state, 'unavailable')   # one season is still missing, so it is asked for again
+        self.assertEqual({s['year'] for s in sessions}, set(range(2018, this_year + 1)) - {2021})
+        self.assertEqual(asked[0], this_year)
+
     def test_status_without_replays_skips_the_catalogue_scan(self):
         with patch.object(local_api, 'all_replays', side_effect=AssertionError('catalogue scanned')):
             status = local_api.live_status(replays=False)

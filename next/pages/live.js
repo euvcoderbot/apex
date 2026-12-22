@@ -1,9 +1,10 @@
 // Live: the session running now, or a recorded one replayed, from the timing service on this PC.
-import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, emoji, trackFlag, nothing, range, sum, lights, split, delta, flagFile, photoOf} from '../core.js';
+import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, date, emoji, trackFlag, nothing, range, sum, lights, split, delta, flagFile, photoOf, place} from '../core.js';
 import {plot, lines, fitter, path, text, rect} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {colourOf, setLaps} from '../lap-colours.js';
 import {traceChart} from '../traces.js';
+import {SHORT, ordered} from '../sessions.js';
 
 const SPEEDS = [1, 2, 5, 10, 30, 60], MINI = {2051: 'purple', 2049: 'green', 2048: 'yellow', 2064: 'a'}, COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], MAX = 4;
 const seconds = value => { const m = String(value || '').match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
@@ -19,7 +20,7 @@ export async function render({data}) {
   const post = (path, body = {}) => call(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 
   let root = null, stream = null, state = null, source = null, auth = null, replays = [], laps = {}, outline = null, current = null, at = 0, offline = false, problem = '', drawnAt = 0, timer = null, lapsAt = 0, lapsBusy = false, history = 'idle', archiveTimer = null, statusTimer = null, session = '', closed = false;
-  let mode = 'fastest', follow = saved('apex-live-follow-top') !== '0', picks = [], traces = new Map(), shownKey = '', newBest = null, seen = '', chosenYear = 0, chosenEvent = '';
+  let mode = 'fastest', follow = saved('apex-live-follow-top') !== '0', picks = [], traces = new Map(), shownKey = '', newBest = null, seen = '', chosenYear = 0, archive = '', calendar = new Map(), toStart = false, choosing = false, archivePoll = null;
   const driver = number => state?.drivers?.find(d => d.number === number) || {number, code: number, name: number}, hex = d => dataHex(d.color);
   const field = () => [...(state?.drivers || [])].sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
   const clean = number => { const l = (laps[number] || []).filter(x => x.seconds && !x.pit), low = Math.min(...l.map(x => x.seconds)); return l.filter(x => x.seconds <= low * 1.07); };
@@ -27,18 +28,26 @@ export async function render({data}) {
 
   // ---------- connection
   function connect() {
-    stream?.close(); const mine = stream = new EventSource(`${origin}/api/live/stream`);
+    stream?.close(); const mine = stream = new EventSource(`${origin}/api/live/stream${mode === 'now' && picks.length ? `?drivers=${picks.map(p => encodeURIComponent(p.driver)).join()}` : ''}`);
     mine.onerror = () => { if (mine === stream) { offline = true; draw(); } };
     mine.onmessage = event => {
       if (mine !== stream) return; let p; try { p = JSON.parse(event.data); } catch { return; }
       if (!p?.state) return; offline = false; at = Date.now();
+      // A replay that could not be opened says why, on the page it was chosen from.
+      if (p.source?.kind === 'replay' && !p.source.running && p.source.error) { source = p.source; if (problem !== p.source.error || !choosing) { problem = p.source.error; state = null; void setup(true); } return; }
+      if (choosing) { source = p.source; if (p.source?.running) state = p.state; return; }
+      // Recordings begin well before the session does: the first play goes to its start.
+      if (toStart && p.source?.kind === 'replay' && p.source.duration) { toStart = false; const from = begins(p.source); if (from > 20) { source = p.source; void replay({position: from - 5}); return; } }
       if (p.source?.kind === 'replay' && p.source.seeking) { source = p.source; draw(); return; }
       if (session !== (p.state.session?.path || '')) { session = p.state.session?.path || ''; laps = {}; traces.clear(); picks = []; shownKey = ''; outline = null; current = null; seen = ''; newBest = null; lapsAt = 0; history = 'idle'; if (root && !$('#tower', root)) shell(); }
       state = p.state; source = p.source; if (p.current) current = p.current; if (p.outline) outline = p.outline;
       draw(); void fetchLaps(); if (!outline?.points?.length) void fetchOutline();
     };
   }
-  async function status() { try { const s = await call('status'); auth = s.auth || {}; if (Array.isArray(s.replays)) replays = s.replays.filter(r => r.year && r.event && r.session && r.path); if (!state) source = s.source; problem = ''; } catch (error) { problem = error.message; } if (!closed) { if (!source?.running) setup(); else draw(); } }
+  async function status() { try { const s = await call('status'); auth = s.auth || {}; if (Array.isArray(s.replays)) replays = s.replays.filter(r => r.year && r.event && r.session && r.path); archive = s.replay_archive || ''; if (!state) source = s.source; if (!source?.error) problem = ''; } catch (error) { problem = error.message; } if (closed) return; if (!source?.running || choosing) await setup(choosing); else draw(); again(); }
+  /** The PC reads F1's archive in the background, so the list is asked for again until it is whole. */
+  function again() { clearTimeout(archivePoll); if (!closed && (choosing || !source?.running) && /loading|unavailable/.test(archive)) archivePoll = setTimeout(() => void status(), archive === 'loading' ? 2000 : 30000); }
+  const begins = s => (s.markers || []).find(m => m[1] === 'Session started')?.[0] ?? s.laps?.[0]?.[1] ?? 0;
   let outlineBusy = false; async function fetchOutline() { if (outlineBusy) return; outlineBusy = true; try { outline = await call('outline'); } catch { /* the next update asks again */ } finally { setTimeout(() => { outlineBusy = false; }, 5000); } }
   async function fetchLaps(force) {
     if (lapsBusy || (!force && Date.now() - lapsAt < 4000)) return; lapsBusy = true; const own = session;
@@ -131,16 +140,22 @@ export async function render({data}) {
     const s = source || {}, info = state?.session || {}, race = kind() === 'race', left = String(state?.clock?.remaining || '').replace(/^00:/, ''), lap = race && state?.lap?.current ? `<b>Lap ${state.lap.current}</b> <span class="mu">of ${state.lap.total}</span>` : `<b>${esc(info.name || '')}</b>`;
     $('.top h1', page()).innerHTML = info.circuit || info.meeting ? `${flag({name: info.meeting || '', country: info.country, location: info.circuit}, 30)}${esc(info.circuit || info.meeting)}` : 'Live';
     const old = Date.now() - at > 15000 && s.kind === 'live', label = offline ? 'Reconnecting' : !s.running ? 'Stopped' : s.seeking ? 'Moving' : s.kind === 'replay' ? (s.paused ? 'Paused' : 'Replay') : s.connected === false ? 'Reconnecting' : 'Live';
-    const status = `<span class="state ${offline || s.connected === false || old ? 'old' : s.running ? '' : 'off'}" role="status"><i></i><b>${label}</b><span class="mu">${at ? `updated ${Math.max(0, Math.round((Date.now() - at) / 1000))} s ago` : ''}</span></span>`;
+    const status = `<span class="state ${offline || s.connected === false || old ? 'old' : s.running ? '' : 'off'}" role="status"><i></i><b>${label}</b><span class="mu">${at ? `${Math.max(0, Math.round((Date.now() - at) / 1000))} s ago` : ''}</span></span>`;
     const controls = $('#controls', root.parentElement) || $('#controls'); if (!controls) return;
-    if (controls.contains(document.activeElement) && document.activeElement.type === 'range') { $('.state', page())?.replaceWith(fragment(status)); return; }
+    if (controls.contains(document.activeElement) && (document.activeElement.type === 'range' || document.activeElement.tagName === 'SELECT')) { $('.state', page())?.replaceWith(fragment(status)); return; }
     const focus = document.activeElement?.dataset?.live;
-    controls.innerHTML = `<div class="live-bar">${s.kind === 'replay' ? `<button class="round-btn" data-live="pause" style="width:34px;height:34px;background:var(--ink);color:var(--on-ink)" aria-label="${s.paused ? 'Play' : 'Pause'}">${icon(s.paused ? 'play' : 'pause', 14)}</button>` : '<span style="width:8px"></span>'}<span>${lap}</span>${left ? `<span class="mu">${esc(left)} left</span>` : ''}${s.kind === 'replay' && s.duration ? `<input type="range" min="0" max="${Math.round(s.duration)}" step="5" value="${Math.round(s.position || 0)}" aria-label="Position in the session" data-live="seek">${segmented('speed', SPEEDS.map(v => [v, v + '×']), s.speed)}` : ''}</div>`;
+    controls.innerHTML = `<div class="live-bar">${s.kind === 'replay' ? `<button class="round-btn" data-live="pause" style="width:34px;height:34px;background:var(--ink);color:var(--on-ink)" aria-label="${s.paused ? 'Play' : 'Pause'}">${icon(s.paused ? 'play' : 'pause', 14)}</button>` : '<span style="width:8px"></span>'}<span>${lap}</span>${left ? `<span class="mu">${esc(left)} left</span>` : ''}${s.kind === 'replay' && s.duration ? `<input type="range" min="0" max="${Math.round(s.duration)}" step="5" value="${Math.round(s.position || 0)}" aria-label="Position in the session" data-live="seek">${jumps(s)}${segmented('speed', SPEEDS.map(v => [v, v + '×']), s.speed)}` : ''}</div>`;
     $('#status', page()).innerHTML = `${status}<button class="btn float" data-live="sessions">Sessions</button>`; if (focus) $(`[data-live="${focus}"]`, page())?.focus({preventScroll: true});
   }
+  /** Where a replay can go straight to: the start, each lap, and every flag. */
+  const jumps = s => {
+    const time = v => { const m = Math.floor(v / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }, starts = (s.markers || []).filter(m => m[1] === 'Session started'), flags = (s.markers || []).filter(m => /car|flag|Green track/i.test(m[1])), quali = kind() === 'qualifying' && starts.length > 1;
+    const items = [[starts, (m, i) => (quali ? `Q${i + 1}` : i ? 'Restart' : 'Start')], [flags, m => m[1]]].flatMap(([list, name]) => list.map((m, i) => [m[0], `${name(m, i)}, ${time(m[0])}`])).sort((a, b) => a[0] - b[0]), group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</optgroup>` : '');
+    return items.length || s.laps?.length ? `<label class="select flat jump"><span class="sr">Go to</span><select data-live="jump"><option value="">Go to</option>${group('Session', items)}${group('Laps', (s.laps || []).map(([n, v]) => [v, 'Lap ' + n]))}</select>${icon('down', 14)}</label>` : '';
+  };
   const fragment = html => document.createRange().createContextualFragment(html), page = () => root.parentElement.querySelector('header.top') ? root.parentElement : root;
   function draw() {
-    if (closed || !root || !state || !$('#tower', root)) { if (root && state && source?.running && !$('#tower', root)) { shell(); draw(); } return; }
+    if (closed || choosing || !root || !state || !$('#tower', root)) { if (root && state && source?.running && !$('#tower', root)) { shell(); draw(); } return; }
     // At most once a second: faster changes cannot be read.
     const wait = 1000 - (Date.now() - drawnAt); if (wait > 0) { timer ||= setTimeout(() => { timer = null; draw(); }, wait); return; } drawnAt = Date.now();
     const focus = document.activeElement?.closest?.('[data-pick-driver]')?.dataset.pickDriver, scrolls = [...root.querySelectorAll('.scroll')].map(x => x.scrollLeft); bar();
@@ -168,26 +183,37 @@ export async function render({data}) {
   }
   // ---------- choosing a session
   async function setup(open = false) {
-    if (!root || (state && !open)) return; const years = [...new Set(replays.map(r => Number(r.year)))].sort((a, b) => b - a); chosenYear = years.includes(chosenYear) ? chosenYear : years[0];
-    const list = replays.filter(r => Number(r.year) === chosenYear), events = [...new Set(list.map(r => r.event))].reverse(); chosenEvent = events.includes(chosenEvent) ? chosenEvent : events[0] || '';
-    const body = `<div class="grid">${card('Live session', `<p class="mu" style="margin-bottom:14px">${auth?.available ? 'Signed in to F1 TV.' : 'Timing works without an account. Car data needs F1 TV.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn main" data-live="start">Connect</button>${auth?.available ? '<button class="btn" data-live="signout">Sign out of F1 TV</button>' : '<button class="btn" data-live="signin">Sign in on F1’s page</button>'}</div><p id="signin-note" class="mu" role="status" style="margin-top:12px"></p>`, {cls: 's5 full'})}
-      ${card('Replay a session', years.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><label class="select"><span class="sr">Season</span><select data-live="year">${years.map(y => `<option${y === chosenYear ? ' selected' : ''}>${y}</option>`).join('')}</select>${icon('down', 14)}</label><label class="select"><span class="sr">Grand Prix</span><select data-live="event">${events.map(e => `<option${e === chosenEvent ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>${icon('down', 14)}</label></div><div class="lap-chips">${list.filter(r => r.event === chosenEvent).map(r => `<button data-replay="${esc(r.path)}">${icon('play', 12)}${esc(r.session)}</button>`).join('')}</div>` : nothing('No recordings on this PC yet'), {cls: 's7 full'})}${problem ? card('', `<p role="alert">${esc(problem)}</p>`) : ''}</div>`;
-    root.innerHTML = body; const controls = $('#controls'); if (controls && !state) controls.innerHTML = ''; const right = $('#status', page()); if (right) right.innerHTML = state ? '<button class="btn float" data-live="back">Back to timing</button>' : '';
+    if (!root || (state && !open)) return; choosing = true;
+    const years = [...new Set(replays.map(r => Number(r.year)))].sort((a, b) => b - a); chosenYear = years.includes(chosenYear) ? chosenYear : years[0] || new Date().getFullYear(); const own = chosenYear;
+    if (!calendar.has(own)) calendar.set(own, await data.events(own).catch(() => [])); if (closed || own !== chosenYear || !choosing) return;
+    // Every round and session of the calendar. A recording belongs to the round within a few days of it; tests and anything else follow.
+    const list = replays.filter(r => Number(r.year) === own), used = new Set(), day = v => Date.parse(String(v || '').slice(0, 10)) / 864e5, played = source?.running && source.kind === 'replay' ? source.path : '';
+    const button = (r, name) => `<button data-replay="${esc(r.path)}"${r.path === played ? ' aria-pressed="true"' : ''} aria-label="Replay ${esc(r.event)}, ${esc(name)}">${icon('play', 11)}${esc(SHORT[name] || name)}</button>`;
+    const rounds = calendar.get(own).filter(e => Date.parse(e.date) < Date.now() + 3 * 864e5).map(e => {
+      const names = ordered(e), dates = names.map(n => day(e.session_dates?.[n] || e.date)), here = list.filter(r => !used.has(r) && names.includes(r.session) && Math.abs(day(r.date) - dates[names.indexOf(r.session)]) <= 1.5); here.forEach(r => used.add(r));
+      return {e, when: day(e.date), html: names.map(n => { const r = here.find(x => x.session === n); return r ? button(r, n) : `<span class="off" title="Not available to replay">${esc(SHORT[n] || n)}</span>`; }).join(''), have: here.length, of: names.length};
+    });
+    const others = Object.values(Object.groupBy ? Object.groupBy(list.filter(r => !used.has(r)), r => r.event) : list.filter(r => !used.has(r)).reduce((o, r) => ({...o, [r.event]: [...(o[r.event] || []), r]}), {})).map(rs => ({e: {name: rs[0].event}, when: day(rs[0].date), html: [...rs].reverse().map(r => button(r, r.session)).join(''), have: rs.length, of: rs.length}));
+    const rows = [...rounds, ...others].sort((a, b) => b.when - a.when), have = sum(rows.map(r => r.have)), of = sum(rows.map(r => r.of));
+    const more = archive === 'loading' ? '<p class="mu" role="status">Loading F1’s archive</p>' : archive === 'unavailable' ? '<p class="mu" role="status">F1’s archive did not answer. Trying again.</p>' : archive === 'sign-in-required' || !auth?.available ? '<p class="mu">Sessions not saved on this PC need an F1 TV sign-in.</p>' : '';
+    root.innerHTML = `<div class="grid">${problem ? card('', `<p role="alert"><b>${played ? '' : 'Could not open it.'}</b> ${esc(problem)}</p>`) : ''}${card('', `<div class="connect"><div><h2>Live session</h2><p class="mu">${auth?.available ? 'Signed in to F1 TV' : 'Timing works without an account. Car data needs F1 TV.'}</p></div><p id="signin-note" class="mu" role="status"></p><button class="btn main" data-live="start">Connect</button>${auth?.available ? '<button class="btn" data-live="signout">Sign out of F1 TV</button>' : '<button class="btn" data-live="signin">Sign in on F1’s page</button>'}</div>`)}
+      ${card('Replay a session', `${more}<ol class="replays">${rows.map(r => `<li><span class="who">${flag(r.e, 22)}<b>${esc(place(r.e))}</b></span><time class="mu">${date(r.when * 864e5)}</time><div class="lap-chips">${r.html}</div></li>`).join('') || `<li class="mu">${archive === 'loading' ? '' : 'No recordings on this PC yet'}</li>`}</ol>`, {right: `<div style="display:flex;gap:12px;align-items:center"><span class="mu">${have} of ${of} sessions</span>${years.length > 1 ? `<label class="select flat"><span class="sr">Season</span><select data-live="year">${years.map(y => `<option${y === own ? ' selected' : ''}>${y}</option>`).join('')}</select>${icon('down', 14)}</label>` : `<b>${own}</b>`}</div>`})}</div>`;
+    const controls = $('#controls'); if (controls && !state) controls.innerHTML = ''; const right = $('#status', page()); if (right) right.innerHTML = state ? '<button class="btn float" data-live="back">Back to timing</button>' : '';
   }
-  async function run(body) { root.innerHTML = `<section class="card">${lights(body.mode === 'live' ? 'Connecting to F1 timing' : 'Opening the session')}</section>`; try { state = null; session = ''; const s = await post('start', body); source = s.source || source; problem = ''; connect(); } catch (error) { problem = error.message; await setup(true); } }
-  let queued = null, moving = false; async function replay(change) { queued = {...queued, ...change}; if (moving) return; moving = true; while (queued) { const next = queued; queued = null; try { const s = await post('replay', next); if (s.source) source = s.source; } catch (error) { problem = error.message; } } moving = false; bar(); }
+  async function run(body) { choosing = false; toStart = body.mode === 'replay'; problem = ''; root.innerHTML = `<section class="card">${lights(body.mode === 'live' ? 'Connecting to F1 timing' : 'Opening the session')}</section>`; try { state = null; session = ''; const s = await post('start', body); source = s.source || source; problem = ''; connect(); } catch (error) { problem = error.message; await setup(true); } }
+  let queued = null, moving = false; async function replay(change) { queued = {...queued, ...change}; if (moving) return; moving = true; while (queued) { const next = queued; queued = null; try { const s = await post('replay', next); if (s.source) source = s.source; } catch (error) { problem = error.message; } } moving = false; if (state && !choosing) bar(); }
   async function signIn() { const tab = window.open('about:blank', '_blank'), note = $('#signin-note', root); try { const r = await post('signin-browser'); if (tab) { tab.opener = null; tab.location.href = r.url; } note.textContent = 'Finish signing in on F1’s page. This updates by itself.'; const poll = setInterval(async () => { if (closed) { clearInterval(poll); return; } const s = await call('status').catch(() => null); if (!s) return; if (s.auth?.available || !s.browser_signin?.waiting) { clearInterval(poll); auth = s.auth; problem = s.browser_signin?.error || ''; void setup(true); } }, 2000); } catch (error) { tab?.close(); note.textContent = error.message; } }
-  const toggle = number => { follow = false; saved('apex-live-follow-top', '0'); newBest = null; const i = picks.findIndex(p => p.driver === number); if (i >= 0) picks.splice(i, 1); else if (picks.length < MAX) picks.push({driver: number, lap: 'fastest'}); shownKey = ''; drawnAt = 0; $('[data-live="follow"]', root)?.setAttribute('aria-pressed', 'false'); draw(); };
+  const toggle = number => { follow = false; saved('apex-live-follow-top', '0'); newBest = null; const i = picks.findIndex(p => p.driver === number); if (i >= 0) picks.splice(i, 1); else if (picks.length < MAX) picks.push({driver: number, lap: 'fastest'}); shownKey = ''; drawnAt = 0; $('[data-live="follow"]', root)?.setAttribute('aria-pressed', 'false'); if (mode === 'now') connect(); draw(); };
   return {title: 'Live', heading: 'Live', bar: '<div id="controls"></div>', right: '<div id="status" style="display:flex;gap:10px;flex-wrap:wrap"></div>', html: `<div id="live"><section class="card">${lights('Looking for a session')}</section></div>`, noCredits: true, mount(host) {
-    root = $('#live', host); connect(); void status(); statusTimer = setInterval(() => { if (state && !closed) bar(); }, 1000);
+    root = $('#live', host); connect(); void status(); statusTimer = setInterval(() => { if (state && !closed && !choosing) bar(); }, 1000);
     host.addEventListener('click', event => {
       const row = event.target.closest('[data-pick-driver]'), drop = event.target.closest('[data-drop]'), rec = event.target.closest('[data-replay]'), act = event.target.closest('[data-live]')?.dataset.live;
       if (row) toggle(row.dataset.pickDriver); if (drop) toggle(drop.dataset.drop); if (rec) void run({mode: 'replay', path: rec.dataset.replay, speed: 10, start: 0});
-      if (act === 'pause') void replay({paused: !source?.paused}); if (act === 'start') void run({mode: 'live'}); if (act === 'signin') void signIn(); if (act === 'signout') void post('signout').then(status); if (act === 'sessions') void status().then(() => setup(true)); if (act === 'back') { shell(); draw(); } if (act === 'add-best') toggle(newBest);
+      if (act === 'pause') void replay({paused: !source?.paused}); if (act === 'start') void run({mode: 'live'}); if (act === 'signin') void signIn(); if (act === 'signout') void post('signout').then(status); if (act === 'sessions') { choosing = true; void setup(true).then(status); } if (act === 'back') { choosing = false; shell(); draw(); } if (act === 'add-best') toggle(newBest);
       if (act === 'follow') { follow = !follow; saved('apex-live-follow-top', follow ? '1' : '0'); event.target.closest('[data-live]').setAttribute('aria-pressed', String(follow)); newBest = null; choose(); shownKey = ''; drawnAt = 0; draw(); }
     });
     host.addEventListener('keydown', event => { const row = event.target.closest('[data-pick-driver]'); if (row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(row.dataset.pickDriver); } });
-    host.addEventListener('change', event => { const what = event.target.dataset.live; if (what === 'seek') void replay({position: Number(event.target.value)}); if (what === 'year') { chosenYear = Number(event.target.value); void setup(true); } if (what === 'event') { chosenEvent = event.target.value; void setup(true); } });
-    host.addEventListener('choose', event => { const {name, value} = event.detail; if (name === 'speed') void replay({speed: Number(value)}); if (name === 'mode') { mode = value; shownKey = ''; event.target.closest('[data-seg]').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === event.target))); compare(); void fetchTraces(); } });
-  }, leave() { closed = true; stream?.close(); stream = null; clearInterval(statusTimer); clearTimeout(timer); clearTimeout(archiveTimer); }};
+    host.addEventListener('change', event => { const what = event.target.dataset.live; if (what === 'seek') void replay({position: Number(event.target.value)}); if (what === 'year') { chosenYear = Number(event.target.value); void setup(true); } if (what === 'jump' && event.target.value) { const to = Number(event.target.value); event.target.blur(); void replay({position: to}); } });
+    host.addEventListener('choose', event => { const {name, value} = event.detail; if (name === 'speed') void replay({speed: Number(value)}); if (name === 'mode') { const was = mode; mode = value; if ((was === 'now') !== (mode === 'now')) connect(); shownKey = ''; event.target.closest('[data-seg]').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === event.target))); compare(); void fetchTraces(); } });
+  }, leave() { closed = true; stream?.close(); stream = null; clearInterval(statusTimer); clearTimeout(timer); clearTimeout(archiveTimer); clearTimeout(archivePoll); }};
 }

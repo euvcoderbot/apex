@@ -135,3 +135,29 @@ test('results show every name in full, a part-season driver is never marked best
   expect(near).toEqual([]);
 });
 test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/pages/live.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });
+test('the trap view is coloured by speed, qualifying shows its three parts, and table rows are whole pixels', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('#parts svg')).toBeVisible(); await expect(page.locator('#spread')).toHaveCount(0);
+  await page.locator('[data-seg=laps] [data-value=trap]').click(); const speeds = await page.locator('.every button.q').evaluateAll(list => list.map(b => [Number(b.textContent), b.classList.contains('p')])), top = Math.max(...speeds.map(s => s[0]));
+  expect(speeds.every(([v, purple]) => purple === (v === top))).toBe(true);
+  expect(await page.locator('.every tbody tr').first().evaluate(r => Math.abs(r.getBoundingClientRect().height - Math.round(r.getBoundingClientRect().height)))).toBeLessThan(.02);
+});
+test('winners sit under their rounds on the points chart, and every long pairing has a card', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, ''); await expect(page.locator('#race-of svg')).toBeVisible();
+  const [chart, first, last] = await page.evaluate(() => { const r = q => { const b = document.querySelector(q).getBoundingClientRect(); return b.left + b.width / 2; }, b = document.querySelector('#race-of').getBoundingClientRect(); return [[b.left + 36, b.right - 40], r('.strip a:first-child'), r('.strip a:last-child')]; });
+  expect(Math.abs(first - chart[0])).toBeLessThan(1.5); expect(Math.abs(last - chart[1])).toBeLessThan(1.5);
+  await open(page, 'drivers/teammates'); expect(await page.locator('.duel-card').count()).toBeGreaterThan(10); expect(await page.locator('.mate b').evaluateAll(l => l.filter(b => b.scrollWidth > b.clientWidth + 1).length)).toBe(0);
+});
+test('reading the lap chart moves the dot on the circuit map', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'tracks?round=20'); await expect(page.locator('#lap svg')).toBeVisible(); await page.locator('#lap').focus(); await page.keyboard.press('End'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'visible'); await page.keyboard.press('Escape'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'hidden');
+});
+test('Live lists sessions that arrive late, says why a replay failed, and starts at the session start', async ({page}) => {
+  await page.addInitScript(() => { localStorage.setItem('apex-compute', 'local'); window.feeds = []; window.EventSource = class { constructor(u) { if (/live\/stream/.test(u)) window.feeds.push(this); } close() {} addEventListener() {} }; });
+  let asked = 0; const posted = [], reply = (path, body) => page.route(path, r => r.fulfill({json: typeof body === 'function' ? body(r) : body})), race = {path: '/static/a/', year: 2026, event: 'Mexico City Grand Prix', session: 'Race', date: '2026-11-01'};
+  await reply('**/api/local-status', {mode: 'local'}); await reply('**/api/local-tab', {}); await reply('**/api/live/laps', {}); await reply('**/api/live/outline', {points: []});
+  await reply('**/api/live/status*', () => ({source: null, auth: {available: true}, replays: asked++ ? [race] : [], replay_archive: asked > 1 ? 'ready' : 'loading'}));
+  await reply('**/api/live/start', {source: {kind: 'replay', running: true, seeking: true}}); await reply('**/api/live/replay', r => { posted.push(r.request().postDataJSON()); return {}; });
+  await open(page, 'live'); await expect(page.locator('[data-replay]')).toHaveCount(1, {timeout: 8000}); await page.locator('[data-replay]').click();
+  const send = source => page.evaluate(s => window.feeds.at(-1).onmessage({data: JSON.stringify({state: {drivers: []}, source: s})}), source);
+  await page.waitForTimeout(200); await send({kind: 'replay', running: false, error: 'No timing stream.'}); await expect(page.getByRole('alert')).toContainText('No timing stream.');
+  await page.locator('[data-replay]').click(); await page.waitForTimeout(200); await send({kind: 'replay', running: true, duration: 7000, position: 0, speed: 10, markers: [[3360, 'Session started', null]]}); await expect.poll(() => posted[0]?.position).toBe(3355);
+});

@@ -105,7 +105,10 @@ def _replay_markers(events):
         if not isinstance(data, dict):
             continue
         at = round(offset, 1)
-        if topic == 'TrackStatus':
+        if topic == 'SessionStatus':
+            if data.get('Status') == 'Started':
+                markers.append([at, 'Session started', None])
+        elif topic == 'TrackStatus':
             status = str(data.get('Status', ''))
             if status != last_status and status in flags:
                 markers.append([at, flags[status], None])

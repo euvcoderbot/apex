@@ -13,16 +13,16 @@ const ticksOf = (lo, hi, count = 4) => (niceTicks(lo, hi, count) || []).filter(v
 const readers = new WeakMap();
 /**
  * Puts a chart in an element, redrawn when its width changes. draw(width) returns {svg, stops: [{x, y, html, label}], w, h}.
- * The nearest stop answers the pointer and the arrow keys; its label is what a screen reader hears.
+ * The nearest stop answers the pointer and the arrow keys; its label is what a screen reader hears. onStop hears of each one, null when it closes.
  */
-export function plot(element, label, draw) {
+export function plot(element, label, draw, {onStop} = {}) {
   if (!element) return;
   let chart = null, at = -1, width = 0;
   element.classList.add('plot');
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
   const say = document.createElement('span'); say.className = 'sr'; say.setAttribute('aria-live', 'polite');
   const show = (i, y) => {
-    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop;
+    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop; onStop?.(stop || null);
     // The line under the pointer comes forward; the others step back.
     const near = stop?.ys && finite(y) ? stop.ys.map(([s, v], row) => [Math.abs(v - y), s, row]).sort((a, b) => a[0] - b[0])[0] : null, on = near && near[0] < 26 ? near : null;
     element.classList.toggle('picking', Boolean(on)); for (const g of element.querySelectorAll('.series')) g.classList.toggle('on', on !== null && Number(g.dataset.series) === on[1]);
@@ -85,7 +85,9 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
       svg += path(points, colour, s.quiet ? 1.2 : 2, `${s.quiet ? 'stroke-opacity=".3"' : ''} ${s.dash ? 'stroke-dasharray="5 4"' : ''}`);
       points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; }); svg += '</g>';
     }
-    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), w - right + 10, top, bottom);
+    // Where every line stops before the right edge, as in a season still running, the tags sit where the lines end.
+    const until = Math.max(...series.filter(s => !s.quiet && s.tag).map(s => s.values.findLastIndex(finite)), 0), edgeX = tags && until < count - 2 && X(until) + 44 < w - right ? X(until) : w - right;
+    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), edgeX + 10, top, bottom);
     const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), ys: pick && series.length > 2 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
     return {svg, w, h: height, stops, columns: true};
   };

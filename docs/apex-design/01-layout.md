@@ -67,3 +67,20 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 - Every lap in the bar has its own remove button.
 - The Quicker map gives every stretch to the quickest lap. Grey for level stretches is an option in Display.
 - Lap times run upwards: the slowest is at the top. Outside a race the chart goes by attempt, not lap number.
+
+## Home, Teammates and a circuit
+
+- Home leads with points through the season. Winners sit under their own round, on the chart's own axis. Season leaders are three deep, never one name beside a number.
+- Teammates is one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. The leader's bars take the team's colour, the other's are grey.
+- A circuit has one map, switched between speed and pedals, and one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
+- `leaders()` in `next/core.js` draws every short ranking.
+
+## Laps
+
+- Qualifying shows the best lap in each part. Medians and spreads are for races and practice, where laps repeat.
+- A view is shaded by its own measure: the trap by speed, never by the lap's time.
+
+## Live
+
+- The session list is the calendar: every session of the season, those that cannot be played shown but not pressable. A replay that fails says why above the list.
+- A replay opens at the session's start. "Go to" holds the start, the laps and the flags.
