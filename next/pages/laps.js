@@ -1,5 +1,5 @@
 // Laps: every lap of a session, by driver.
-import {$, card, segmented, table, driverCell, flag, cell, heatStep, heatColumn, tyre, lapTime, fixed, finite, range, drawn, pillColours, stats, trackFlag, esc} from '../core.js';
+import {$, card, segmented, table, driverCell, flag, cell, heatStep, heatColumn, tyre, lapTime, fixed, finite, range, drawn, pillColours, stats, trackFlag, esc, tag} from '../core.js';
 import {plot, lines, text, rect, tipTable} from '../charts.js';
 import {pickSession, readSession, pushLaps, lapTimeSeries, sessionBar, title, rules} from '../sessions.js';
 import {failed, press} from './telemetry.js';
@@ -33,8 +33,8 @@ const spread = (rows, height = 280) => w => {
   const all = rows.flatMap(r => r.times), lo = Math.min(...all), hi = Math.max(...all), left = 44, bottom = height - 40, step = (w - left - 6) / rows.length, Y = v => bottom - 6 - (v - lo) / (hi - lo || 1) * (bottom - 16);
   let svg = ''; for (let v = Math.ceil(lo); v <= hi; v += Math.max(1, Math.ceil((hi - lo) / 6))) svg += `<path d="M${left},${Y(v).toFixed(1)}H${w - 6}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, lapTime(v, 0), {anchor: 'end'});
   const stops = rows.map((r, i) => {
-    const x = left + (i + .5) * step, colour = drawn(r.d.colour), bw = Math.min(18, step * .55), [fill, ink] = pillColours(r.d.colour), wide = Math.min(25, step - 3);
-    svg += rect(x - bw / 2, Y(Math.max(...r.times)) - 6, bw, Y(Math.min(...r.times)) - Y(Math.max(...r.times)) + 12, colour, 8, 'fill-opacity=".14"') + r.times.map((t, j) => `<circle cx="${(x + ((j * 7) % 9 - 4) * bw / 26).toFixed(1)}" cy="${Y(t).toFixed(1)}" r="2.6" fill="${colour}"/>`).join('') + rect(x - bw / 2 - 2, Y(r.middle) - 1.25, bw + 4, 2.5, 'var(--ink)', 1) + rect(x - wide / 2, height - 32, wide, 17, fill, 6) + text(x, height - 19.7, r.d.number, {anchor: 'middle', weight: 700, fill: ink, size: wide < 20 ? 8.5 : 10.5});
+    const x = left + (i + .5) * step, colour = drawn(r.d.colour), bw = Math.min(18, step * .55), [fill, ink] = pillColours(r.d.colour), wide = Math.min(30, step - 2), upright = wide < 21;
+    svg += rect(x - bw / 2, Y(Math.max(...r.times)) - 6, bw, Y(Math.min(...r.times)) - Y(Math.max(...r.times)) + 12, colour, 8, 'fill-opacity=".14"') + r.times.map((t, j) => `<circle cx="${(x + ((j * 7) % 9 - 4) * bw / 26).toFixed(1)}" cy="${Y(t).toFixed(1)}" r="2.6" fill="${colour}"/>`).join('') + rect(x - bw / 2 - 2, Y(r.middle) - 1.25, bw + 4, 2.5, 'var(--ink)', 1) + (upright ? rect(x - wide / 2, height - 33, wide, 31, fill, 5) + `<g transform="translate(${(x + 3).toFixed(1)},${height - 17.5}) rotate(-90)">${text(0, 0, r.d.code, {anchor: 'middle', weight: 700, fill: ink, size: 9})}</g>` : rect(x - wide / 2, height - 32, wide, 17, fill, 5) + text(x, height - 19.7, r.d.code, {anchor: 'middle', weight: 700, fill: ink, size: wide < 27 ? 9 : 10.5}));
     if (step > 28) svg += text(x, height - 3, fixed(r.middle % 60, 1), {anchor: 'middle'});
     return {x, y: Y(r.middle), html: tipTable(r.d.family, [['Median', lapTime(r.middle)], ['Fastest', lapTime(Math.min(...r.times))], ['Push laps', String(r.times.length)]])};
   });
@@ -59,7 +59,8 @@ export async function render(ctx) {
   const clocked = race && drivers.some(d => d.laps.some(l => finite(l.lap_end_seconds)));
   const position = clocked ? (() => { const at = n => drivers.map(d => ({d, t: d.laps.find(l => l.lap === n)?.lap_end_seconds})).filter(x => finite(x.t)).sort((a, b) => a.t - b.t); return numbers.map(n => at(n)); })() : null;
   const caution = race ? [...new Set(drivers.flatMap(d => d.laps.filter(rules.neutralised).map(l => l.lap)))].length : 0;
-  const html = `<div class="grid">${card('', stats([top && ['Fastest lap', lapTime(session.record), top.code], ideal && ['Best ideal lap', lapTime(ideal.ideal), ideal.code], lost.length && ['Least left', fixed(lost[0].v) + ' s', lost.filter(x => x.v < .0005).map(x => x.d.code).slice(0, 3).join(' ') || lost[0].d.code], lost.length && ['Most left', fixed(lost.at(-1).v) + ' s', lost.at(-1).d.code], trap && ['Top speed trap', fixed(trap.trap, 0) + ' km/h', trap.code], race && [`${trackFlag('SC')} Neutralised`, String(caution), 'laps']]))}
+  const who = (...ds) => ({html: ds.map(d => tag(d.code, d.colour)).join(' ')});
+  const html = `<div class="grid">${card('', stats([top && ['Fastest lap', lapTime(session.record), who(top)], ideal && ['Best ideal lap', lapTime(ideal.ideal), who(ideal)], lost.length && ['Least left', fixed(lost[0].v) + ' s', lost[0].v < .0005 ? who(...lost.filter(x => x.v < .0005).map(x => x.d).slice(0, 3)) : who(lost[0].d)], lost.length && ['Most left', fixed(lost.at(-1).v) + ' s', who(lost.at(-1).d)], trap && ['Top speed trap', fixed(trap.trap, 0) + ' km/h', who(trap)], race && [`${trackFlag('SC')} Neutralised`, String(caution), 'laps']]))}
     ${card('Every lap', everyLap(session, link), {right: segmented('laps', [['time', 'Time'], ['gap', 'Gap'], ['tyre', 'Tyre age'], ...(trapped ? [['trap', 'Trap']] : [])], view), id: 'every'})}
     ${race ? card('Stints', stints(session)) : ''}
     ${position ? card('Position', '<div id="position"></div>') : ''}

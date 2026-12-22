@@ -1,8 +1,9 @@
 // The lap traces: one stack of channels on one distance axis. The plain view is the default; zoom, a full-lap strip, measuring,
 // channel and lap switches, speed labels, colours, a full-screen view and an image are one press away. Choices are remembered.
-import {$, $$, esc, fixed, signed, finite, range, sum, icon} from './core.js';
+import {$, $$, esc, fixed, signed, delta, finite, range, sum, icon} from './core.js';
 import {path, text, rect, line} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
+import {lapPicture} from './lap-picture.js';
 
 export const STEPS = 720, LAPS = 6;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 120], ['throttle', 'Throttle', '%', 73], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 73], ['rpm', 'RPM', '', 73]];
@@ -10,11 +11,14 @@ const PRESETS = [['Speed and gap', ['throttle', 'brake', 'drs', 'gear', 'rpm']],
 const KEY = 'apex-next-traces-2', saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
 /** Wide windows have room for the maps beside the chart. The reader's own choice comes first. */
 export const WIDE = matchMedia('(min-width:2000px)'), beside = () => prefs.beside ?? WIDE.matches;
-export const prefs = {hidden: ['rpm'], corners: true, speeds: true, level: false, tint: false, tintGap: false, hoverAll: true, axis: true, beside: null, gapScale: 1, ...saved};
+const USUAL = {hidden: ['rpm'], corners: true, speeds: true, level: false, tint: false, tintGap: false, hoverAll: true, axis: true, beside: null, gapScale: 1};
+export const prefs = {...USUAL, ...saved};
 /** The estimated alignment is never remembered: it is chosen again on every visit. */
 export const alignment = {estimate: false};
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private window */ } };
 const NARROWEST = .012;
+/** Words on a chart carry a thin edge in the panel's colour, so a line behind them never strikes them out. */
+const HALO = 'style="paint-order:stroke" stroke="var(--well)" stroke-width="3" stroke-linejoin="round"';
 
 /** Stretches where the car sent nothing for a while, as fractions of the lap: the line across them is dashed. */
 function dropouts(series) {
@@ -25,22 +29,29 @@ function dropouts(series) {
 const zooms = new Map();
 /**
  * element: an empty box. series: aligned laps from loadTraces. onDisplay(name): a Display choice the page draws itself. onEstimate(): align again.
+ * facts(series, index): what the saved picture's lap card says (lap-picture.js).
  * Returns {focus(from, to)}. `memory` keeps the zoom when the same chart is drawn again (Live).
  */
-export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], label = 'Lap traces', memory = '', heading = ''}) {
+export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], label = 'Lap traces', memory = '', heading = '', flag = '', note = '', facts}) {
   if (!element || !series.length) return {focus() {}};
   let view = zooms.get(memory) || [0, 1], width = 0, only = null, geometry = null, at = -1, measuring = false, interval = null, drag = null; const off = new Set();
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
   const shown = () => { const list = has.filter(([k]) => (only ? only.includes(k) : !prefs.hidden.includes(k))); return list.length ? list : has.slice(0, 1); };
   const laps = () => series.map((s, j) => [s, j]).filter(([, j]) => !off.has(j)), named = (s, j) => s.code + (series.some((o, i) => i !== j && o.code === s.code) ? ` L${s.lap}` : '');
   const button = (act, name, inner, extra = '') => `<button class="tool" data-act="${act}" aria-label="${name}" title="${name}" ${extra}>${inner}</button>`;
-  const tick = (name, words) => `<label><input type="checkbox" data-pref="${name}">${words}</label>`;
+  const tick = (name, words, attr = `data-pref="${name}"`) => `<label><span>${words}</span><input type="checkbox" role="switch" ${attr}></label>`, group = (title, rows) => (rows ? `<h3>${title}</h3><div class="options">${rows}</div>` : ''), many = series.length > 1;
+  const shot = (kind, words) => `<div class="shot"><button data-shot="${kind}">${words}</button>${globalThis.ClipboardItem && navigator.clipboard?.write ? `<button data-copy="${kind}" aria-label="Copy ${words.toLowerCase()}" title="Copy">${icon('copy', 14)}</button>` : ''}</div>`;
   element.classList.add('traces');
   element.innerHTML = `<div class="trace-bar"><div class="trace-laps">${series.map((s, j) => `<span class="trace-lap"><label title="Colour of ${esc(named(s, j))}"><i style="background:${colourOf(j)}"></i><input type="color" data-colour="${j}" aria-label="Colour of ${esc(named(s, j))}"></label><button data-lap="${j}" aria-pressed="true" title="Show or hide">${esc(named(s, j))}</button></span>`).join('')}</div>
     <div class="trace-tools">${button('out', 'Zoom out', '−')}<output class="trace-view">Whole lap</output>${button('in', 'Zoom in', '+')}${button('left', 'Move left', '‹')}${button('right', 'Move right', '›')}${button('reset', 'Whole lap', 'Reset')}<span class="gapper"></span>${button('measure', 'Measure a stretch: drag across the chart', 'Measure', 'aria-pressed="false"')}
-    <details class="menu"><summary class="tool">Display ${icon('down', 11)}</summary><div class="pop"><div class="presets">${PRESETS.map(([n], i) => `<button data-preset="${i}">${n}</button>`).join('')}</div><h3>Channels</h3><div class="two">${has.map(([k, n]) => `<label><input type="checkbox" data-channel="${k}">${n}</label>`).join('')}</div><h3>Show</h3>${tick('corners', 'Corner numbers')}${tick('speeds', 'Speed annotations')}${tick('axis', 'Distance-axis numbers')}${tick('hoverAll', 'All channels on hover')}${tick('tint', 'Tint under traces')}${series.length > 1 ? tick('tintGap', 'Tint the gap') : ''}${onDisplay ? (series.length > 1 ? tick('level', 'Level mini-sectors in grey') : '') + tick('beside', 'Track map beside') : ''}${onEstimate && series.length > 1 ? `<label title="Each lap's own speed over time sets its distance inside the official sectors. Values are not changed."><input type="checkbox" data-estimate${alignment.estimate ? ' checked' : ''}>Correct alignment (estimated)</label>` : ''}${series.length > 1 ? `<div class="scale">Gap scale${button('gap-out', 'Flatter gap', '−')}${button('gap-fit', 'Fit the gap', 'Fit')}${button('gap-in', 'Taller gap', '+')}</div>` : ''}</div></details>
+    <details class="menu"><summary class="tool">Display ${icon('down', 11)}</summary><div class="pop display"><div class="presets" role="group" aria-label="Views">${PRESETS.map(([n], i) => `<button data-preset="${i}" aria-pressed="false">${n}</button>`).join('')}</div>
+      <h3>Channels</h3><div class="channels">${has.map(([k, n]) => `<label><input type="checkbox" data-channel="${k}"><span>${n}</span></label>`).join('')}</div>
+      ${group('Labels', tick('corners', 'Corner numbers') + tick('speeds', 'Speed at each corner') + tick('axis', 'Distance') + tick('hoverAll', 'All channels on hover'))}
+      ${group('Colour', tick('tint', 'Fill under the lines') + (many ? tick('tintGap', 'Fill the gap') : '') + (many && onDisplay ? tick('level', 'Grey where level on the map') : ''))}
+      ${group('Layout', (onDisplay ? tick('beside', 'Maps beside the chart') : '') + (many ? `<div class="scale"><span>Gap height</span>${button('gap-out', 'Flatter gap', '−')}${button('gap-fit', 'Fit the gap', 'Fit')}${button('gap-in', 'Taller gap', '+')}</div>` : '') + (onEstimate && many ? tick('', '<span title="Each lap\'s own speed over time sets its distance inside the official sectors. Values are not changed.">Estimated alignment</span>', `data-estimate${alignment.estimate ? ' checked' : ''}`) : ''))}
+      <button class="usual" data-act="usual">Reset display</button></div></details>
     <button class="tool" data-act="full" aria-pressed="false">Expand charts</button>
-    <details class="menu"><summary class="tool">Screenshot ${icon('down', 11)}</summary><div class="pop narrow">${series.length > 1 ? '<button data-shot="speed">Speed and gap</button>' : ''}<button data-shot="cards">Lap cards, speed and gap</button><button data-shot="all">Every chart with lap cards</button></div></details></div></div>
+    <details class="menu"><summary class="tool">Screenshot ${icon('down', 11)}</summary><div class="pop narrow">${many ? shot('speed', 'Speed and gap') : ''}${shot('cards', 'Lap cards, speed and gap')}${shot('all', 'Lap cards, every channel')}</div></details></div></div>
     <div class="plot trace-plot" tabindex="0" role="application" aria-label="${esc(label)}. Arrow keys move along the lap, Home and End jump to its ends, plus and minus zoom, 0 shows the whole lap."></div><div class="trace-over" aria-hidden="true" hidden></div><div class="trace-measure"></div><span class="sr" aria-live="polite"></span>`;
   const plot = $('.trace-plot', element), over = $('.trace-over', element), say = $('.sr[aria-live]', element);
 
@@ -54,12 +65,12 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     return out;
   }
   function speedLabels(X, Y, f0, f1, top, bottom) {
-    const boxes = [], live = laps(), tall = live.length * 12; let out = '';
+    const live = laps(), tall = live.length * 12, boxes = grid.sectors.map((f, i) => [X(f) + 2, top, X(f) + 22, top + 14, i]); let out = '';
     for (const [e, low] of extremes(live[0][0].speed)) {
       if (e / STEPS < f0 || e / STEPS > f1) continue;
       // Each lap shows its own lowest or highest speed there, not the first lap's position.
       const found = live.map(([s, j]) => { let i = -1; for (let q = Math.max(0, e - 9); q <= Math.min(STEPS, e + 9); q++) if (finite(s.speed[q]) && (i < 0 || (low ? s.speed[q] < s.speed[i] : s.speed[q] > s.speed[i]))) i = q; return i < 0 ? null : [s.speed[i], i, j]; }).filter(Boolean);
-      const x = Math.max(X(f0) + 14, Math.min(X(f1) - 14, X(sum(found.map(q => q[1])) / found.length / STEPS))), edge = low ? Math.max(...found.map(q => Y(q[0]))) : Math.min(...found.map(q => Y(q[0])));
+      const middle = Math.max(X(f0) + 14, Math.min(X(f1) - 14, X(sum(found.map(q => q[1])) / found.length / STEPS))), split = grid.sectors.map(X).find(q => Math.abs(q - middle) < 15), x = split === undefined ? middle : split + (middle >= split ? 15 : -15), edge = low ? Math.max(...found.map(q => Y(q[0]))) : Math.min(...found.map(q => Y(q[0])));
       const near = live.flatMap(([s]) => range(STEPS + 1).filter(q => finite(s.speed[q]) && Math.abs(X(q / STEPS) - x) < 14).map(q => Y(s.speed[q])));
       for (let shift = 0; shift <= 42; shift += 6) {
         const y = low ? edge + 7 + shift : edge - 7 - tall - shift, box = [x - 13, y, x + 13, y + tall]; if (y < top || y + tall > bottom + 1) break;
@@ -67,13 +78,13 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
         boxes.push(box); out += found.map((q, n) => text(x, y + 10 + n * 12, fixed(q[0], 0), {anchor: 'middle', size: 11, weight: 650, fill: colourOf(q[2])})).join('') + found.map(q => `<circle cx="${X(q[1] / STEPS).toFixed(1)}" cy="${Y(q[0]).toFixed(1)}" r="2.5" fill="${colourOf(q[2])}"/>`).join(''); break;
       }
     }
-    return out;
+    return `<g ${HALO}>${out}</g>`;
   }
   const draw = () => {
     const w = width, roomy = w >= 760, left = roomy ? 118 : 56, right = 10, space = small || w < 560 ? 14 : 20, W = w - left - right, [f0, f1] = view, X = f => left + (f - f0) / (f1 - f0) * W, first = Math.max(0, Math.floor(f0 * STEPS)), last = Math.min(STEPS, Math.ceil(f1 * STEPS)), seen = range(last - first + 1).map(i => i + first), rows = shown(), live = laps();
     const full = card?.classList.contains('trace-full'), fixed0 = rows.reduce((h, r) => h + space + (r[3] ? 0 : live.length * 13), 130), k0 = full ? Math.max(1, (innerHeight - fixed0) / sum(rows.map(r => r[3]))) : small || w < 560 ? .78 : 1;
     // Corner numbers sit in as many rows as they need, so none is left out.
-    const lanes = [], tags = !prefs.corners ? [] : corners.map((c, i) => ({c, i, x: X(c.fraction)})).filter(t => t.c.fraction >= f0 && t.c.fraction <= f1).map(t => { const wide = Math.max(19, t.c.label.length * 7 + 7), need = end => Math.max(0, end + 2 - (t.x - wide / 2)); let lane = lanes.findIndex(end => need(end) <= 9); if (lane < 0) lane = lanes.length; const tag = t.x + need(lanes[lane] ?? -99); lanes[lane] = tag + wide / 2; return {...t, wide, lane, tag}; });
+    const lanes = [], tags = !prefs.corners ? [] : corners.map((c, i) => ({c, i, x: X(c.fraction)})).filter(t => t.c.fraction >= f0 && t.c.fraction <= f1).map(t => { const wide = Math.max(19, t.c.label.length * 7 + 7), need = end => Math.max(0, end + 2 - (t.x - wide / 2)); let lane = lanes.findIndex(end => need(end) <= 12); if (lane < 0) lane = lanes.length; const tag = t.x + need(lanes[lane] ?? -99); lanes[lane] = tag + wide / 2; return {...t, wide, lane, tag}; });
     let y = tags.length ? lanes.length * 20 + 6 : 6, back = '', front = '', defs = ''; const top = y, dots = [];
     const bands = [];
     for (const [k, name, unit, tall] of rows) {
@@ -91,14 +102,19 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
         const tallRow = h / live.length;
         live.forEach(([s, j], n) => { const yy = y + n * tallRow; back += rect(left, yy, W, tallRow - 2, 'var(--chip)', 3); if (roomy) front += text(left - 8, yy + 9.5, named(s, j), {anchor: 'end', size: 10, weight: 600, fill: wordOf(j)}); for (let a = 0; a < seen.length; a++) if (s[k][seen[a]] > 0) { let b = a; while (b < seen.length - 1 && s[k][seen[b + 1]] > 0) b++; front += rect(X(seen[a] / STEPS), yy, Math.max(3, (seen[b] - seen[a]) / STEPS / (f1 - f0) * W), tallRow - 2, colourOf(j), 3); a = b; } });
       } else {
-        for (const v of ticks) back += `<path d="M${left},${Y(v).toFixed(1)}H${left + W}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, k === 'rpm' ? v / 1000 + 'k' : k === 'gap' ? fixed(v, 2) : v, {anchor: 'end'});
+        for (const v of ticks) back += `<path d="M${left},${Y(v).toFixed(1)}H${left + W}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, k === 'rpm' ? v / 1000 + 'k' : k === 'gap' ? signed(v, 2) : v, {anchor: 'end'});
         if (k === 'gap') defs = `<clipPath id="gap-${memory || 'main'}"><rect x="${left}" y="${y - 1}" width="${W}" height="${h + 2}"/></clipPath>`;
         let ink = '';
         live.forEach(([s, j], n) => {
           if (k === 'gap' && !j) return;
           let points = seen.map(i => (finite(s[k][i]) ? [X(i / STEPS), Y(k === 'gear' ? Math.round(s[k][i]) : s[k][i])] : null));
           if (k === 'gear') points = points.flatMap((p, i) => (p && points[i - 1] ? [[p[0], points[i - 1][1]], p] : [p]));
-          if ((k === 'gap' ? prefs.tintGap : prefs.tint && k !== 'gear') && points.every(Boolean)) { const floor = (k === 'gap' ? Y(0) : y + h).toFixed(1); back += `<path d="${line(points)}L${X(last / STEPS).toFixed(1)},${floor}L${X(first / STEPS).toFixed(1)},${floor}Z" fill="${colourOf(j)}" fill-opacity="${k === 'gap' ? .16 : .1}"${k === 'gap' ? ` clip-path="url(#gap-${memory || 'main'})"` : ''}/>`; }
+          if (k === 'gap' && prefs.tintGap && live.length === 2 && !off.has(0) && points.every(Boolean)) {
+            // Two laps: green where this one is ahead of the reference, red where it is behind.
+            const zero = Y(0), shape = `${line(points)}L${X(last / STEPS).toFixed(1)},${zero.toFixed(1)}L${X(first / STEPS).toFixed(1)},${zero.toFixed(1)}Z`, side = memory || 'main';
+            defs += `<clipPath id="behind-${side}"><rect x="${left}" y="${y}" width="${W}" height="${Math.max(0, Math.min(h, zero - y))}"/></clipPath><clipPath id="ahead-${side}"><rect x="${left}" y="${Math.max(y, zero)}" width="${W}" height="${Math.max(0, Math.min(h, y + h - zero))}"/></clipPath>`;
+            back += `<path d="${shape}" fill="var(--b)" fill-opacity=".2" clip-path="url(#behind-${side})"/><path d="${shape}" fill="var(--green)" fill-opacity=".2" clip-path="url(#ahead-${side})"/>`;
+          } else if ((k === 'gap' ? prefs.tintGap : prefs.tint && k !== 'gear') && points.every(Boolean)) { const floor = (k === 'gap' ? Y(0) : y + h).toFixed(1); back += `<path d="${line(points)}L${X(last / STEPS).toFixed(1)},${floor}L${X(first / STEPS).toFixed(1)},${floor}Z" fill="${colourOf(j)}" fill-opacity="${k === 'gap' ? .16 : .1}"${k === 'gap' ? ` clip-path="url(#gap-${memory || 'main'})"` : ''}/>`; }
           ink += path(points, colourOf(j), k === 'speed' || k === 'gap' ? 2 : 1.7);
           if (k === 'speed' || k === 'throttle') for (const [a, b] of dropouts(s)) { const part = seen.filter(i => i / STEPS >= a - 1 / STEPS && i / STEPS <= b + 1 / STEPS).map(i => (finite(s[k][i]) ? [X(i / STEPS), Y(s[k][i])] : null)); if (part.length > 1) ink += path(part, 'var(--card)', 3, 'stroke-dasharray="3 5"').replace('stroke-linecap="round"', ''); }
         });
@@ -110,7 +126,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       y += h;
     }
     const bottom = y; let marks = '';
-    grid.sectors.forEach((f, i) => { if (f > f0 && f < f1) back += `<path d="${bands.map(b => `M${X(f).toFixed(1)},${b.y0}V${b.y1}`).join('')}" stroke="var(--muted)" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>` + text(X(f) + 5, top + 10, `S${i + 2}`, {size: 10}); });
+    grid.sectors.forEach((f, i) => { if (f > f0 && f < f1) back += `<path d="${bands.map(b => `M${X(f).toFixed(1)},${b.y0}V${b.y1}`).join('')}" stroke="var(--muted)" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>` ; if (f > f0 && f < f1) marks += `<g ${HALO}>${text(X(f) + 5, top + 11, `S${i + 2}`, {size: 10.5, weight: 600})}</g>`; });
     // Corner lines stay inside each panel, so the panels read as separate charts.
     if (tags.length) back += `<path d="${tags.map(t => bands.map(b => `M${t.x.toFixed(1)},${b.y0}V${b.y1}`).join('')).join('')}" stroke="var(--track)"/>`;
     for (const t of tags) marks += `<g data-corner="${t.i}" style="cursor:pointer"><title>Turn ${esc(t.c.label)}</title>${rect(t.tag - t.wide / 2, t.lane * 20 + 1, t.wide, 17, 'var(--chip)', 6)}${text(t.tag, t.lane * 20 + 13.5, t.c.label, {anchor: 'middle', size: 11, weight: 650, fill: 'var(--ink)'})}</g>`;
@@ -133,7 +149,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     const f = i / STEPS, x = geometry.X(f), corner = corners.length ? corners.reduce((a, c) => (Math.abs(c.fraction - f) < Math.abs(a.fraction - f) ? c : a)) : null, live = laps();
     cursor.setAttribute('visibility', 'visible'); cursor.setAttribute('transform', `translate(${x.toFixed(1)},0)`);
     $$('circle', cursor).forEach((c, j) => { const [s, , Y] = geometry.dots[j], v = s.speed[i]; c.setAttribute('cy', finite(v) ? Y(v).toFixed(1) : -20); });
-    const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : signed(s.gap[i]));
+    const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : delta(s.gap[i]));
     tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => prefs.hoverAll || k === (near || shown()[0][0])).map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
     tip.hidden = false; const scale = plot.clientWidth / geometry.w, sx = x * scale;
     tip.style.left = (sx + 16 + tip.offsetWidth > plot.clientWidth ? sx - tip.offsetWidth - 16 : sx + 16) + 'px'; tip.style.top = geometry.top + 24 + 'px'; onMove?.(i);
@@ -143,7 +159,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   const measure = () => {
     const box = $('.trace-measure', element); if (!interval) { box.innerHTML = measuring ? '<p class="mu">Drag across the chart</p>' : ''; return; }
     const [a, b] = interval, first = Math.round(a * STEPS), last = Math.round(b * STEPS), times = series.map(s => grid.sectionTime(s.samples, {start: a, end: b}));
-    box.innerHTML = `<table class="t" style="--row:28px"><thead><tr><th class="l">${(a * km).toFixed(2)} to ${(b * km).toFixed(2)} km</th><th>Time</th><th>Gap</th><th>Average</th><th>Lowest</th><th>Highest</th><th>Full throttle</th><th>Braking</th></tr></thead><tbody>${laps().map(([s, j]) => { const v = s.speed.slice(first, last + 1).filter(finite), n = last - first + 1, share = f => fixed(range(n).filter(i => f(first + i)).length / n * 100, 0) + '%'; return `<tr><td class="l"><b style="color:${wordOf(j)}">${esc(named(s, j))}</b></td><td class="b">${fixed(times[j])}</td><td>${j ? signed(times[j] - times[0]) : ''}</td><td>${finite(times[j]) ? fixed((b - a) * grid.length / times[j] * 3.6, 0) : ''}</td><td>${fixed(Math.min(...v), 0)}</td><td>${fixed(Math.max(...v), 0)}</td><td>${share(i => s.throttle[i] >= 98)}</td><td>${share(i => s.brake[i] > 0)}</td></tr>`; }).join('')}</tbody></table><button class="tool" data-act="to-interval">Zoom to it</button><button class="tool" data-act="clear">Clear</button>`;
+    box.innerHTML = `<table class="t" style="--row:28px"><thead><tr><th class="l">${(a * km).toFixed(2)} to ${(b * km).toFixed(2)} km</th><th>Time</th><th>Gap</th><th>Average</th><th>Lowest</th><th>Highest</th><th>Full throttle</th><th>Braking</th></tr></thead><tbody>${laps().map(([s, j]) => { const v = s.speed.slice(first, last + 1).filter(finite), n = last - first + 1, share = f => fixed(range(n).filter(i => f(first + i)).length / n * 100, 0) + '%'; return `<tr><td class="l"><b style="color:${wordOf(j)}">${esc(named(s, j))}</b></td><td class="b">${fixed(times[j])}</td><td>${j ? delta(times[j] - times[0]) : ''}</td><td>${finite(times[j]) ? fixed((b - a) * grid.length / times[j] * 3.6, 0) : ''}</td><td>${fixed(Math.min(...v), 0)}</td><td>${fixed(Math.max(...v), 0)}</td><td>${share(i => s.throttle[i] >= 98)}</td><td>${share(i => s.brake[i] > 0)}</td></tr>`; }).join('')}</tbody></table><button class="tool" data-act="to-interval">Zoom to it</button><button class="tool" data-act="clear">Clear</button>`;
   };
   const under = event => { const b = plot.getBoundingClientRect(), x = (event.clientX - b.left) * geometry.w / b.width; return Math.max(view[0], Math.min(view[1], view[0] + (x - geometry.left) / geometry.W * (view[1] - view[0]))); };
   plot.addEventListener('pointerdown', e => { if (e.button || e.target.closest('[data-corner]') || (e.pointerType !== 'mouse' && !measuring)) return; drag = {from: under(e), x: e.clientX, on: false}; plot.setPointerCapture(e.pointerId); });
@@ -172,7 +188,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   over.addEventListener('pointermove', e => { if (!strip) return; const f = spot(e), [a, b] = strip.view; if (strip.how === 'move') setView(a + f - strip.f, b + f - strip.f); else if (strip.how === 'start') setView(Math.min(f, b - NARROWEST), b); else if (strip.how === 'end') setView(a, Math.max(f, a + NARROWEST)); else if (Math.abs(f - strip.f) > NARROWEST) setView(Math.min(f, strip.f), Math.max(f, strip.f)); });
   over.addEventListener('pointerup', () => { strip = null; }); over.addEventListener('dblclick', () => setView(0, 1));
 
-  const sync = () => { $$('[data-channel]', element).forEach(b => { b.checked = !prefs.hidden.includes(b.dataset.channel); }); $$('[data-pref]', element).forEach(b => { b.checked = b.dataset.pref === 'beside' ? beside() : prefs[b.dataset.pref]; }); $$('[data-lap]', element).forEach(b => b.setAttribute('aria-pressed', String(!off.has(Number(b.dataset.lap))))); };
+  const sync = () => { $$('[data-channel]', element).forEach(b => { b.checked = !prefs.hidden.includes(b.dataset.channel); }); $$('[data-pref]', element).forEach(b => { b.checked = b.dataset.pref === 'beside' ? beside() : prefs[b.dataset.pref]; }); const drawn = has.map(([k]) => k).filter(k => !prefs.hidden.includes(k)).join(); $$('[data-preset]', element).forEach(b => b.setAttribute('aria-pressed', String(drawn === has.map(([k]) => k).filter(k => !PRESETS[b.dataset.preset][1].includes(k)).join()))); $$('[data-lap]', element).forEach(b => b.setAttribute('aria-pressed', String(!off.has(Number(b.dataset.lap))))); };
   const full = on => { card?.classList.toggle('trace-full', on); document.body.classList.toggle('no-scroll', on); $('[data-act=full]', element).setAttribute('aria-pressed', String(on)); $('[data-act=full]', element).textContent = on ? 'Close' : 'Expand charts'; draw(); };
   // One menu open at a time; a press anywhere else closes it.
   const shut = e => { if (!element.isConnected) return document.removeEventListener('pointerdown', shut); $$('details.menu[open]', element).forEach(d => { if (!d.contains(e.target)) d.open = false; }); };
@@ -181,41 +197,32 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   document.addEventListener('keydown', escape);
   element.addEventListener('change', e => {
     const {channel, pref, colour} = e.target.dataset;
-    if (channel) { prefs.hidden = e.target.checked ? prefs.hidden.filter(k => k !== channel) : [...prefs.hidden, channel]; keep(); draw(); }
+    if (channel) { prefs.hidden = e.target.checked ? prefs.hidden.filter(k => k !== channel) : [...prefs.hidden, channel]; keep(); sync(); draw(); }
     if (pref) { prefs[pref] = e.target.checked; keep(); onDisplay?.(pref); draw(); }
     if ('estimate' in e.target.dataset) { alignment.estimate = e.target.checked; onEstimate(); }
     if (colour !== undefined) chooseColour(Number(colour), e.target.value);
   });
   element.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; const {act, lap, preset, shot} = b.dataset, wide = view[1] - view[0];
+    const b = e.target.closest('button'); if (!b) return; const {act, lap, preset, shot, copy} = b.dataset, wide = view[1] - view[0];
     if (lap !== undefined) { const j = Number(lap); if (off.has(j)) off.delete(j); else if (off.size < series.length - 1) off.add(j); sync(); measure(); draw(); }
     if (preset !== undefined) { prefs.hidden = [...PRESETS[preset][1]]; keep(); sync(); draw(); }
     if (act === 'in') zoom(.6); if (act === 'out') zoom(1 / .6); if (act === 'reset') setView(0, 1); if (act === 'left') setView(view[0] - wide / 2, view[1] - wide / 2); if (act === 'right') setView(view[0] + wide / 2, view[1] + wide / 2);
     if (act === 'measure') { measuring = !measuring; b.setAttribute('aria-pressed', String(measuring)); if (!measuring) interval = null; measure(); draw(); }
     if (act === 'clear') { interval = null; measure(); draw(); } if (act === 'to-interval') setView(...interval);
     if (act?.startsWith('gap-')) { prefs.gapScale = act === 'gap-fit' ? 1 : Math.max(.25, Math.min(8, prefs.gapScale * (act === 'gap-in' ? 1.4 : 1 / 1.4))); keep(); draw(); }
-    if (act === 'full') full(!card?.classList.contains('trace-full')); if (shot) { b.closest('details').open = false; void picture(shot); }
+    if (act === 'full') full(!card?.classList.contains('trace-full')); if (act === 'usual') { const moved = beside(), level = prefs.level; Object.assign(prefs, USUAL, {hidden: [...USUAL.hidden]}); keep(); sync(); if (beside() !== moved) onDisplay?.('beside'); if (level) onDisplay?.('level'); draw(); }
+    if (shot || copy) void picture(shot || copy, Boolean(copy), b);
   });
-  /** Saves a PNG. speed: speed and gap; cards: the same under the lap cards; all: every channel under the lap cards. */
-  async function picture(what) {
-    only = what === 'all' ? has.map(([k]) => k) : ['speed', 'gap']; draw(); move(-1); const svg = $('svg', plot).cloneNode(true); only = null; draw();
-    const css = getComputedStyle(document.documentElement), resolve = q => { for (let i = 0; i < 4 && q.includes('var('); i++) q = q.replace(/var\((--[\w-]+)\)/g, (_, n) => css.getPropertyValue(n).trim()); return q; };
-    $$('.cursor,.drag', svg).forEach(n => n.remove()); const [, , w, h] = svg.getAttribute('viewBox').split(' ').map(Number), list = laps(), per = Math.max(1, Math.min(list.length, Math.floor(w / 330))), cards = what === 'speed' ? 0 : Math.ceil(list.length / per) * 78, pad = 20, head = 46 + cards;
-    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('font-family', 'Inter, Segoe UI, sans-serif');
-    const image = new Image(); image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(resolve(new XMLSerializer().serializeToString(svg))); await image.decode();
-    const canvas = document.createElement('canvas'), k = 2; canvas.width = (w + pad * 2) * k; canvas.height = (h + pad * 2 + head) * k; const c = canvas.getContext('2d'); c.scale(k, k); c.fillStyle = resolve('var(--card)'); c.fillRect(0, 0, w + pad * 2, h + pad * 2 + head);
-    const write = (words, x, y, size, weight, colour, align = 'left') => { c.font = `${weight} ${size}px Inter, Segoe UI, sans-serif`; c.fillStyle = resolve(colour); c.textAlign = align; c.fillText(words, x, y); return c.measureText(words).width; };
-    let x = pad + write(heading, pad, pad + 16, 18, 600, 'var(--ink)') + 24;
-    if (!cards) for (const [s, j] of list) x += write(`${named(s, j)}  ${s.x?.shown || ''}`, x, pad + 16, 14, 600, colourOf(j)) + 22;
-    else list.forEach(([s, j], i) => {
-      const wide = (w - (per - 1) * 12) / per, x0 = pad + (i % per) * (wide + 12), y0 = pad + 34 + Math.floor(i / per) * 78, lap = s.x?.lap || s.real || {}, first = list[0][0];
-      c.fillStyle = resolve('var(--well)'); c.beginPath(); c.roundRect(x0, y0, wide, 68, 11); c.fill(); c.fillStyle = resolve(colourOf(j)); c.beginPath(); c.roundRect(x0, y0 + 10, 4, 48, 2); c.fill();
-      write(s.x?.driver.family || s.code, x0 + 16, y0 + 23, 15, 650, 'var(--ink)'); write(s.x?.shown || '', x0 + wide - 14, y0 + 24, 19, 650, 'var(--ink)', 'right');
-      write([lap.phase, `lap ${s.lap}`, String(lap.compound || '').toLowerCase(), finite(lap.tyre_life) ? `${lap.tyre_life} laps old` : ''].filter(Boolean).join(', '), x0 + 16, y0 + 40, 11, 400, 'var(--muted)');
-      if (i && finite(s.time) && finite(first.time)) write(signed(s.time - first.time), x0 + wide - 14, y0 + 40, 12, 600, colourOf(j), 'right');
-      write(['s1', 's2', 's3'].map((q, n) => (finite(lap[q]) ? `S${n + 1} ${fixed(lap[q])}` : '')).filter(Boolean).join('    '), x0 + 16, y0 + 57, 12, 600, 'var(--ink)');
-    });
-    c.drawImage(image, pad, pad + head, w, h); const link = document.createElement('a'); link.download = `${heading || 'laps'} ${list.map(([s]) => s.code).join(' ')}.png`.replace(/[^\p{L}\p{N}. _-]+/gu, ''); link.href = canvas.toDataURL('image/png'); link.click();
+  /** Saves or copies a PNG. speed: speed and gap; cards: the same under the lap cards; all: every channel under the lap cards. */
+  async function picture(what, copy, pressed) {
+    // A narrow screen still saves a picture wide enough to read.
+    const own = width; width = Math.max(1000, own); only = what === 'all' ? has.map(([k]) => k) : ['speed', 'gap']; draw(); move(-1); const svg = $('svg', plot).cloneNode(true); only = null; width = own; draw(); $$('.cursor,.drag', svg).forEach(n => n.remove());
+    const list = laps(), made = lapPicture(svg, list.map(([s, j]) => ({...facts(s, j), own: colourOf(j)})), {heading, flag, note, cards: what !== 'speed'}).then(canvas => new Promise(done => { canvas.toBlob(done, 'image/png'); }));
+    const menu = pressed.closest('details'), say = words => { const summary = $('summary', menu), was = summary.innerHTML; menu.open = false; summary.textContent = words; setTimeout(() => { summary.innerHTML = was; }, 1600); };
+    try {
+      if (copy) { await navigator.clipboard.write([new ClipboardItem({'image/png': made})]); return say('Copied'); }
+      const link = document.createElement('a'), url = URL.createObjectURL(await made); link.download = `${heading || 'laps'} ${list.map(([s]) => s.code).join(' ')}.png`.replace(/[^\p{L}\p{N}. _-]+/gu, ''); link.href = url; link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000); say('Saved');
+    } catch (error) { console.error(error); say(copy ? 'Could not copy' : 'Could not save'); }
   }
   sync();
   $$('[data-colour]', element).forEach(input => { const c = getComputedStyle(input.parentElement.firstElementChild).backgroundColor.match(/\d+/g); if (c) input.value = '#' + c.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join(''); });

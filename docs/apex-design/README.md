@@ -31,7 +31,9 @@ The signature of the site. Any table that compares a set of values uses them.
 
 ## Drivers
 
-- **Number pill** in every table, chart, map and list: team colour, car number, 25 by 17 px. White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
+- **Number pill** only where the driver's name or code stands beside it: team colour, car number, 26 by 18 px.
+- **Name box** where no name stands beside it (round lists, season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
+- Both: White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
 - **Photo** only where a driver is the subject: Home podium and leader, the comparison header on Telemetry and Live, Profile, Head to head, the latest result, search. Never in a table row.
 - Photos sit on the team colour in a rounded square (radius 27% of size), at 32, 46, 64, 92 or 110 px.
 - Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
@@ -47,6 +49,8 @@ The signature of the site. Any table that compares a set of values uses them.
 
 - On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
 - A lap's colour can be changed on its chip.
+- The first lap is the reference and says so. Any other lap can take its place with the swap button by its name.
+- A difference to the reference is `--green` when better and `--b-text` when worse, with its sign: `delta()` in `next/core.js` (`high: true` for speeds). Never in the driver's colour.
 - Head to head keeps `driver-a` blue and `driver-b` red.
 - One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
 

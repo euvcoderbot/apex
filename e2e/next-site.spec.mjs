@@ -99,3 +99,20 @@ test('numbers sit in the middle of their pills', async ({page}) => {
   await page.setViewportSize({width: 1700, height: 1000}); await open(page, 'season'); await page.waitForTimeout(900); // The page has slid in.
   const off = await page.locator('table .pill').evaluateAll(list => list.map(p => { const r = document.createRange(); r.selectNodeContents(p); return Math.round(p.getBoundingClientRect().top * 100) % 100; })); expect(new Set(off)).toEqual(new Set([0]));
 });
+test('a driver with no name beside it is a coloured box with three letters', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, '');
+  await expect(page.locator('#rounds .pill').first()).toHaveText(/^[A-Z]{3}$/); await expect(page.locator('.strip .pill').first()).toHaveText(/^[A-Z]{3}$/);
+  for (const path of ['', 'tracks', 'laps?round=18']) { await open(page, path); const bare = await page.locator('.pill').evaluateAll(list => list.filter(p => /^\d+$/.test(p.textContent) && !p.nextElementSibling?.textContent.trim()).length); expect(bare).toBe(0); }
+});
+test('gaps are red when slower and green when faster than the reference, and any lap can be the reference', async ({page}) => {
+  await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.lap .to').first()).toHaveText('Reference');
+  await expect(page.locator('.lap .to .gain')).toHaveText('−0.179'); await page.getByRole('button', {name: /^Use Antonelli/}).click();
+  await expect(page.locator('.lap .to .loss')).toHaveText('+0.179'); await expect(page.locator('.lap .name').first()).toContainText('Antonelli');
+});
+test('the Display panel stays on a phone screen, and the picture is saved with its lap cards', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await page.locator('summary', {hasText: 'Display'}).click();
+  const box = await page.locator('.pop.display').boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await page.locator('[data-pref=corners]').uncheck(); await expect(page.locator('[data-corner]')).toHaveCount(0); await page.getByRole('button', {name: 'Reset display'}).click(); await expect(page.locator('[data-corner]')).not.toHaveCount(0);
+  await page.locator('summary', {hasText: 'Screenshot'}).click(); const saved = page.waitForEvent('download'); await page.locator('[data-shot=cards]').click();
+  const file = readFileSync(await (await saved).path()); expect(file.subarray(1, 4).toString()).toBe('PNG'); expect(file.readUInt32BE(16)).toBeGreaterThan(2000);
+});

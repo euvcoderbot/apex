@@ -19,6 +19,8 @@ export const clock = (seconds, digits = 3) => {
   return (seconds < 0 ? '−' : '') + (minutes ? minutes + ':' + rest.padStart(digits ? digits + 3 : 2, '0') : rest);
 };
 export const lapTime = clock;
+/** A difference to the reference: green when it is better, red when it is worse. high: more is better (speeds). */
+export const delta = (value, digits = 3, {high = false, unit = ''} = {}) => { const words = signed(value, digits); return words && `<span class="${/[1-9]/.test(words) ? (value < 0) !== high ? 'gain' : 'loss' : 'mu'}">${words}${unit}</span>`; };
 const day = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short'});
 const weekday = new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 export const date = value => { const d = new Date(value); return Number.isFinite(+d) ? day.format(d) : ''; };
@@ -61,11 +63,14 @@ const ICONS = {
   live: 'M8 8h.01M4.600 11.400a4.800 4.800 0 0 1 0-6.800M11.400 4.600a4.800 4.800 0 0 1 0 6.800M2.500 13.500a7.800 7.800 0 0 1 0-11M13.500 2.500a7.800 7.800 0 0 1 0 11', cars: 'M3 13.500V8M8 13.500v-11M13 13.500V6',
   season: 'M5 2.500h6V7a3 3 0 0 1-6 0zM5 4H2.500c0 2.200 1 3.300 2.700 3.500M11 4h2.500c0 2.200-1 3.300-2.700 3.500M8 10v3.500M5.500 13.500h5', drivers: 'M8 8a2.800 2.800 0 1 0 0-5.600A2.800 2.800 0 0 0 8 8zM2.800 13.800c.5-2.700 2.500-4 5.200-4s4.700 1.300 5.200 4',
   tracks: 'M4.500 13.500C1 13.500 2 9 4.500 9H11c3.500 0 3-6 0-6-2.500 0-2 3-4.500 3S4 3 6 2.500', find: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.400-3.400', theme: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 2v12M8 5.500l4.600-1M8 9l6-1M8 12.500l4-1.200',
-  plus: 'M8 3v10M3 8h10', save: 'M8 2.500v7.500M4.800 7 8 10.200 11.200 7M3 13.500h10', expand: 'M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
+  plus: 'M8 3v10M3 8h10', copy: 'M5.500 5.500h8v8h-8zM10.500 5.500v-3h-8v8h3', save: 'M8 2.500v7.500M4.800 7 8 10.200 11.200 7M3 13.500h10', expand: 'M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
 };
 export const pill = (number, colour) => { const [fill, text] = pillColours(colour); return `<span class="pill" style="background:${fill};color:${text}">${esc(number)}</span>`; };
+/** A driver where no name stands beside it: the three letters in the team's colour. A number is only used next to a name. */
+export const tag = (code, colour) => pill(code, colour).replace('"pill"', '"pill code"');
 // The 2026 Bahrain Grand Prix ran at Sepang: the flag follows the place, not the race's name.
 const flagCode = event => (typeof event === 'string' ? event : /Kuala Lumpur|Sepang/.test(event.location || event.locality || '') ? 'my' : grandPrixCountryCode(event) || '').toLowerCase();
+export const flagFile = event => { const code = flagCode(event); return /^[a-z]{2}$/.test(code) ? `assets/flags/${code}.svg` : ''; };
 export const flag = (event, size = 18) => { const code = flagCode(event); return /^[a-z]{2}$/.test(code) ? `<img class="flag" src="assets/flags/${code}.svg" alt="" width="${size}" height="${Math.round(size * .75)}">` : ''; };
 const SHORT_NAMES = {'70th anniversary': 'ANN', 'abu dhabi': 'ABU', australian: 'AUS', austrian: 'AUT', azerbaijan: 'AZE', bahrain: 'BHR', barcelona: 'BAR', belgian: 'BEL', brazilian: 'BRA', british: 'GBR', canadian: 'CAN', chinese: 'CHN', dutch: 'NED', eifel: 'EIF', 'emilia romagna': 'EMI', french: 'FRA', german: 'GER', hungarian: 'HUN', italian: 'ITA', japanese: 'JPN', 'las vegas': 'LVG', mexic: 'MEX', miami: 'MIA', monaco: 'MON', portuguese: 'POR', qatar: 'QAT', russian: 'RUS', sakhir: 'SKH', 'saudi arabian': 'KSA', singapore: 'SIN', 'sao paulo': 'BRA', spanish: 'ESP', styrian: 'STY', turkish: 'TUR', tuscan: 'TUS', 'united states': 'USA'};
 export const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -88,6 +93,8 @@ export function photoId(id, name) {
   const all = Object.entries(photoList), family = wanted.split(' ').at(-1);
   return (all.find(([, p]) => plain(p.name) === wanted) || all.find(([, p]) => plain(p.name).split(' ').at(-1) === family))?.[0] || null;
 }
+/** A photo for a picture made outside the page, with what its licence asks to be named. */
+export const photoOf = (name, id = '') => { const key = photoId(id, name), p = photoList?.[key]; return p ? {src: `assets/drivers/${encodeURIComponent(key)}.webp`, name: p.name.split(' ').at(-1), author: p.author, licence: p.licence} : null; };
 const shown = new Set();
 export function photo({id, name, colour, number}, size = 56) {
   const key = photoId(id, name), [fill, text] = pillColours(colour);
@@ -105,7 +112,7 @@ export const card = (title, body, {right = '', cls = '', style = '', id = ''} = 
 export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
 export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${items.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('down', 14)}</label>`;
 export const legend = items => `<div class="legend">${items.map(([name, colour]) => `<span><i style="background:${colour}"></i>${esc(name)}</span>`).join('')}</div>`;
-export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value || '<span class="mu">None</span>'}${note ? ` <small>${esc(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value || '<span class="mu">None</span>'}${note ? ` <small>${note.html ?? esc(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
 /** How dark a cell is: 0 (worst) to 9, by closeness to the column's best. */
 export const heatStep = (value, low, high, higherIsBest = false) => { if (!finite(value) || low === high) return 0; const f = (value - low) / (high - low); return Math.round(Math.min(1, Math.max(0, higherIsBest ? f : 1 - f)) ** 1.5 * 9); };
 export const cell = (text, state = '') => `<span class="q${state ? ' ' + state : ''}">${text}</span>`;

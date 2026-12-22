@@ -1,5 +1,5 @@
 // Season: standings and results.
-import {$, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex} from '../core.js';
+import {$, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, tag} from '../core.js';
 import {plot, lines} from '../charts.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy, finishGap} from '../season-model.js';
 import {sprintQualifying} from '../form.js';
@@ -57,7 +57,7 @@ async function results(ctx) {
   const {data, params, href, yearParam, year, go} = ctx, s = await loadSeason(ctx), to = (p, v, q) => href(p, v, {...yearParam, ...q});
   const r = s.done.find(x => x.round === Number(params.round)) || s.done.at(-1); if (!r) return {title: 'Results', html: '<section class="card"><div class="wait"><p><b>No results yet</b></p></div></section>'};
   const kinds = [['race', 'Race'], ['qualifying', 'Qualifying'], ...(r.sprint?.length ? [['sprint', 'Sprint'], ['sprint-qualifying', 'Sprint qualifying']] : [])]; if (!kinds.some(k => k[0] === list)) list = 'race';
-  const code = id => (id ? s.code(id) : ''), at = (x, n) => x.race.find(y => y.position === n)?.driver, w = new Map(s.winners.map(x => [x.round, x])), wins = s.winners.filter(x => x.race_winner), cards = s.cards || {}, names = ids => (ids || []).map(id => s.driver(id).code).join(' '), dnf = Object.values(cards.retirements?.by_team || {}).reduce((a, b) => a + b, 0);
+  const code = id => (id ? s.code(id) : ''), at = (x, n) => x.race.find(y => y.position === n)?.driver, w = new Map(s.winners.map(x => [x.round, x])), wins = s.winners.filter(x => x.race_winner), cards = s.cards || {}, names = ids => ({html: (ids || []).map(id => tag(s.driver(id).code, s.driver(id).colour)).join(' ')}), dnf = Object.values(cards.retirements?.by_team || {}).reduce((a, b) => a + b, 0);
   const podium = [1, 2, 3].map(n => r.race.find(x => x.position === n)).filter(Boolean).map((x, i) => { const d = s.driver(x.driver), colour = teamHex(year, x.team); return `<div><span class="medal">${photo({...d, colour}, [92, 78, 70][i])}<span aria-hidden="true">${MEDALS[i]}</span></span><div style="min-width:0"><strong>${esc(d.family)}</strong><div class="who">${pill(d.number, colour)}<span class="mu">${esc(s.team(x.team).name)}</span></div><b>${esc(x.gap || '')}</b></div></div>`; }).join('');
   const rounds = () => {
     if (by === 'driver' || by === 'team') {
