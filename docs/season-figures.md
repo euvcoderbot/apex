@@ -63,7 +63,8 @@ more than .7 of a standard deviation from the middle; most alike is the cosine b
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
-odd and even slots and front and back agree within the margin. Race pace since 2018 already allows for the car ahead; for 2007 to 2017 laps begun within a second of one are left out.
+odd and even slots and front and back agree within the margin. Race pace since 2018 already allows for the car ahead; for 2007 to 2017 laps begun within a second of one are left out, and the two teammates' tyre ages are
+put level (halves .53 against .46). Leaving out laps led by over 3 or 6 s, where a driver may be saving the car, did not help (.43).
 
 Ratings take the car out by using only gaps between teammates, all pairings since 2007 read together: a driver is a career level plus each season's own difference.
 Qualifying is the gap in % over the parts where both set a time; race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
