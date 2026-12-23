@@ -19,6 +19,7 @@ already published stops being used until it is made again.
 | `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
 | `server.py`, `performance.py`, … | Calculations that prepare the published data |
 | `worker/index.ts`, `lib/data-store.mjs` | The hosted Site: serves the pages, and data from R2 |
+| `lib/index-slice.mjs`, `lib/lean-race.mjs` | What the Site leaves out when a page asks for a season's part of an index (`?year=`) or a race's results (`?lean=`). A page that needs a new kind of file or field: add it there. Kept under `derived/` in R2, made again by itself after a publish |
 
 Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `public/apex/`.
 

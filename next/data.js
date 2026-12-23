@@ -1,5 +1,6 @@
 // Data access. Published files are read first; anything that is not
 // published is asked of this PC's compute service once the person has switched it on.
+import {LEAN} from '../lib/lean-race.mjs';
 const json = async response => {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -7,7 +8,7 @@ const json = async response => {
   }
   return JSON.parse(new TextDecoder().decode(bytes));
 };
-const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz$/;
+const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?lean=\d+)?$/;
 const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
@@ -21,7 +22,8 @@ function file(path, {index = false} = {}) {
   if (files.size > 160) files.delete(files.keys().next().value);
   return promise;
 }
-const index = folder => file(folder + '/index.json', {index: true}).catch(() => null);
+/** A folder's list of published files: with a year, that season's part of it where the server cuts it (lib/index-slice.mjs). */
+const index = (folder, year, part) => file(folder + '/index.json' + (year ? '?year=' + year + (part ? '&part=' + part : '') : ''), {index: true}).catch(() => null);
 const compatible = (family, revision) => {
   const expected = {sourceRevision: window.APEX_SOURCE_VERSION, backendRevision: window.APEX_BACKEND_VERSION, measurementRevision: window.APEX_MEASUREMENT_VERSION}[family];
   return Boolean(revision) && (revision === expected || (window.APEX_SNAPSHOT_COMPATIBILITY?.[family] || []).includes(revision));
@@ -45,12 +47,12 @@ async function locate(path) {
     const name = typeof entry === 'string' ? entry : entry?.file;
     return name ? 'season/' + name : null;
   }
-  const captures = await index('local-captures');
+  const part = url.pathname.endsWith('/trace-batch') ? 'speeds' : '', captures = await index('local-captures', year, part);
   const family = /^\/api\/(events|session)$/.test(url.pathname) ? 'sourceRevision' : /-corners$/.test(url.pathname) ? 'measurementRevision' : 'backendRevision';
   const capture = captures?.entries?.[key];
   if (capture && GZIP_NAME.test(capture.file || '') && compatible(family, capture[family] || captures[family])) return 'local-captures/' + capture.file;
   if (RENDERED.test(url.pathname)) {
-    const rendered = await index('prerendered');
+    const rendered = await index('prerendered', year, part);
     const revision = url.pathname === '/api/session' ? rendered?.sourceRevision : rendered?.revision;
     const name = rendered?.entries?.[key];
     if (name && compatible(url.pathname === '/api/session' ? 'sourceRevision' : 'backendRevision', revision)) return 'prerendered/' + name;
@@ -62,7 +64,9 @@ async function locate(path) {
   }
   return null;
 }
-const published = async path => { const at = await locate(path); return at ? file(at) : null; };
+// Race results are asked for without the diagnostics no page reads, where the server can leave them out (lib/lean-race.mjs).
+const RESULTS = /^\/api\/performance\?(.*&)?session=R(&|$)/;
+const published = async path => { const at = await locate(path); return at ? file(at + (RESULTS.test(path) && GZIP_NAME.test(at.split('/').at(-1)) ? '?lean=' + LEAN : '')) : null; };
 
 export class NotPublished extends Error {}
 const pending = new Map();
@@ -90,7 +94,11 @@ export function api(path) {
 const query = values => new URLSearchParams(Object.entries(values).filter(([, v]) => v !== undefined && v !== null)).toString();
 
 export const season = year => api('/api/season?year=' + year);
-export const upgrades = year => api('/api/season/upgrades?year=' + year);
+/** Declared upgrades. The FIA has listed one race's document under another race as well (2024, 2026): the same words for the same round count once. */
+export const upgrades = async year => {
+  const listed = await api('/api/season/upgrades?year=' + year), seen = new Set(), same = x => JSON.stringify([x.round, x.team, x.component, x.reason, x.geometry, x.description].map(v => String(v ?? '').trim().toLowerCase()));
+  return listed?.items ? {...listed, items: listed.items.filter(x => { const k = same(x); return !seen.has(k) && seen.add(k); })} : listed;
+};
 export const powerUnits = year => api('/api/season/power-units?year=' + year);
 export const events = async year => (await api('/api/events?year=' + year)).filter(event => !event.testing);
 export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
@@ -182,7 +190,7 @@ const reviewedTyres = (drivers, review) => drivers.map(driver => {
 });
 /** Which of a weekend's sessions are published (so a menu can mark the ones that need this PC). */
 export async function availability(year, event) {
-  const lists = await Promise.all([index('local-captures'), index('prerendered'), index('sessions')]);
+  const lists = await Promise.all([index('local-captures', year), index('prerendered', year), index('sessions')]);
   const keys = [...Object.keys(lists[0]?.entries || {}), ...Object.keys(lists[1]?.entries || {})];
   const open = new Set(Object.keys(lists[2] || {}).filter(k => k.startsWith(`${year}:${event.name}:`)).map(k => k.split(':')[2]));
   for (const key of keys) {
@@ -197,7 +205,7 @@ export async function availability(year, event) {
 export async function drawable(year, event) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return availability(year, event);
   const start = `${year}:${event.name}:`, open = new Set();
-  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
+  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder, year); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
   return open;
 }
 
@@ -215,7 +223,7 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
   }
   const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key;
   for (const folder of ['local-telemetry', 'telemetry']) {
-    const list = await index(folder), name = list?.entries?.[identity];
+    const list = await index(folder, year), name = list?.entries?.[identity];
     if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
     const pack = await file(`${folder}/${name}`).catch(() => null), found = pack?.laps?.[lap.lap];
     if (!found?.samples?.length || (key && pack.sessionKey && String(pack.sessionKey) !== String(key))) continue;

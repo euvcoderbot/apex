@@ -4,6 +4,7 @@ import {createHash, webcrypto} from 'node:crypto';
 import {mkdtemp, mkdir, writeFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {gzipSync} from 'node:zlib';
 import {dataRead, dataWrite, serveData, acceptPublish, signedMessage, DATA_FOLDERS} from '../lib/data-store.mjs';
 import {copyPublishedAssets} from '../lib/published-assets.mjs';
 import {PUBLISH_PUBLIC_KEY} from '../lib/publish-key.mjs';
@@ -28,9 +29,9 @@ function env({bundled = {}} = {}) {
     store,
     ASSETS: {async fetch(request) { const p = new URL(request.url).pathname; return bundled[p] ? new Response(bundled[p]) : new Response('not found', {status: 404}); }},
     DATA_CACHE: {
-      async get(key) { const v = store.get(key); return v ? {body: new Response(v.bytes).body, size: v.bytes.byteLength, httpEtag: `"${v.meta.sha256}"`} : null; },
-      async head(key) { const v = store.get(key); return v ? {customMetadata: v.meta} : null; },
-      async put(key, bytes, options) { store.set(key, {bytes: new Uint8Array(bytes), meta: options.customMetadata}); },
+      async get(key) { const v = store.get(key); return v ? {body: new Response(v.bytes).body, size: v.bytes.byteLength, httpEtag: `"${v.meta?.sha256}"`, customMetadata: v.meta} : null; },
+      async head(key) { const v = store.get(key); return v ? {customMetadata: v.meta, httpEtag: `"${v.meta?.sha256}"`} : null; },
+      async put(key, bytes, options) { store.set(key, {bytes: typeof bytes === 'string' ? enc(bytes) : new Uint8Array(bytes), meta: options.customMetadata}); },
     },
   };
 }
@@ -109,4 +110,34 @@ test('an R2 build ships no published data at all', async () => {
     await copyPublishedAssets(path.join(root, 'assets'), path.join(root, 'out'), {remoteFolders: DATA_FOLDERS});
     assert.deepEqual(await readdir(path.join(root, 'out/data')), ['flags']);
   } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test('a season asks for its own part of a large index, cut once per publish, and a held copy is not sent again', async () => {
+  const e = env(), at = offset => new Date(NOW + offset).toISOString(), url = 'https://site.test/apex/assets/data/local-captures/index.json', file = c => c.repeat(24) + '.json.gz';
+  const make = q => enc(JSON.stringify({schema: 's', sourceRevision: 'S', backendRevision: 'B', entries: {
+    '/api/session?gp=A&round=1&session=Race&year=2026': {file: file(q), sourceRevision: 'S', backendRevision: 'old', capturedAt: 'x'}, '/api/session?gp=A&round=1&session=Race&year=2025': {file: file('c')},
+    '/api/race-corners?gp=A&year=2026': {file: file('d')}, '/api/performance/trace-batch?gp=A&year=2026': {file: file('e')}, '/api/performance?gp=A&session=Q&year=2026': {file: file('f')}}}));
+  const ask = (query, headers = {}) => serveData(new Request(url + query, {headers}), e, dataRead(new URL(url).pathname));
+  await publish(await signedPut('local-captures', 'index.json', make('a'), {signedAt: at(-60e3)}), e);
+  const first = await ask('?year=2026'), got = await first.json(), tag = first.headers.get('ETag');
+  assert.deepEqual(got, {schema: 's', sourceRevision: 'S', backendRevision: 'B', entries: {'/api/session?gp=A&round=1&session=Race&year=2026': {file: file('a'), backendRevision: 'old'}, '/api/performance?gp=A&session=Q&year=2026': {file: file('f')}}});
+  assert.ok(e.store.has('derived/local-captures/2026.json')); assert.deepEqual(await (await ask('?year=2026')).json(), got);
+  assert.deepEqual(Object.keys((await (await ask('?year=2026&part=speeds')).json()).entries), ['/api/performance/trace-batch?gp=A&year=2026']); assert.equal(Object.keys((await (await ask('?year=2026&part=other')).json()).entries).length, 5);
+  // Compressed on the way, the tag comes back weak.
+  assert.equal((await ask('?year=2026', {'If-None-Match': 'W/' + tag})).status, 304); assert.equal((await ask('', {'If-None-Match': 'W/' + (await ask('')).headers.get('ETag')})).status, 304);
+  // A publish: the kept part is not used, and a new one is cut.
+  await publish(await signedPut('local-captures', 'index.json', make('b')), e); const next = await ask('?year=2026', {'If-None-Match': tag});
+  assert.equal(next.status, 200); assert.equal((await next.json()).entries['/api/session?gp=A&round=1&session=Race&year=2026'].file, file('b'));
+  // Anything else gets the whole index, and derived files cannot be asked for or published.
+  assert.equal(Object.keys((await (await ask('?year=x')).json()).entries).length, 5); assert.equal(dataRead('/apex/assets/data/derived/2026.json'), null); assert.equal(dataWrite('/api/publish/derived/2026.json'), null);
+});
+
+test('race results are served without the diagnostics no page reads, and whole when they cannot be cut', async () => {
+  const e = env(), gz = value => gzipSync(JSON.stringify(value)), doc = {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1], tyre_age_stints: [1, 2, 3], pace_views: {}}]}, body = gz(doc), name = hashName(body);
+  await publish(await signedPut('local-captures', name, body), e); const url = `https://site.test/apex/assets/data/local-captures/${name}`, ask = q => serveData(new Request(url + q), e, dataRead(new URL(url).pathname));
+  const cut = await ask('?lean=1'); assert.match(cut.headers.get('Cache-Control'), /immutable/); assert.deepEqual(await cut.json(), {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1]}]});
+  assert.deepEqual(await (await ask('?lean=1')).json(), {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1]}]}); assert.ok([...e.store.keys()].some(k => k.startsWith('derived/lean1/local-captures/')));
+  assert.deepEqual(Buffer.from(await (await ask('')).arrayBuffer()), body); assert.deepEqual(Buffer.from(await (await ask('?lean=9')).arrayBuffer()), body);
+  const odd = enc('not gzip'), oddName = hashName(odd); await publish(await signedPut('local-captures', oddName, odd), e);
+  assert.equal(await (await serveData(new Request(`https://site.test/apex/assets/data/local-captures/${oddName}?lean=1`), e, dataRead(`/apex/assets/data/local-captures/${oddName}`))).text(), 'not gzip');
 });
