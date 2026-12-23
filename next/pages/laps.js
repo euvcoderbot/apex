@@ -60,7 +60,7 @@ function stints(session) {
   return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 118, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 460, cls: 'l'}], session.drivers.map(d => {
     const runs = []; for (const l of d.laps) { const r = runs.at(-1); if (r && ((r.stint === l.stint && r.compound === l.compound) || !l.compound || l.compound === 'UNKNOWN')) r.to = l.lap; else runs.push({stint: l.stint, compound: l.compound, from: l.lap, to: l.lap, age: l.tyre_life}); }
     return [place(d), driverCell(d.number, d.colour, d.family), `<span style="display:flex;gap:2px;width:${(d.laps.at(-1)?.lap || 0) / laps * 100}%">${runs.map(r => { const name = {SOFT: 'soft', MEDIUM: 'medium', HARD: 'hard', INTERMEDIATE: 'inter', WET: 'wet'}[r.compound], n = r.to - r.from + 1; return `<span title="${esc(r.compound || 'Unknown')}, laps ${r.from} to ${r.to}" style="flex:${n};height:16px;border-radius:5px;overflow:hidden;background:var(--${name || 'track'});color:${name ? '#0c0e12' : 'var(--muted)'};font-size:10.5px;font-weight:600;line-height:16px;padding-left:6px">${n > 2 ? n : ''}</span>`; }).join('')}</span>`];
-  }), {row: 23, min: 300, cls: 'stints'});
+  }), {row: 23, min: 280, cls: 'stints'});
 }
 export async function render(ctx) {
   const {data, year, go, href, yearParam} = ctx, choice = await pickSession(ctx, {latest: true}), {event, name} = choice, heading = title(event, flag), bar = sessionBar(choice, segmented);
