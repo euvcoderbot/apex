@@ -188,7 +188,7 @@ test('Live finds the PC by itself, shows a session that is on, and asks only for
   await open(page, 'live'); await expect.poll(() => started[0]?.mode).toBe('live');
   await page.evaluate(() => window.feeds.at(-1).onmessage({data: JSON.stringify({state: {drivers: [{number: '1', code: 'NOR', name: 'NOR', position: 1}], session: {path: 'x', name: 'Race', type: 'Race'}, weather: {air: 21, track: 30, humidity: 50, wind_speed: 1, wind_direction: 90}, track_status: {code: '1', label: 'Track clear'}}, source: {kind: 'live', running: true, connected: true, authenticated: false}})}));
   await expect(page.locator('#tower')).toContainText('NOR'); await expect(page.getByRole('button', {name: 'Sign in to F1 TV'})).toBeVisible(); expect((await page.locator('.a-line').boundingBox()).height).toBeLessThan(50);
-  await expect.poll(async () => (await page.locator('.a-map').boundingBox()).y - (await page.locator('.a-tower').boundingBox()).y).toBe(0); await expect(page.getByRole('button', {name: /^(Connect|Disconnect)$/})).toHaveCount(0);
+  await expect.poll(async () => (await page.locator('.a-traces').boundingBox()).y - (await page.locator('.a-tower').boundingBox()).y).toBe(0); await expect(page.getByRole('button', {name: /^(Connect|Disconnect)$/})).toHaveCount(0);
 });
 test('Live without its recorder offers to start it, and goes on when it answers', async ({page}) => {
   let up = false; await page.route('**/api/local-status', r => (up ? r.fulfill({json: {mode: 'local'}}) : r.abort())); await page.route('**/api/local-tab', r => r.fulfill({json: {}})); await page.route('**/api/live/status*', r => r.fulfill({json: {source: null, auth: {}, replays: [], replay_archive: 'ready'}}));
@@ -237,4 +237,18 @@ test('every chart of drivers can show all of them, and the choice holds from pag
   const clash = box => page.locator(box + ' .tag').evaluateAll(l => { const y = l.map(g => g.querySelector('text').getBoundingClientRect().top).sort((a, b) => a - b); return y.some((v, i) => i && v - y[i - 1] < 15); }); expect(await clash('#pace')).toBe(false);
   await page.locator('#pace').hover({position: {x: 500, y: 20}}); expect(await page.locator('#pace .tip tr').count()).toBeGreaterThan(20);
   for (const [path, box] of [['season', '#points'], ['', '#race-of'], ['cars/starts', '#off']]) { await open(page, path); await expect(page.locator('[data-seg=many] [aria-pressed=true]')).toHaveText('All'); expect(await page.locator(box + ' .tag').count()).toBeGreaterThan(19); expect(await clash(box)).toBe(false); }
+});
+test('sessions are listed in the order they run, and pace opens on the table of the latest', async ({page}) => {
+  await open(page, 'cars/pace'); await expect(page.locator('[data-seg=kind] button')).toHaveText(['Qualifying', 'Race']); await expect(page.locator('[data-seg=kind] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('#pace table')).toBeVisible();
+  await page.locator('[data-seg=paceview] button', {hasText: 'Chart'}).click(); await expect(page.locator('#pace svg').first()).toBeVisible(); await open(page, 'season/results'); await expect(page.locator('[data-seg=list] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('[data-seg=list] button').last()).toHaveText('Race');
+});
+test('the title race lists every driver and where it ended', async ({page}) => {
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); const lines = page.locator('.contention li'), drivers = await page.locator('.matrix tbody tr').count(); await expect(lines).toHaveCount(drivers);
+  expect(await page.locator('.contention li', {hasText: /^\w+Out, /}).count()).toBeGreaterThan(0);
+});
+test('no text in a table is cut off', async ({page}) => {
+  for (const width of [2300, 1440]) for (const path of ['season', 'season/results', 'cars', 'cars/pace', 'drivers/all', 'tracks?round=18']) {
+    await page.setViewportSize({width, height: 1000}); await open(page, path);
+    expect(await page.locator('main .t td, main .t th').evaluateAll(l => l.filter(c => c.clientWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.trim())), `${path} at ${width}`).toEqual([]);
+  }
 });

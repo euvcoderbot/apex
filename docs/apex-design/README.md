@@ -60,13 +60,21 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - **Track flags** (green, yellow, red, safety car, virtual safety car, blue, white, chequered) are drawn swatches, always with the word beside them.
 - **Emoji** are allowed for these and nothing else: 🥇🥈🥉 podium, 🏆 title and wins, ☀️ ☁️ 🌧️ sky, 🌡️ air, 🛣️ track, 💨 wind, 💧 humidity. Never as a button or a page icon.
 
+## Order and defaults
+
+- Sessions are listed as they are run: sprint qualifying, sprint, qualifying, race. The latest one there is opens first.
+- A card with Table and Chart opens on the table.
+- A table's text starts under the card's title and ends under its controls. A line chart keeps 12 px clear above and 28 px below, so no line or name tag touches an edge or a label. No line is cut off at the edge of its chart.
+- Live draws its laps with the Telemetry page's own parts (`traceChart`, `trackMap`, `cornerSpeeds`), at the same size. Never a smaller version.
+
 ## Comparing two laps
 
 - On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
 - A lap's colour can be changed on its chip.
 - The first lap is the reference and says so. Any other lap can take its place with the swap button by its name.
 - A difference to the reference is `--green` when better and `--b-text` when worse, with its sign: `delta()` in `next/core.js` (`high: true` for speeds). Never in the driver's colour.
-- Head to head keeps `driver-a` blue and `driver-b` red.
+- The site has two colours of its own: turquoise (`--a`) and apricot (`--s`). Head to head gives the first driver turquoise and the second apricot; quicker is turquoise, slower apricot. Links and the focus ring are turquoise.
+- Red (`--b`) is never decoration: DNFs, braking, time lost.
 - One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
 
 ## Before anything ships

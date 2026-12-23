@@ -45,7 +45,7 @@ Motion explains a change. If it does not help someone follow what changed, leave
 | Sort a table | Rows travel to their new places, 400 ms, all together |
 | Overtake | Two rows change places, 250 ms, the gaining car on top |
 | Best lap or sector | Cell turns full purple or green, then settles to its tint, 600 ms, once |
-| Cars on the map | Constant speed between updates |
+| Cars on the map | Played back 1.6 s behind the feed by the time each place was measured, along the track, with no sudden change of speed. Never drawn as they arrive: F1 sends them in bursts |
 | New race control message | Slides in at the top, 250 ms |
 | Flag changes | Swatch and word change at once. No flashing |
 | First view of a bar chart | Bars grow from zero together, 400 ms. Later updates just change length, 250 ms |

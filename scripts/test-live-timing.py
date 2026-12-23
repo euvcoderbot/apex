@@ -115,6 +115,17 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(snap['track_status']['label'], 'Safety car')
         self.assertEqual(snap['drivers'][0]['color'], '#F47600')
 
+    def test_recent_places_go_out_with_their_own_times(self):
+        state = lt.LiveState()
+        state.apply('Position', {'Position': [{'Timestamp': iso(T0 + i * .25), 'Entries': {'1': {'Status': 'OnTrack', 'X': 100 + i * 10, 'Y': 5}}} for i in range(40)]})
+        snap = state.snapshot()
+        place = snap['positions']['1']
+        self.assertEqual(place['x'], 490)
+        self.assertEqual(place['trail'][-1], [0.0, 490.0, 5.0])
+        self.assertEqual([f[1] for f in place['trail']], sorted(f[1] for f in place['trail']))
+        self.assertLessEqual(place['trail'][0][0], lt.TRAIL_SECONDS + .01)
+        self.assertGreater(len(place['trail']), 14)
+
     def test_pedal_values_read_as_fastf1_does(self):
         state = lt.LiveState()
         state.apply('CarData.z', z({'Entries': [{'Utc': iso(T0), 'Cars': {'1': {'Channels': {'0': 9000, '2': 120, '3': 3, '4': 104, '5': 104}}}},

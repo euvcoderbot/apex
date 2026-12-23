@@ -75,7 +75,7 @@ async function frame(at) {
     return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${r.status === 'done' ? '' : `<time>${r === ahead ? 'Next' : date(r.date)}</time>`}</a>`;
   }).join('');
   $('#rounds').scrollTop = old;
-  const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = Math.round((on.offsetTop - 130) / 26) * 26;
+  const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = Math.round((on.offsetTop - 130) / on.offsetHeight) * on.offsetHeight;
 }
 // ---------- pages
 export async function show({quiet = false, history: travelled = false} = {}) {

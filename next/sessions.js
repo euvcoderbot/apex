@@ -11,8 +11,8 @@ const start = (event, name) => Date.parse(event.session_dates?.[name] || '') || 
 export const ordered = event => [...(event.sessions || [])].sort((a, b) => start(event, a) - start(event, b));
 const PREFERRED = ['Qualifying', 'Race', 'Sprint Qualifying', 'Sprint', 'Practice 3', 'Practice 2', 'Practice 1'];
 
-/** The round and session asked for, or the latest one that can be opened. */
-export async function pickSession({data, year, params}) {
+/** The round and session asked for, or the latest round that can be opened: its qualifying, or with latest the last session that has run. */
+export async function pickSession({data, year, params}, {latest = false} = {}) {
   const [races, tests] = await Promise.all([data.events(year), data.testing(year)]);
   const all = [...tests, ...races], now = Date.now();
   let event = all.find(e => e.round === Number(params.round)), open = event ? await data.availability(year, event) : null;
@@ -24,7 +24,7 @@ export async function pickSession({data, year, params}) {
   if (!event) throw new NotPublished('No calendar');
   const sessions = event.testing ? event.sessions : ordered(event);
   const wanted = ALIAS[String(params.session || '').toLowerCase()] || params.session;
-  const name = sessions.includes(wanted) ? wanted : PREFERRED.find(n => sessions.includes(n) && open.has(n)) || (event.testing ? sessions.at(-1) : sessions.find(n => /quali/i.test(n)) || sessions[0]);
+  const name = sessions.includes(wanted) ? wanted : (latest && !event.testing ? [...sessions].reverse() : PREFERRED).find(n => sessions.includes(n) && open.has(n)) || (event.testing ? sessions.at(-1) : sessions.find(n => /quali/i.test(n)) || sessions[0]);
   return {event, name, sessions, open, all};
 }
 /** The session's drivers, cleaned, in classification order, with each driver's bests. */

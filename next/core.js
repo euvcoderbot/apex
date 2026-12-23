@@ -133,6 +133,8 @@ export function heatColumn(rows, get, format, {high = false, best: mark = 'k', l
 const NAMES = /^(Team|Driver|Circuit)$/;
 // Rows are always an even height: an 18px number pill then sits on whole pixels, with its digits in the middle.
 export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true, sort = true, gaps = true} = {}) {
+  // A leading column of positions always has room for two digits.
+  columns = columns.map((c, i) => (!i && !c.label && c.w < 32 ? {...c, w: 32} : c));
   const total = sum(columns.map(c => c.w)), named = columns.filter(c => NAMES.test(c.label)).length;
   // Rows that are teams, drivers or circuits can be put in order of any column by pressing its heading.
   const sortable = sort && head && named === 1 && rows.length > 3 && columns.slice(0, 2).some(c => NAMES.test(c.label)), label = c => (!c.label ? '<span class="sr">Position</span>' : sortable && !/class="sr"/.test(c.label) ? `<button type="button" data-sort>${c.label}</button>` : c.label);

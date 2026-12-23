@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 TELEMETRY_SECONDS = 300          # rolling telemetry kept per car
 POSITION_SECONDS = 240           # rolling position history kept per car (for trails)
+TRAIL_SECONDS = 4.0             # recent fixes sent with each snapshot, so the map can play them back at an even pace
 OUTLINE_STEP = 25.0              # position units (decimetres) between kept outline points
 OUTLINE_JUMP = 900.0             # a larger step between samples is a gap, not a path
 OUTLINE_MIN_LAP = 15000.0        # a lap is at least this long (1.5 km)
@@ -898,7 +899,13 @@ class LiveState:
             for number, history in self.positions.items():
                 if history:
                     moment, x, y, state = history[-1]
-                    positions[number] = {'x': x, 'y': y, 'status': state}
+                    # F1 sends fixes in bursts. Each goes out with its age in seconds before data_time, oldest first.
+                    trail = []
+                    for at, px, py, _ in reversed(history):
+                        if moment - at > TRAIL_SECONDS:
+                            break
+                        trail.append([round((self.data_time or moment) - at, 3), px, py])
+                    positions[number] = {'x': x, 'y': y, 'status': state, 'trail': trail[::-1]}
             meeting = info.get('Meeting') or {}
             return {
                 'version': self.version, 'messages': self.messages,

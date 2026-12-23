@@ -31,7 +31,7 @@ function everyLap(session, link) {
     const caution = rules.neutralised(l) ? 'SC' : '';
     return `<button class="q ${state}" style="width:100%" ${url} title="Lap ${l.lap}${caution ? ', neutralised' : ''}">${label}</button>`;
   };
-  return table([{label: '', w: 32, cls: 'c'}, {label: 'Driver', w: 120, cls: 'l'}, ...cols.map(c => ({...c, w: view === 'time' ? 66 : 52}))], drivers.map(d => [place(d), driverCell(d.number, d.colour, d.family), ...at.map(f => show(d, f(d)))]), {row: 26, min: 158 + cols.length * (view === 'time' ? 66 : 54), cls: 'every'});
+  return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 120, cls: 'l'}, ...cols.map(c => ({...c, w: view === 'time' ? 66 : 52}))], drivers.map(d => [place(d), driverCell(d.number, d.colour, d.family), ...at.map(f => show(d, f(d)))]), {row: 26, min: 168 + cols.length * (view === 'time' ? 66 : 54), cls: 'every'});
 }
 const NAMES = {SOFT: 'Soft', MEDIUM: 'Medium', HARD: 'Hard', INTERMEDIATE: 'Inter', WET: 'Wet', HYPERSOFT: 'Hypersoft', ULTRASOFT: 'Ultrasoft', SUPERSOFT: 'Supersoft', SUPERHARD: 'Superhard'}, shade = c => `var(--${TYRES[c]?.[1] || 'muted'})`, quantile = (v, q) => { const i = (v.length - 1) * q, k = Math.floor(i); return v[k] + ((v[k + 1] ?? v[k]) - v[k]) * (i - k); };
 /** Every racing lap: not into or out of the pits, not lap 1, not behind a safety car, not deleted, and none over 10% off the driver's own median. */
@@ -57,13 +57,13 @@ const raceLaps = (rows, height = 440) => w => {
 /** A race's stints: one row per driver, a block per set of tyres. */
 function stints(session) {
   const laps = Math.max(...session.drivers.flatMap(d => d.laps.map(l => l.lap)));
-  return table([{label: '', w: 32, cls: 'c'}, {label: 'Driver', w: 118, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 460, cls: 'l'}], session.drivers.map(d => {
+  return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 118, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 460, cls: 'l'}], session.drivers.map(d => {
     const runs = []; for (const l of d.laps) { const r = runs.at(-1); if (r && ((r.stint === l.stint && r.compound === l.compound) || !l.compound || l.compound === 'UNKNOWN')) r.to = l.lap; else runs.push({stint: l.stint, compound: l.compound, from: l.lap, to: l.lap, age: l.tyre_life}); }
     return [place(d), driverCell(d.number, d.colour, d.family), `<span style="display:flex;gap:2px;width:${(d.laps.at(-1)?.lap || 0) / laps * 100}%">${runs.map(r => { const name = {SOFT: 'soft', MEDIUM: 'medium', HARD: 'hard', INTERMEDIATE: 'inter', WET: 'wet'}[r.compound], n = r.to - r.from + 1; return `<span title="${esc(r.compound || 'Unknown')}, laps ${r.from} to ${r.to}" style="flex:${n};height:16px;border-radius:5px;overflow:hidden;background:var(--${name || 'track'});color:${name ? '#0c0e12' : 'var(--muted)'};font-size:10.5px;font-weight:600;line-height:16px;padding-left:6px">${n > 2 ? n : ''}</span>`; }).join('')}</span>`];
   }), {row: 23});
 }
 export async function render(ctx) {
-  const {data, year, go, href, yearParam} = ctx, choice = await pickSession(ctx), {event, name} = choice, heading = title(event, flag), bar = sessionBar(choice, segmented);
+  const {data, year, go, href, yearParam} = ctx, choice = await pickSession(ctx, {latest: true}), {event, name} = choice, heading = title(event, flag), bar = sessionBar(choice, segmented);
   const raw = await data.session(year, event, name).catch(error => ({error})); if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
   const session = readSession({...raw, session: name}), {drivers} = session, race = /^(Race|Sprint)$/.test(name), quali = session.phases.length > 0, top = drivers.find(d => d.fastest?.time === session.record), ideal = drivers.filter(d => finite(d.ideal)).sort((a, b) => a.ideal - b.ideal)[0];
   const lost = drivers.filter(d => finite(d.ideal) && d.fastest).map(d => ({d, v: d.fastest.time - d.ideal})).sort((a, b) => a.v - b.v), trap = drivers.filter(d => finite(d.trap)).sort((a, b) => b.trap - a.trap)[0], link = (d, l) => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${l.lap}`});
