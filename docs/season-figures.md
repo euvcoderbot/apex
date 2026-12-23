@@ -44,7 +44,16 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 More teammates make a better reading: unseen pairings come out at .56 when a driver has one other teammate to go by, .68 with three and .79 with four or more.
 Left out: lifting before the brake (.23), throttle kept in fast corners (.44), peak deceleration (.38), grip used on the way in (.37), share of speed kept (.27), and the full-throttle
 share, which repeats full throttle. The driving line cannot be read: the feed's positions sit within 3 to 5 cm of one line for everyone. There is no steering or brake pressure in the feed.
-Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0); only the results are kept here.
+Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0); only the results are kept here. The Telemetry
+and Tracks pages read the same archive in the browser for laps of those seasons (`archivedLap` in `next/data.js`); nothing of it is copied.
 
-Ratings take the car out by using only gaps between teammates, all pairings since 2018 read together. On pairings not seen: qualifying .74 correlation, race
-pace .72, tyre care .51. Left out: places gained .05, consistency .13. 50 is the season's average driver; a tenth of a percent of a lap is 7 points.
+The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
+more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' fourteen traits, so the pattern counts and not how strong it is.
+
+Ratings take the car out by using only gaps between teammates, all pairings since 2010 read together: a driver is a career level plus each season's own difference.
+Qualifying is the gap in % over the parts where both set a time; race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
+lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). Tyre care starts in 2018. The seasons from
+2010 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, between two who raced before, qualifying went from .76 to .87 and race pace
+from .74 to .78. Going back to 2006 gave .84 and .74, to 1994 .72 and .66. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
+together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
+the average of those shown; a tenth of a percent of a lap is 7 points.

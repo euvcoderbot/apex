@@ -34,12 +34,19 @@ export function lapColours(teams, theme) {
 export const colourOf = i => `var(--lap${i + 1})`;
 /** The same colour for small words, strengthened towards the text colour. */
 export const wordOf = i => `color-mix(in oklab, ${colourOf(i)} 68%, var(--ink))`;
-let laps = []; const chosen = new Map();
+/** Two drivers: each in his team's colour. A teammate, or a team too close to the first one's, is white on black and black on white, or grey beside a team that is itself nearly that. */
+export function pairColours([a, b], theme) {
+  const first = onCard(a, theme), own = onCard(b, theme), ink = SPARE[theme][0]; return [first, apart(first, own) >= CLOSE ? own : apart(first, ink) >= .12 ? ink : theme === 'dark' ? '#7d828b' : '#a9adb4'];
+}
+let laps = [], two = null; const chosen = new Map();
 function apply() {
-  const root = document.documentElement, list = lapColours(laps.map(l => l.colour), root.dataset.theme === 'dark' ? 'dark' : 'light');
+  const root = document.documentElement, theme = root.dataset.theme === 'dark' ? 'dark' : 'light', list = lapColours(laps.map(l => l.colour), theme);
+  if (two) pairColours(two, theme).forEach((c, i) => { root.style.setProperty(`--pair${i + 1}`, c); root.style.setProperty(`--pair${i + 1}-ink`, contrast('#ffffff', c) >= 3 ? '#ffffff' : '#0b0d10'); });
   list.forEach((c, i) => root.style.setProperty(`--lap${i + 1}`, chosen.get(laps[i].key) || c));
 }
 /** laps: [{key, colour}] in the order they are drawn. */
 export function setLaps(list) { laps = list; apply(); }
 export function chooseColour(i, hex) { if (laps[i]) { chosen.set(laps[i].key, hex); apply(); } }
+/** The two drivers of a page inside .pair, where --a and --s are theirs. */
+export function setPair(a, b) { two = [a, b]; apply(); }
 if (typeof document !== 'undefined') new MutationObserver(apply).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});

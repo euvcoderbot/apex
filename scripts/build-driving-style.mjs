@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Every driver's season in two parts, worked out once and shipped with the site (assets/data/driving-style/<year>.json), like race pace.
 //
-// ratings: qualifying, race pace and tyre care with the car taken out. Teammates share a car, so only their gaps are used: every pairing since 2018 is
+// ratings: qualifying, race pace and tyre care with the car taken out. Teammates share a car, so only their gaps are used: every pairing since 2010 is
 //   read together, each driver-season being a career level plus that season's own difference (method in lib/driving-style.mjs). On pairings it had not
 //   seen it was right to .15% in qualifying (.74 correlation), .16% in race pace (.72) and .51 in tyre care. Places gained and lap-to-lap
 //   consistency were tried and left out: .05 and .13.
@@ -26,7 +26,7 @@ const found = (folder, key) => { for (const {dir, entries} of indexes(folder)) {
 const named = new Map(); for (const {entries} of ['local-captures', 'prerendered'].flatMap(indexes)) for (const key of Object.keys(entries)) if (key.startsWith('/api/session?')) { const q = new URLSearchParams(key.slice(13)), k = q.get('year') + ':' + q.get('round'); if (q.get('gp')) named.set(k, (named.get(k) || new Set()).add(q.get('gp'))); }
 const years = args.map(Number).filter(Boolean), cut = (v, d) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
 
-const seasons = new Map(); for (let y = 2018; y <= Math.max(...years); y++) { const s = found('season', `/api/season?year=${y}`); if (s) seasons.set(y, s); }
+const seasons = new Map(); for (let y = 2018; y <= new Date().getFullYear(); y++) { const s = found('season', `/api/season?year=${y}`); if (s) seasons.set(y, s); }
 const gaps = {quali: [], race: [], tyre: []}, clip = (v, m) => Math.max(-m, Math.min(m, v));
 for (const [year, s] of seasons) {
   const byCode = Object.fromEntries(Object.entries(s.drivers).map(([id, d]) => [d.code, id])), pairs = (list, limit, into, round) => { const t = new Map(); for (const x of list) t.set(x.team, [...(t.get(x.team) || []), x]); for (const v of t.values()) if (v.length === 2) into.push({year, round, a: v[0].id, b: v[1].id, gap: clip(v[1].v - v[0].v, limit)}); };
@@ -42,7 +42,8 @@ for (const [year, s] of seasons) {
     pairs([...sets.values()].map(k => ({...k, v: k.top / k.under * 10})), 1.5, gaps.tyre, Number(round));
   }
 }
-const rated = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, carFree(pairings(list))]));
+/** Teammates of 2010 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
+const before = attempt(path.join(own, 'driving-style', 'before.json')), rated = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, carFree([...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))])]));
 
 /** Everyone's best laps of a session: Map(driver → laps), and who drove for whom. */
 const best = laps => { const v = laps.filter(Boolean).sort((a, b) => a.time - b.time); return v.filter(l => l.time <= v[0].time * 1.015).slice(0, 6); }, SESSIONS = ['Qualifying', 'Sprint Qualifying', 'Sprint Shootout'];
@@ -83,4 +84,11 @@ for (const year of years) {
   const pairs = new Map(); if (had) KEYS.forEach((k, i) => { for (const p of had.pairs[k]) { const at = p.a + '|' + p.b, q = pairs.get(at) || [p.a, p.b, p.rounds, KEYS.map(() => null)]; q[2] = Math.max(q[2], p.rounds); q[3][i] = [cut(p.gap, digits(k)), cut(p.margin, digits(k))]; pairs.set(at, q); } });
   fs.mkdirSync(path.dirname(file(year)), {recursive: true}); fs.writeFileSync(file(year), JSON.stringify({year, traits: KEYS, rounds: had?.rounds || 0, drivers, pairs: [...pairs.values()]}) + '\n');
   console.log(`${year}: ${Object.keys(drivers).length} drivers, style of ${Object.values(drivers).filter(d => d.style).length} from ${had?.rounds || 0} rounds, ${(fs.statSync(file(year)).size / 1024).toFixed(0)} KB`);
+}
+// Every driver over all his seasons, for the page that shows them all: career.json. Rounds counts qualifyings read; teammates those behind his style.
+{
+  const people = {}, digits = k => (k === 'revs' ? 1 : 4); for (const [year, s] of seasons) { const had = seen.get(year); for (const [id, n] of had?.count || []) { const d = (people[id] ||= {seasons: [], rounds: 0, mates: new Set(), ratings: {}, style: KEYS.map(() => null)}); Object.assign(d, {code: s.drivers[id]?.code, name: s.drivers[id]?.name || [s.drivers[id]?.given_name, s.drivers[id]?.family_name].filter(Boolean).join(' '), number: s.drivers[id]?.number, team: s.drivers[id]?.team}); d.seasons.push(year); d.rounds += n; } for (const p of had?.pairs.corner || []) { people[p.a]?.mates.add(p.b); people[p.b]?.mates.add(p.a); } }
+  // 50 is the average of the drivers on the page, not of everyone behind the pairings.
+  for (const [k, r] of Object.entries(rated)) { const own = new Map(r.filter(x => people[x.driver]).map(x => [x.driver, x])), zero = [...own.values()].reduce((t, x) => t + x.career, 0) / own.size; for (const [id, x] of own) people[id].ratings[k] = [cut(x.career - zero, 4), cut(x.sure, 4)]; } for (const [i, k] of KEYS.entries()) for (const x of styled[k]) if (people[x.driver]) people[x.driver].style[i] = [cut(x.career, digits(k)), cut(x.sure, digits(k))];
+  for (const d of Object.values(people)) { d.mates = d.mates.size; if (!d.mates) d.style = null; } const at = path.join(own, 'driving-style', 'career.json'); fs.writeFileSync(at, JSON.stringify({traits: KEYS, first: Math.min(...seen.keys()), last: Math.max(...seen.keys()), drivers: people}) + '\n'); console.log(`career: ${Object.keys(people).length} drivers, ${(fs.statSync(at).size / 1024).toFixed(0)} KB`);
 }

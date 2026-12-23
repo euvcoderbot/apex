@@ -36,7 +36,7 @@ const validHex = hex => (/^#?[0-9a-f]{6}$/i.test(hex || '') ? '#' + String(hex).
 const pillMemo = new Map();
 /** A pill's fill and its text colour, at 4.5:1 or better: the fill is darkened a little where neither black nor white reaches it. */
 export function pillColours(hex) {
-  if (String(hex).startsWith('var(')) return [hex, 'var(--card)'];
+  if (String(hex).startsWith('var(')) return [hex, `var(${String(hex).slice(4, -1)}-ink, var(--card))`];
   hex = validHex(hex);
   if (!pillMemo.has(hex)) {
     let fill = hex;
@@ -114,6 +114,9 @@ export const card = (title, body, {right = '', cls = '', style = '', id = ''} = 
 /** items: [[value, label], …]. A change fires a bubbling 'choose' event with {name, value}. */
 export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" data-label="${esc(label)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
 export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${items.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('down', 14)}</label>`;
+/** The two drivers of a comparison: the first is a circle, the second a diamond, on every chart, in every heading and in the key. */
+export const mark = side => `<i class="mk ${side}" aria-hidden="true"></i>`;
+export const pairKey = (a, b) => `<span class="pair-key"><span>${mark('a')}${esc(a)}</span><span>${mark('b')}${esc(b)}</span></span>`;
 export const legend = items => `<div class="legend">${items.map(([name, colour]) => `<span><i style="background:${colour}"></i>${esc(name)}</span>`).join('')}</div>`;
 export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value || '<span class="mu">None</span>'}${note ? ` <small>${note.html ?? esc(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
 /** How dark a cell is: 0 (worst) to 9, by closeness to the column's best. */

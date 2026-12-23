@@ -75,7 +75,8 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - A lap's colour can be changed on its chip.
 - The first lap is the reference and says so. Any other lap can take its place with the swap button by its name.
 - A difference to the reference is `--green` when better and `--b-text` when worse, with its sign: `delta()` in `next/core.js` (`high: true` for speeds). Never in the driver's colour.
-- The site has two colours of its own: turquoise (`--a`) and apricot (`--s`). Head to head gives the first driver turquoise and the second apricot; quicker is turquoise, slower apricot. Links and the focus ring are turquoise.
+- The site has two colours of its own: turquoise (`--a`) and apricot (`--s`); quicker is turquoise, slower apricot. Links and the focus ring are turquoise. Never for drivers.
+- A page about two drivers has the class `pair-page` and calls `setPair(first, second)` (`next/lap-colours.js`): each is in his team's colour; a teammate, or a team with nearly the same colour, is white on dark and black on light. The first is a circle and the second a diamond, in charts (`shape: 'diamond'`), beside their names (`mark()`) and in the key of every card about them (`pairKey()`). Everyone else on those charts is grey.
 - Red (`--b`) is never decoration: DNFs, braking, time lost.
 - Any figure with a plus or a minus that means better or worse is green when better and red when worse, in cells (`signedColumn()`), in text (`delta()`) and in the bar beside it. Close to zero it has no colour. The sign always stays.
 - Table cells are never outlined. A race pace level with the quickest within its margin of error says so in its title, with the stops and tyres.

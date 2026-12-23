@@ -69,6 +69,7 @@ const RESULTS = /^\/api\/performance\?(.*&)?session=R(&|$)/;
 const published = async path => { const at = await locate(path); return at ? file(at + (RESULTS.test(path) && GZIP_NAME.test(at.split('/').at(-1)) ? '?lean=' + LEAN : '')) : null; };
 
 export class NotPublished extends Error {}
+const range = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i);
 const pending = new Map();
 export function api(path) {
   if (!pending.has(path)) {
@@ -111,6 +112,7 @@ export async function trackProfile(year, name, place) {
   return null;
 }
 /** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
+export const careers = () => file('driving-style/career.json').catch(() => null);
 export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
 /** 10 m in under 1.1 s would take 1.7 g from rest: the first reading came too long after the car moved. */
@@ -204,11 +206,24 @@ export async function availability(year, event) {
   return open;
 }
 
+/*
+ * Lap telemetry of 2018 to 2025 is not published with the site: the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0) has every
+ * lap of every session, taken from F1's own timing feed, and lets any page read it.
+ */
+const ARCHIVE = 'https://raw.githubusercontent.com/TracingInsights/', archived = year => year >= 2018 && year <= 2025, kept = new Map();
+async function fromArchive(year, ...at) {
+  const url = ARCHIVE + [year, 'main', ...at].map(encodeURIComponent).join('/'); if (!kept.has(url)) { const asked = fetch(url).then(async r => (r.ok ? JSON.parse((await r.text()).replace(/\bNaN\b/g, 'null')) : null)); asked.catch(() => kept.delete(url)); kept.set(url, asked); if (kept.size > 60) kept.delete(kept.keys().next().value); } return kept.get(url);
+}
+/** One archived lap as the site reads laps, or null. */
+async function archivedLap(year, name, sessionName, code, lap) {
+  const t = (await fromArchive(year, name, sessionName, code, lap + '_tel.json').catch(() => null))?.tel; if (!t?.time?.length) return null; let far = 0;
+  return t.time.map((v, i) => ({ElapsedSeconds: v, Distance: far = Math.max(far, t.distance[i] ?? far), Speed: t.speed[i], Throttle: t.throttle[i], Brake: t.brake[i] ? 100 : 0, RPM: t.rpm[i], nGear: t.gear[i], DRS: t.drs[i], X: t.x[i], Y: t.y[i]})).filter(p => Number.isFinite(p.ElapsedSeconds) && Number.isFinite(p.Speed));
+}
 /** The seasons with any lap telemetry published, as far as `year`'s own lists tell; null when this PC can work any of them out. */
 export async function drawnYears(year) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return null;
   const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year)));
-  return new Set(lists.flatMap(list => list?.years || Object.keys(list?.entries || {}).map(key => Number(key.slice(0, 4)))));
+  return new Set([...range(2018, 2025), ...lists.flatMap(list => list?.years || Object.keys(list?.entries || {}).map(key => Number(key.slice(0, 4))))]);
 }
 /** Asks for these drivers' lap telemetry now, while the session itself is still on its way. */
 export function expectTelemetry(year, event, sessionName, codes) {
@@ -217,7 +232,7 @@ export function expectTelemetry(year, event, sessionName, codes) {
 }
 /** The weekend's sessions whose laps can be drawn: published lap telemetry, or anything once this PC works it out. */
 export async function drawable(year, event) {
-  await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return availability(year, event);
+  await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN || archived(year)) return availability(year, event);
   const start = `${year}:${event.name}:`, open = new Set();
   for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder, year); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
   return open;
@@ -230,7 +245,8 @@ export async function lapOfTime({year, name, sessionName, code, time}) {
     if (!at || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
     const pack = await file(`${folder}/${at}`).catch(() => null), found = Object.entries(pack?.laps || {}).find(([, l]) => Math.abs((l.samples?.at(-1)?.ElapsedSeconds ?? 0) - time) < .02); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
   }
-  return null;
+  if (!archived(year)) return null;
+  const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples};
 }
 /** One lap's raw samples: {samples, corners, source}. */
 export async function telemetry({year, event, sessionName, data, driver, lap}) {
@@ -253,6 +269,7 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
     if (lap.time > 0 && Math.abs(found.samples.at(-1).ElapsedSeconds - lap.time) > .005) continue;
     return structuredClone(found);
   }
+  if (archived(year)) { const samples = await archivedLap(year, event.name, sessionName, driver.code, lap.lap); if (samples && !(lap.time > 0 && Math.abs(samples.at(-1).ElapsedSeconds - lap.time) > .005)) return {source: 'TracingInsights', corners: data.corners, samples}; }
   await window.apexComputeReady;
   const origin = window.APEX_COMPUTE_ORIGIN;
   if (!origin) throw new NotPublished('No telemetry published for this lap');
