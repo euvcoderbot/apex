@@ -159,27 +159,5 @@ if(!args.includes('--backend-only')) for(const name of [...(args.includes('--pra
 if(event.session_dates?.Sprint)try{await get('/api/performance/sprint?'+new URLSearchParams({year,gp,session:'S',round}));}catch(e){reportIncomplete('Sprint classification: '+e.message);}
 }catch(error){console.warn(JSON.stringify({gp,skipped:error.message}));if(targets.length===1)throw error;}
 }
-if(args.includes('--export-seed')){
-  const filename=path.join(root,'lib/verified-cache-seed.json'),old=JSON.parse(await readFile(filename,'utf8'));
-  // Do not replace an older published seed with a partial set built under a
-  // different methodology. Its historical results need a separate rebuild.
-  if(Object.keys(old.entries||{}).length && (old.sourceRevision!==SOURCE_REVISION || old.backendRevision!==BACKEND_REVISION || old.raceRevision!==RACE_REVISION))
-    throw new Error('Existing seed revisions differ; no seed was replaced. Rebuild and validate its historical results before publication.');
-  const entries={};
-  for(const [key,value] of Object.entries(old.entries||{}))if(value.expires>Date.now()&&((key.startsWith('source:')&&old.sourceRevision===SOURCE_REVISION)||(key.startsWith('data:')&&old.backendRevision===BACKEND_REVISION)||(key.startsWith('race:')&&old.raceRevision===RACE_REVISION)))entries[key]=value;
-  const prefixes={source:SOURCE_REVISION,data:BACKEND_REVISION,race:RACE_REVISION};
-  const directory=path.join(root,'.apex-cache/dashboard-local-v2');
-  for(const file of await readdir(directory)){
-    if(!file.endsWith('.json'))continue;
-    const v=JSON.parse(await readFile(path.join(directory,file),'utf8')),m=/^(source|data|race):([^:]+):(.*)$/.exec(v.key||'');
-    if(!m||m[2]!==prefixes[m[1]]||v.expires<=Date.now())continue;
-    // Ship compact results only. Raw full race streams and native lap arrays stay local.
-    if(m[1]==='source'&&!m[3].startsWith('/api/session?')&&!m[3].startsWith('/api/events?'))continue;
-    if(m[1]==='data'&&m[3].startsWith('/api/performance/race-laps?'))continue;
-    entries[m[1]+':'+m[3]]={data:v.data,expires:v.expires};
-  }
-  await writeFile(filename,JSON.stringify({sourceRevision:SOURCE_REVISION,backendRevision:BACKEND_REVISION,raceRevision:RACE_REVISION,entries}));
-  console.log(JSON.stringify({exportedEntries:Object.keys(entries).length,note:'Publish a normal Site release to share these compact cached results.'}));
-}
 console.log(JSON.stringify({done:incomplete.length===0,partial:incomplete.length>0,events:targets.length,year,seconds:Math.round((Date.now()-start)/1000),method:batch.methodology_version,cars:Object.keys(batch.speed_domain?.cars||{}).length}));
 if(args.includes('--require-complete')&&incomplete.length){console.error(JSON.stringify({complete:false,incomplete}));process.exitCode=2;}

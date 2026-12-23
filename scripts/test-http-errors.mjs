@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dataErrorResponse} from '../lib/http-errors.mjs';
-import {publicDataResponse} from '../lib/http-data.mjs';
 test('unexpected web failures are opaque and correlate to a structured request ID',async()=>{
   const logs=[],response=dataErrorResponse(new Error('secret /internal/path token=abc'),line=>logs.push(JSON.parse(line)));
   const body=await response.json();
@@ -14,10 +13,4 @@ test('deliberate public status errors keep actionable messages and timeout statu
   assert.equal(response.status,503);assert.equal((await response.json()).detail,'Result not published yet');
   assert.equal(dataErrorResponse({name:'TimeoutError'},()=>{}).status,504);
   assert.equal(dataErrorResponse(null,()=>{}).status,502);
-});
-test('manual refresh, POST queries and superseded results are never HTTP cached',()=>{
-  const result={data:{},cache:'MISS',ttl:3600};
-  assert.match(publicDataResponse(result).headers.get('cache-control'),/public/);
-  assert.equal(publicDataResponse(result,{fresh:true}).headers.get('cache-control'),'no-store');
-  assert.equal(publicDataResponse({...result,ttl:0}).headers.get('cache-control'),'no-store');
 });

@@ -10,6 +10,6 @@ const bugs = {
 };
 
 export default [
-  {ignores: ['node_modules/**', 'public/**', 'dist/**', '.next/**', '.vinext/**', '.wrangler/**', '.venv*/**', 'build/**', 'scripts/fixtures/**', '.apex-cache/**', '.fastf1-cache/**']},
+  {ignores: ['node_modules/**', 'public/**', 'dist/**', '.next/**', '.vinext/**', '.wrangler/**', '.venv*/**', 'build/**', '.apex-cache/**', '.fastf1-cache/**']},
   {files: ['**/*.{js,mjs}'], languageOptions: {ecmaVersion: 'latest', sourceType: 'module', globals: {...globals.browser, ...globals.node}}, rules: bugs},
 ];

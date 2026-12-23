@@ -1,5 +1,7 @@
 # Speed-domain car metrics — 20 October 2026
 
+> The scripts and captured laps this page names that are no longer in the repository are kept in its history, at commit `70ea1e6`.
+
 > Corner timing below is historical. The current common-distance speed estimator,
 > its Sepang HAD/VER audit and limitations are documented in
 > [the 21 October audit](corner-trace-audit-20261021.md). Earlier benchmark numbers

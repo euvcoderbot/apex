@@ -188,7 +188,7 @@ test('Live finds the PC by itself, shows a session that is on, and asks only for
   await open(page, 'live'); await expect.poll(() => started[0]?.mode).toBe('live');
   await page.evaluate(() => window.feeds.at(-1).onmessage({data: JSON.stringify({state: {drivers: [{number: '1', code: 'NOR', name: 'NOR', position: 1}], session: {path: 'x', name: 'Race', type: 'Race'}, weather: {air: 21, track: 30, humidity: 50, wind_speed: 1, wind_direction: 90}, track_status: {code: '1', label: 'Track clear'}}, source: {kind: 'live', running: true, connected: true, authenticated: false}})}));
   await expect(page.locator('#tower')).toContainText('NOR'); await expect(page.getByRole('button', {name: 'Sign in to F1 TV'})).toBeVisible(); expect((await page.locator('.a-line').boundingBox()).height).toBeLessThan(50);
-  expect((await page.locator('.a-map').boundingBox()).y).toBe((await page.locator('.a-tower').boundingBox()).y); await expect(page.getByRole('button', {name: /^(Connect|Disconnect)$/})).toHaveCount(0);
+  await expect.poll(async () => (await page.locator('.a-map').boundingBox()).y - (await page.locator('.a-tower').boundingBox()).y).toBe(0); await expect(page.getByRole('button', {name: /^(Connect|Disconnect)$/})).toHaveCount(0);
 });
 test('Live without its recorder offers to start it, and goes on when it answers', async ({page}) => {
   let up = false; await page.route('**/api/local-status', r => (up ? r.fulfill({json: {mode: 'local'}}) : r.abort())); await page.route('**/api/local-tab', r => r.fulfill({json: {}})); await page.route('**/api/live/status*', r => r.fulfill({json: {source: null, auth: {}, replays: [], replay_archive: 'ready'}}));

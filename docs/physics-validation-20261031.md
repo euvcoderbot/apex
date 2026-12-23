@@ -1,5 +1,7 @@
 # Physics and telemetry validation, 31 October 2026
 
+> The scripts and captured laps this page names that are no longer in the repository are kept in its history, at commit `70ea1e6`.
+
 Follows `phase6-correctness-audit.md`, which left the physics models, the batch outputs, `alignment.js` and the network code of
 `session_loader.py` unchecked. This covers them. Method and data are reproducible: `scripts/validate-speed-domain.py` (captured
 qualifying laps in `data/val`, 22 sessions, 2025 and 2026) then `scripts/validate-speed-domain-partial.py`.

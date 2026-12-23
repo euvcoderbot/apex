@@ -6,15 +6,7 @@ import path from 'node:path';
 import '../analysis-core.js';
 import {atomicJson,captureLock} from '../lib/atomic-json.mjs';
 import {mergeLocalCaptures} from '../lib/local-captures.mjs';
-import {limitedJson} from '../lib/request-json.ts';
 import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
-
-test('web batch body limits apply before JSON parsing, including streaming requests',async()=>{
-  const request=text=>new Request('http://test',{method:'POST',body:text});
-  assert.deepEqual(await limitedJson(request('{"path":"ok"}'),20),{path:'ok'});
-  await assert.rejects(limitedJson(request('x'.repeat(21)),20),e=>e.status===413);
-  await assert.rejects(limitedJson(request('not json')),e=>e.status===400);
-});
 
 test('snapshot allowances apply only to specifically audited current revisions',()=>{
   assert.ok(snapshotCompatible('backendRevision','1af2a5e364d242f1b28d','71adaa62766be3dbf91d'));

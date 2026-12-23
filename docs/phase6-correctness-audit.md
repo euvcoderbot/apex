@@ -1,5 +1,7 @@
 # Phase 6: correctness and numerical audit
 
+> The scripts and captured laps this page names that are no longer in the repository are kept in its history, at commit `70ea1e6`.
+
 Scope: whether the numerical core and the loading state behave correctly on bad input and across the whole 2026 season, without
 changing any physics. Method, what was found, what was fixed, and what was not looked at.
 

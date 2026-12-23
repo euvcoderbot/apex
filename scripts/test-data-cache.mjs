@@ -11,7 +11,6 @@ test('a disabled non-JSON backend preserves HTTP 402 without leaking a parser ex
   await assert.rejects(sourceResponseData(new Response('Payment required\nDEPLOYMENT_DISABLED',{status:402})),
     error=>error.status===402&&/disabled by its hosting provider/.test(error.message)&&!/Unexpected token/.test(error.message));
 });
-import verifiedSeed from '../lib/verified-cache-seed.json' with {type:'json'};
 
 test('native race batches run one at a time and a rate limit starts a shared cooldown',async()=>{
   let active=0,maxActive=0,calls=0;
@@ -145,46 +144,6 @@ test('durable-hit memory stays bounded and recently accessed entries remain cach
   assert.equal(reads,129);
   await cache.peek('0');assert.equal(reads,129,'recently accessed hit is retained');
   await cache.peek('1');assert.equal(reads,130,'oldest hit was evicted');
-});
-
-test('trusted bootstrap serves eleven measured teams without upstream requests and persists original expiry',async()=>{
-  const store=new Map(),clock=Math.min(...Object.values(verifiedSeed.entries).map(e=>e.expires))-1000;
-  // A matching-version fixture tests the bootstrap contract independently of
-  // whether this checkout has intentionally invalidated its production seed.
-  const bootstrap={...verifiedSeed,sourceRevision:SOURCE_VERSION.slice(7),backendRevision:DATA_VERSION.slice(5),raceRevision:RACE_VERSION.slice(5)};
-  let calls=0;const options={seeded:true,bootstrap,read:async k=>store.get(k),write:async(k,v)=>store.set(k,v),now:()=>clock,
-    fetcher:async()=>{calls++;throw new Error('Upstream unavailable');}};
-  const cache=createDataCache(options);
-  const query={year:2026,gp:'Singapore Grand Prix',round:17};
-  const session='/api/session?'+new URLSearchParams({...query,session:'R'}),performance='/api/performance?'+new URLSearchParams({year:2026,gp:query.gp,session:'R'});
-  assert.equal((await cache.get(session)).cache,'HIT');
-  assert.equal((await cache.get(performance)).data.teams.length,11);
-  const observations=[];
-  const snapshots=Object.entries(verifiedSeed.entries).filter(([k])=>k.startsWith('race:')&&k.includes('lap=')&&k.endsWith('subject=team'));
-  for(const [key,entry] of snapshots){
-    const q=Object.fromEntries(new URLSearchParams(key.slice(5)));q.year=+q.year;q.round=+q.round;q.lap=+q.lap;
-    const result=await loadRaceSnapshot(cache,q);assert.equal(result.cache,'HIT');observations.push(...result.data.observations);
-    assert.equal(store.get(RACE_VERSION+':'+key.slice(5)).expires,entry.expires);
-  }
-  const fit=connectedRaceCornerScores(observations);
-  assert.equal(fit.scores.size,11);assert.equal(calls,0);
-  const batch=await loadCachedRaceSnapshots(cache,query);
-  assert.equal(batch.data.snapshots.length,snapshots.length);
-  assert.equal(connectedRaceCornerScores(batch.data.snapshots.flatMap(h=>h.snapshot.observations)).scores.size,11);assert.equal(calls,0);
-  assert.equal((await createDataCache(options).get(performance)).cache,'HIT');
-  await assert.rejects(cache.get(performance,{fresh:true}),/Upstream unavailable/);
-});
-
-test('bootstrap is opt-in, revision-specific and cannot outlive captured data',async()=>{
-  const options={read:async()=>null,write:async()=>{},now:()=>Math.max(...Object.values(verifiedSeed.entries).map(e=>e.expires))+1};
-  for(const seeded of [false,true]){
-    const cache=createDataCache({...options,seeded});let calculations=0;
-    const result=await cache.result(RACE_VERSION+':'+Object.keys(verifiedSeed.entries).find(k=>k.startsWith('race:')).slice(5),async()=>{calculations++;return {expired:true};});
-    assert.equal(result.cache,'MISS');assert.equal(calculations,1);
-  }
-  const cache=createDataCache({...options,seeded:true,now:()=>0});
-  const result=await cache.result('race:wrong:'+Object.keys(verifiedSeed.entries).find(k=>k.startsWith('race:')).slice(5),async()=>({recomputed:true}));
-  assert.equal(result.cache,'MISS');assert.ok(result.data.recomputed);
 });
 
 test('shared data cache survives new instances, coalesces cold work and isolates refresh/version keys',async()=>{

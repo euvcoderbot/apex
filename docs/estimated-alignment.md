@@ -1,5 +1,7 @@
 # Optional estimated distance alignment
 
+> The scripts and captured laps this page names that are no longer in the repository are kept in its history, at commit `70ea1e6`.
+
 The **Correct alignment (estimated)** checkbox starts off on each page load.
 OFF retains the existing GPS-position projection (or its established distance
 fallback), unchanged. This is the original processed comparison, not a claim

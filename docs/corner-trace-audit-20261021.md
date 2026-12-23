@@ -1,5 +1,7 @@
 # Cornering audit — 21 October 2026
 
+> The scripts and captured laps this page names that are no longer in the repository are kept in its history, at commit `70ea1e6`.
+
 This supersedes the corner-timing score in `speed-domain-methodology-20261020.md`.
 The older straight-line/braking validation is unchanged; its teammate-agreement
 benchmarks must not be attributed to this revised corner estimator.
