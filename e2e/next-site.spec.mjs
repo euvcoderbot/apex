@@ -266,7 +266,9 @@ test('a start counts from the moment the field launches, and signed figures are 
   await expect(card.locator('h2')).toContainText('end of lap 2'); await expect(card.locator('th', {hasText: 'After lap 3'})).toBeVisible();
   // Bearman left the pit lane long after the field in Madrid: no launch time, and the cell says so.
   await expect(page.locator('.starts tbody tr', {hasText: 'Bearman'}).locator('.none.said', {hasText: '+19s'})).toHaveAttribute('title', /after the field/);
-  await open(page, 'cars?year=2026'); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
+  // Austria is whole, and cars that began in the pit lane say so.
+  expect(await page.locator('.starts tbody tr td:nth-child(9) .q').count()).toBeGreaterThan(21); await expect(page.locator('.starts tbody tr', {hasText: 'Piastri'}).locator('.none.said', {hasText: 'PIT'})).toHaveCount(1);
+  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali, last 5'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
 });
 
 test('no point of a lap time chart sits on its frame', async ({page}) => {

@@ -6,6 +6,7 @@ The start is the moment the field leaves together. When cars drive off one by on
 of laps 1 and 2, and such a race's figures here stand alone ("whole"). A car that leaves more than 3 s after the field, from the pit lane or
 after a stall, is listed under "late" and has no figures. A car already moving at the first sample has no launch to measure, and a
 speed that stays frozen on throttle ends the run.
+Where the packs have no launch, scripts/data/start-packets-YEAR.json has the timing feed's own packets, and names the cars in the pit lane ("pit").
 --check prints the difference from start-execution.json for cars in both, and writes nothing.
 """
 import gzip
@@ -70,10 +71,21 @@ def launch(rows, first):
         # Held on the brake until the lights: the first moving packet can still carry it.
         run.append((row[0], row[1], bool(run) and row[2]))
     marks = measure(run, last) if moved - last <= .6 else {}
-    if len(run) > 1 and run[1][1] > run[0][1] and (not marks or marks.get('10', {}).get('seconds', 9) < TOO_QUICK):
-        # Too long a silence to take its middle, or one that gives an impossible launch: run the first speeds back to zero, never before the last reading at rest.
-        rest = max(last, moved - run[0][1] * (run[1][0] - moved) / (run[1][1] - run[0][1]))
-        marks = measure([(rest + .002, .01, False), *run], rest)
+    quick = lambda m: not m or m.get('10', {}).get('seconds', 9) < TOO_QUICK
+    # The feed repeats a reading when it has no new one. A reading that only repeats the last says nothing, so it goes when the figures do not hold up.
+    fresh = [r for i, r in enumerate(rows[first:first + 40]) if i == 0 or r[1] != rows[first + i - 1][1]]
+    if quick(marks) and len(fresh) > 1 and fresh[1][1] > fresh[0][1]:
+        # Too long a silence to take its middle, or one that gives an impossible launch: run the first speeds back to zero, not before the last
+        # reading at rest, or the one before it when that last one can only be a repeat and the speeds point there.
+        back = moved - fresh[0][1] * (fresh[1][0] - moved) / (fresh[1][1] - fresh[0][1])
+        for floor in (last, rows[max(0, first - 2)][0]):
+            if floor < last and back < floor - .15:
+                break
+            rest = max(floor, back)
+            marks = measure([(rest + .002, .01, False), *[(r[0], r[1], bool(i) and r[2]) for i, r in enumerate(fresh)]], rest)
+            if not quick(marks):
+                return marks
+        return {}
     return marks
 
 
@@ -103,6 +115,11 @@ def main():
         y, event, session, driver = key.split(':')
         if int(y) == year and session == 'Race' and (packs / name).exists():
             fields.setdefault(names.get(event, event), {})[driver] = opening(json.loads(gzip.decompress((packs / name).read_bytes()))['laps'])
+    extra = ROOT / f'scripts/data/start-packets-{year}.json'
+    packets = json.loads(extra.read_text(encoding='utf-8'))['races'] if extra.exists() else {}
+    for event, more in packets.items():
+        for driver, speeds in more.get('cars', {}).items():
+            fields.setdefault(event, {})[driver] = [(t / 1000, speed, False, 1) for t, speed in zip(more['t'], speeds)]
     for event, cars in sorted(fields.items()):
         green = together(cars)
         if green is None:
@@ -126,7 +143,8 @@ def main():
                 if m in own.get('marks', {}) and not whole and own['marks'].get('10', {}).get('seconds', 9) >= TOO_QUICK:
                     errors[m].append(marks[m]['seconds'] - own['marks'][m]['seconds'])
             rows.append(dict(driver=driver, grid=grid, marks=marks))
-        found[event] = dict(standing=sorted(rows, key=lambda r: r['grid']), **(dict(late=late) if late else {}), **(dict(whole=True, lap=round(median(laps))) if whole else {}))
+        pit = packets.get(event, {}).get('pit')
+        found[event] = dict(standing=sorted(rows, key=lambda r: r['grid']), **(dict(late=late) if late else {}), **(dict(pit=pit) if pit else {}), **(dict(whole=True, lap=round(median(laps))) if whole else {}))
     print('Against the native records:', {m: f'{len(v)} cars, median {median(v):+.3f} s, largest {max(map(abs, v)):.3f} s' for m, v in errors.items() if v})
     for event, made in sorted(found.items()):
         print(event, len(made['standing']), 'of', len(fields[event]), {m: sum(m in r['marks'] for r in made['standing']) for m in MARKS}, {k: v for k, v in made.items() if k != 'standing'})
