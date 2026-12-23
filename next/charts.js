@@ -139,16 +139,15 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
     return {svg, w, h: height, stops, columns: true, names: series.map(s => s.name), paths: series.map(s => { const p = s.values.map((v, i) => (within(v) ? [X(i), Y(v)] : null)); return join ? p.filter(Boolean) : p; })};
   };
 }
-/** Columns. values: numbers or null; colour: one or a function (value, index). One or two values far beyond all others are cut short, with a break in the
- *  column and their figure as always, so they do not flatten the rest. */
+/** Columns. values: numbers or null; colour: one or a function (value, index). The scale is always true: a far outlier is never cut. */
 export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value'} = {}) {
   return w => {
-    const known = values.filter(finite), sizes = known.map(Math.abs).sort((a, b) => b - a), far = sizes.length > 7 ? [0, 1].findLast(k => sizes[k] > sizes[k + 1] * 2.2) : undefined, limit = far === undefined ? Infinity : sizes[far + 1] * 1.3, cap = v => Math.max(-limit, Math.min(limit, v)), max = Math.max(0, ...known.map(cap)), min = Math.min(0, ...known.map(cap)), left = 6, bottom = height - 20, top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
-    const Y = v => top + (max - cap(v)) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil((Math.max(...labels.map(l => String(l).length)) * 6 + 4) / step));
+    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, bottom = height - 20, top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
+    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil((Math.max(...labels.map(l => String(l).length)) * 6 + 4) / step));
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {
       const x = left + i * step + step * .16, wide = step * .68;
-      if (finite(v)) { svg += `<g class="series" data-series="${i}">` + rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (Math.abs(v) > limit) { const y = Y(v) + (v > 0 ? 16 : -16); svg += `<path d="M${n1(x - 2)},${n1(y + 3)}L${n1(x + wide + 2)},${n1(y - 3)}" stroke="var(--card)" stroke-width="4"/>`; } if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); svg += '</g>'; }
+      if (finite(v)) { svg += `<g class="series" data-series="${i}">` + rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); svg += '</g>'; }
       if (i % every === 0) svg += text(x + wide / 2, height - 4, labels[i], {anchor: 'middle', ...(every === 1 && step < 27 ? {size: 9} : {})});
     });
     return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), pick: i, band: [left + i * step, 0, step, height - 16], html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};

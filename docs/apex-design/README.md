@@ -79,7 +79,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - Red (`--b`) is never decoration: DNFs, braking, time lost.
 - Any figure with a plus or a minus that means better or worse is green when better and red when worse, in cells (`signedColumn()`), in text (`delta()`) and in the bar beside it. Close to zero it has no colour. The sign always stays.
 - A race pace cell level with the quickest within its margin of error is outlined (`.q.tie`); its title says so, with the stops and tyres.
-- In a column chart, one or two values more than twice all others are cut short with a break across the column (`columns()`); the figure on them stays true.
+- Never cut or break a chart's scale to fit an outlier. Bars stay in true proportion, however much one stands out.
 - A line chart without a set range leaves 6% of air above and below, so no point sits on its frame (`lines()` in `next/charts.js`).
 - One cursor drives everything: the line, the dots, the readout and the point on the track map. Arrow keys move it too.
 
