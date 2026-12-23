@@ -53,7 +53,7 @@
 - Zoom is one control: minus, the stretch shown (press it for the whole lap), plus. Dragging across the chart, pressing a corner number or a heading in the corner table also zooms.
 - Sector boxes are purple, green or yellow, never neutral, unless there is no time.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
-- The gap panel draws the reference lap as a line at zero, in its own colour.
+- The gap panel draws the reference lap as a line at zero, in its own colour. Each lap's gap at the right edge of the view stands beside the panel, never on a line; a narrow chart leaves it to the lap cards.
 - A dashed line marks a stretch where the car sent no data.
 
 ## The compared laps
@@ -86,6 +86,6 @@ to driver, its time or gap under the name. Qualifying has no such chart. Stints,
 
 - Nothing to connect. The service on this PC starts by itself on session days and records every session; the page finds it. The only thing ever asked is the F1 TV sign-in.
 - A session that is on opens by itself. A replay never stops its recording: "Watch live" returns to it with every lap.
-- Track status, lap, closest battle, pit loss and weather are one 40 px line. From 1700 px timing, telemetry, map and race control share the first screen.
+- Track status, lap, closest battle, pit loss and weather are one 40 px line. From 1700 px timing with race control under it and telemetry share the first screen, and the three maps stand side by side under them.
 - The session list is the calendar: every session of the season, those that cannot be played shown but not pressable. A replay that fails says why above the list.
 - A replay opens at the session's start. "Go to" holds the start, the laps and the flags.
