@@ -363,6 +363,11 @@ test('the next season can be opened before it starts: Home, Calendar, line-ups, 
   for (const path of ['season', 'cars', 'telemetry', 'laps']) { expect(await open(page, path + '?year=2027'), path).toEqual([]); await expect(page.locator('.wait-links a')).toHaveCount(2); }
   expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible(); expect(await open(page, 'season/calendar')).toEqual([]); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(23);
 });
+test('who drives like whom: one match each, and what is the same and different in words', async ({page}) => {
+  await open(page, 'drivers/style?year=2026&a=hamilton&b=norris'); const card = page.locator('#relatives'), rows = card.locator('> div').first().locator('tbody tr'); await expect(rows).toHaveCount(8); await expect(card).toContainText('Unlike Hamilton');
+  const match = async () => (await rows.locator('.match b').allTextContents()).map(Number), whole = await match(); expect(whole.slice(0, 6)).toEqual(whole.slice(0, 6).toSorted((x, y) => y - x)); expect(whole[6]).toBeLessThan(whole[5]);
+  await page.getByRole('button', {name: 'Into corners', exact: true}).click(); await expect.poll(match).not.toEqual(whole);
+});
 test('careers go back to 1991 and add up to the known totals', async ({page}) => {
   await open(page, 'season/history?a=michael_schumacher&b=hamilton'); const heads = page.locator('.card > header'); await expect(heads.first()).toContainText('7 titles, 91 wins, 155 podiums, 68 poles, 77 fastest laps'); await expect(heads.nth(1)).toContainText('7 titles'); await expect(page.locator('#main table').first().getByText('DSQ')).toHaveCount(1);
 });

@@ -85,6 +85,9 @@ lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
 the average of those shown; a tenth of a percent of a lap is 7 points.
+"Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
+the other side of it from the driver named in the heading, in words about the driver of the row.
+
 ## Seasons before 2018
 
 Season, By season goes back to 1991. `scripts/build-seasons-before.mjs` makes `assets/data/seasons-before.json` once, from F1DB (CC BY 4.0,
