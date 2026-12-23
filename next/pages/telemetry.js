@@ -148,13 +148,15 @@ export async function render(ctx) {
   // Opened without an address of its own: back to the session last looked at, with no laps chosen.
   if (!params.round && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session}, {replace: true}); return {title: 'Telemetry', html: ''}; }
   const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackProfile(year, event.name, event.location).catch(() => null);
+  if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')).map(x => x.split('.')[0]));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
   if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
   const session = readSession({...raw, session: name}), own = event.testing ? '' : sessionKey(year, event.round, name);
   // Laps may come from other sessions at this circuit: each is opened once and kept.
   const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1]));
   const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; }), profile = await profileP;
-  const more = event.testing ? null : {key: own, groups: sameCircuit(data, year, event), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
+  // The other sessions are looked up when the chooser first asks for them.
+  let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
   remember({year, round: event.round, session: name, laps: params.laps || ''});
   const open = laps => go({round: event.round, session: name, laps: laps.map(key).join(',')});
   // Nothing chosen yet: the chooser itself is the page, over the session's classification.

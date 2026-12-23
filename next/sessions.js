@@ -35,7 +35,7 @@ export function readKey(key) { const [year, round, code] = String(key).split('-'
 export const whereFrom = (year, name, home) => (year === home.year ? '' : year + ' ') + (BRIEF[name] || name);
 /** Every session at this circuit whose laps can be drawn, this weekend first and then year by year: [[heading, [[key, name], …]], …]. */
 export async function sameCircuit(data, year, event) {
-  if (event.testing) return []; const here = plain(place(event)), years = range(year - 2018 + 1).map(i => year - i);
+  if (event.testing) return []; const here = plain(place(event)), drawn = await data.drawnYears(year), years = range(year - 2018 + 1).map(i => year - i).filter(y => !drawn || drawn.has(y));
   const found = await Promise.all(years.map(async y => { const e = y === year ? event : (await data.events(y).catch(() => [])).find(x => plain(place(x)) === here); if (!e) return null; const [open, traced] = await Promise.all([data.availability(y, e), data.drawable(y, e)]); return [y === year ? 'This weekend' : String(y), ordered(e).filter(n => CODE[n] && open.has(n) && traced.has(n)).map(n => [sessionKey(y, e.round, n), n])]; }));
   return found.filter(g => g?.[1].length);
 }

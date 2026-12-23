@@ -201,6 +201,17 @@ export async function availability(year, event) {
   return open;
 }
 
+/** The seasons with any lap telemetry published, as far as `year`'s own lists tell; null when this PC can work any of them out. */
+export async function drawnYears(year) {
+  await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return null;
+  const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year)));
+  return new Set(lists.flatMap(list => list?.years || Object.keys(list?.entries || {}).map(key => Number(key.slice(0, 4)))));
+}
+/** Asks for these drivers' lap telemetry now, while the session itself is still on its way. */
+export function expectTelemetry(year, event, sessionName, codes) {
+  if (event.testing || TEST.test(sessionName)) return;
+  void index('local-telemetry', year).then(list => { for (const code of new Set(codes)) { const id = [year, event.name, sessionName, code].join(':'), name = list?.entries?.[id]; if (name && compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) file('local-telemetry/' + name).catch(() => null); } });
+}
 /** The weekend's sessions whose laps can be drawn: published lap telemetry, or anything once this PC works it out. */
 export async function drawable(year, event) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return availability(year, event);
