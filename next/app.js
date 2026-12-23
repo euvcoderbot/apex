@@ -223,7 +223,7 @@ new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
 function sortRows(th) {
   const body = th.closest('table').tBodies[0], i = [...th.parentElement.children].indexOf(th), up = th.getAttribute('aria-sort') !== 'ascending';
-  const read = row => { const t = (row.cells[i]?.innerText || '').trim().replace('−', '-'), clock = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t); return !t || t === '–' ? null : clock ? Number(clock[1] || 0) * 60 + Number(clock[2]) : /^[+-]?\d/.test(t) ? parseFloat(t) : t.toLowerCase(); };
+  const read = row => { const own = row.cells[i]?.querySelector('[data-v]')?.dataset.v; if (own !== undefined) return Number(own); const t = (row.cells[i]?.innerText || '').trim().replace('−', '-'), clock = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t); return !t || t === '–' ? null : clock ? Number(clock[1] || 0) * 60 + Number(clock[2]) : /^[+-]?\d/.test(t) ? parseFloat(t) : t.toLowerCase(); };
   const rows = [...body.rows].map(row => [read(row), row]), compare = (a, b) => (typeof a === typeof b ? (typeof a === 'number' ? a - b : a.localeCompare(b)) : typeof a === 'number' ? -1 : 1);
   rows.sort(([a], [b]) => (a === null || b === null ? (a === null) - (b === null) : compare(a, b) * (up ? 1 : -1))); body.append(...rows.map(x => x[1]));
   for (const other of th.parentElement.children) other.removeAttribute('aria-sort'); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');

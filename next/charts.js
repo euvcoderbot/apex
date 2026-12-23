@@ -164,12 +164,12 @@ export function columns(values, labels, {height = 200, colour, format = v => fix
  * Points with names. Every point is always drawn at its exact place, on top of everything; its name tag sits beside it, never
  * over any point, and a hairline joins them when the tag had to move further off.
  */
-export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%', most} = {}) {
+export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%', most, least = 0, formatX = format, formatY = format, sayX = formatX, sayY = formatY} = {}) {
   return w => {
     points = points.filter(p => finite(p.x) && finite(p.y)).map((p, i) => ({...p, series: i})); if (!points.length) return {svg: '', w, h: height};
     const left = 54, right = 14, top = 10, bottom = height - 42, mx = most ?? (Math.max(...points.map(p => p.x)) * 1.12 || 1), my = most ?? (Math.max(...points.map(p => p.y)) * 1.12 || 1);
-    const X = v => left + 8 + v / mx * (w - left - right - 8), Y = v => bottom - 8 - v / my * (bottom - top - 8);
-    let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
+    const X = v => left + 8 + (v - least) / (mx - least) * (w - left - right - 8), Y = v => bottom - 8 - (v - least) / (my - least) * (bottom - top - 8);
+    let svg = ticksOf(least, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, formatY(v), {anchor: 'end'})).join('') + ticksOf(least, mx, 5).map(v => text(X(v), height - 22, formatX(v), {anchor: 'middle'})).join('');
     // Each axis is named along itself: upright on the left, centred underneath.
     svg += text((left + w - right) / 2, height - 6, xLabel, {anchor: 'middle', size: 12}) + `<g transform="translate(12,${n1((top + bottom) / 2)}) rotate(-90)">${text(0, 0, yLabel, {anchor: 'middle', size: 12})}</g>`;
     const spots = points.map(p => ({...p, px: X(p.x), py: Y(p.y)})), placed = [];
@@ -193,7 +193,7 @@ export function scatter(points, {height = 250, xLabel, yLabel, format = v => fix
       tags += `<g class="series tag" data-series="${s.series}">` + rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>';
     }
     const dots = spots.map(s => `<circle class="series" data-series="${s.series}" cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
-    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), format(s.x) + unit], [yLabel.replace(/, .*/, ''), format(s.y) + unit]])}))};
+    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), sayX(s.x) + unit], [yLabel.replace(/, .*/, ''), sayY(s.y) + unit]])}))};
   };
 }
 

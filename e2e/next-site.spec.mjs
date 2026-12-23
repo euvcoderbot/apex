@@ -334,7 +334,7 @@ test('the driving style page opens on every driver, and one of them against his 
 });
 test('two traits place every driver, a trait runs through the seasons, and corners split into slow and fast', async ({page}) => {
   await open(page, 'drivers/style?year=2026'); const axis = () => page.locator('#plane svg text').allTextContents(); await expect(page.locator('#plane svg g.tag')).toHaveCount(await page.locator('.style-card').count());
-  await page.locator('[data-pick="across"]').selectOption('brake'); expect((await axis()).join(' ')).toContain('Braking point, early to late');
+  await page.locator('[data-pick="across"]').selectOption('brake'); expect((await axis()).join(' ')).toMatch(/Early 50 0 50 Late Braking point/);
   await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('#seasons svg g.tag')).toHaveCount(2); const line = () => page.locator('#seasons svg .series path').first().getAttribute('d'), had = await line();
   await page.locator('[data-pick="followed"]').selectOption('quali'); expect(await line()).not.toBe(had); await expect(page.locator('.card', {hasText: 'Slow and fast corners'}).locator('tbody tr')).toHaveCount(12);
 });
@@ -343,6 +343,11 @@ test('the style cards can go by distinctiveness, a table row shows its trait ove
   await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('.stats.apart > div')).toHaveCount(6); await page.locator('[data-trait="coast"]').click(); await expect(page.locator('[data-pick="followed"]')).toHaveValue('coast'); await expect(page.locator('[data-trait="coast"]')).toHaveClass(/on/);
   await open(page, 'drivers?driver=hamilton'); await expect(page.locator('.style-parts section')).toHaveCount(4);
 });
+test('a style trait says its side, a pace rating is a plain number, and a column sorts from one side to the other', async ({page}) => {
+  await open(page, 'drivers/style?year=2026'); const heads = await page.locator('.t.styles thead th').allTextContents(), at = heads.findIndex(h => /Entry/.test(h)) + 1, column = n => page.locator(`.t.styles tbody tr td:nth-child(${n})`).allInnerTexts();
+  await page.locator(`.t.styles thead th:nth-child(${at}) button`).click(); const sides = (await column(at)).map(t => /Entry|Exit/.exec(t)?.[0]).filter(Boolean); expect(sides[0]).toBe('Entry'); expect(sides.at(-1)).toBe('Exit'); expect(sides.lastIndexOf('Entry')).toBeLessThan(sides.indexOf('Exit'));
+  const quali = heads.findIndex(h => /Quali/.test(h)) + 1; expect((await column(quali)).every(t => /^\d+$/.test(t.trim()) || t.trim() === '–')).toBe(true);
+});
 test('before March the site opens on the season that has been run', async ({page}) => {
   await page.clock.setFixedTime(new Date('2027-01-10T12:00:00Z')); await open(page, 'season'); await expect(page.locator('[data-pick="year"]')).toHaveValue('2026'); await expect(page.locator('#main tbody tr').first()).toContainText('Antonelli');
   await page.clock.setFixedTime(new Date('2027-03-20T12:00:00Z')); await open(page, 'season'); await expect(page.locator('[data-pick="year"]')).toHaveValue('2027');
@@ -350,7 +355,7 @@ test('before March the site opens on the season that has been run', async ({page
 test('every dot on the style charts names its driver, wherever it stands on the row', async ({page}) => {
   await open(page, 'drivers/style?year=2026&a=max_verstappen'); for (const id of ['rating', 'cornering']) {
     const chart = page.locator('#' + id); await chart.scrollIntoViewIfNeeded(); await page.waitForTimeout(900); const dots = await chart.evaluate(e => [...e.querySelectorAll('svg circle')].filter(c => !c.closest('.reader')).map(c => { const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })); expect(dots.length).toBeGreaterThan(50);
-    const silent = []; for (const [x, y] of dots) { await page.mouse.move(5, 5); await page.mouse.move(x, y); if (!await chart.locator('.tip').isVisible() || !/Score/.test(await chart.locator('.tip').innerText())) silent.push([x, y]); } expect(silent, id).toEqual([]); expect(await chart.locator('.reader circle').first().getAttribute('fill')).toMatch(/^var/);
+    const silent = []; for (const [x, y] of dots) { await page.mouse.move(5, 5); await page.mouse.move(x, y); if (!await chart.locator('.tip').isVisible() || !/Rating|From average/.test(await chart.locator('.tip').innerText())) silent.push([x, y]); } expect(silent, id).toEqual([]); expect(await chart.locator('.reader circle').first().getAttribute('fill')).toMatch(/^var/);
   }
 });
 test('two drivers are a circle and a diamond, in their team colour and white between teammates', async ({page}) => {
