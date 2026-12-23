@@ -133,7 +133,7 @@ const COLUMNS = {
   qualifying: ['Quali', num(2)], race: ['Race pace', num(2)], change: ['Quali change', {signed: 2, even: .05}], slow: ['Slow corners', num(2)], medium: ['Medium corners', num(2)], fast: ['Fast corners', num(2)], exit: ['Corner exit', num(2)], straights: ['Straights', num(2)], braking: ['Braking, m in 100', {signed: 1, even: .8}],
   tyre: ['Tyre deg, s/lap', num(3)], pitMedian: ['Pit stop, s', num(2)], reliability: ['Reliability, %', num(0), 1], points: ['Points', num(0), 1], racePoints: ['Race pts', num(0), 1], sprintPoints: ['Sprint pts', num(0), 1], perStart: ['Pts per start', num(1), 1],
 };
-function measures(rows, keys, {titles = {}, row = 31, first = 108, name = who, label = 'Team', after = [], cls = '', waiting = [], rank = null} = {}) {
+function measures(rows, keys, {titles = {}, row = 31, first = 120, name = who, label = 'Team', after = [], cls = '', waiting = [], rank = null} = {}) {
   const kept = keys.filter(k => waiting.includes(k) || rows.some(r => finite(r[k]))), made = kept.map(k => rank ? heatColumn(rank(k), v => v, String) : COLUMNS[k][1].signed ? signedColumn(rows, r => r[k], COLUMNS[k][1].signed, {even: COLUMNS[k][1].even}) : heatColumn(rows, r => r[k], COLUMNS[k][1], {high: Boolean(COLUMNS[k][2])}));
   return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: COLUMNS[k][0], title: titles[k], w: 53, cls: 'c'})), ...after.map(a => ({label: a[0], w: a[2] || 52, cls: a[2] ? 'l mu' : 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls});
 }

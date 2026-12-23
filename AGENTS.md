@@ -29,6 +29,7 @@ Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `
 
 ## Work on it
 
+- A copy to look at on a PC without deploying: `npm run build`, then `node scripts/pack-preview.mjs <folder>`; `Open Apex.cmd` in it starts `serve-preview.mjs` (shared data folder first, then the live site).
 - `npm ci`, `npm run -s sync:apex`, then `node scripts/serve-static.mjs 54140` and open `http://127.0.0.1:54140/apex/`.
 - Checks for a change to the site: `npx eslint .` and `npx playwright test next-site`. For Live: `python scripts/test-live-timing.py`.
   Do not run the full suite or CI for each change.

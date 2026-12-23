@@ -48,17 +48,22 @@ pairings). Unseen: the gap of a pairing against what the drivers' other teammate
 | Early throttle | first throttle, from his slowest point | .72 | .68 | .77 | -.14 | kept |
 | Early full throttle | full throttle, from the corner's slowest point | .81 | .86 | .86 | -.47 | was from his own slowest point: .80, .73, .73 |
 | Part throttle | share of the lap on 5 to 95% | .87 | .71 | .70 | -.18 | kept |
-| Busy throttle | all opening of the throttle over a lap added up | .74 | .75 | .77 | -.01 | new |
+| Throttle under braking | time with 2% throttle or more left on while the brake is on | .92 | .69 | .71 | -.01 | new |
 | High-rev upshifts | revs at an upshift on full throttle | .88 | .42 | .48 | .17 | kept, the weakest: steady with one team, less so between teams |
 
 Dropped: brake release (-.84 with trail braking and .85 with coasting, which is all their halves allow: one habit three times over) and quick throttle build (.91 with full throttle).
 Early full throttle goes with pace (-.47 between teammates): the quicker car is flat sooner, so read it beside the qualifying rating.
 
+How much the throttle moves over a lap (the length of its trace) was shown for an evening as "busy throttle" (.74, .75) and taken out: it falls when a driver never closes the pedal, so Leclerc,
+who leaves some on in a third of his braking corners (2% is usual; shut 7.4 s a lap against about 14), read as calm. Movement beyond one lift and one opening a corner is free of that but weak
+(.67, .56, and .23 between halves of 2026).
+
+Tyre care was taken off the site: random halves of a season agree on the gap between teammates at .16 (qualifying .77, race pace .81), however races are weighted (.05 to .16), and unseen pairings at .32.
+
 Tried and not used: braking point from 1.5 to 3 g (.50 to .64 unseen, .52 between halves) and from a set speed (.43 to .59); braking force over the whole stop, as F1's own rating had it
 (.82, .75, but -.89 with trail braking: it calls everyone who trails the brake soft), its peak (.57) and over the first .3 to .8 s (.18 to .63); trail braking as the speed still lost while
 turning (.09 to .40); share of the stop spent trailing (.41); speed at a downshift (.71); entry against exit over 100 m (.66, but weaker in 2026); first throttle from the corner's
-slowest point (.72, steadier between halves at .86, but on the right side for 69% of pairings against 87%); braking and throttle together (.69, but .44 away from the change of pedals, so mostly the
-gap in the samples); lowest gear (.13); lift before the brake (.02).
+slowest point (.72, steadier between halves at .86, but on the right side for 69% of pairings against 87%); lowest gear (.13); lift before the brake (.02).
 
 Outside check, against what Mark Hughes, Track Titan and F1's own analysts have written: Norris later on the brakes than Piastri and rounder in the corner, Hamilton harder and later on the brakes
 than Leclerc, all come out so. Trail braking does not: they put Leclerc over Hamilton and Norris over Piastri. The feed gives the brake as on or off, so a light trail and a heavy one read the same.
@@ -80,8 +85,8 @@ says; that is not better (only early full throttle follows pace, -.47). Only the
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
 more than .7 of a standard deviation from the middle. Most alike is the cosine between two drivers' thirteen traits after the traits' own covariance over the field (`likenessOf`), so
 the pattern counts and not how strong it is, and traits that go together count as one habit. Measured by fitting every driver twice, on seasons that do not overlap (34 splits, 27 drivers): his
-own other half comes first 58% of the time and in the first three 83%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
-(braking, downshifts, coasting, entry/exit speed, maintenance throttle) alone gives 45%, out of it (entry/exit speed, shape, throttle, revs) 43%, so the page shows two halves. 99 is the same, 50 unrelated.
+own other half comes first 65% of the time and in the first three 86%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
+(braking, downshifts, coasting, entry/exit speed, maintenance throttle, throttle under braking) alone gives 53%, out of it (entry/exit speed, shape, throttle, revs) 48%, so the page shows two halves. 99 is the same, 50 unrelated.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
@@ -94,7 +99,7 @@ they shared (`partsGap`; halves .764, unseen pairings .680; the mean .76 and .68
 (`sprint.json`). The last shared gaps of 2026 were checked against RacingNews365's season table: Verstappen and Hadjar .109 s (ours .110), Norris and Piastri .147 (.147), Alonso
 and Stroll .426 (.426), and Verstappen and Hadjar in sprints .383 (.383);
 race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
-lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). Tyre care starts in 2018. The seasons from
+lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). The seasons from
 2007 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, qualifying went from .66 to .69, and from .76 to .84 between two who raced
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver

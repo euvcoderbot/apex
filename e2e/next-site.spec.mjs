@@ -330,17 +330,17 @@ test('the driving style page opens on every driver, and one of them against his 
   const season = await page.locator('.style-card').count(); await page.locator('[data-seg="crowd"] button').nth(1).click(); expect(await page.locator('.style-card').count()).toBeGreaterThan(season + 10); await page.locator('[data-seg="crowd"] button').first().click();
   await page.locator('.style-card', {hasText: 'Norris'}).click(); await expect(page.locator('.style-head h2').first()).toHaveText('Norris'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Piastri'); await expect(page.locator('#braking svg').first()).toBeVisible();
   await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('#everyone td .q b').first()).toBeVisible();
-  await open(page, 'drivers/style?year=2021&a=hamilton'); await expect(page.locator('#cornering svg').first()).toBeVisible(); await expect(page.locator('#everyone thead th')).toHaveCount(18); await page.locator('[data-seg="history"] button').nth(1).click(); await expect(page.locator('#history tbody tr').first()).toBeVisible();
+  await open(page, 'drivers/style?year=2021&a=hamilton'); await expect(page.locator('#cornering svg').first()).toBeVisible(); await expect(page.locator('#everyone thead th')).toHaveCount(17); await page.locator('[data-seg="history"] button').nth(1).click(); await expect(page.locator('#history tbody tr').first()).toBeVisible();
 });
 test('two traits place every driver, a trait runs through the seasons, and corners split into slow and fast', async ({page}) => {
   await open(page, 'drivers/style?year=2026'); const axis = () => page.locator('#plane svg text').allTextContents(); await expect(page.locator('#plane svg g.tag')).toHaveCount(await page.locator('.style-card').count());
   await page.locator('[data-pick="across"]').selectOption('brake'); expect((await axis()).join(' ')).toContain('Late braking');
   await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('#seasons svg g.tag')).toHaveCount(2); const line = () => page.locator('#seasons svg .series path').first().getAttribute('d'), had = await line();
-  await page.locator('[data-pick="followed"]').selectOption('quali'); expect(await line()).not.toBe(had); await expect(page.locator('.card', {hasText: 'Slow and fast corners'}).locator('tbody tr')).toHaveCount(10);
+  await page.locator('[data-pick="followed"]').selectOption('quali'); expect(await line()).not.toBe(had); await expect(page.locator('.card', {hasText: 'Slow and fast corners'}).locator('tbody tr')).toHaveCount(11);
 });
 test('the style cards can go by distinctiveness, a table row shows its trait over the seasons, and a profile has its style', async ({page}) => {
   await open(page, 'drivers/style?year=2026'); const names = () => page.locator('.style-card h2').allTextContents(), had = await names(); await page.locator('[data-pick="order"]').selectOption('distinct'); const now = await names(); expect(now).not.toEqual(had); expect([...now].sort()).toEqual([...had].sort());
-  await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('.stats.apart > div')).toHaveCount(6); await page.locator('[data-trait="coast"]').click(); await expect(page.locator('[data-pick="followed"]')).toHaveValue('coast'); await expect(page.locator('[data-trait="coast"]')).toHaveClass(/on/);
+  await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('.stats.apart > div')).toHaveCount(6); await page.locator('tr[data-trait="coast"]').click(); await expect(page.locator('[data-pick="followed"]')).toHaveValue('coast'); await expect(page.locator('tr[data-trait="coast"]')).toHaveClass(/on/); await page.locator('#throttle g[data-trait="part"]').click({position: {x: 20, y: 12}}); await expect(page.locator('[data-pick="followed"]')).toHaveValue('part');
   await open(page, 'drivers?driver=hamilton'); await expect(page.locator('.style-parts section')).toHaveCount(4);
 });
 test('every style score is out of 99, and a card gives the number for the side its words name', async ({page}) => {

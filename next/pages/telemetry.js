@@ -99,6 +99,16 @@ export function cornerActions(ready, grid, z) {
     return {brake: start < 0 ? null : -metres(start), entry: start < 0 ? null : s.speed[start], low: s.speed[low], at: metres(low), gear: Math.round(s.gear[low]) || null, press: metres(press), full: metres(full), time: finite(time) ? time : null};
   });
 }
+/** What each lap does with the pedals, from its own readings: shares of the lap, and the seconds with the throttle shut and with both pedals down. */
+export function pedalFigures(samples) {
+  const t = {all: 0, full: 0, part: 0, brake: 0, coast: 0, shut: 0, both: 0};
+  for (let i = 1; i < samples.length; i++) { const p = samples[i], dt = p.ElapsedSeconds - samples[i - 1].ElapsedSeconds, th = p.Throttle, down = p.Brake > 0 && p.Brake <= 100 && !(th >= 30); if (!(dt > 0 && dt < 2) || !finite(th) || th > 100) continue; t.all += dt; if (down) t.brake += dt; else if (th >= 95) t.full += dt; else if (th > 5) t.part += dt; else t.coast += dt; if (th < 2) t.shut += dt; if (down && th >= 2) t.both += dt; }
+  return t.all > 20 ? {full: t.full / t.all * 100, part: t.part / t.all * 100, brake: t.brake / t.all * 100, coast: t.coast / t.all * 100, shut: t.shut, both: t.both} : null;
+}
+function pedalTable(ready) {
+  const cols = [['full', 'Full throttle<br>%', 1], ['part', 'Part throttle<br>%', 1], ['brake', 'Braking<br>%', 1], ['coast', 'Coasting<br>%', 1], ['shut', 'Throttle shut<br>s', 1, 'Throttle under 2%'], ['both', 'Both pedals<br>s', 1, 'On the brake with 2% throttle or more']], rows = ready.map(s => pedalFigures(s.samples || []));
+  if (!rows.some(Boolean)) return ''; return table([{label: 'Lap', w: 78, cls: 'l'}, ...cols.map(([, label, , title]) => ({label, w: 74, cls: 'c', title}))], rows.map((q, i) => [`<b style="color:${wordOf(i)}">${esc(ready[i].label || ready[i].code)}</b>`, ...cols.map(([k, , digits]) => { const v = rows.map(x => x?.[k]).filter(finite), top = Math.max(...v); return q ? cell(fixed(q[k], digits), v.length > 1 && fixed(q[k], digits) === fixed(top, digits) && fixed(top, digits) !== fixed(Math.min(...v), digits) ? 'h4' : '') : ''; })]), {row: 30, cls: 'wrap', sort: false});
+}
 function cornerDetail(ready, grid, z) {
   const rows = cornerActions(ready, grid, z), ref = rows[0], side = v => (!finite(v) ? '' : v ? signed(v, 0) : '0'), most = (key, high) => { const v = rows.map(q => q[key]).filter(finite); return v.length > 1 && Math.min(...v) !== Math.max(...v) ? (high ? Math.max : Math.min)(...v) : null; }, top = {brake: most('brake', false), low: most('low', true), press: most('press', false), full: most('full', false)};
   const mark = (key, v, shown) => (!finite(v) ? '' : cell(shown, v === top[key] ? 'g' : ''));
@@ -215,6 +225,7 @@ export async function render(ctx) {
     ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code}${m.x.where ? ' ' + m.x.where : ''} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
     ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : n > 2 ? `<div class="note">${segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b))}<span class="mu">against ${esc(a.label)}</span></div>` : '', cls: 'corner-speeds'}) : ''}
     ${turn ? card('Corner by corner', `<div id="turn">${cornerDetail(ready, grid, turn)}</div>`, {right: turnPicker()}) : ''}
+    ${n ? (html => (html ? card('Pedals over the lap', html, {cls: 'pedal-lap'}) : ''))(pedalTable(ready)) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
     ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
   return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, bar, right: chips, html, mount(root) {
