@@ -255,7 +255,7 @@ test('the title race lists every driver while it is open, and how it was won onc
   await open(page, 'season?after=10'); await expect(page.getByText('Title race')).toBeVisible(); await expect(page.locator('.contention li')).toHaveCount(await page.locator('.matrix tbody tr').count());
 });
 test('no text in a table is cut off', async ({page}) => {
-  for (const width of [2300, 1440]) for (const path of ['season', 'season/results', 'season/history', 'season?year=2027', 'cars', 'cars/pace', 'drivers/all', 'tracks?round=18']) {
+  for (const width of [2300, 1440]) for (const path of ['season', 'season/results', 'season/history', 'season/calendar?year=2027', '?year=2027', 'cars', 'cars/pace', 'drivers/all', 'tracks?round=18']) {
     await page.setViewportSize({width, height: 1000}); await open(page, path);
     expect(await page.locator('main .t td, main .t th').evaluateAll(l => l.filter(c => c.clientWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.trim())), `${path} at ${width}`).toEqual([]);
   }
@@ -357,12 +357,17 @@ test('a phone shows one part of the corner at a time', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844}); await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('#braking')).toBeVisible(); await expect(page.locator('#rating')).toBeHidden();
   await page.locator('[data-seg="part"] button', {hasText: 'Pace'}).click(); await expect(page.locator('#rating svg').first()).toBeVisible(); await expect(page.locator('#braking')).toBeHidden();
 });
-test('the next season can be opened before it starts: calendar, line-ups, and every page answers', async ({page}) => {
-  for (const path of ['season?year=2027', '?year=2027', 'drivers?year=2027', 'cars?year=2027', 'telemetry?year=2027']) { expect(await open(page, path), path).toEqual([]); await expect(page.getByText('2027 calendar')).toBeVisible(); await expect(page.locator('.seat')).toHaveCount(22); }
-  expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible();
+test('the next season can be opened before it starts: Home, Calendar, line-ups, and every other page says when', async ({page}) => {
+  expect(await open(page, '?year=2027')).toEqual([]); await expect(page.locator('.seat')).toHaveCount(22); await expect(page.locator('.weekend li')).toHaveCount(5);
+  expect(await open(page, 'season/calendar?year=2027')).toEqual([]); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(24); expect(await open(page, 'drivers?year=2027')).toEqual([]); await expect(page.locator('.seat')).toHaveCount(22);
+  for (const path of ['season', 'cars', 'telemetry', 'laps']) { expect(await open(page, path + '?year=2027'), path).toEqual([]); await expect(page.locator('.wait-links a')).toHaveCount(2); }
+  expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible(); expect(await open(page, 'season/calendar')).toEqual([]); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(23);
+});
+test('careers go back to 1991 and add up to the known totals', async ({page}) => {
+  await open(page, 'season/history?a=michael_schumacher&b=hamilton'); const heads = page.locator('.card > header'); await expect(heads.first()).toContainText('7 titles, 91 wins, 155 podiums, 68 poles, 77 fastest laps'); await expect(heads.nth(1)).toContainText('7 titles'); await expect(page.locator('#main table').first().getByText('DSQ')).toHaveCount(1);
 });
 test('a season is set beside the others, for a driver and a team', async ({page}) => {
-  await open(page, 'season/history?a=hamilton&b=leclerc'); await expect(page.locator('#main table')).toHaveCount(2); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(9); await expect(page.locator('#course svg g.tag')).toHaveCount(2);
+  await open(page, 'season/history?a=hamilton&b=leclerc'); await expect(page.locator('#main table')).toHaveCount(2); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(20); await expect(page.locator('#course svg g.tag')).toHaveCount(2);
   await page.locator('[data-seg="kind"] button').nth(1).click(); await expect(page.locator('#main table')).toHaveCount(1); await expect(page.locator('#main table td', {hasText: 'Toro Rosso'})).toHaveCount(0);
 });
 test('a corner pressed on the lap chart is the one looked at closely', async ({page}) => {

@@ -16,6 +16,7 @@ already published stops being used until it is made again.
 | `assets/data/race-pace/<year>.json` | Race pace worked out once per race by `scripts/build-race-pace.mjs`; ships with the site. Make it again after a race is published, or after changing `next/race-pace.js`. A race it lacks is worked out in the browser |
 | `assets/data/cars-season/<year>.json.gz`, `<year>-team.json.gz`, `<year>-driver.json.gz` | A season's results, pit stops and speeds for the Cars pages in three requests, made by `scripts/build-cars-season.mjs`; ships with the site. Make it again after a race is published. A round it lacks, or has from an older publication, is asked for one file at a time. It leaves out fields no page reads (listed in the script): a page that needs one, take it off that list |
 | `assets/data/preseason/<year>.json` | The next season's calendar, line-ups and tests, made by `scripts/build-preseason.py`. Used until that season's own file is published; `CALENDAR_TO` in `next/core.js` names the last one |
+| `assets/data/seasons-before.json` | Every driver's and team's season from 1991 to 2017, for Season, By season; made once by `scripts/build-seasons-before.mjs` from F1DB (CC BY 4.0) |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
 | `next/live/` | Live's parts: `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html` |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |

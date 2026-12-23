@@ -67,7 +67,7 @@ The page of every driver (`career.json`) uses the career level alone: every seas
 more than .7 of a standard deviation from the middle. Most alike is the cosine between two drivers' fourteen traits after the traits' own covariance over the field (`likenessOf`), so
 the pattern counts and not how strong it is, and traits that go together count as one habit. Measured by fitting every driver twice, on seasons that do not overlap (34 splits, 27 drivers): his
 own other half comes first 61% of the time and in the first three 83%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
-(braking, downshifts, coasting) alone gives 38%, out of it (shape, speeds, throttle, revs) 38%; three parts gave 32, 18 and 22%, so the page shows two halves. 99 is the same, 50 unrelated.
+(braking, downshifts, coasting, entry/exit speed) alone gives 43%, out of it (entry/exit speed, shape, throttle, revs) 38%; three parts gave 32, 18 and 22%, so the page shows two halves. 99 is the same, 50 unrelated.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
@@ -85,3 +85,11 @@ lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
 the average of those shown; a tenth of a percent of a lap is 7 points.
+## Seasons before 2018
+
+Season, By season goes back to 1991. `scripts/build-seasons-before.mjs` makes `assets/data/seasons-before.json` once, from F1DB (CC BY 4.0,
+credited on the page). A pole is first place on the grid, or the qualifying winner's where the pole car did not start. Checked against the
+known totals of Schumacher, Hamilton, Alonso, Vettel, Räikkönen and Häkkinen: wins, podiums, poles and fastest laps.
+
+The quali and race ratings start in 2018. Tried on earlier seasons, they picked the faster of two teammates they had not seen together 60% of
+the time in qualifying and 63% in races (2007 to 2017), against 80% and 83% from 2018, so the older ones are left blank.

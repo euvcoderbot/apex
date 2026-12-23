@@ -6,7 +6,7 @@ import {sprintQualifying} from '../form.js';
 import {press} from './telemetry.js';
 
 let what = 'points', list = 'race', by = 'round', subject = 'drivers', course = 'points';
-export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
+export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'calendar' ? (await import('./preseason.js')).calendar(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
 
 function matrix(s, kind, to) {
   const rows = s.table;
