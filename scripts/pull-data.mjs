@@ -56,6 +56,13 @@ for (const folder of DATA_FOLDERS) {
   for (const key of keys) if (broken.has(name(wanted.entries[key]))) { delete wanted.entries[key]; told.updated--; }
   if (told.updated) await atomicJson(path.join(dir, 'index.json'), mergeIndex(wanted, local));
 }
+// Race pace is made from the laps files. One made from a file since replaced is ignored by the pages, so say which rounds to make again.
+const stale = [], laps = parse(await readFile(path.join(root, 'assets/data/local-captures/index.json')).catch(() => Buffer.from('')))?.entries || {};
+for (const [key, entry] of Object.entries(laps)) {
+  if (!key.startsWith('/api/session?')) continue; const q = new URLSearchParams(key.slice(13)); if (q.get('session') !== 'Race' || !ofYear(key)) continue;
+  const pace = path.join(root, 'assets/data/race-pace', q.get('year') + '.json'); if (!existsSync(pace)) continue;
+  if (parse(await readFile(pace))?.rounds?.[q.get('round')]?.file !== (typeof entry === 'string' ? entry : entry.file)) stale.push(`${q.get('year')} R${q.get('round')}`);
+}
 const calendar = path.join(root, 'assets/data/season/index.json');
-console.log(JSON.stringify({site, folder: path.join(root, 'assets/data'), dryRun, year: year || 'all', ...report, season: existsSync(calendar) ? parse(await readFile(calendar))?.entries?.[`/api/season?year=${year || new Date().getFullYear()}`]?.saved_at : null}, null, 1));
+console.log(JSON.stringify({site, folder: path.join(root, 'assets/data'), dryRun, year: year || 'all', ...report, racePaceToRemake: stale, season: existsSync(calendar) ? parse(await readFile(calendar))?.entries?.[`/api/season?year=${year || new Date().getFullYear()}`]?.saved_at : null}, null, 1));
 if (Object.values(report).some(r => r.failed)) process.exitCode = 1;

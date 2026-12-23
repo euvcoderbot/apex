@@ -151,6 +151,12 @@ def main():
     if '--check' in sys.argv:
         return
     for event, made in found.items():
+        # A car on file whose pack is not in this folder keeps its figures, so a run over a few packs never empties a race.
+        before = next((r for r in out['races'] if (r['year'], r['event'], r['session']) == (year, event, 'Race')), None)
+        if before:
+            made['standing'] = sorted(made['standing'] + [x for x in before['standing'] if x['driver'] not in fields[event]], key=lambda r: r['grid'])
+            made['late'] = made.get('late', []) + [x for x in before.get('late', []) if x['driver'] not in fields[event]]
+            made = {**{k: before[k] for k in ('pit', 'whole', 'lap') if k in before}, **{k: v for k, v in made.items() if v}}
         out['races'] = [r for r in out['races'] if (r['year'], r['event'], r['session']) != (year, event, 'Race')]
         out['races'].append(dict(year=year, event=event, session='Race', **made))
     target.write_text(json.dumps(out, allow_nan=False, separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')

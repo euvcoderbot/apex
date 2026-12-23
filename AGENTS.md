@@ -50,6 +50,7 @@ Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `
 - What is published lives on the Site. `npm run data:pull` in that checkout brings back everything the folder lacks; it only reads and adds.
   Run it before preparing or publishing data, after publishing, and after a checkout or reset of that folder.
 - `scripts/publish-data.mjs` refuses to publish from a folder that is behind the Site. Never work around that; pull first.
+- `racePaceToRemake` in its report lists races whose laps were published again: run `node scripts/build-race-pace.mjs <year>` for them and commit the file.
 - The season, calendar and track files there are also in git. After a pull, leave them changed; the redesign branch commits them.
 
 ## Words
