@@ -2,7 +2,7 @@
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
-const pages = ['', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
+const pages = ['', 'season/history', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18'];
 const open = async (page, path) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -250,12 +250,12 @@ test('sessions are listed in the order they run, and pace opens on the table of 
   await open(page, 'cars/pace'); await expect(page.locator('[data-seg=kind] button')).toHaveText(['Qualifying', 'Race', 'Race time']); await expect(page.locator('[data-seg=kind] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('#pace table')).toBeVisible();
   await page.locator('[data-seg=paceview] button', {hasText: 'Chart'}).click(); await expect(page.locator('#pace svg').first()).toBeVisible(); await open(page, 'season/results'); await expect(page.locator('[data-seg=list] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('[data-seg=list] button').last()).toHaveText('Race');
 });
-test('the title race lists every driver and where it ended', async ({page}) => {
-  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); const lines = page.locator('.contention li'), drivers = await page.locator('.matrix tbody tr').count(); await expect(lines).toHaveCount(drivers);
-  expect(await page.locator('.contention li', {hasText: /^\w+Out, /}).count()).toBeGreaterThan(0);
+test('the title race lists every driver while it is open, and how it was won once it is settled', async ({page}) => {
+  await open(page, 'season'); await expect(page.getByText('How the title was won')).toBeVisible(); await expect(page.locator('.settled .contention li')).toHaveCount(7); await expect(page.locator('.settled dd').first()).toContainText('Mexico City');
+  await open(page, 'season?after=10'); await expect(page.getByText('Title race')).toBeVisible(); await expect(page.locator('.contention li')).toHaveCount(await page.locator('.matrix tbody tr').count());
 });
 test('no text in a table is cut off', async ({page}) => {
-  for (const width of [2300, 1440]) for (const path of ['season', 'season/results', 'cars', 'cars/pace', 'drivers/all', 'tracks?round=18']) {
+  for (const width of [2300, 1440]) for (const path of ['season', 'season/results', 'season/history', 'season?year=2027', 'cars', 'cars/pace', 'drivers/all', 'tracks?round=18']) {
     await page.setViewportSize({width, height: 1000}); await open(page, path);
     expect(await page.locator('main .t td, main .t th').evaluateAll(l => l.filter(c => c.clientWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.trim())), `${path} at ${width}`).toEqual([]);
   }
@@ -326,7 +326,7 @@ test('a switch stays under the pointer, and a table keeps its place sideways', a
 });
 
 test('the driving style page opens on every driver, and one of them against his teammate', async ({page}) => {
-  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card').nth(18)).toBeVisible(); await expect(page.locator('.style-card').first().locator('.style-like .pill')).toHaveCount(3); expect(await page.locator('.style-card').evaluateAll(v => v.every(c => c.querySelectorAll('li').length >= 4))).toBe(true);
+  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card').nth(18)).toBeVisible(); await expect(page.locator('.style-card').first().locator('.style-like .pill')).toHaveCount(5); expect(await page.locator('.style-card').evaluateAll(v => v.every(c => c.querySelectorAll('li').length >= 4))).toBe(true);
   const season = await page.locator('.style-card').count(); await page.locator('[data-seg="crowd"] button').nth(1).click(); expect(await page.locator('.style-card').count()).toBeGreaterThan(season + 10); await page.locator('[data-seg="crowd"] button').first().click();
   await page.locator('.style-card', {hasText: 'Norris'}).click(); await expect(page.locator('.style-head h2').first()).toHaveText('Norris'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Piastri'); await expect(page.locator('#braking svg').first()).toBeVisible();
   await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('#everyone td .q b').first()).toBeVisible();
@@ -357,6 +357,22 @@ test('a phone shows one part of the corner at a time', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844}); await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('#braking')).toBeVisible(); await expect(page.locator('#rating')).toBeHidden();
   await page.locator('[data-seg="part"] button', {hasText: 'Pace'}).click(); await expect(page.locator('#rating svg').first()).toBeVisible(); await expect(page.locator('#braking')).toBeHidden();
 });
+test('the next season can be opened before it starts: calendar, line-ups, and every page answers', async ({page}) => {
+  for (const path of ['season?year=2027', '?year=2027', 'drivers?year=2027', 'cars?year=2027', 'telemetry?year=2027']) { expect(await open(page, path), path).toEqual([]); await expect(page.getByText('2027 calendar')).toBeVisible(); await expect(page.locator('.seat')).toHaveCount(22); }
+  expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible();
+});
+test('a season is set beside the others, for a driver and a team', async ({page}) => {
+  await open(page, 'season/history?a=hamilton&b=leclerc'); await expect(page.locator('#main table')).toHaveCount(2); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(9); await expect(page.locator('#course svg g.tag')).toHaveCount(2);
+  await page.locator('[data-seg="kind"] button').nth(1).click(); await expect(page.locator('#main table')).toHaveCount(1); await expect(page.locator('#main table td', {hasText: 'Toro Rosso'})).toHaveCount(0);
+});
+test('a corner pressed on the lap chart is the one looked at closely', async ({page}) => {
+  await open(page, 'telemetry?round=18&laps=ANT,LEC'); await expect(page.locator('#turn tbody tr')).toHaveCount(2); await page.locator('#traces [data-corner]').first().click(); await expect(page.locator('[data-pick="turn"]')).toHaveValue('0'); expect(Number(await page.locator('#turn tbody tr').first().locator('td').nth(3).innerText())).toBeLessThan(120);
+});
+test('a phone sees the latest round and the total of a table, and one driver of a race at a time', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844}); await open(page, 'season'); await page.waitForTimeout(300); const inside = async l => { const b = await l.boundingBox(); return b.x >= 0 && b.x + b.width <= 391; };
+  const heads = page.locator('.matrix thead th'); expect(await inside(heads.last())).toBe(true); expect(await inside(page.locator('.matrix thead th:has(.round)').last())).toBe(true);
+  await open(page, 'laps?round=18&session=Race'); await expect(page.locator('[data-pick="reading"]')).toBeVisible(); const lap = () => page.locator('#laps-table tbody tr').nth(3).innerText(), had = await lap(); await page.locator('[data-pick="reading"]').selectOption({index: 5}); expect(await lap()).not.toBe(had);
+});
 test('before March the site opens on the season that has been run', async ({page}) => {
   await page.clock.setFixedTime(new Date('2027-01-10T12:00:00Z')); await open(page, 'season'); await expect(page.locator('[data-pick="year"]')).toHaveValue('2026'); await expect(page.locator('#main tbody tr').first()).toContainText('Antonelli');
   await page.clock.setFixedTime(new Date('2027-03-20T12:00:00Z')); await open(page, 'season'); await expect(page.locator('[data-pick="year"]')).toHaveValue('2027');
@@ -368,7 +384,7 @@ test('every dot on the style charts names its driver, wherever it stands on the 
   }
 });
 test('two drivers are a circle and a diamond, in their team colour and white between teammates', async ({page}) => {
-  await open(page, 'drivers/head-to-head?a=hamilton&b=leclerc'); await expect(page.locator('.versus .mk')).toHaveCount(2); await expect(page.locator('#versus svg .series path[stroke-linejoin="round"]').first()).toBeAttached(); const pair = () => page.evaluate(() => ['--pair1', '--pair2'].map(k => document.documentElement.style.getPropertyValue(k)));
+  await open(page, 'drivers/head-to-head?a=hamilton&b=leclerc'); await expect(page.locator('.versus .mk')).toHaveCount(2); await page.locator('[data-seg="versus"] button', {hasText: 'To leader'}).click(); await expect(page.locator('#versus svg .series path[stroke-linejoin="round"]').first()).toBeAttached(); const pair = () => page.evaluate(() => ['--pair1', '--pair2'].map(k => document.documentElement.style.getPropertyValue(k)));
   const [first, second] = await pair(); expect(first).not.toBe(second); expect(['#ffffff', '#15171c']).toContain(second); await open(page, 'drivers/head-to-head?a=hamilton&b=norris'); expect(['#ffffff', '#15171c']).not.toContain((await pair())[1]);
   // The names and the score never run into each other, whatever the width.
   for (const width of [1440, 1250, 1100, 1000, 920, 390]) { await page.setViewportSize({width, height: 900}); await page.waitForTimeout(150); const over = await page.evaluate(() => { const box = q => [...document.querySelectorAll(q)].map(e => e.getBoundingClientRect()), out = document.querySelector('.versus').closest('.card').getBoundingClientRect(), parts = [...box('.versus .person>div'), ...box('.score>div')]; return parts.some(p => p.right > out.right || p.left < out.left) || parts.some((p, i) => parts.slice(i + 1).some(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1)); }); expect(over, `at ${width}`).toBe(false); }

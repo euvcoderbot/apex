@@ -64,7 +64,10 @@ and Tracks pages read the same archive in the browser for laps of those seasons 
 Shown on the site: every score runs from 1 to 99 with the average driver at 50 (17 points a standard deviation). A trait is named after its high end, so more is more of what the name
 says; that is not better (none follows pace beyond .30). Only the pace ratings are also better when higher. On the cards the words name his own side, with the number for that side.
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
-more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' fourteen traits, so the pattern counts and not how strong it is.
+more than .7 of a standard deviation from the middle. Most alike is the cosine between two drivers' fourteen traits after the traits' own covariance over the field (`likenessOf`), so
+the pattern counts and not how strong it is, and traits that go together count as one habit. Measured by fitting every driver twice, on seasons that do not overlap (34 splits, 27 drivers): his
+own other half comes first 61% of the time and in the first three 83%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
+(braking, downshifts, coasting) alone gives 38%, out of it (shape, speeds, throttle, revs) 38%; three parts gave 32, 18 and 22%, so the page shows two halves. 99 is the same, 50 unrelated.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:

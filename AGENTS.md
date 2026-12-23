@@ -15,13 +15,14 @@ already published stops being used until it is made again.
 | `assets/data/driving-style/<year>.json`, `corners-<year>.json`, `career.json`, `before.json`, `mates.json`, `sprint.json` | Every driver's style traits and car-free ratings, made by `scripts/build-driving-style.mjs` (method in `lib/driving-style.mjs`); ships with the site. Make it again after a round's qualifying telemetry or race pace is published: `node scripts/build-driving-style.mjs --data <data folder> <year>`. Earlier seasons' telemetry is not in the data folder; their files are made with `--archive` (see the script) and need no remaking |
 | `assets/data/race-pace/<year>.json` | Race pace worked out once per race by `scripts/build-race-pace.mjs`; ships with the site. Make it again after a race is published, or after changing `next/race-pace.js`. A race it lacks is worked out in the browser |
 | `assets/data/cars-season/<year>.json.gz`, `<year>-team.json.gz`, `<year>-driver.json.gz` | A season's results, pit stops and speeds for the Cars pages in three requests, made by `scripts/build-cars-season.mjs`; ships with the site. Make it again after a race is published. A round it lacks, or has from an older publication, is asked for one file at a time. It leaves out fields no page reads (listed in the script): a page that needs one, take it off that list |
+| `assets/data/preseason/<year>.json` | The next season's calendar, line-ups and tests, made by `scripts/build-preseason.py`. Used until that season's own file is published; `CALENDAR_TO` in `next/core.js` names the last one |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
 | `next/live/` | Live's parts: `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html` |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
 | `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
 | `server.py`, `performance.py`, … | Calculations that prepare the published data |
 | `worker/index.ts`, `lib/data-store.mjs` | The hosted Site: serves the pages, and data from R2 |
-| `lib/index-slice.mjs`, `lib/lean-race.mjs` | What the Site leaves out when a page asks for a season's part of an index (`?year=`) or a race's results (`?lean=`). A page that needs a new kind of file or field: add it there. Kept under `derived/` in R2, made again by itself after a publish |
+| `lib/index-slice.mjs`, `lib/lean-race.mjs`, `lib/one-lap.mjs` | What the Site leaves out when a page asks for a season's part of an index (`?year=`), a race's results (`?lean=`) or one lap of a driver's telemetry (`?lap=`, `?time=`). A page that needs a new kind of file or field: add it there. Kept under `derived/` in R2, made again by itself after a publish |
 
 Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `public/apex/`.
 

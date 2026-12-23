@@ -35,7 +35,7 @@
       window.apexCredits = fetch('assets/drivers/credits.json');
       const early = window.apexEarly = {}, ask = (path, cache) => (early[path] ||= fetch('assets/data/' + path, {cache}));
       const year = Number(new URLSearchParams(location.search).get('year')) || new Date().getFullYear() - (new Date().getMonth() < 2);
-      if (['telemetry', 'laps', 'cars', 'tracks'].includes(page)) for (const path of ['prerendered/index.json?year=' + year, 'local-captures/index.json?year=' + year, 'sessions/index.json', 'events/' + year + '.json', ...(['telemetry', 'laps'].includes(page) ? ['testing/index.json'] : []), ...(page === 'telemetry' ? ['local-telemetry/index.json?year=' + year] : page === 'cars' ? ['cars-season/' + year + '.json.gz', 'race-pace/' + year + '.json'] : [])]) ask(path, 'no-cache').catch(() => {});
+      if (['telemetry', 'laps', 'cars', 'tracks'].includes(page)) for (const path of ['prerendered/index.json?year=' + year, 'local-captures/index.json?year=' + year, 'sessions/index.json', 'events/' + year + '.json', ...(['telemetry', 'laps'].includes(page) ? ['testing/index.json'] : []), ...(page === 'telemetry' ? ['local-telemetry/index.json?year=' + year] : page === 'tracks' ? ['track-profiles/' + year + '.json', 'local-telemetry/index.json?year=' + year] : page === 'cars' ? ['cars-season/' + year + '.json.gz', 'race-pace/' + year + '.json'] : [])]) ask(path, 'no-cache').catch(() => {});
       ask('season/index.json', 'no-cache').then(r => (r.ok ? r.clone().json() : null)).then(index => { const entry = index?.entries?.['/api/season?year=' + year], file = entry?.file || entry; if (/^[a-f0-9]{24}\.json\.gz$/.test(file)) ask('season/' + file, 'force-cache').catch(() => {}); }).catch(() => {});
     })();
   </script>

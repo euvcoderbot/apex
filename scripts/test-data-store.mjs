@@ -53,6 +53,13 @@ test('the real public key is configured, and only data paths are routed', () => 
   assert.equal(dataWrite('/api/publish/assets/x.json'), null);
 });
 
+test('one lap of a session is cut out, by its number or its time', async () => {
+  const lap = (n, seconds) => ({lap: n, samples: [{ElapsedSeconds: 0}, {ElapsedSeconds: seconds}]}), pack = {sessionKey: 7, local_export: {}, laps: {3: lap(3, 95.1), 14: lap(14, 94.035)}}, body = gzipSync(JSON.stringify(pack)), name = hashName(body), e = env(); await e.DATA_CACHE.put('data/local-telemetry/' + name, body, {});
+  const ask = async search => (await serveData(new Request(`https://site.test/apex/assets/data/local-telemetry/${name}${search}`), e, dataRead('/apex/assets/data/local-telemetry/' + name)));
+  for (const search of ['?lap=14', '?time=94.035', '?lap=14']) { const got = await (await ask(search)).json(); assert.deepEqual(Object.keys(got.laps), ['14']); assert.equal(got.sessionKey, 7); }
+  assert.deepEqual((await (await ask('?lap=99')).json()).laps, {}); assert.ok(![...e.store.keys()].some(k => k.endsWith('-99.json')), 'a lap that is not there is not kept'); assert.equal((await (await ask('')).arrayBuffer()).byteLength, body.length);
+});
+
 test('signed uploads are stored; unsigned, forged, stale or mismatched ones are refused', async () => {
   const e = env(), body = enc('{"laps":{}}'), name = hashName(body);
   assert.equal((await publish(await signedPut('local-telemetry', name, body), e)).status, 201);

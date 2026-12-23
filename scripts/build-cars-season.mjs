@@ -28,14 +28,15 @@ const result = d => ({...without(d, ['regulatory_energy_envelope', 'tyre_history
 const speeds = d => ({...without(d, ['segments']), cars: Object.fromEntries(Object.entries(d.cars).map(([k, c]) => [k, without(c, ['corners', 'gates', 'brake_windows', 'exit_gates'])]))});
 const out = path.join(root, 'assets/data/cars-season'), write = (name, value) => { const file = path.join(out, name + '.json.gz'); fs.mkdirSync(out, {recursive: true}); fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(value), {level: 9})); return `${name} ${(fs.statSync(file).size / 1024).toFixed(0)} KB`; };
 
-for (const year of args.map(Number).filter(Boolean)) {
+// A season whose files are not all in the folder is left out, and its pages go on asking for them one by one.
+for (const year of args.map(Number).filter(Boolean)) try {
   const listed = answer('/api/events?' + q({year}))?.data || JSON.parse(fs.readFileSync(path.join(root, 'assets/data/events', year + '.json'), 'utf8')), results = {}, bySubject = {team: {}, driver: {}};
   for (const e of listed.filter(e => !e.testing)) {
     const own = {}, keep = (k, request, trim) => { const a = answer(request); if (a) own[k] = {file: a.file, data: trim(a.data)}; return a; }, base = {year, gp: e.name}, full = keep('Q', '/api/performance?' + q({...base, session: 'Q'}), result);
     keep('R', '/api/performance?' + q({...base, session: 'R'}), d => result(lean(d))); keep('S', '/api/performance/sprint?' + q({...base, session: 'S', round: e.round}), d => d);
     keep('pits', '/api/performance/pits?' + q({...base, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3', d => d); if (Object.keys(own).length) results[e.round] = own;
-    // Only the full, two-lap answer is kept: a round that has the lesser one so far is still asked for.
-    if (full?.data.teams) for (const subject of ['team', 'driver']) { const choice = speedChoice(full.data.teams, year, e.name, subject), a = choice.repeat && answer(choice.repeat); if (a && enough(a.data)) bySubject[subject][e.round] = {q: full.file, revision: a.revision, domain: speeds(a.data.speed_domain), ...(choice.drivers ? {drivers: choice.drivers} : {})}; }
+    // The full, two-lap answer, or the lesser one marked as such where that is all there is. Made again, a round takes the full one once it is published.
+    if (full?.data.teams) for (const subject of ['team', 'driver']) { const choice = speedChoice(full.data.teams, year, e.name, subject), two = choice.repeat && answer(choice.repeat), whole = two && enough(two.data), a = whole ? two : choice.single && answer(choice.single); if (Object.keys(a?.data.speed_domain?.cars || {}).length) bySubject[subject][e.round] = {q: full.file, revision: a.revision, ...(whole ? {} : {single: true}), domain: speeds(a.data.speed_domain), ...(choice.drivers ? {drivers: choice.drivers} : {})}; }
   }
   console.log(`${year}: ${Object.keys(results).length} rounds, speeds of ${Object.keys(bySubject.team).length} and ${Object.keys(bySubject.driver).length}; ` + [write(year, {year, rounds: results}), write(year + '-team', {year, rounds: bySubject.team}), write(year + '-driver', {year, rounds: bySubject.driver})].join(', '));
-}
+} catch (error) { if (error.code !== 'ENOENT') throw error; console.warn(`${year}: left out, ${path.basename(error.path)} is not in the folder`); }

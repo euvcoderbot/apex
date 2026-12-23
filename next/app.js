@@ -14,7 +14,7 @@ const PAGES = {
 export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
-  ['season', 'Season', [['', 'Standings'], ['results', 'Results']]],
+  ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['history', 'By season']]],
   ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
@@ -90,7 +90,7 @@ async function raceTitle(at, page) {
   const step = (r, label, cls) => (r ? `<a class="round-btn ${cls}" href="${href(at.page, at.view, {...yearParam(at.year), round: r.round, session: ['telemetry', 'laps'].includes(at.page) ? at.params.session : ''})}" aria-label="${label}: ${esc(place(r))}" title="${esc(place(r))}">${icon('down')}</a>` : `<span class="round-btn ${cls}" aria-hidden="true">${icon('down')}</span>`);
   return `<div class="where"><div class="stepper">${step(rounds[i - 1], 'Previous race', 'prev')}${step(i < 0 ? null : rounds[i + 1], 'Next race', 'next')}</div><details class="menu pick" data-round="${page.round}"><summary title="Change race or season"><h1>${page.heading}</h1><span class="season">${at.year}</span>${icon('down', 16)}</summary><div class="pop"><div class="seasons" role="group" aria-label="Season">${YEARS.map(y => `<button type="button" data-season="${y}" aria-pressed="${y === at.year}">${y}</button>`).join('')}</div><div class="list" aria-live="polite">${await raceList(at, at.year, page.round)}</div></div></details></div>`;
 }
-const heading = async (at, page) => (at.page === 'live' ? `<h1>${page.heading || esc(page.title)}</h1>` : page.round && page.race !== false ? raceTitle(at, page) : `<h1>${page.heading || esc(page.title)}</h1>${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}`);
+const heading = async (at, page) => (at.page === 'live' ? `<h1>${page.heading || esc(page.title)}</h1>` : page.noYear ? `<h1>${page.heading}</h1>` : page.round && page.race !== false ? raceTitle(at, page) : `<h1>${page.heading || esc(page.title)}</h1>${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}`);
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-season]'); if (!button) return; const menu = button.closest('details'), year = Number(button.dataset.season);
   $$('[data-season]', menu).forEach(b => b.setAttribute('aria-pressed', String(b === button))); const html = await raceList(read(), year, Number(menu.dataset.round)); if (button.getAttribute('aria-pressed') === 'true') $('.list', menu).innerHTML = html;
@@ -110,7 +110,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   try {
     const [module] = await Promise.all([PAGES[at.page](), photosReady]);
     resetCredits();
-    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
+    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && at.view !== 'history' && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
     const page = await (ahead || module).render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     const top = mine === visit && !page.moved ? await heading(at, page) : '';
     if (mine !== visit) { page?.leave?.(); return; }

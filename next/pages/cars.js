@@ -41,7 +41,7 @@ async function load(ctx, rounds, {speed = null, pits = false, sprint = false, la
 /** Two laps per entrant where published, otherwise each entrant's fastest. */
 async function loadSpeed({data, year}, e, subject) {
   const put = (domain, repeat) => { (e.speedDomain ||= {})[subject] = {...domain, ...(repeat ? {samplePolicy: 'repeat'} : {})}; }, ahead = await data.seasonSpeeds(year, e, subject).catch(() => null);
-  if (ahead) { if (ahead.drivers) e.qualifyingDrivers ||= ahead.drivers; put(ahead.domain, true); return; }
+  if (ahead) { if (ahead.drivers) e.qualifyingDrivers ||= ahead.drivers; put(ahead.domain, !ahead.single); return; }
   // The laps are chosen from the whole result: the season's file leaves out what only this needs.
   const whole = await data.result(year, e, 'Q').catch(() => null); if (!whole?.teams) return; const {repeat, single, drivers} = speedChoice(whole.teams, year, e.name, subject); if (drivers) e.qualifyingDrivers ||= drivers;
   const full = repeat && await (window.APEX_COMPUTE_ORIGIN ? data.api(repeat).catch(() => null) : data.publishedOnly(repeat)); if (enough(full)) { put(full.speed_domain, true); return; }

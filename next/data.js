@@ -1,6 +1,7 @@
 // Data access. Published files are read first; anything that is not
 // published is asked of this PC's compute service once the person has switched it on.
 import {LEAN} from '../lib/lean-race.mjs';
+import {lapAt} from '../lib/one-lap.mjs';
 const json = async response => {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -8,7 +9,7 @@ const json = async response => {
   }
   return JSON.parse(new TextDecoder().decode(bytes));
 };
-const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?lean=\d+)?$/;
+const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?(lean=\d+|lap=\d+|time=[\d.]+))?$/;
 const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
@@ -251,10 +252,11 @@ export async function drawnYears(year) {
   const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year)));
   return new Set([...range(2018, 2025), ...lists.flatMap(list => list?.years || Object.keys(list?.entries || {}).map(key => Number(key.slice(0, 4))))]);
 }
-/** Asks for these drivers' lap telemetry now, while the session itself is still on its way. */
-export function expectTelemetry(year, event, sessionName, codes) {
-  if (event.testing || TEST.test(sessionName)) return;
-  void index('local-telemetry', year).then(list => { for (const code of new Set(codes)) { const id = [year, event.name, sessionName, code].join(':'), name = list?.entries?.[id]; if (name && compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) file('local-telemetry/' + name).catch(() => null); } });
+/** Asks for these laps' telemetry now ('ANT.14'), while the session itself is still on its way. */
+export function expectTelemetry(year, event, sessionName, laps) {
+  if (event.testing || TEST.test(sessionName)) return; const asked = [...new Set(laps)].map(x => x.split('.')).filter(([code, lap]) => code && /^\d+$/.test(lap || ''));
+  if (archived(year)) { for (const [code, lap] of asked) void archivedLap(year, event.name, sessionName, code, Number(lap)).catch(() => null); return; }
+  void index('local-telemetry', year).then(list => { for (const [code, lap] of asked) { const id = [year, event.name, sessionName, code].join(':'), name = list?.entries?.[id]; if (name && compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) file(`local-telemetry/${name}?lap=${lap}`).catch(() => null); } });
 }
 /** The weekend's sessions whose laps can be drawn: published lap telemetry, or anything once this PC works it out. */
 export async function drawable(year, event) {
@@ -269,7 +271,7 @@ export async function lapOfTime({year, name, sessionName, code, time}) {
   for (const folder of ['local-telemetry', 'telemetry']) {
     const list = await index(folder, year), identity = [year, name, sessionName, code].join(':'), at = list?.entries?.[identity];
     if (!at || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
-    const pack = await file(`${folder}/${at}`).catch(() => null), found = Object.entries(pack?.laps || {}).find(([, l]) => Math.abs((l.samples?.at(-1)?.ElapsedSeconds ?? 0) - time) < .02); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
+    const pack = await file(`${folder}/${at}?time=${Number(time).toFixed(3)}`).catch(() => null), found = lapAt(pack, time); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
   }
   if (!archived(year)) return null;
   const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples};
@@ -290,7 +292,7 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
   for (const folder of ['local-telemetry', 'telemetry']) {
     const list = await index(folder, year), name = list?.entries?.[identity];
     if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
-    const pack = await file(`${folder}/${name}`).catch(() => null), found = pack?.laps?.[lap.lap];
+    const pack = await file(`${folder}/${name}?lap=${lap.lap}`).catch(() => null), found = pack?.laps?.[lap.lap];
     if (!found?.samples?.length || (key && pack.sessionKey && String(pack.sessionKey) !== String(key))) continue;
     if (lap.time > 0 && Math.abs(found.samples.at(-1).ElapsedSeconds - lap.time) > .005) continue;
     return structuredClone(found);
