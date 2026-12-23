@@ -15,7 +15,7 @@ export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
   ['season', 'Season', [['', 'Standings'], ['results', 'Results']]],
-  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
+  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
 const NOW = new Date().getFullYear(), FIRST = 2018;
@@ -227,11 +227,28 @@ function sortRows(th) {
   rows.sort(([a], [b]) => (a === null || b === null ? (a === null) - (b === null) : compare(a, b) * (up ? 1 : -1))); body.append(...rows.map(x => x[1]));
   for (const other of th.parentElement.children) other.removeAttribute('aria-sort'); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
 }
+/**
+ * A switch stays where it was pressed. What it changes may redraw its card, or the page, with other heights: the page is scrolled by as much as the switch
+ * moved, and tables keep their place sideways. It lets go after a second, or as soon as the reader scrolls.
+ */
+let letGo = () => {};
+function choose(control, name, value) {
+  letGo(); const kind = control.matches('select') ? `[data-pick="${name}"]` : `[data-seg="${name}"]`, box = control.closest('.card') || $('#main'), n = $$(kind).indexOf(control.closest(kind)), find = () => $$(kind)[n];
+  const place = box.id === 'main' ? -1 : $$('#main .card').indexOf(box), tables = () => $$('.scroll', place < 0 ? $('#main') : $$('#main .card')[place] || $('#main')), sideways = tables().map(t => t.scrollLeft), top = find()?.getBoundingClientRect().top, inPage = Boolean(control.closest('#main .card'));
+  control.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name, value}}));
+  let live = true; const hold = () => {
+    if (!live) return; tables().forEach((t, i) => { if (sideways[i] && !t.dataset.held && t.scrollLeft !== sideways[i] && t.scrollWidth > t.clientWidth) { t.scrollLeft = sideways[i]; if (t.scrollLeft) t.dataset.held = ''; } });
+    const now = find()?.getBoundingClientRect(); if (inPage && now?.height && Math.abs(now.top - top) >= 1) scrollBy({top: now.top - top, behavior: 'instant'});
+  };
+  const watch = new ResizeObserver(hold), stop = () => { live = false; watch.disconnect(); for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) removeEventListener(e, stop); }; letGo = stop;
+  hold(); watch.observe($('#main')); requestAnimationFrame(hold); for (const wait of [60, 200, 500]) setTimeout(hold, wait); setTimeout(stop, 1200);
+  for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(e, stop, {passive: true});
+}
 document.addEventListener('click', event => {
   const action = event.target.closest('[data-do]'); if (action && ACTIONS[action.dataset.do]) { ACTIONS[action.dataset.do](action); if (action.tagName !== 'A') return; }
   const heading = event.target.closest('[data-sort]'); if (heading) { sortRows(heading.closest('th')); return; }
   const seg = event.target.closest('[data-seg] button');
-  if (seg) { seg.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name: seg.parentElement.dataset.seg, value: seg.dataset.value}})); return; }
+  if (seg) { choose(seg, seg.parentElement.dataset.seg, seg.dataset.value); return; }
   const row = event.target.closest('[data-go]'), link = event.target.closest('a[href]') || (row && {getAttribute: () => row.dataset.go, dataset: {}, target: ''});
   if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || link.target || 'native' in link.dataset) return;
   const to = link.getAttribute('href');
@@ -247,7 +264,7 @@ document.addEventListener('change', event => {
     const at = read(), {driver, a, b} = at.params;
     history.pushState({}, '', href(at.page, at.view, {...yearParam(Number(event.target.value)), driver, a, b})); void show(); return;
   }
-  event.target.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name, value: event.target.value}}));
+  choose(event.target, name, event.target.value);
 });
 addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); void search(); } });
 addEventListener('popstate', () => { closeDialog(); void show({history: true}); });

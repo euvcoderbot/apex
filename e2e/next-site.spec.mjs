@@ -314,7 +314,20 @@ test('a chart of places marks the last place, with room beyond it', async ({page
 });
 
 test('the lap speed of a circuit is a line without steps', async ({page}) => {
-  await open(page, 'tracks?round=1'); await expect(page.locator('#lap svg').first()).toBeVisible();
-  const steep = await page.locator('#lap svg').first().evaluate(svg => { const d = [...svg.querySelectorAll('path')].map(p => p.getAttribute('d')).filter(d => d.length > 1500); let worst = 0; for (const line of d) { const q = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]); for (let i = 1; i < q.length; i++) if (q[i][0] - q[i - 1][0] < .2) worst = Math.max(worst, Math.abs(q[i][1] - q[i - 1][1])); } return {lines: d.length, worst}; });
+  await open(page, 'tracks?round=1'); await expect(page.locator('#lap .plot svg').first()).toBeVisible();
+  const steep = await page.locator('#lap .plot svg').first().evaluate(svg => { const d = [...svg.querySelectorAll('g[clip-path*="speed"] > path')].map(p => p.getAttribute('d')).filter(d => d.length > 1500); let worst = 0; for (const line of d) { const q = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]); for (let i = 1; i < q.length; i++) if (q[i][0] - q[i - 1][0] < .2) worst = Math.max(worst, Math.abs(q[i][1] - q[i - 1][1])); } return {lines: d.length, worst}; });
   expect(steep.lines).toBeGreaterThan(0); expect(steep.worst).toBeLessThan(8);
+});
+
+test('a switch stays under the pointer, and a table keeps its place sideways', async ({page}) => {
+  await open(page, 'cars/pace'); const kind = page.locator('[data-seg="kind"] button', {hasText: 'Qualifying'}); await kind.evaluate(b => b.scrollIntoView({block: 'center'})); const at = async b => { const {x, y} = await b.boundingBox(); return [Math.round(x), Math.round(y)]; };
+  for (const [seg, text] of [['paceview', 'Chart'], ['paceview', 'Table'], ['kind', 'Qualifying'], ['kind', 'Race']]) { const b = page.locator(`[data-seg="${seg}"] button`, {hasText: new RegExp(`^${text}$`)}), before = await at(b); await b.click(); await page.waitForTimeout(400); const after = await at(b); expect(Math.abs(after[0] - before[0]), text).toBeLessThan(3); expect(Math.abs(after[1] - before[1]), text).toBeLessThan(3); }
+  await open(page, 'laps?round=18&session=Race'); const table = page.locator('.scroll:has(.every)').first(); await table.evaluate(t => { t.scrollLeft = 80; }); await page.locator('[data-seg="laps"] button', {hasText: 'Gap'}).click(); await page.waitForTimeout(300); expect(await table.evaluate(t => t.scrollLeft)).toBe(80);
+});
+
+test('the driving style page shows two drivers among all, and the season changes both', async ({page}) => {
+  await open(page, 'drivers/style?year=2026'); await expect(page.locator('#style svg').first()).toBeVisible(); await expect(page.locator('#rating svg').first()).toBeVisible();
+  const first = await page.locator('.style-head h2').allTextContents(); expect(first).toHaveLength(2); await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('.styles td .q b').first()).toBeVisible();
+  await page.locator('.styles tbody tr', {hasText: 'Norris'}).click(); await expect(page.locator('.style-head h2').first()).toHaveText('Norris'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Piastri');
+  await open(page, 'drivers/style?year=2021'); await expect(page.locator('#rating svg').first()).toBeVisible(); await expect(page.locator('#style')).toHaveCount(0);
 });

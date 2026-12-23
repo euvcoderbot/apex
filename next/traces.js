@@ -24,7 +24,15 @@ const HALO = 'style="paint-order:stroke" stroke="var(--well)" stroke-width="3" s
 function dropouts(series) {
   const s = series.samples; if (series.dropouts || !s?.length) return series.dropouts || [];
   const steps = s.slice(1).map((p, i) => p.ElapsedSeconds - s[i].ElapsedSeconds).filter(d => d > 0 && d < 2).sort((a, b) => a - b), usual = steps[steps.length >> 1] || .27, limit = Math.max(.6, usual * 2.2), total = s.at(-1).Distance || 1, at = p => (finite(p.AlignedFraction) ? p.AlignedFraction : p.Distance / total);
-  return (series.dropouts = s.slice(1).flatMap((p, i) => (p.ElapsedSeconds - s[i].ElapsedSeconds > limit && at(p) > at(s[i]) ? [[at(s[i]), at(p)]] : [])));
+  // Samples with no speed are a hole too: from the last reading before them to the first after.
+  const read = s.filter(p => finite(p.Speed));
+  return (series.dropouts = read.slice(1).flatMap((p, i) => (p.ElapsedSeconds - read[i].ElapsedSeconds > limit && at(p) > at(read[i]) ? [[at(read[i]), at(p)]] : [])));
+}
+/** One lap's slowest speed in a corner, for the chart and the corner table alike: {value, i, dip}, or null where the car sent nothing. */
+export function lowest(grid, s, z) {
+  const from = Math.max(0, Math.round(z.start * STEPS)), to = Math.min(STEPS, Math.round(z.end * STEPS)); let i = -1; for (let q = from; q <= to; q++) if (finite(s.speed[q]) && (i < 0 || s.speed[q] < s.speed[i])) i = q;
+  const holes = dropouts(s), f = i / STEPS; if (i < 0 || holes.some(([a, b]) => f > a + .002 && f < b - .002)) return null;
+  return {value: holes.some(([a, b]) => b > z.start && a < z.end) ? s.speed[i] : grid.corner(s.samples, z)?.minimumSpeed ?? s.speed[i], i, dip: i > from + 1 && i < to - 1};
 }
 const zooms = new Map();
 /**
@@ -67,10 +75,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   }
   // Every corner's speed: its slowest, measured the way the corner table does it. A bend where nobody's speed
   // dips shows the speed at the corner. All laps in one corner are always measured the same way.
-  const turns = corners.length ? grid.sections(corners).filter(z => z.kind === 'corner').map(z => ({z, spots: series.map(s => {
-    const from = Math.max(0, Math.round(z.start * STEPS)), to = Math.min(STEPS, Math.round(z.end * STEPS)); let i = -1; for (let q = from; q <= to; q++) if (finite(s.speed[q]) && (i < 0 || s.speed[q] < s.speed[i])) i = q;
-    return i < 0 ? null : {value: grid.corner(s.samples, z)?.minimumSpeed ?? s.speed[i], i, dip: i > from + 1 && i < to - 1};
-  })})) : [];
+  const turns = corners.length ? grid.sections(corners).filter(z => z.kind === 'corner').map(z => ({z, spots: series.map(s => lowest(grid, s, z))})) : [];
   /** Labels go beside the line, never on it, on each other or on a sector line; one moved further off is joined by a hairline. */
   function speedLabels(X, Y, f0, f1, top, bottom) {
     const live = laps(), tall = live.length * 12, lines = grid.sectors.map(X), boxes = grid.sectors.map((f, i) => [X(f) + 2, top, X(f) + 22, top + 14, i]), wide = X(f1) - X(f0) >= 480; // A narrow chart keeps only the labels that fit beside their corner; zooming in shows the rest.

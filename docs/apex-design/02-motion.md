@@ -37,7 +37,7 @@ Motion explains a change. If it does not help someone follow what changed, leave
 | Hover | Fill changes, 150 ms. No movement, no growing |
 | Press | Scale to 0.97, 100 ms |
 | Tab, filter or sidebar item | The selection slides, 250 ms |
-| Page or round | Content fades in and rises 6 px, 150 ms. Sidebar and header stay still |
+| Page or round | Content fades in, 150 ms. Nothing moves |
 | Menu, search, lap picker | Scale from 0.96 and fade, from the button that opened it, 150 ms. Out in 100 ms |
 | Chart cursor | Follows the pointer exactly. Line, dots, readout and map point move together |
 | Change a driver or lap | The trace moves to its new shape, 400 ms. The other lap stays. If the scale changes, change it first, then the trace |

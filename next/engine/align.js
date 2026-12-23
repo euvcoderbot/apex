@@ -29,6 +29,11 @@ export function alignLaps(laps, {estimate = false} = {}) {
 /** Raw samples from the data files to the clean, decoded samples the page draws. */
 export function cleanSamples(payload, lap, season) {
   const samples = normalizeTelemetry(payload.samples || [], lap, payload.source || 'Unknown');
+  // A hole in the car's feed: the pedals read over 100 and the speed and gear stand still at their last value. Nothing was measured there, so nothing is kept.
+  for (let i = 1; i < samples.length; i++) {
+    const held = j => Number(samples[j]?.RawThrottle) > 100 && samples[j].Speed === samples[i - 1].Speed; if (!held(i)) continue;
+    let j = i; while (held(j + 1)) j++; if (samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6) for (let k = i; k <= j; k++) { samples[k].Speed = null; samples[k].nGear = null; } i = j;
+  }
   const hasMode = samples.some(p => p.DRS !== null && p.DRS !== undefined && p.DRS !== '');
   for (const p of samples) {
     p.Brake = p.ReconstructionBrake = window.ApexAnalysis.observedBrake(p.Brake, p.RawThrottle ?? p.Throttle);

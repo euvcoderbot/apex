@@ -110,6 +110,8 @@ export async function trackProfile(year, name, place) {
   for (const y of [year, year - 1, year - 2]) { const all = await trackProfiles(y).catch(() => ({})), p = all[name] || all[other] || Object.values(all).find(x => place && x.circuit === place); if (p) return y === year ? p : {...p, borrowed: y}; }
   return null;
 }
+/** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
+export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
 /** 10 m in under 1.1 s would take 1.7 g from rest: the first reading came too long after the car moved. */
 const tooQuick = x => (x.marks?.['10'] ? x.marks['10'].seconds < 1.1 : x.marks?.['5']?.seconds < .75);

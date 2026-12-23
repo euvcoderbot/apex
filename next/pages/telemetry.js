@@ -1,7 +1,7 @@
 // Telemetry: laps from one session, compared from line to line.
 import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, best, nothing, delta, flagFile, place as placeName} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
-import {traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
+import {lowest, traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
@@ -89,7 +89,7 @@ export function pedalKey(s) {
  * difference, the time won or lost in each turn and on the way to it, and what both add up to. The four biggest losses and gains are shaded.
  */
 export function cornerSpeeds(ready, grid, sections, against = ready.length === 2 ? 1 : 0) {
-  const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => grid.corner(s.samples, z)?.minimumSpeed ?? null));
+  const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => lowest(grid, s, z)?.value ?? null));
   // The difference is between the whole numbers shown, so that it always adds up.
   const rows = ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
   const columns = [{label: 'Turn', w: against ? 88 : 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))];
@@ -211,7 +211,7 @@ export async function render(ctx) {
     if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside' || what === 'level') place(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place); new ResizeObserver(() => { const old = tall; if (root.isConnected && Math.abs(match() - old) > 1) place(); }).observe($('.trace-area>.card', root)); }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
-      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); void go({}, {replace: true}); }
+      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }
       if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, picked, link); }
     });
     const zoom = e => { const row = e.target.closest('[data-zone]'); if (!row || (e.type === 'keydown' && e.key !== 'Enter')) return; const z = sections[row.dataset.zone], pad = 80 / grid.length; trace.focus(z.start - pad, z.end + pad); $('#traces', root).scrollIntoView({block: 'nearest', behavior: 'smooth'}); };

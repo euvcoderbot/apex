@@ -104,7 +104,7 @@ async function circuit(ctx) {
     const own = async () => {
       if (!speedy) return; const from = old || year, code = p.driver, driver = Object.values(s.drivers).find(d => d.code === code), [s1, s2, s3] = p.sectors?.map(z => z.time) || [];
       const names = [r.name, ...(await data.events(from).catch(() => [])).filter(e => e.round === r.round && !old).map(e => e.name)]; let raw = null; for (const name of new Set(names)) raw ||= await data.lapOfTime({year: from, name, sessionName: 'Qualifying', code, time: p.lap_time}).catch(() => null);
-      const box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).innerHTML = `Lap ${driver && !old ? tag(code, teamHex(year, driver.team)) : esc(code)}`;
+      const box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).textContent = 'Fastest lap';
       const {ready, grid} = raw ? await loadTraces([{driver: {code}, lap: {lap: raw.lap, time: p.lap_time, s1, s2, s3}, year: from}], async () => raw) : {ready: []};
       if (!ready.length) { $('#lap-title', root).textContent = 'Lap, km/h'; const chart = plot(box, 'Speed through the lap by distance', lap(p, list, zoned, at), {onStop: stop => dot(stop ? stop.i : -1)}); show = i => chart.show(i); return; }
       setLaps([{key: code, colour: driver ? teamHex(from, driver.team) : '#8b8b93'}]);

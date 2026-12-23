@@ -44,6 +44,7 @@
 
 - Shown by default: speed, gap, throttle, brake, gear, corner numbers, speed annotations and sector lines. The full-lap strip appears under the chart only when it is zoomed.
 - Each channel is its own panel with a clear space between panels. Its name and unit stand beside its axis, never between two panels. Throttle, gear and RPM have the same height.
+- A press moves nothing but what it changes. A switch stays under the pointer (`choose` in `next/app.js` holds it), tables keep their place sideways, and a control that comes and goes stands on the far side of the ones that stay: before them where the group ends at the right, after them on a phone. `press` redraws a part, never the page.
 - An axis is named along itself: the vertical one upright at its left, the horizontal one centred underneath. Never above the chart or at its right end. A chart of places marks the last place too, with half a place of room beyond it (`placeScale`).
 - Display holds the views, the channels, and every option as a switch, grouped into Labels, Colour and Layout, with a reset at the end. Screenshot saves or copies three pictures (`next/lap-picture.js`): flag, round, full lap cards as on the page, charts, photo credits. The lap cards and the picture read the same facts (`lapFacts`), so change both there.
 - Words on a chart have a halo in the panel's colour, and speed labels keep clear of the sector lines.
