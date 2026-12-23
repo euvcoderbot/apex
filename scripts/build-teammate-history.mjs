@@ -6,7 +6,7 @@
 // where it was over all (.58, .57). Starting in 2010 gave .67 and .87, in 1994 .64 and .72: a driver is not the same man twenty years on. 2007 brings in Hamilton and Alonso.
 // First-lap places (.30) and steadiness from lap to lap (.35) were tried as ratings on the same history and left out.
 //
-// qualifying: the gap in % over the parts where both set a time. race: the middle of the gaps lap by lap, over laps both drove clean: not the first three, no stop
+// qualifying: the gaps in % in Q1, Q2 and Q3, where both set a time, joined by partsGap (lib/driving-style.mjs). race: the middle of the gaps lap by lap, over laps both drove clean: not the first three, no stop
 // or the lap after, no safety car or slow lap (2% over the driver's own last few, 8% over the field's), and none begun within a second of the car ahead.
 // Two teammates on tyres of different age are put level first: halves of a season then agree at .53 instead of .46, and unseen pairings of 2007 to 2017 go from .35 to .45.
 // Tried and left out: laps led by over 3 or 6 s, where a driver may be saving the car (.43), and starting before 2007 (on pairings since 2018: from 2003 .68, from 1996 .65, from 2007 .69).
@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {pairings} from '../lib/driving-style.mjs';
+import {pairings, partsGap} from '../lib/driving-style.mjs';
 
 const from = path.join(process.argv[2], 'data'), out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/data/driving-style/before.json'), FIRST = 2007, LAST = 2017;
 const cells = line => { const out = []; let cell = '', quoted = false; for (const c of line) { if (c === '"') quoted = !quoted; else if (c === ',' && !quoted) { out.push(cell); cell = ''; } else cell += c; } out.push(cell); return out; };
@@ -24,7 +24,7 @@ const group = (rows, key) => { const m = new Map(); for (const r of rows) { cons
 
 const races = new Map(table('races').filter(r => r.year >= FIRST && r.year <= LAST).map(r => [r.raceId, r])), name = new Map(table('drivers').map(d => [d.driverId, d.driverRef])), here = r => races.has(r.raceId), gaps = {quali: [], race: []};
 for (const v of group(table('qualifying').filter(here), r => r.raceId + '|' + r.constructorId).values()) {
-  if (v.length !== 2) continue; const [a, b] = v, g = ['q1', 'q2', 'q3'].map(k => (seconds(b[k]) / seconds(a[k]) - 1) * 100).filter(Number.isFinite); if (g.length) gaps.quali.push({year: Number(races.get(a.raceId).year), a: name.get(a.driverId), b: name.get(b.driverId), gap: clip(g.reduce((x, y) => x + y, 0) / g.length)});
+  if (v.length !== 2) continue; const [a, b] = v, g = ['q1', 'q2', 'q3'].map(k => (seconds(b[k]) / seconds(a[k]) - 1) * 100).filter(Number.isFinite); if (g.length) gaps.quali.push({year: Number(races.get(a.raceId).year), a: name.get(a.driverId), b: name.get(b.driverId), gap: clip(partsGap(g))});
 }
 /** Laps since a driver's last stop. Races without a list of stops (before 2011): a stop is a lap a tenth slower than those around it that the field did not share. */
 const listed = new Set(table('pit_stops').filter(here).map(r => r.raceId)), tyreAge = (id, v, field, race) => { const usual = middle(field.filter(Number.isFinite)); let age = 0, last = false; return v.map((t, l) => { const own = age, near = middle(v.slice(Math.max(1, l - 3), l + 4).filter(Number.isFinite)), pit = listed.has(race) ? stops.has([race, id, l].join()) : !last && t > near * 1.1 && field[l] < usual * 1.1; last = pit; if (l) age = pit ? 0 : age + 1; return own; }); };

@@ -1,4 +1,5 @@
 // Driver pace through a season: a rolling view of race and qualifying pace.
+import {partsGap} from '../lib/driving-style.mjs';
 import '../lap-rules.js';
 import {finite, sum} from './core.js';
 import {raceRound, pool} from './race-laps.js';
@@ -24,7 +25,7 @@ export function qualifyingGaps(done) {
   return out;
 }
 /** Two drivers in one qualifying: how much slower the second was, %, over every part both ran. Null when they shared none. */
-export const sharedGap = (x, y) => { const v = x && y ? ['q1', 'q2', 'q3'].filter(k => finite(x[k]) && finite(y[k])).map(k => (y[k] / x[k] - 1) * 100) : []; return v.length ? sum(v) / v.length : null; };
+export const sharedGap = (x, y) => { const v = x && y ? ['q1', 'q2', 'q3'].filter(k => finite(x[k]) && finite(y[k])).map(k => (y[k] / x[k] - 1) * 100) : []; return v.length ? partsGap(v) : null; };
 const eventsOf = async (data, year) => new Map((await data.events(year).catch(() => [])).map(e => [e.round, e]));
 /** Race pace, % off the quickest, by round and driver id, from the race's own laps; a race whose laps are not published uses the season file. */
 export async function racePace(data, s) {

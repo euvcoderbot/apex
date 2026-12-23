@@ -1,7 +1,7 @@
 // Driving style and the car-free ratings (lib/driving-style.mjs) on made-up drivers with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carFree, carFreeTrait, pairings, readLap, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
+import {carFree, carFreeTrait, pairings, partsGap, readLap, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
 
 test('drivers who never shared a car are placed by the teammates between them', () => {
   const skill = {a: .4, b: .1, c: -.1, d: -.4}, gaps = [];
@@ -23,4 +23,7 @@ test('a lap that runs backwards or is cut short is not read, and a corner with a
 test('a trait follows a driver through his teammates, in its own unit', () => {
   const own = {a: 6, b: 2, c: -2, d: -6}, gaps = []; for (const [year, x, y] of [[2020, 'a', 'b'], [2021, 'b', 'c'], [2022, 'b', 'c'], [2023, 'b', 'c'], [2023, 'a', 'd']]) for (let i = 0; i < 20; i++) gaps.push({year, a: x, b: y, gap: own[x] - own[y] + (i % 5 - 2) * .3});
   const got = Object.fromEntries(carFreeTrait(traitPairs(gaps)).filter(r => r.year === 2023).map(r => [r.driver, r.value])); assert.ok(got.a > got.b && got.b > got.c && got.c > got.d, JSON.stringify(got)); assert.ok(Math.abs(got.a - got.d - 12) < 2.5, JSON.stringify(got));
+});
+test('one part of qualifying gone wrong does not decide the gap, and the last part shared counts a little more', () => {
+  assert.ok(partsGap([.1, .2, .15]) > .1 && partsGap([.1, .2, .15]) < .2); assert.ok(partsGap([-.56, -.69, .04]) > -.56); assert.ok(Math.abs(partsGap([.12, .17, -3])) < .7); assert.ok(partsGap([0, 0, .4]) > partsGap([0, .4, 0])); assert.equal(partsGap([.3]), .3); assert.ok(Number.isNaN(partsGap([])));
 });

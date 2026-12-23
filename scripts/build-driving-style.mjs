@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
-import {BANDS, carFree, carFreeTrait, pairings, readLap, sessionStyle, TRAITS, traitPairs} from '../lib/driving-style.mjs';
+import {BANDS, carFree, carFreeTrait, pairings, partsGap, readLap, sessionStyle, TRAITS, traitPairs} from '../lib/driving-style.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), option = name => { const i = args.indexOf(name); return i < 0 ? null : path.resolve(args.splice(i, 2)[1]); }, own = path.join(root, 'assets/data'), data = option('--data') || own, archive = option('--archive'), bases = [...new Set([data, own])];
 const read = file => JSON.parse(file.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8')), attempt = file => { try { return read(file); } catch { return null; } };
@@ -32,7 +32,7 @@ for (const [year, s] of seasons) {
   const byCode = Object.fromEntries(Object.entries(s.drivers).map(([id, d]) => [d.code, id])), pairs = (list, limit, into, round) => { const t = new Map(); for (const x of list) t.set(x.team, [...(t.get(x.team) || []), x]); for (const v of t.values()) if (v.length === 2) into.push({year, round, a: v[0].id, b: v[1].id, gap: clip(v[1].v - v[0].v, limit)}); };
   for (const r of s.rounds) {
     const teamOf = id => r.race?.find(x => x.driver === id)?.team || s.drivers[id]?.team, t = new Map(); for (const q of r.qualifying || []) t.set(teamOf(q.driver), [...(t.get(teamOf(q.driver)) || []), q]);
-    for (const v of t.values()) if (v.length === 2) { const g = ['q1', 'q2', 'q3'].filter(k => v[0][k] > 0 && v[1][k] > 0).map(k => (v[1][k] / v[0][k] - 1) * 100); if (g.length) gaps.quali.push({year, round: r.round, a: v[0].driver, b: v[1].driver, gap: clip(g.reduce((x, y) => x + y, 0) / g.length, 3)}); }
+    for (const v of t.values()) if (v.length === 2) { const g = ['q1', 'q2', 'q3'].filter(k => v[0][k] > 0 && v[1][k] > 0).map(k => (v[1][k] / v[0][k] - 1) * 100); if (g.length) gaps.quali.push({year, round: r.round, a: v[0].driver, b: v[1].driver, gap: clip(partsGap(g), 3)}); }
   }
   const pace = attempt(path.join(own, 'race-pace', year + '.json'))?.rounds || {};
   for (const [round, r] of Object.entries(pace)) {
@@ -42,6 +42,26 @@ for (const [year, s] of seasons) {
     pairs([...sets.values()].map(k => ({...k, v: k.top / k.under * 10})), 1.5, gaps.tyre, Number(round));
   }
 }
+/**
+ * Sprint qualifying, 2023 on, counts as a qualifying of its own: sprint.json, {year: [[round, a, b, gap %]]}. A year is read again when its sessions are at hand (published,
+ * or in the archive), and otherwise kept as it is. A part's best lap is left out when deleted or over 107% of the quickest: a lap driven to the pits says nothing.
+ */
+const sprintFile = path.join(own, 'driving-style', 'sprint.json'), sprints = attempt(sprintFile) || {};
+for (const [year, s] of seasons) {
+  if (year < 2023) continue; const list = [], byCode = Object.fromEntries(Object.entries(s.drivers).map(([id, d]) => [d.code, id])), top = archive && path.join(archive, String(year));
+  for (const r of s.rounds) {
+    const names = [...new Set([r.name, ...(named.get(year + ':' + r.round) || [])])], best = new Map(), team = new Map(), take = (id, part, time) => { if (!id || !(time > 0) || !/[123]$/.test(part || '')) return; const at = Number(String(part).at(-1)) - 1, own = best.get(id) || best.set(id, []).get(id); own[at] = Math.min(own[at] ?? Infinity, time); };
+    for (const session of ['Sprint Qualifying', 'Sprint Shootout']) for (const n of names) {
+      if (best.size) break; const got = found('local-captures', '/api/session?' + new URLSearchParams({gp: n, round: r.round, session, year}));
+      if (got) for (const d of got.drivers || []) { const id = byCode[d.code]; team.set(id, r.race?.find(x => x.driver === id)?.team || r.sprint?.find(x => x.driver === id)?.team || s.drivers[id]?.team); for (const l of d.laps || []) if (!l.deleted) take(id, l.phase, l.time); }
+      const folder = top && path.join(top, n, session); if (!best.size && folder && fs.existsSync(folder)) for (const code of fs.readdirSync(folder)) { const l = attempt(path.join(folder, code, 'laptimes.json')), id = byCode[code]; if (!l || !id) continue; team.set(id, l.team?.[0]); l.time.forEach((t, i) => { if (!l.del?.[i]) take(id, l.qs?.[i], t); }); }
+    }
+    if (!best.size) continue; const quick = [0, 1, 2].map(i => Math.min(...[...best.values()].map(v => v[i] ?? Infinity)) * 1.07), cars = new Map(); for (const id of best.keys()) cars.set(team.get(id), [...(cars.get(team.get(id)) || []), id]);
+    for (const two of cars.values()) if (two.length === 2) { const [a, b] = two.sort(), g = [0, 1, 2].filter(i => best.get(a)[i] <= quick[i] && best.get(b)[i] <= quick[i]).map(i => (best.get(b)[i] / best.get(a)[i] - 1) * 100); if (g.length) list.push([r.round, a, b, cut(clip(partsGap(g), 3), 4)]); }
+  }
+  if (list.length) sprints[year] = list; for (const [round, a, b, gap] of sprints[year] || []) gaps.quali.push({year, round, a, b, gap});
+}
+fs.writeFileSync(sprintFile, JSON.stringify(sprints) + '\n');
 /** Teammates of 2007 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
 const before = attempt(path.join(own, 'driving-style', 'before.json')), paired = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, [...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))]])), rated = Object.fromEntries(Object.entries(paired).map(([k, list]) => [k, carFree(list)]));
 /** The same pairings for the page's table of a driver's teammates. */

@@ -67,7 +67,11 @@ odd and even slots and front and back agree within the margin. Race pace since 2
 put level (halves .53 against .46). Leaving out laps led by over 3 or 6 s, where a driver may be saving the car, did not help (.43).
 
 Ratings take the car out by using only gaps between teammates, all pairings since 2007 read together: a driver is a career level plus each season's own difference.
-Qualifying is the gap in % over the parts where both set a time; race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
+Qualifying is the gap in % in Q1, Q2 and Q3, where both set a time: three parts the middle one, so a part gone wrong does not decide it, and one part the last
+they shared (`partsGap`; halves .764, unseen pairings .680; the mean .76 and .68, the last part alone .74 and .62). Sprint qualifying counts as a qualifying of its own from 2023 on
+(`sprint.json`). The last shared gaps of 2026 were checked against RacingNews365's season table: Verstappen and Hadjar .109 s (ours .110), Norris and Piastri .147 (.147), Alonso
+and Stroll .426 (.426), and Verstappen and Hadjar in sprints .383 (.383);
+race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
 lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). Tyre care starts in 2018. The seasons from
 2007 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, qualifying went from .66 to .69, and from .76 to .84 between two who raced
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
