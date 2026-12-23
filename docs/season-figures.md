@@ -33,7 +33,7 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 
 | Trait | Halves | Unseen pairing | Trait | Halves | Unseen pairing |
 | --- | --- | --- | --- | --- | --- |
-| Downshifts | .95 / .95 | .74 | Braking force | .86 / .84 | .59 |
+| Downshifts | .95 / .95 | .74 | Braking force | .61 | .59 |
 | Throttle build | .85 / .84 | .73 | Trail braking | .84 / .89 | .70 |
 | Full throttle | .83 / .83 | .70 | Coasting | .80 / .89 | .70 |
 | Upshift revs | .79 / .89 | .59 | Brake release | .75 / .89 | .70 |
@@ -44,8 +44,13 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 Minimum speed is kept with the ratings and not as style: it follows the qualifying gap between teammates (.79, 3 km/h a percent), so it says who is quicker. With that gap taken
 out, unseen pairings fall from .65 to .35, and Verstappen, highest of all before, is at the average.
 
+Braking force is the deceleration over the first half of the speed lost, where a corner costs over 100 km/h. Until 23 December it was the mean over the whole time on the brake (halves
+.84): that followed trail braking at -.88, so a driver who trails the brake read as a soft one (Magnussen, Ocon). The new one is free of it (-.05), scores the same .59 on unseen
+pairings, and goes with a later braking point (-.41 between different rounds). Three other traits come in near doubles, trail braking, brake release and coasting (.82, .86), and
+throttle build, full and part throttle (.91, .78): a headline states one of them and each counts half in likeness.
+
 Every other trait was checked the same way: none follows pace beyond .30, and taking pace out changes their unseen score by .05 at most. On the page of every driver a
-headline is stated only where it stands further from the middle than 1.3 times its margin; others fill up to three lines in grey.
+headline is stated only where it stands further from the middle than 1.3 times its margin; the next strongest fill up to four, in grey.
 
 More teammates make a better reading: unseen pairings come out at .56 when a driver has one other teammate to go by, .68 with three and .79 with four or more.
 Left out: lifting before the brake (.23), throttle kept in fast corners (.44), peak deceleration (.38), grip used on the way in (.37), share of speed kept (.27), and the full-throttle

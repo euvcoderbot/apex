@@ -326,7 +326,7 @@ test('a switch stays under the pointer, and a table keeps its place sideways', a
 });
 
 test('the driving style page opens on every driver, and one of them against his teammate', async ({page}) => {
-  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card').nth(18)).toBeVisible(); await expect(page.locator('.style-card').first().locator('.style-like .pill')).toHaveCount(3); expect(await page.locator('.style-card').first().locator('li').count()).toBeGreaterThan(2);
+  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card').nth(18)).toBeVisible(); await expect(page.locator('.style-card').first().locator('.style-like .pill')).toHaveCount(3); expect(await page.locator('.style-card').evaluateAll(v => v.every(c => c.querySelectorAll('li').length >= 4))).toBe(true);
   const season = await page.locator('.style-card').count(); await page.locator('[data-seg="crowd"] button').nth(1).click(); expect(await page.locator('.style-card').count()).toBeGreaterThan(season + 10); await page.locator('[data-seg="crowd"] button').first().click();
   await page.locator('.style-card', {hasText: 'Norris'}).click(); await expect(page.locator('.style-head h2').first()).toHaveText('Norris'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Piastri'); await expect(page.locator('#braking svg').first()).toBeVisible();
   await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('#everyone td .q b').first()).toBeVisible();
