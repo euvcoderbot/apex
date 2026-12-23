@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {stopOwnedBackend} from '../lib/local-process.mjs';
 import {upstreamAhead} from '../lib/local-update.mjs';
 import {closer,sessions} from '../lib/session-days.mjs';
+import {changeOver} from '../lib/windows-start.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 process.chdir(root);
 const python=process.env.APEX_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
@@ -42,7 +43,9 @@ if(process.env.APEX_LOCAL_SUPERVISED==='1'&&process.env.APEX_LOCAL_NO_UPDATE!=='
   timer.unref();
 }
 // Started by the launcher: closes by itself once nothing needs it (lib/session-days.mjs).
-if(process.env.APEX_LOCAL_SESSION_DAYS==='1'){
+let sessionDays=process.env.APEX_LOCAL_SESSION_DAYS==='1';
+if(process.platform==='win32')try{if(changeOver(root)){sessionDays=true;console.log('From now on it starts by itself only on days with a session.');}}catch(error){console.error(`Could not change over to session days: ${error.message.split('\n')[0]}`);}
+if(sessionDays){
   const end=closer({idle:Number(process.env.APEX_LOCAL_IDLE_AFTER||1800000)}),every=Number(process.env.APEX_LOCAL_IDLE_MS||300000);
   const timer=setInterval(async()=>{
     if(closed)return;

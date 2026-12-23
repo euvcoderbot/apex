@@ -8,7 +8,7 @@ import sys
 
 
 def main(args):
-    if args != ['--session-day'] and (len(args) != 1 or not re.fullmatch(r'apex-local://start/?', args[0], re.IGNORECASE)):
+    if args not in (['--session-day'], ['--background']) and (len(args) != 1 or not re.fullmatch(r'apex-local://start/?', args[0], re.IGNORECASE)):
         raise ValueError('Only apex-local://start and --session-day are supported.')
     root = Path(__file__).resolve().parents[1]
     node = shutil.which('node.exe') or r'C:\Program Files\nodejs\node.exe'
@@ -18,7 +18,7 @@ def main(args):
     logs.mkdir(parents=True, exist_ok=True)
     with (logs / 'launcher.log').open('ab') as output:
         result = subprocess.run(
-            [node, str(root / 'scripts' / 'launch-local.mjs'), '--session-day' if args == ['--session-day'] else 'apex-local://start'],
+            [node, str(root / 'scripts' / 'launch-local.mjs'), '--session-day' if args[0].startswith('--') else 'apex-local://start'],
             cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
             check=False)

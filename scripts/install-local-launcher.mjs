@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareCopy} from '../lib/local-packages.mjs';
 import {LOCAL_STATUS,localReady} from '../lib/local-launcher.mjs';
+import {startOnSessionDays} from '../lib/windows-start.mjs';
 import {sessions,sessionToday} from '../lib/session-days.mjs';
 if(process.platform!=='win32')throw new Error('This installer supports Windows only.');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -25,10 +26,7 @@ if(previous&&!ours)throw new Error('apex-local is already registered to another 
 reg(['add',key,'/ve','/d','URL:Apex local compute','/f']);
 reg(['add',key,'/v','URL Protocol','/d','','/f']);
 reg(['add',key+'\\shell\\open\\command','/ve','/d',command,'/f']);
-// Windows asks at sign-in and every quarter of an hour whether there is a session today; the service starts only then.
-const ask=`"${pythonw}" "${wrapper}" "--session-day"`;
-reg(['add','HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run','/v','ApexData','/t','REG_SZ','/d',ask,'/f']);
-execFileSync('schtasks.exe',['/Create','/F','/TN','Apex Data session days','/SC','MINUTE','/MO','15','/TR',ask],{windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+startOnSessionDays(root);
 console.log('It starts by itself on days with a session, and closes when the day is over. To turn that off: Task Scheduler, "Apex Data session days".');
 console.log(`Installed for this Windows user (${root}). "Start compute on this PC" on the site now starts this copy's compute service.`);
 // A service already running, from another copy or an older version, makes way for this one.

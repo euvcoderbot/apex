@@ -10,7 +10,7 @@ if(!validLaunchArguments(process.argv.slice(2)))throw new Error('Only apex-local
 if(process.platform!=='win32')throw new Error('The one-click launcher currently supports Windows.');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // Asked by Windows: nothing to do when it is running already, or when there is no session today.
-if(process.argv[2]==='--session-day'&&(await localReady()||!sessionToday(await sessions(root))))process.exit(0);
+if(['--session-day','--background'].includes(process.argv[2])&&(await localReady()||!sessionToday(await sessions(root))))process.exit(0);
 const logs=path.join(root,'.apex-cache/launcher'),lock=path.join(logs,'launch.lock'),token=randomUUID();
 await mkdir(logs,{recursive:true});
 let owned=false;
