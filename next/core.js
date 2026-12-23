@@ -84,6 +84,10 @@ const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'VCARB', RB: 'RB', 'Aston 
 export const teamTag = name => TEAM_TAGS[teamShort(name)] || teamShort(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
 export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
+/** The season under way. A new year has nothing to show before its first races, so until March it is still the last one. */
+export const thisSeason = (now = new Date()) => now.getFullYear() - (now.getMonth() < 2 ? 1 : 0);
+/** A score of 0 to 99 as a bar out from the middle, 50. */
+export const lean = v => `<span class="lean" aria-hidden="true"><i style="left:${fixed(Math.min(v, 50), 1)}%;width:${fixed(Math.abs(v - 50), 1)}%"></i></span>`;
 export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;
 
 // ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)

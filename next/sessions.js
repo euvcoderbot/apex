@@ -57,7 +57,9 @@ export function readSession(raw) {
   return {...raw, drivers, phases, record: low(d => d.fastest?.time), sectors: [0, 1, 2].map(i => low(d => d.best[i]))};
 }
 /** "Max VERSTAPPEN" to "Max Verstappen"; mixed-case names stay as they are. */
-const nice = word => word.split(/(\s|-)/).map(w => (w.length > 2 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)).join('');
+/** The feed writes names in capitals without their accents. */
+const ACCENTS = {Hulkenberg: 'Hülkenberg', Perez: 'Pérez', Raikkonen: 'Räikkönen'};
+const nice = word => word.split(/(\s|-)/).map(w => (w.length > 2 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)).map(w => ACCENTS[w] || w).join('');
 export const phaseBest = (driver, phase) => rules.bestTimed(driver.laps, phase);
 /** Laps within 7% of the driver's own best: the push laps every pace chart uses. */
 export const pushLaps = driver => driver.timed.filter(l => driver.fastest && l.time <= driver.fastest.time * 1.07);

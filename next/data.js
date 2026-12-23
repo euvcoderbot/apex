@@ -148,7 +148,7 @@ const SHORT = {'Qualifying': 'Q', 'Race': 'R'};
 const TEST = /^Day \d+$/;
 /** Pre-season tests, listed beside the race weekends. */
 export async function testing(year) {
-  if (year < 2018 || year > 2026) return [];
+  if (year < 2018) return [];
   return (await file('testing/index.json').catch(() => null))?.[year] || [];
 }
 async function testFile(name) {

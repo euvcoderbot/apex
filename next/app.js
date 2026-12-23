@@ -1,5 +1,5 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker, thisSeason} from './core.js';
 import * as data from './data.js';
 import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
@@ -18,8 +18,9 @@ export const NAV = [
   ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
-const NOW = new Date().getFullYear(), FIRST = 2018;
-const YEARS = Array.from({length: NOW - FIRST + 1}, (_, i) => NOW - i);
+// The new season can be chosen from February on, when testing starts, and is the one opened from March.
+const NOW = thisSeason(), FIRST = 2018, LAST = new Date().getMonth() ? new Date().getFullYear() : NOW;
+const YEARS = Array.from({length: LAST - FIRST + 1}, (_, i) => LAST - i);
 
 // ---------- address
 /** Addresses of the site before this one keep working: each goes to the page that shows the same thing now. */

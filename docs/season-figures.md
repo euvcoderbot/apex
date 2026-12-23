@@ -39,7 +39,7 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 | Upshift revs | .79 / .89 | .59 | Brake release | .75 / .89 | .70 |
 | First throttle | .75 / .70 | .68 | Part throttle | .74 / .88 | .67 |
 | Minimum speed | .70 / .79 | .65 | Corner shape | .69 / .80 | .43 |
-| Speed kept for entry or exit | .57 / .77 | .56 | Braking point | .56 / .77 | .66 |
+| Entry/exit speed | .57 / .77 | .56 | Braking point | .56 / .77 | .66 |
 
 Minimum speed is kept with the ratings and not as style: it follows the qualifying gap between teammates (.79, 3 km/h a percent), so it says who is quicker. With that gap taken
 out, unseen pairings fall from .65 to .35, and Verstappen, highest of all before, is at the average.
@@ -49,9 +49,9 @@ Braking force is the deceleration over the first half of the speed lost, where a
 pairings, and goes with a later braking point (-.41 between different rounds). Three other traits come in near doubles, trail braking, brake release and coasting (.82, .86), and
 throttle build, full and part throttle (.91, .78): a headline states one of them and each counts half in likeness.
 
-Balance throttle, the time on 5 to 60% throttle within 60 m of the slowest point, was added: .85 / .86 between halves, .48 on unseen pairings, -.18 with qualifying pace, .63 at most
+Maintenance throttle, the time on 5 to 60% throttle within 60 m of the slowest point, was added: .85 / .86 between halves, .48 on unseen pairings, -.18 with qualifying pace, .63 at most
 with another trait. Each corner trait is also kept for corners under and over 120 km/h (`corners-<year>.json`); a driver is much the same in both (.42 to .84), least so in first throttle and
-corner shape. Tried and left out: lap-to-lap spread of each trait (.12 to .45 between halves), lifts at full throttle (.21 in 2026), and where in the corner the slowest point lies (.82 with speed kept for entry or exit).
+corner shape. Tried and left out: lap-to-lap spread of each trait (.12 to .45 between halves), lifts at full throttle (.21 in 2026), and where in the corner the slowest point lies (.82 with entry/exit speed).
 Every other trait was checked the same way: none follows pace beyond .30, and taking pace out changes their unseen score by .05 at most. On the page of every driver a
 headline is stated only where it stands further from the middle than 1.3 times its margin; the next strongest fill up to four, in grey.
 
