@@ -226,3 +226,5 @@ dialog{width:min(640px,calc(100vw - 24px));max-height:min(720px,calc(100vh - 48p
 .versus.style-head .person{align-items:flex-start}g[data-trait]{cursor:pointer}.row-bg{fill:transparent}g[data-trait]:hover .row-bg,g[data-trait].on .row-bg{fill:var(--on)}
 @media (max-width:900px){.podium>div{padding:0}.podium .medal{width:auto}.podium .photo{zoom:.8}.chips{gap:3px}.chips button{padding:0 8px 0 9px;gap:6px}.lap-chip button{padding-right:3px}.lap-chip .x{width:24px}.chips .add{width:32px}}
 .col.fill:has(>.card:only-child){grid-template-rows:1fr}
+.whose{white-space:nowrap}.t .whose .mk{margin-right:3px}
+@media (max-width:900px){.versus .person{align-items:flex-start;text-align:left}.versus .side-b{align-items:flex-end;text-align:right}.versus .person .who{justify-content:flex-start}.versus .side-b .who{justify-content:flex-end}}

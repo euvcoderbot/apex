@@ -51,6 +51,10 @@ pairings). Unseen: the gap of a pairing against what the drivers' other teammate
 | Throttle under braking | time with 2% throttle or more left on while the brake is on | .92 | .69 | .71 | -.01 | new |
 | High-rev upshifts | revs at an upshift on full throttle | .88 | .42 | .48 | .17 | kept, the weakest: steady with one team, less so between teams |
 
+Late braking, late downshifts and maintenance throttle leave out corners over 200 km/h, where there is hardly any of them: unseen pairings .60 to .65, .75 to .79 and .55 to .59, better in 97% of
+resamples or more, halves unchanged. The same was tried for every other corner trait, at 200, 160 and 130 km/h, and gained nothing. Corner shape was the one expected to gain, being hard to see in a
+nearly flat corner (halves .41 there, .75 under 120 km/h), but it lost (.60 to .56), so it keeps them.
+
 Dropped: brake release (-.84 with trail braking and .85 with coasting, which is all their halves allow: one habit three times over) and quick throttle build (.91 with full throttle).
 Early full throttle goes with pace (-.47 between teammates): the quicker car is flat sooner, so read it beside the qualifying rating.
 
@@ -85,7 +89,7 @@ says; that is not better (only early full throttle follows pace, -.47). Only the
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
 more than .7 of a standard deviation from the middle. Most alike is the cosine between two drivers' thirteen traits after the traits' own covariance over the field (`likenessOf`), so
 the pattern counts and not how strong it is, and traits that go together count as one habit. Measured by fitting every driver twice, on seasons that do not overlap (34 splits, 27 drivers): his
-own other half comes first 65% of the time and in the first three 86%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
+own other half comes first 66% of the time and in the first three 87%; the cosine with hand-set weights before it gave 54% and 77%, plain distance 52% and 77%, chance 4% and 11%. Into the corner
 (braking, downshifts, coasting, entry/exit speed, maintenance throttle, throttle under braking) alone gives 53%, out of it (entry/exit speed, shape, throttle, revs) 48%, so the page shows two halves. 99 is the same, 50 unrelated.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
