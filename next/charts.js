@@ -1,6 +1,16 @@
 // Charts, drawn as SVG strings with a shared keyboard and pointer reader (one tab stop per chart, arrows, Home, End, Escape).
-import {esc, fixed, range, finite, drawn, pillColours} from './core.js';
+import {esc, fixed, range, finite, drawn, pillColours, segmented} from './core.js';
 import {niceTicks} from '../performance-format.js';
+
+// ---------- how many drivers a chart draws: one choice for the whole site, kept in this browser
+const MANY = 'apex-next-many'; let many = (() => { try { return ['6', '10', 'all'].includes(localStorage.getItem(MANY)) ? localStorage.getItem(MANY) : '6'; } catch { return '6'; } })();
+/** The control for a chart of this many lines. A dozen or fewer, such as the teams, are always all drawn. */
+export const manyControl = total => (total > 12 ? segmented('many', [['6', 'Top 6'], ['10', 'Top 10'], ['all', 'All']], many) : '');
+export const setMany = value => { many = value; try { localStorage.setItem(MANY, value); } catch { /* private window */ } };
+/** The ones to draw, the list being in order. */
+export const few = list => (many === 'all' || list.length <= 12 ? list : list.slice(0, Number(many)));
+/** Height that leaves every name tag its own place. */
+export const roomFor = (count, height) => Math.max(height, count * 18 + 36);
 
 const n1 = v => Number(v.toFixed(1));
 export const text = (x, y, value, {anchor = 'start', size = 10.5, weight = 400, fill = 'var(--muted)'} = {}) => `<text x="${n1(x)}" y="${n1(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(value)}</text>`;
@@ -89,7 +99,9 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
   const watcher = new ResizeObserver(paint); watcher.observe(element); readers.set(element, watcher);
   return {show};
 }
-export const tipTable = (title, rows) => `<div class="mu">${esc(title)}</div><table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
+const tipRows = rows => `<table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
+/** A long list goes in two columns, read down the first and then the second. */
+export const tipTable = (title, rows) => { const half = rows.length > 12 ? Math.ceil(rows.length / 2) : rows.length; return `<div class="mu">${esc(title)}</div>${half < rows.length ? `<div class="tip-two">${tipRows(rows.slice(0, half))}${tipRows(rows.slice(half))}</div>` : tipRows(rows)}`; };
 
 /** Name tags down the right edge, moved apart so none overlap, each joined to its line's end. */
 /** To the nearest whole screen pixel, so a box and the letters in it round together at any display scale. */
@@ -123,7 +135,7 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
     // Where every line stops before the right edge, as in a season still running, the tags sit where the lines end.
     const until = Math.max(...series.filter(s => !s.quiet && s.tag).map(s => s.values.findLastIndex(finite)), 0), edgeX = tags && until < count - 2 && X(until) + 44 < w - right ? X(until) : w - right;
     if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), edgeX + 10, top, bottom);
-    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), guide: [top, bottom], left, dots: series.filter(s => finite(s.values[i])).map(s => [X(i), Y(s.values[i]), drawn(s.colour), series.indexOf(s)]), ys: series.length > 1 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), guide: [top, bottom], left, dots: series.filter(s => finite(s.values[i])).map(s => [X(i), Y(s.values[i]), drawn(s.colour), series.indexOf(s)]), ys: series.length > 1 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
     return {svg, w, h: height, stops, columns: true, names: series.map(s => s.name), paths: series.map(s => { const p = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)); return join ? p.filter(Boolean) : p; })};
   };
 }

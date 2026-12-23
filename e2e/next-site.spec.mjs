@@ -31,8 +31,8 @@ test('head to head shows only the two drivers', async ({page}) => {
 });
 test('every car has a visible dot, and no name covers one', async ({page}) => {
   await open(page, 'cars?races=16,18');
-  for (const id of ['#trade', '#qr']) {
-    const hit = await page.locator(id).evaluate(node => {
+  for (const view of ['Straights and corners', 'Qualifying and race']) {
+    await page.locator('[data-seg=plane] button', {hasText: view}).click(); const hit = await page.locator('#plane').evaluate(node => {
       const dots = [...node.querySelectorAll('circle')].map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]), tags = [...node.querySelectorAll('rect')].map(r => ['x', 'y', 'width', 'height'].map(k => +r.getAttribute(k)));
       return {dots: dots.length, tags: tags.length, covered: dots.filter(([x, y]) => tags.some(([a, b, w, h]) => x > a - 4 && x < a + w + 4 && y > b - 4 && y < b + h + 4)).length};
     });
@@ -215,13 +215,13 @@ test('a missing race pace says why, starts cover the season, and standings share
   await open(page, 'season'); await expect(page.locator('table.matrix')).toHaveCount(1); await page.locator('[data-seg=subject] button', {hasText: 'Constructors'}).click(); await expect(page.locator('table.matrix tbody tr')).toHaveCount(11); await page.locator('[data-seg=what] button', {hasText: 'Finish'}).click(); await expect(page.locator('table.matrix tbody tr').first().locator('td').nth(2)).toHaveText('1 · 2');
 });
 test('pointing at a tag or line lights exactly that one, and pressing keeps the ones chosen', async ({page}) => {
-  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); const plot = page.locator('#points'), lit = () => plot.locator('.series.tag.on text').allTextContents(), tag = name => plot.locator('.series.tag', {hasText: name}); await page.waitForTimeout(900);
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); await page.locator('[data-seg=many] button', {hasText: 'All'}).click(); const plot = page.locator('#points'), lit = () => plot.locator('.series.tag.on text').allTextContents(), tag = name => plot.locator('.series.tag text', {hasText: name}); await page.waitForTimeout(900);
   await plot.scrollIntoViewIfNeeded(); for (const name of ['ANT', 'RUS', 'PIA', 'GAS']) { await tag(name).hover(); expect(await lit()).toEqual([name]); }
   await tag('ANT').click(); await tag('PIA').click(); await page.mouse.move(5, 5); expect((await lit()).sort()).toEqual(['ANT', 'PIA']); await tag('ANT').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual(['PIA']); await tag('PIA').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual([]); await expect(plot).not.toHaveClass(/picking/);
   // On a line: a point of it, read from the drawing itself. Away from every line: all of them, each with its dot.
   const at = await plot.locator('g.series:not(.tag)[data-series="0"] path').evaluate(p => { const q = p.getPointAtLength(p.getTotalLength() * .6), m = p.getScreenCTM(); return [q.x * m.a + m.e, q.y * m.d + m.f]; }); await page.mouse.move(...at); expect(await lit()).toEqual(['ANT']); await expect(plot.locator('.reader circle')).toHaveCount(1);
   const box = await plot.boundingBox(); await page.mouse.move(box.x + box.width * .3, box.y + 12); expect(await lit()).toEqual([]); expect(await plot.locator('.reader circle').count()).toBeGreaterThan(15); await expect(plot.locator('.reader path')).toHaveCount(1);
-  await open(page, 'cars'); await page.waitForLoadState('networkidle'); await expect(page.locator('#busy')).toBeHidden(); const spots = page.locator('#trade'); await expect(spots.locator('.tag').first()).toBeVisible(); await spots.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await spots.locator('.tag', {hasText: 'ALP'}).click(); await page.mouse.move(5, 5); expect(await spots.locator('.tag.on text').allTextContents()).toEqual(['ALP']);
+  await open(page, 'cars'); await page.waitForLoadState('networkidle'); await expect(page.locator('#busy')).toBeHidden(); const spots = page.locator('#plane'); await expect(spots.locator('.tag').first()).toBeVisible(); await spots.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await spots.locator('.tag', {hasText: 'ALP'}).click(); await page.mouse.move(5, 5); expect(await spots.locator('.tag.on text').allTextContents()).toEqual(['ALP']);
 });
 test('the two track maps are one size, and reading one moves the traces and the other', async ({page}) => {
   for (const width of [2300, 1440, 390]) { await page.setViewportSize({width, height: 1100}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await page.waitForTimeout(700); const [a, b] = [await page.locator('#map svg').boundingBox(), await page.locator('#pedals svg').boundingBox()]; expect([a.width, a.height]).toEqual([b.width, b.height]); }
@@ -230,4 +230,11 @@ test('the two track maps are one size, and reading one moves the traces and the 
   // Every dot sits on its own line: the drawn point nearest it is no more than a pixel or two away.
   const off = await page.locator('#traces svg:has(.cursor)').evaluate(svg => { const x = Number(svg.querySelector('.cursor').getAttribute('transform').match(/\(([\d.]+)/)[1]); return [...svg.querySelectorAll('.cursor circle')].filter(c => c.getAttribute('visibility') !== 'hidden').map(c => Math.min(...[...svg.querySelectorAll(`path[stroke="${c.getAttribute('fill')}"]`)].map(p => { const n = p.getTotalLength(); let d = 1e9; for (let i = 0; i <= 3000; i++) { const q = p.getPointAtLength(n * i / 3000); d = Math.min(d, Math.hypot(q.x - x, q.y - Number(c.getAttribute('cy')))); } return d; }))); });
   expect(off.length).toBeGreaterThan(5); expect(Math.max(...off)).toBeLessThan(2.5);
+});
+test('every chart of drivers can show all of them, and the choice holds from page to page', async ({page}) => {
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'cars/pace'); await page.locator('[data-seg=paceview] button', {hasText: 'Chart'}).click(); await expect(page.locator('#pace .tag')).toHaveCount(11);
+  await page.locator('[data-seg=subject] button', {hasText: 'Drivers'}).click(); await expect(page.locator('#pace .tag')).toHaveCount(6); await page.locator('[data-seg=many] button', {hasText: 'All'}).click(); expect(await page.locator('#pace .tag').count()).toBeGreaterThan(20);
+  const clash = box => page.locator(box + ' .tag').evaluateAll(l => { const y = l.map(g => g.querySelector('text').getBoundingClientRect().top).sort((a, b) => a - b); return y.some((v, i) => i && v - y[i - 1] < 15); }); expect(await clash('#pace')).toBe(false);
+  await page.locator('#pace').hover({position: {x: 500, y: 20}}); expect(await page.locator('#pace .tip tr').count()).toBeGreaterThan(20);
+  for (const [path, box] of [['season', '#points'], ['', '#race-of'], ['cars/starts', '#off']]) { await open(page, path); await expect(page.locator('[data-seg=many] [aria-pressed=true]')).toHaveText('All'); expect(await page.locator(box + ' .tag').count()).toBeGreaterThan(19); expect(await clash(box)).toBe(false); }
 });

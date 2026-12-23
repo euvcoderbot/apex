@@ -2,7 +2,7 @@
 // the replay's controls, the map and the session list. This file is the timing screen, the comparison and the charts.
 import {findPC, compute} from '../compute.js';
 import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, date, emoji, trackFlag, nothing, range, sum, split, tag, teamHex, delta, flagFile, photoOf, place} from '../core.js';
-import {plot, lines} from '../charts.js';
+import {manyControl, setMany, few, roomFor, plot, lines} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {colourOf, setLaps} from '../lap-colours.js';
 import {traceChart} from '../traces.js';
@@ -135,7 +135,7 @@ export async function render({data}) {
     const race = kind() === 'race' || !kind();
     root.innerHTML = `<div class="grid live-grid">${card('', '<div id="strip"></div>', {cls: 'slim a-line'})}${card('', '<div id="tower"></div>', {cls: 'a-tower'})}
       ${card('Telemetry', '<div id="heads" class="live-heads"></div><div id="offer"></div><div id="compare"></div>', {cls: 'a-traces', right: `<div class="note"><button class="btn small" data-live="follow" aria-pressed="${follow}">Follow top two</button>${segmented('mode', [['fastest', 'Best lap'], ['last', 'Last lap'], ['now', 'This lap']], mode)}</div>`})}${card('Track map', '<div id="map"></div>', {cls: 'a-map', right: `<button class="btn small" data-live="names" aria-pressed="${names}">All names</button>`})}${card('Race control', '<div id="control"></div>', {cls: 'a-control'})}
-      ${card(kind() === 'qualifying' ? 'Knockout zone' : race ? 'Strategy' : 'Average pace', '<div id="strategy"></div>', {cls: 'a-strategy', right: '<span class="mu" id="history"></span>'})}${card(race ? 'Gap to leader' : 'Lap times', '<div id="gaps"></div>', {cls: 'a-gaps'})}${card('Tyre stints', '<div id="stints"></div>', {cls: 'a-stints'})}</div>`;
+      ${card(kind() === 'qualifying' ? 'Knockout zone' : race ? 'Strategy' : 'Average pace', '<div id="strategy"></div>', {cls: 'a-strategy', right: '<span class="mu" id="history"></span>'})}${card(race ? segmented('course', [['gap', 'Gap'], ['position', 'Position'], ['times', 'Lap times']], course) : 'Lap times', '<div id="gaps"></div>', {cls: 'a-gaps', right: manyControl(22)})}${card('Tyre stints', '<div id="stints"></div>', {cls: 'a-stints'})}</div>`;
     chartKey = shownKey = ''; drawnAt = 0; map?.close(); map = liveMap($('#map', root));
   }
   function draw() {
@@ -150,12 +150,13 @@ export async function render({data}) {
     map.update({profile, outline: s.outline, list: field().map((d, i) => ({number: d.number, code: d.code, colour: hex(d), ...(cars[d.number] || {}), dim: d.in_pit || d.retired || d.stopped || cars[d.number]?.status === 'OffTrack', tagged: names || picked.has(d.number) || i < 3})).filter(d => finite(d.x))});
   }
   function offer() { morph($('#offer', root), newBest && !picks.some(p => p.driver === newBest) ? `<button class="btn" data-live="add-best">${pill(newBest, hex(driver(newBest)))}Fastest lap: compare ${esc(driver(newBest).code)}</button>` : ''); }
-  let chartKey = '';
+  let chartKey = '', course = saved('apex-live-chart') || 'gap';
   function charts() {
     const last = Math.max(0, ...Object.values(s.laps).flatMap(l => l.map(x => x.lap))), key = `${s.session}:${last}:${Object.keys(s.laps).length}:${document.documentElement.dataset.theme}`; if (key === chartKey || !last) return; chartKey = key; const race = kind() === 'race', rows = field().filter(d => s.laps[d.number]?.length), labels = range(last).map(i => String(i + 1)), fresh = id => { const old = $('#' + id, root); if (!old) return null; const next = document.createElement('div'); next.id = id; old.replaceWith(next); return next; };
-    const series = (get, n) => rows.slice(0, n).map((d, i) => { const m = new Map(s.laps[d.number].map(l => [l.lap, get(l, d)])); return {name: d.code, tag: d.code, colour: hex(d), dash: rows.slice(0, i).some(o => o.team === d.team), values: labels.map(l => { const v = m.get(Number(l)); return finite(v) ? v : null; })}; });
-    if (race) plot(fresh('gaps'), 'Gap to the leader by lap', lines(series(l => (l.position === 1 ? 0 : gapOf(l.gap)), 10), labels, {height: Math.max(250, rows.length * 21 - 4), invert: true, lo: 0, format: v => fixed(v, 1), titles: labels.map(l => 'Lap ' + l)}), {memory: 'live'});
-    else { const low = Math.min(...rows.flatMap(d => clean(d.number).map(l => l.seconds))); plot(fresh('gaps'), 'Lap times', lines(series(l => (!l.pit && l.seconds <= low * 1.07 ? l.seconds : null), 8), labels, {height: Math.max(250, rows.length * 21 - 4), low: true, dots: true, format: v => clock(v, 1), titles: labels.map(l => 'Lap ' + l)}), {memory: 'live'}); }
+    const series = get => few(rows).map((d, i) => { const m = new Map(s.laps[d.number].map(l => [l.lap, get(l, d)])); return {name: d.code, tag: d.code, colour: hex(d), dash: rows.slice(0, i).some(o => o.team === d.team), values: labels.map(l => { const v = m.get(Number(l)); return finite(v) ? v : null; })}; });
+    const size = {height: roomFor(few(rows).length, Math.max(250, rows.length * 21 - 4)), titles: labels.map(l => 'Lap ' + l)}, low = Math.min(...rows.flatMap(d => clean(d.number).map(l => l.seconds)));
+    if (race && course !== 'times') plot(fresh('gaps'), course === 'gap' ? 'Gap to the leader by lap' : 'Position by lap', lines(series(course === 'gap' ? l => (l.position === 1 ? 0 : gapOf(l.gap)) : l => l.position), labels, {...size, invert: true, ...(course === 'gap' ? {lo: 0, format: v => fixed(v, 1)} : {lo: 1, hi: rows.length, ticks: [1, 5, 10, 15, 20].filter(n => n <= rows.length), format: v => 'P' + v})}), {memory: 'live'});
+    else plot(fresh('gaps'), 'Lap times', lines(series(l => (!l.pit && l.seconds <= low * (race ? 1.12 : 1.07) ? l.seconds : null)), labels, {...size, low: true, dots: !race, format: v => clock(v, 1)}), {memory: 'live'});
     morph($('#stints', root), table([{label: 'Driver', w: 74, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 340, cls: 'l'}], rows.map(d => { const runs = []; for (const l of s.laps[d.number]) { const c = l.tyre?.compound || l.compound, s = l.tyre?.stint, r = runs.at(-1); if (r && r.s === s && r.c === c) r.n++; else runs.push({s, c, n: 1}); } return [driverCell(d.number, hex(d), d.code), `<span style="display:flex;gap:2px;width:${s.laps[d.number].length / last * 100}%">${runs.map(r => { const n = {SOFT: 'soft', MEDIUM: 'medium', HARD: 'hard', INTERMEDIATE: 'inter', WET: 'wet'}[r.c]; return `<span style="flex:${r.n};height:14px;border-radius:4px;background:var(--${n || 'track'});color:${n ? '#0c0e12' : 'var(--muted)'};font-size:10px;font-weight:600;line-height:14px;padding-left:5px;overflow:hidden">${r.n > 2 ? r.n : ''}</span>`; }).join('')}</span>`]; }), {row: 21, head: false}));
   }
   // ---------- which view: the session list, a session opening, or its timing
@@ -205,6 +206,6 @@ export async function render({data}) {
     });
     host.addEventListener('keydown', event => { const row = event.target.closest('[data-pick-driver]'); if (row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(row.dataset.pickDriver); } });
     host.addEventListener('change', event => { if (event.target.dataset.live === 'year') { year = Number(event.target.value); void choosing(); } });
-    host.addEventListener('choose', event => { const {name, value} = event.detail; if (name !== 'mode') return; mode = value; press(event); shownKey = ''; watch(); compare(); void fetchTraces(); });
+    host.addEventListener('choose', event => { const {name, value} = event.detail; if (name === 'course' || name === 'many') { if (name === 'many') setMany(value); else saved('apex-live-chart', course = value); press(event); chartKey = ''; charts(); return; } if (name !== 'mode') return; mode = value; press(event); shownKey = ''; watch(); compare(); void fetchTraces(); });
   }, leave() { closed = true; service.close(); controls?.close(); map?.close(); clearInterval(clockTimer); clearTimeout(timer); }};
 }

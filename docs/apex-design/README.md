@@ -41,6 +41,9 @@ A view with nothing to show says so in words (`nothing()`); a table with only a 
 Two tables of the same kind for different subjects (drivers and constructors, stationary time and pit lane) share a card with a `segmented` control. A choice that changes
 the whole page goes beside the page title.
 
+A table and the chart of the same figures are one card with Table and Chart. A chart of more than a dozen lines has `manyControl()`: Top 6, Top 10 or All, one choice for
+the whole site, kept in the browser. Its height comes from `roomFor()`, so every name tag has its own place. Teams are always all drawn.
+
 ## Drivers
 
 - **Number pill** only where the driver's name or code stands beside it: team colour, car number, 26 by 18 px.
