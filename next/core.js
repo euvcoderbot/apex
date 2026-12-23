@@ -84,6 +84,8 @@ const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'VCARB', RB: 'RB', 'Aston 
 export const teamTag = name => TEAM_TAGS[teamShort(name)] || teamShort(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
 export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
+/** The last season whose calendar ships with the site (assets/data/preseason). It can be opened before it begins. */
+export const CALENDAR_TO = 2027;
 /** The season under way. A new year has nothing to show before its first races, so until March it is still the last one. */
 export const thisSeason = (now = new Date()) => now.getFullYear() - (now.getMonth() < 2 ? 1 : 0);
 /** A rating of 0 to 99, more is better: a bar from the left. */

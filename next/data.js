@@ -97,7 +97,18 @@ export function api(path) {
 const query = values => new URLSearchParams(Object.entries(values).filter(([, v]) => v !== undefined && v !== null)).toString();
 
 /** A season. The published file calls the 2024 team by its later name; that year it raced, and its sessions list it, as RB. */
-export const season = async year => { const s = await api('/api/season?year=' + year); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
+/** A season before its first results: its calendar, line-ups and tests (assets/data/preseason/<year>.json, made by scripts/build-preseason.py), in the shape of a season file. */
+const preseason = async year => {
+  const s = year > 2026 ? await file(`preseason/${year}.json`).catch(() => null) : null; if (s?.year !== Number(year)) return null; let next = null;
+  const rounds = s.rounds.map(r => { const ahead = Date.parse(r.sessions.at(-1).end || r.sessions.at(-1).start) > Date.now(); return {...r, status: ahead && !next ? (next = 'next') : 'upcoming'}; }); return {...s, rounds, preseason: true};
+};
+export const season = async year => { const s = await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; }); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
+/** Whether a season has a calendar and no results yet. */
+export const notBegun = async year => year > 2026 && Boolean((await season(year).catch(() => null))?.preseason);
+/** The next race weekend still to come, this season's or the next one's: {year, round, session}, session the next one to start. */
+export async function comingUp(year) {
+  for (const y of [year, year + 1]) { const s = await season(y).catch(() => null), r = s?.rounds.find(r => r.status !== 'done' && r.sessions?.some(x => Date.parse(x.start) > Date.now())); if (r) return {year: y, round: r, session: r.sessions.find(x => Date.parse(x.start) > Date.now()), season: s}; } return null;
+}
 /** Declared upgrades. The FIA has listed one race's document under another race as well (2024, 2026): the same words for the same round count once. */
 export const upgrades = async year => {
   const listed = await api('/api/season/upgrades?year=' + year), seen = new Set(), same = x => JSON.stringify([x.round, x.team, x.component, x.reason, x.geometry, x.description].map(v => String(v ?? '').trim().toLowerCase()));
@@ -105,7 +116,7 @@ export const upgrades = async year => {
 };
 export const powerUnits = year => api('/api/season/power-units?year=' + year);
 /** The calendar. Every page starts from it, so where the published one does not arrive the copy that ships with the site stands in. */
-export const events = async year => (await api('/api/events?year=' + year).catch(async error => { const own = year >= 2014 && await file(`events/${year}.json`).catch(() => null); if (!own) throw error; return own; })).filter(event => !event.testing);
+export const events = async year => (await api('/api/events?year=' + year).catch(async error => { const own = (year >= 2014 && await file(`events/${year}.json`).catch(() => null)) || (await preseason(year))?.rounds.map(r => ({round: r.round, name: r.name, location: r.locality, country: r.country, date: r.date, sessions: r.sessions.map(x => x.name), session_dates: Object.fromEntries(r.sessions.map(x => [x.name, x.start])), session_end_dates: Object.fromEntries(r.sessions.map(x => [x.name, x.end]))})); if (!own) throw error; return own; })).filter(event => !event.testing);
 export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
 /** One round's profile; a round not profiled yet borrows the last season's at the same circuit, marked with its year. */
 export async function trackProfile(year, name, place) {
@@ -159,7 +170,7 @@ const SHORT = {'Qualifying': 'Q', 'Race': 'R'};
 const TEST = /^Day \d+$/;
 /** Pre-season tests, listed beside the race weekends. */
 export async function testing(year) {
-  if (year < 2018) return [];
+  if (year < 2018) return []; const s = await preseason(year); if (s) return (s.testing || []).filter(t => t.packs).map((t, i) => ({...t, round: 90 + i, testing: true}));
   return (await file('testing/index.json').catch(() => null))?.[year] || [];
 }
 async function testFile(name) {

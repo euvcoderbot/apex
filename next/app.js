@@ -1,5 +1,5 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker, thisSeason} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
 import * as data from './data.js';
 import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
@@ -18,8 +18,8 @@ export const NAV = [
   ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
-// The new season can be chosen from February on, when testing starts, and is the one opened from March.
-const NOW = thisSeason(), FIRST = 2018, LAST = new Date().getMonth() ? new Date().getFullYear() : NOW;
+// The next season can be chosen as soon as its calendar is here, and is the one opened from March.
+const NOW = thisSeason(), FIRST = 2018, LAST = Math.max(NOW, CALENDAR_TO);
 const YEARS = Array.from({length: LAST - FIRST + 1}, (_, i) => LAST - i);
 
 // ---------- address
@@ -110,7 +110,8 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   try {
     const [module] = await Promise.all([PAGES[at.page](), photosReady]);
     resetCredits();
-    const page = await module.render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
+    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
+    const page = await (ahead || module).render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     const top = mine === visit && !page.moved ? await heading(at, page) : '';
     if (mine !== visit) { page?.leave?.(); return; }
     if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); if (r && begun(r) && (held.year !== at.year || held.round !== r.round)) { held = {year: at.year, round: r.round}; frame(at); } }
@@ -218,7 +219,9 @@ let fitting = 0;
 const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom === text) continue; t.style.zoom = text;
   // Rows, headings and pills stay an even number of whole pixels at the smaller size, or their text sits off centre.
   const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--px', `calc(1px / ${(devicePixelRatio || 1) * (Number(text) || 1)})`); } };
-const refit = () => { fitting ||= requestAnimationFrame(fit); };
+/** On a phone a table of rounds opens at the latest one; its names and totals stay in sight either side. */
+const toLatest = () => { if (innerWidth > 900) return; for (const box of document.querySelectorAll('.scroll:has(>.t thead .round), .race-of')) if (!box.dataset.placed && box.scrollWidth > box.clientWidth + 4) { box.dataset.placed = '1'; const latest = [...box.querySelectorAll('thead th:has(.round)')].at(-1), total = box.querySelector('thead th.b:last-child'); box.scrollLeft = latest ? latest.offsetLeft + latest.offsetWidth - box.clientWidth + (total?.offsetWidth || 0) + 4 : box.scrollWidth; } };
+const refit = () => { fitting ||= requestAnimationFrame(() => { fit(); toLatest(); }); };
 new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
 function sortRows(th) {

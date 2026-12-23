@@ -1,7 +1,8 @@
 // Live: the session running now, or one replayed, from the timing service on this PC. The parts are in next/live: the connection,
 // the replay's controls, the map and the session list. This file is the timing screen, the comparison and the charts.
 import {findPC, compute} from '../compute.js';
-import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, date, emoji, trackFlag, nothing, range, sum, split, tag, teamHex, delta, flagFile, photoOf, place} from '../core.js';
+import {$, card, esc, segmented, table, cell, heatColumn, driverCell, pill, photo, flag, tyre, icon, stats, clock, fixed, signed, finite, dataHex, drawn, date, emoji, trackFlag, nothing, range, sum, split, tag, teamHex, delta, flagFile, photoOf, place, thisSeason} from '../core.js';
+import {nextWeekend} from './preseason.js';
 import {manyControl, setMany, few, roomFor, plot, lines, placeScale} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {colourOf, setLaps} from '../lap-colours.js';
@@ -20,15 +21,16 @@ const median = v => { const s = v.filter(finite).sort((a, b) => a - b); return s
 const saved = (key, value) => { try { if (value !== undefined) localStorage.setItem(key, value); return localStorage.getItem(key); } catch { return null; } };
 
 /** The recorder on this PC is not running: one press starts it, and the page goes on by itself when it answers. */
-function asleep() {
+async function asleep(data, href) {
+  const coming = await data.comingUp(thisSeason()).catch(() => null), weekend = coming ? await nextWeekend(data, coming, href) : '';
   let look = 0; const starting = compute.state === 'starting';
-  return {title: 'Live', heading: 'Live', noCredits: true, html: `<section class="card">${nothing(starting ? 'Starting' : 'Live timing is not running on this PC', starting ? 'Approve the browser’s prompt if one appears.' : 'It starts by itself on session days. For a replay, start it here.', starting ? '' : `<a class="btn main" href="apex-local://start" data-native data-do="pc-start">Start live timing</a>`)}</section>`,
+  return {title: 'Live', heading: 'Live', noCredits: true, html: `<div class="grid">${weekend}<section class="card ${weekend ? 's7 full' : ''}">${nothing(starting ? 'Starting' : 'Live timing is not running on this PC', starting ? 'Approve the browser’s prompt if one appears.' : 'It starts by itself on session days. For a replay, start it here.', starting ? '' : `<a class="btn main" href="apex-local://start" data-native data-do="pc-start">Start live timing</a>`)}</section></div>`,
     mount() { look = setInterval(() => void findPC().then(at => { if (at && look) { clearInterval(look); look = 0; window.dispatchEvent(new CustomEvent('apex-compute-state', {detail: 'local'})); } }), 4000); }, leave() { clearInterval(look); look = 0; }};
 }
-export async function render({data}) {
+export async function render({data, href}) {
   await window.apexComputeReady;
   const origin = window.APEX_LOCAL_MODE ? '' : await findPC();
-  if (origin === null) return asleep();
+  if (origin === null) return asleep(data, href);
   const service = liveService(origin), {s} = service, ui = {origin: origin || location.origin, problem: '', signinError: ''};
 
   let root = null, view = 'wait', controls = null, map = null, closed = false, drawnAt = 0, timer = null, clockTimer = null, toStart = false, opening = '', year = 0, profile = null, traces = new Map(), shownKey = '', newBest = null, seen = '', allowed;
