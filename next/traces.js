@@ -29,10 +29,11 @@ function dropouts(series) {
 const zooms = new Map();
 /**
  * element: an empty box. series: aligned laps from loadTraces. onDisplay(name): a Display choice the page draws itself. onEstimate(): align again.
+ * zones: [[from, to]], stretches of the lap shaded behind the speed.
  * facts(series, index): what the saved picture's lap card says (lap-picture.js).
  * Returns {focus(from, to)}. `memory` keeps the zoom when the same chart is drawn again (Live).
  */
-export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], label = 'Lap traces', memory = '', heading = '', flag = '', note = '', facts}) {
+export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], zones = [], label = 'Lap traces', memory = '', heading = '', flag = '', note = '', facts}) {
   if (!element || !series.length) return {focus() {}, read() {}};
   let view = zooms.get(memory) || [0, 1], width = 0, only = null, geometry = null, at = -1, drag = null; const off = new Set();
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
@@ -114,6 +115,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       else if (k === 'gap') { lo = Math.min(0, ...values); hi = Math.max(0, ...values); const pad = Math.max(.02, (hi - lo) * .08), mid = (lo + hi) / 2, half = ((hi - lo) / 2 + pad) / prefs.gapScale; lo = mid - half; hi = mid + half; const step = [.01, .02, .05, .1, .2, .5, 1, 2, 5].find(s => (hi - lo) / s <= 5) || 10; ticks = range(81).map(i => (i - 40) * step).filter(v => v >= lo && v <= hi); }
       else if (k === 'throttle') { lo = -6; hi = 106; ticks = [0, 50, 100]; } else if (k === 'gear') { lo = .6; hi = 8.4; ticks = [2, 4, 6, 8]; } else { lo = Math.min(...values); hi = Math.max(...values); const pad = (hi - lo) * .06; lo -= pad; hi += pad; ticks = [6000, 8000, 10000, 12000].filter(v => v > lo && v < hi); }
       const base = y; // Kept: y moves on to the next panel, and the reader's dots are placed later.
+      if (k === 'speed') for (const [a, b] of zones) if (b > f0 && a < f1) back += rect(X(Math.max(a, f0)), y, X(Math.min(b, f1)) - X(Math.max(a, f0)), h, 'var(--a)', 4, 'fill-opacity=".1"');
       const Y = v => base + h - (v - lo) / (hi - lo || 1) * h, reference = series[0];
       // The name stands beside its own axis: in words down the left on a wide chart, turned along the axis on a narrow one.
       const middle = y + h / 2, under = k === 'gap' ? `to ${named(reference, 0)}, s` : unit;

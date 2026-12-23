@@ -312,3 +312,9 @@ test('a chart of places marks the last place, with room beyond it', async ({page
   const last = await page.locator('#points svg').first().evaluate(svg => { const lines = [...svg.querySelectorAll('.series:not(.tag) > path')].map(p => p.getBBox()).filter(b => b.width), ticks = [...svg.querySelectorAll('text')].filter(t => /^\d+$/.test(t.textContent)).map(t => Number(t.getAttribute('y')) - 4); return {low: Math.max(...lines.map(b => b.y + b.height)), tick: Math.max(...ticks), frame: svg.viewBox.baseVal.height - 28}; });
   expect(Math.abs(last.low - last.tick)).toBeLessThan(2); expect(last.frame - last.low).toBeGreaterThan(5);
 });
+
+test('the lap speed of a circuit is a line without steps', async ({page}) => {
+  await open(page, 'tracks?round=1'); await expect(page.locator('#lap svg').first()).toBeVisible();
+  const steep = await page.locator('#lap svg').first().evaluate(svg => { const d = [...svg.querySelectorAll('path')].map(p => p.getAttribute('d')).filter(d => d.length > 1500); let worst = 0; for (const line of d) { const q = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]); for (let i = 1; i < q.length; i++) if (q[i][0] - q[i - 1][0] < .2) worst = Math.max(worst, Math.abs(q[i][1] - q[i - 1][1])); } return {lines: d.length, worst}; });
+  expect(steep.lines).toBeGreaterThan(0); expect(steep.worst).toBeLessThan(8);
+});

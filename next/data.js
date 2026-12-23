@@ -221,6 +221,15 @@ export async function drawable(year, event) {
   return open;
 }
 
+/** A driver's published lap of this time: {lap, samples, corners}, or null. For a page that knows the lap by its time alone. */
+export async function lapOfTime({year, name, sessionName, code, time}) {
+  for (const folder of ['local-telemetry', 'telemetry']) {
+    const list = await index(folder, year), identity = [year, name, sessionName, code].join(':'), at = list?.entries?.[identity];
+    if (!at || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
+    const pack = await file(`${folder}/${at}`).catch(() => null), found = Object.entries(pack?.laps || {}).find(([, l]) => Math.abs((l.samples?.at(-1)?.ElapsedSeconds ?? 0) - time) < .02); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
+  }
+  return null;
+}
 /** One lap's raw samples: {samples, corners, source}. */
 export async function telemetry({year, event, sessionName, data, driver, lap}) {
   if (event.testing || TEST.test(sessionName)) {

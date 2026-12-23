@@ -3,14 +3,38 @@ import {$, card, segmented, table, cell, heatColumn, heatStep, flag, place, esc,
 import {readTrack, path, fitter, colouredTrack, cornerTags, outline, plot, text, rect, tipTable} from '../charts.js';
 import {loadSeason, winner, finishGap} from '../season-model.js';
 import {circuitHistory, circuitFacts} from '../form.js';
-import {press} from './telemetry.js';
+import {press, loadTraces, placeCorners} from './telemetry.js';
+import {traceChart, STEPS} from '../traces.js';
+import {setLaps} from '../lap-colours.js';
 
 const SKY = code => (code >= 95 ? '⛈️' : code >= 71 && code <= 77 ? '🌨️' : code >= 51 ? '🌧️' : code >= 45 ? '🌫️' : code >= 3 ? '☁️' : code >= 1 ? '⛅' : '☀️');
 export const render = ctx => (Number(ctx.params.round) ? circuit(ctx) : all(ctx));
 /** Metres along the lap at each outline point. The points are evenly spaced in time, so this comes from their positions. */
 function metres(p) {
   const q = p.map.outline, d = [0]; for (let i = 1; i < q.length; i++) d.push(d[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
-  const all = d.at(-1) + Math.hypot(q[0][0] - q.at(-1)[0], q[0][1] - q.at(-1)[1]); return d.map(v => v / (all || 1) * p.length);
+  const all = d.at(-1) + Math.hypot(q[0][0] - q.at(-1)[0], q[0][1] - q.at(-1)[1]); const at = d.map(v => v / (all || 1) * p.length);
+  // The feed gives a car's speed more often than its place, so some points stand where the one before did. The car went on: they are spread up to the next place.
+  for (let i = 0; i < at.length; i++) { let j = i + 1; while (j < at.length && at[j] - at[i] < 4) j++; if (j - i > 1) { const from = at[i], to = j < at.length ? at[j] : p.length; for (let k = i + 1; k < j; k++) at[k] = from + (to - from) * (k - i) / (j - i); } i = j - 1; }
+  return at;
+}
+/** Holes in the car's feed, where it repeats its last speed: [{from, to, a, b}], in metres, a and b the points read on either side. */
+function holes(p, at) {
+  const out = [], known = i => WORDS[pedalAt(p, i)]; if (!p.map.pedals) return out;
+  for (let i = 0; i < at.length; i++) { if (known(i)) continue; let j = i; while (j < at.length && !known(j)) j++; out.push({from: at[Math.max(0, i - 1)], to: at[Math.min(j, at.length - 1)], a: i - 1, b: j}); i = j; }
+  return out;
+}
+/** Speed every 4 m from points 10 to 40 m apart: at each place a parabola through its neighbours, the nearer the heavier, so the line has no steps and a corner keeps its lowest speed.
+ * Where the speed changes slowly it reads over a longer stretch, as the place of a point is only good to about 10 m. */
+export function speedLine(at, speeds, length, rough = speedLine(at, speeds, length, null)) {
+  const out = []; let first = 0; const steep = rough && rough.map(([, v], i) => Math.abs(v - (rough[i - 2] || rough[i])[1]) / 8), calm = m => { if (!steep) return 0; const i = Math.round(m / 4); return Math.max(0, 1 - Math.max(...steep.slice(Math.max(0, i - 11), i + 12)) / .9); };
+  for (let m = 0; m <= length; m += 4) {
+    let lo = first; while (lo < at.length && at[lo] < m - 130) lo++; first = lo; const near = []; for (let i = lo; i < at.length && at[i] <= m + 130; i++) near.push([at[i] - m, speeds[i]]); if (near.length < 3) continue;
+    const reach = Math.max(34, [...near].map(q => Math.abs(q[0])).sort((a, b) => a - b)[Math.min(4, near.length - 1)] * 1.15) + 75 * calm(m), s = [0, 0, 0, 0, 0], t = [0, 0, 0];
+    for (const [d, v] of near) { const u = Math.abs(d) / reach; if (u >= 1) continue; const w = (1 - u ** 3) ** 3, x = d / reach; for (let k = 0; k < 5; k++) s[k] += w * x ** k; for (let k = 0; k < 3; k++) t[k] += w * v * x ** k; }
+    const det = s[0] * (s[2] * s[4] - s[3] ** 2) - s[1] * (s[1] * s[4] - s[2] * s[3]) + s[2] * (s[1] * s[3] - s[2] ** 2), v = det > 1e-6 ? (t[0] * (s[2] * s[4] - s[3] ** 2) - s[1] * (t[1] * s[4] - t[2] * s[3]) + s[2] * (t[1] * s[3] - t[2] * s[2])) / det : t[0] / s[0];
+    const seen = near.filter(q => Math.abs(q[0]) < reach).map(q => q[1]); out.push([m, Math.max(Math.min(...seen), Math.min(Math.max(...seen), v))]);
+  }
+  return out;
 }
 const PEDAL = {f: 'var(--green)', p: 'var(--yellow)', b: 'var(--b)', c: 'var(--coast)'}, WORDS = {f: 'Full throttle', p: 'Part throttle', b: 'Braking', c: 'Coasting'};
 const pedalAt = (p, i) => (p.map.pedals || '')[Math.floor(i / p.map.outline.length * (p.map.pedals || '').length)];
@@ -35,18 +59,21 @@ const lap = (p, corners, zones, at) => w => {
   p.sectors.forEach((s, i) => { if (i) svg += path([[X(s.from), top - 26], [X(s.from), bottom + 16]], 'var(--muted)', 1, 'stroke-dasharray="3 4" stroke-opacity=".7"'); svg += text((X(s.from) + X(s.to)) / 2, 9, `S${i + 1}`, {anchor: 'middle', weight: 600}); });
   for (const c of corners) { const x = X(c.distance), label = `${c.number}${c.letter || ''}`; svg += path([[x, top], [x, bottom]], 'var(--line)', 1); const near = x - edge < 9 + label.length * 5 && names.at(-1); if (near && w < 600) continue; if (near) { near.label = near.first + '–' + label; near.to = x; edge = x + near.label.length * 2.5; } else { names.push({from: x, to: x, label, first: label}); edge = x; } }
   for (const n of names) svg += text((n.from + n.to) / 2, top - 8, n.label, {anchor: 'middle', weight: 600, fill: 'var(--ink)'});
-  svg += path(speeds.map((v, i) => [X(at[i]), Y(v)]), 'var(--ink)', 2);
+  const lost = holes(p, at), gone = new Set(lost.flatMap(h => range(h.b - h.a - 1).map(k => h.a + 1 + k))), sure = speeds.map((_, i) => i).filter(i => !gone.has(i)), drawn = speedLine(sure.map(i => at[i]), sure.map(i => speeds[i]), p.length), read = m => drawn[Math.max(0, Math.min(drawn.length - 1, Math.round((m - drawn[0][0]) / 4)))]?.[1] ?? 0;
+  // Dots lead over a hole of 60 m or more: the feed sent nothing there, and a car may have braked in it. A shorter one is drawn through.
+  const wide = lost.filter(h => h.to - h.from >= 60 && h.a >= 0 && h.b < at.length); let from0 = 0;
+  for (const h of [...wide, null]) { const part = drawn.filter(([m]) => m >= from0 && (!h || m <= h.from)); if (part.length > 1) svg += path(part.map(([m, v]) => [X(m), Y(v)]), 'var(--ink)', 2); if (h) { svg += path([[X(h.from), Y(read(h.from))], [X(h.to), Y(read(h.to))]], 'var(--ink)', 2, 'stroke-dasharray="1 6" stroke-linecap="round" stroke-opacity=".6"'); from0 = h.to; } }
   let from = 0; const n = speeds.length; if (p.map.pedals) for (let i = 1; i <= n; i++) if (i === n || pedalAt(p, i) !== pedalAt(p, from)) { const x = X(at[from]); svg += rect(x, bottom + 6, X(i === n ? p.length : at[i]) - x, 9, PEDAL[pedalAt(p, from)] || 'var(--track)', 0); from = i; }
   const step = w < 600 ? 1000 : 500; for (let m = 0; m <= p.length; m += step) svg += text(X(m), height - 6, m ? fixed(m / 1000, 1) + (m + step > p.length ? ' km' : '') : '0', {anchor: 'middle'});
   const near = m => corners.reduce((a, c) => (!a || Math.abs(c.distance - m) < Math.abs(a.distance - m) ? c : a), null);
-  return {svg, w, h: height, columns: true, stops: speeds.map((v, i) => { const c = near(at[i]); return {x: X(at[i]), y: Y(v), i, guide: [top, bottom + 16], left, dots: [[X(at[i]), Y(v), 'var(--ink)']], html: tipTable(`${fixed(at[i], 0)} m`, [['Speed', `${fixed(v, 0)} km/h`], ...(c && Math.abs(c.distance - at[i]) < 80 ? [['Turn', `${c.number}${c.letter || ''}`]] : []), ...(WORDS[pedalAt(p, i)] ? [['Pedals', WORDS[pedalAt(p, i)]]] : [])])}; })};
+  return {svg, w, h: height, columns: true, stops: speeds.map((_, i) => { const c = near(at[i]), v = read(at[i]); return {x: X(at[i]), y: Y(v), i, guide: [top, bottom + 16], left, dots: gone.has(i) ? [] : [[X(at[i]), Y(v), 'var(--ink)']], html: tipTable(`${fixed(at[i], 0)} m`, [['Speed', gone.has(i) ? 'No data' : `${fixed(v, 0)} km/h`], ...(c && Math.abs(c.distance - at[i]) < 80 ? [['Turn', `${c.number}${c.letter || ''}`]] : []), ...(WORDS[pedalAt(p, i)] ? [['Pedals', WORDS[pedalAt(p, i)]]] : [])])}; })};
 };
 let colouring = 'speed';
 /** The map's drawing size: smaller on a phone, so its corner numbers stay readable. */
 const mapSize = () => (innerWidth < 900 ? [400, 320] : [760, 440]);
 async function circuit(ctx) {
   const {data, year, params, href, yearParam, go} = ctx, s = await loadSeason(ctx), r = s.rounds.find(x => x.round === Number(params.round)) || s.rounds[0], p = await data.trackProfile(year, r.name, r.locality), next = r.status === 'next';
-  const list = p?.corners?.list || [], old = p?.borrowed || 0, straights = [...(p?.straights || [])].sort((a, b) => b.length - a.length).slice(0, 6), history = next ? s.next_history : null, weather = next && Date.parse(r.start || r.date) > Date.now() ? s.next_weather : null;
+  const at0 = p ? metres(p) : [], silent = p ? holes(p, at0).filter(h => h.to - h.from >= 60) : [], list = (p?.corners?.list || []).map(c => (silent.some(h => c.distance > h.from && c.distance < h.to && p.map.outline.slice(h.a + 1, h.b).some(q => q[2] === c.speed)) ? {...c, speed: null, gear: null, type: ''} : c)), old = p?.borrowed || 0, straights = [...(p?.straights || [])].sort((a, b) => b.length - a.length).slice(0, 6), history = next ? s.next_history : null, weather = next && Date.parse(r.start || r.date) > Date.now() ? s.next_weather : null;
   // The corners either side of a stretch, by distance.
   const between = z => { const before = [...list].reverse().find(c => c.distance <= z.from + 60), after = list.find(c => c.distance >= z.to - 60); return before && after ? `T${before.number} to T${after.number}` : before ? `T${before.number} to line` : `Line to T${after?.number ?? ''}`; };
   // Every circuit of the season, so each figure can say where it stands.
@@ -61,8 +88,8 @@ async function circuit(ctx) {
     <div class="col fill s7 full">${card(esc(p.circuit) + (old ? ` <small>${old}</small>` : ''), `<div id="map">${map(p, p.map.pedals ? colouring : 'speed', ...size)}</div>`, {right: `<div class="note"><span id="key">${key()}</span>${p.map.pedals ? segmented('colour', [['speed', 'Speed'], ['pedals', 'Pedals']], colouring) : ''}</div>`})}
     ${card('Sectors', table([{label: 'Sector', w: 50, cls: 'l'}, {label: 'Time', w: 60, cls: 'b'}, {label: 'Lap', w: 44}, {label: 'km/h', w: 48}, {label: 'Turns', w: 44}], p.sectors.map((z, i) => [i + 1, fixed(z.time), fixed(z.time / p.lap_time * 100, 0) + '%', fixed(z.average_speed, 0), list.filter(c => c.distance >= z.from && c.distance < z.to).length]), {row: 27}))}</div>
     ${card('', `<div class="fact-groups">${group('Lap', lapFacts)}${group('Track', trackFacts)}${group('Races', null, 'races-here')}</div>`, {cls: 's5 full'})}
-    ${speedy ? card('Lap, km/h', '<div id="lap"></div>', {right: zoned.length ? legend([[drs ? 'DRS zone' : 'Straight mode', 'color-mix(in srgb, var(--a) 40%, var(--card))']]) : ''}) : ''}
-    ${list.length ? card('Corners', table([{label: 'Turn', w: 94, cls: 'l'}, ...list.map(c => ({label: `${c.number}${c.letter || ''}`, w: 56, cls: 'c'}))], [['<b>Speed, km/h</b>', ...heatColumn(list, c => c.speed, v => fixed(v, 0), {high: true, best: 'h9'})], ['<b>Gear</b>', ...heatColumn(list, c => c.gear, v => String(v), {high: true, best: 'h9'})], ['<span class="mu">Type</span>', ...list.map(c => `<span class="mu">${esc(c.type[0].toUpperCase() + c.type.slice(1))}</span>`)], ['<span class="mu">Distance, m</span>', ...list.map(c => `<span class="mu">${fixed(c.distance, 0)}</span>`)]], {row: 28})) : ''}
+    ${speedy ? card('<span id="lap-title">Lap</span>', '<div id="lap" class="lap-trace"></div>', {right: zoned.length ? legend([[drs ? 'DRS zone' : 'Straight mode', 'color-mix(in srgb, var(--a) 40%, var(--card))']]) : ''}) : ''}
+    ${list.length ? card('Corners', table([{label: 'Turn', w: 94, cls: 'l'}, ...list.map(c => ({label: `${c.number}${c.letter || ''}`, w: 56, cls: 'c'}))], [['<b>Speed, km/h</b>', ...heatColumn(list, c => c.speed, v => fixed(v, 0), {high: true, best: 'h9', blank: () => '<span class="none said" title="No car data through this corner">–</span>'})], ['<b>Gear</b>', ...heatColumn(list, c => c.gear, v => String(v), {high: true, best: 'h9'})], ['<span class="mu">Type</span>', ...list.map(c => `<span class="mu">${esc(c.type ? c.type[0].toUpperCase() + c.type.slice(1) : '')}</span>`)], ['<span class="mu">Distance, m</span>', ...list.map(c => `<span class="mu">${fixed(c.distance, 0)}</span>`)]], {row: 28})) : ''}
     <div class="facts">${card('Full throttle', table([{label: 'Section', w: 90, cls: 'l'}, {label: 'Metres', w: 56, cls: 'b'}, {label: 'In', w: 44}, {label: 'Top', w: 44}], straights.map(z => [between(z), fixed(z.length, 0), fixed(z.entry_speed, 0), fixed(z.top_speed, 0)]), {row: 27}))}
     ${zones.length ? card(drs ? 'DRS zones' : 'Straight mode zones', (cols => table(cols.map(c => c[0]), zones.map(z => cols.map(c => c[1](z))), {row: 27}))([[{label: 'Zone', w: 46, cls: 'l b'}, z => esc(z.zone ?? z.number ?? '')], [{label: 'Starts', w: 172, cls: 'l'}, z => esc((z.normal?.text || z.text || '').replace(/(\d)m\b/g, '$1 m').replace(/\bTurn (?=\d)/g, 'T').replace(' / ', ', '))], [{label: 'Metres', w: 48, cls: 'b'}, z => fixed(z.length, 0)], [{label: 'Top', w: 38}, z => fixed(z.top_speed, 0)]].filter(c => zones.some(z => c[1](z))))) : ''}
     ${card('Sessions, your time', table([{label: 'Session', w: 100, cls: 'l b'}, {label: 'Starts', w: 120}], r.sessions.map(x => [esc(x.name), dateTime(x.start)]), {row: 27}))}
@@ -70,9 +97,21 @@ async function circuit(ctx) {
   return {title: place(r), heading: `${flag(r, 30)}${esc(place(r))}`, round: r.round, right: `<a class="btn float" href="${href('tracks', '', yearParam)}">All circuits</a>${r.status === 'done' ? `<a class="btn float" href="${href('laps', '', {...yearParam, round: r.round})}">Laps</a><a class="btn float" href="${href('telemetry', '', {...yearParam, round: r.round})}">Telemetry</a>` : ''}`, html, async mount(root) {
     root.addEventListener('choose', e => { if (e.detail.name === 'colour') { colouring = e.detail.value; press(e); $('#map', root).innerHTML = map(p, colouring, ...size); $('#key', root).innerHTML = key(); listen(); } });
     // Reading the lap chart moves a dot around the map.
-    const chart = speedy && plot($('#lap', root), 'Speed through the lap by distance', lap(p, list, zoned, metres(p)), {onStop: stop => { const spot = $('#spot', root); if (!spot) return; spot.setAttribute('visibility', stop ? 'visible' : 'hidden'); if (stop) { const [x, y] = spot.dataset.at.split(' ')[stop.i].split(','); spot.setAttribute('cx', x); spot.setAttribute('cy', y); } }});
+    let show = () => {}; const at = p ? metres(p) : [], dot = i => { const spot = $('#spot', root); if (!spot) return; spot.setAttribute('visibility', i >= 0 ? 'visible' : 'hidden'); if (i >= 0) { const [x, y] = spot.dataset.at.split(' ')[i].split(','); spot.setAttribute('cx', x); spot.setAttribute('cy', y); } };
     // And reading the map moves the chart.
-    const listen = () => { const svg = $('#map svg', root), spot = $('#spot', root); if (chart && spot) readTrack(svg, spot.dataset.at.split(' ').map(q => q.split(',').map(Number)), i => chart.show(i)); }; listen();
+    const listen = () => { const svg = $('#map svg', root), spot = $('#spot', root); if (speedy && spot) readTrack(svg, spot.dataset.at.split(' ').map(q => q.split(',').map(Number)), i => show(i)); }; listen();
+    // The lap itself, on the chart the Telemetry page uses. Where its telemetry is not published, the speed kept with the map stands in.
+    const own = async () => {
+      if (!speedy) return; const from = old || year, code = p.driver, driver = Object.values(s.drivers).find(d => d.code === code), [s1, s2, s3] = p.sectors?.map(z => z.time) || [];
+      const names = [r.name, ...(await data.events(from).catch(() => [])).filter(e => e.round === r.round && !old).map(e => e.name)]; let raw = null; for (const name of new Set(names)) raw ||= await data.lapOfTime({year: from, name, sessionName: 'Qualifying', code, time: p.lap_time}).catch(() => null);
+      const box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).innerHTML = `Lap ${driver && !old ? tag(code, teamHex(year, driver.team)) : esc(code)}`;
+      const {ready, grid} = raw ? await loadTraces([{driver: {code}, lap: {lap: raw.lap, time: p.lap_time, s1, s2, s3}, year: from}], async () => raw) : {ready: []};
+      if (!ready.length) { $('#lap-title', root).textContent = 'Lap, km/h'; const chart = plot(box, 'Speed through the lap by distance', lap(p, list, zoned, at), {onStop: stop => dot(stop ? stop.i : -1)}); show = i => chart.show(i); return; }
+      setLaps([{key: code, colour: driver ? teamHex(from, driver.team) : '#8b8b93'}]);
+      const trace = traceChart(box, ready, {grid, corners: placeCorners(grid, null, p), zones: zoned.map(z => [z.at / p.length, z.to / p.length]), memory: `track-${from}-${r.round}`, label: `Fastest lap, ${p.circuit}`, heading: place(r), note: String(from), onMove: i => dot(i < 0 ? -1 : at.reduce((best, m, j) => (Math.abs(m - i / STEPS * p.length) < Math.abs(at[best] - i / STEPS * p.length) ? j : best), 0))});
+      show = i => trace.read(i < 0 ? -1 : Math.round(at[i] / p.length * STEPS));
+    };
+    void own();
     const [past, about] = await Promise.all([circuitHistory(data, s, r).catch(() => null), circuitFacts(r).catch(() => null)]), box = $('#history', root); if (!box?.isConnected) return;
     const standing = key => { const v = past.rank(key); return v ? `${v[0]} of ${v[1]}` : ''; }, m = past?.mine, person = (x, id) => { const d = x.drivers[id]; return d ? {number: d.number, code: d.code, family: d.family, colour: teamHex(x.year, x.r.race.find(y => y.driver === id)?.team || d.team)} : null; }, name = (x, id) => { const d = person(x, id); return d ? driverCell(d.number, d.colour, d.family) : ''; };
     const most = pick => { const count = new Map(), who = new Map(); for (const x of past.races) for (const id of pick(x.r)) { count.set(id, (count.get(id) || 0) + 1); if (!who.has(id)) who.set(id, person(x, id)); } const top = [...count].filter(([id]) => who.get(id)).sort((x, y) => y[1] - x[1]).slice(0, 3); return top.map(([id, n]) => [tag(who.get(id).code || who.get(id).family.slice(0, 3).toUpperCase(), who.get(id).colour), n, n / top[0][1], drawn(who.get(id).colour)]); };
