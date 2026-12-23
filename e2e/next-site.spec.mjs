@@ -104,7 +104,7 @@ test('numbers sit in the middle of their pills', async ({page}) => {
 });
 test('a driver with no name beside it is a coloured box with three letters', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, '');
-  await expect(page.locator('#rounds a').first()).toBeVisible(); await expect(page.locator('#rounds .pill')).toHaveCount(0); await expect(page.locator('.strip .pill').first()).toHaveText(/^[A-Z]{3}$/);
+  await expect(page.locator('.strip .pill').first()).toHaveText(/^[A-Z]{3}$/);
   for (const path of ['', 'tracks', 'laps?round=18']) { await open(page, path); const bare = await page.locator('.pill').evaluateAll(list => list.filter(p => /^\d+$/.test(p.textContent) && !p.nextElementSibling?.textContent.trim()).length); expect(bare).toBe(0); }
 });
 test('gaps are red when slower and green when faster than the reference, and any lap can be the reference', async ({page}) => {
@@ -178,7 +178,7 @@ test('results use F1 terms in full, and Cars opens on the whole season', async (
 });
 test('the page being left stays until the next is ready, with a line along the top', async ({page}) => {
   await open(page, ''); let free; const held = new Promise(done => { free = done; }); await page.route('**/assets/data/prerendered/*.gz', async r => { await held; await r.continue(); });
-  await page.locator('#side').getByRole('link', {name: 'Cars'}).click(); await expect(page.locator('#busy')).toBeVisible(); await expect(page.locator('h1')).toContainText('season'); free(); await expect(page.locator('h1')).toHaveText('Cars', {timeout: 20000}); await expect(page.locator('#busy')).toBeHidden({timeout: 20000});
+  await page.locator('#side').getByRole('link', {name: 'Cars'}).click(); await expect(page.locator('#busy')).toBeVisible(); await expect(page.locator('h1')).toContainText('Season'); free(); await expect(page.locator('h1')).toHaveText('Cars', {timeout: 20000}); await expect(page.locator('#busy')).toBeHidden({timeout: 20000});
 });
 test('the podium cards are one size, and drivers’ shares line up under each other', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, ''); expect(new Set(await page.locator('.podium .photo').evaluateAll(l => l.map(p => Math.round(p.getBoundingClientRect().width)))).size).toBe(1);
@@ -285,4 +285,15 @@ test('race time is for drivers, and leaving it goes back to teams', async ({page
   await open(page, 'cars/pace?year=2026'); await expect(page.locator('#pace tbody tr')).toHaveCount(11);
   await page.locator('[data-seg=kind] [data-value=time]').click(); await expect(page.locator('#pace thead')).toContainText('Driver'); await expect(page.locator('[data-seg=subject]')).toHaveCount(0); expect(await page.locator('#pace tbody tr').count()).toBeGreaterThan(20);
   await page.locator('[data-seg=kind] [data-value=race]').click(); await expect(page.locator('#pace tbody tr')).toHaveCount(11); await expect(page.locator('[data-seg=subject] [aria-pressed=true]')).toHaveText('Teams');
+});
+test('the race chosen in the title goes along to every page about one race, and the season to all of them', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'telemetry?round=18'); const nav = name => page.locator('#side nav a', {hasText: name}).first(), title = page.locator('.where h1');
+  await page.locator('.pick summary').click(); await expect(page.locator('.races [aria-current]')).toHaveText(/Austin/); await page.locator('.races a', {hasText: 'Kuala Lumpur'}).click(); await expect(title).toHaveText('Kuala Lumpur');
+  await nav('Laps').click(); await expect(page).toHaveURL(/laps\?round=16/); await expect(title).toHaveText('Kuala Lumpur');
+  await nav('Cars').click(); await expect(page.locator('.top h1')).toHaveText('Cars'); await nav('Tracks').click(); await expect(page).toHaveURL(/tracks\?round=16/); await expect(title).toHaveText('Kuala Lumpur');
+  await nav('Tracks').click(); await expect(page.locator('.top h1')).toHaveText('Circuits'); await nav('Season').click(); await page.locator('#side .sub a', {hasText: 'Results'}).click(); await expect(title).toHaveText('Kuala Lumpur');
+  await page.locator('.where .next').click(); await expect(title).toHaveText('Singapore'); await nav('Telemetry').click(); await expect(title).toHaveText('Singapore');
+  await page.locator('.pick summary').click(); await page.keyboard.press('Escape'); await expect(page.locator('.pick .pop')).toBeHidden();
+  await nav('Cars').click(); await expect(page.locator('.top h1')).toHaveText('Cars'); await page.locator('[data-pick=year]').selectOption('2025'); await expect(page).toHaveURL(/year=2025/); await nav('Season').click(); await expect(page).toHaveURL(/season\?year=2025/);
+  await page.locator('[data-pick=year]').selectOption('2026'); await expect(page).not.toHaveURL(/year=/); await expect(page.locator('[data-pick=year]')).toHaveValue('2026');
 });

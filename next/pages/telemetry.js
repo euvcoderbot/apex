@@ -156,8 +156,8 @@ function openSession(data, key) {
 }
 export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
-  // Opened without an address of its own: back to the session last looked at, with no laps chosen.
-  if (!params.round && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session}, {replace: true}); return {title: 'Telemetry', html: ''}; }
+  // Opened without a session of its own: back to the one last looked at, with no laps chosen, unless another race was asked for.
+  if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
   const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackProfile(year, event.name, event.location).catch(() => null);
   if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')).map(x => x.split('.')[0]));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
@@ -173,7 +173,7 @@ export async function render(ctx) {
   // Nothing chosen yet: the chooser itself is the page, over the session's classification.
   if (!picked.length) {
     setLaps([]); const add = d => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${d.fastest.lap}`});
-    return {title: `${event.testing ? event.name : event.location} telemetry`, heading, bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
+    return {title: `${event.testing ? event.name : event.location} telemetry`, heading, round: event.round, bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
       lapChooser($('#chooser', root), session, [], open, more);
       root.addEventListener('choose', e => { const {name: what, value} = e.detail; if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
     }};
@@ -195,7 +195,7 @@ export async function render(ctx) {
     ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : n > 2 ? `<div class="note">${segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b))}<span class="mu">against ${esc(a.label)}</span></div>` : '', cls: 'corner-speeds'}) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
     ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
-  return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, bar, right: chips, html, mount(root) {
+  return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, bar, right: chips, html, mount(root) {
     root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open, more); });
     const marks = corners; let dot = () => {}, pedalDot = () => {};
     const roomy = () => beside() && WIDE.matches; // Beside the chart, and wide enough for full-size maps.
@@ -224,6 +224,6 @@ export const press = event => { const group = event.target.closest('[data-seg]')
 export function failed({heading, bar, event, name, go, error, data}) {
   const missing = error instanceof data.NotPublished, ahead = Date.parse(event.session_dates?.[name]) > Date.now();
   if (!missing) console.error(error);
-  return {title: event.location || event.name, heading, bar, html: `<section class="card">${ahead ? nothing('Not run yet', new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(new Date(event.session_dates[name]))) : nothing(missing ? 'Not published yet' : 'This session did not load', missing ? 'This PC can work it out.' : error.message, missing ? '<button class="btn main" data-do="compute">Use this PC</button>' : '<button class="btn" data-do="retry">Try again</button>')}</section>`,
+  return {title: event.location || event.name, heading, round: event.round, bar, html: `<section class="card">${ahead ? nothing('Not run yet', new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(new Date(event.session_dates[name]))) : nothing(missing ? 'Not published yet' : 'This session did not load', missing ? 'This PC can work it out.' : error.message, missing ? '<button class="btn main" data-do="compute">Use this PC</button>' : '<button class="btn" data-do="retry">Try again</button>')}</section>`,
     mount(root) { root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); }); }};
 }

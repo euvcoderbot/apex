@@ -25,7 +25,7 @@
 - 12 px around the page and between cards. Cards align to the top and share a row height.
 - The main table or chart comes first and full width. Supporting cards follow.
 - Header: title on the left with its filters, actions on the right, appearance button last.
-- The sidebar opens only the current section. The list of rounds appears only on pages about one race.
+- The sidebar holds only the pages. The race and the season are changed in the title: a page about one race has its name as a button, with arrows to its neighbours and a panel of every season and race; any other page has the season beside its title. The race goes along from page to page.
 - A table slightly too wide for its card shrinks to fit, down to 84%. Past that it scrolls sideways.
 - Tables that rank things sort by any heading.
 - Headings in the Cars overview open the page behind them.

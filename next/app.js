@@ -37,9 +37,8 @@ export function read() {
   const entry = NAV.find(n => n[0] === page) || NAV[0]; page = entry[0];
   if (!entry[2].some(([key]) => key === view)) view = '';
   const year = Number(params.year);
-  return {page, view, params, year: YEARS.includes(year) ? year : remembered || NOW, moved: Boolean(moved)};
+  return {page, view, params, year: YEARS.includes(year) ? year : NOW, moved: Boolean(moved)};
 }
-let remembered = 0;
 export function href(page, view = '', params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false));
   const text = q.toString().replace(/%2C/gi, ',');
@@ -57,32 +56,52 @@ export function go(change = {}, {replace = false, page, view, keep = true} = {})
 
 // ---------- frame
 const yearParam = year => (year === NOW ? {} : {year});
-async function frame(at) {
+/** The race last looked at goes along from page to page, until another is chosen or the season is changed. */
+let held = {year: 0, round: 0};
+const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/results', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
+const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round} : {});
+function frame(at) {
   const open = NAV.find(n => n[0] === at.page);
+  // On a circuit's page, Tracks leads to all of them.
+  const to = (page, view = '') => href(page, view, {...yearParam(at.year), ...(page === 'tracks' && at.page === 'tracks' && at.params.round ? {} : heldRound(at, page, view)), ...(page === 'drivers' && at.page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})});
   const link = ([page, label, views]) => {
-    const current = page === at.page, sub = current && views.length ? `<div class="sub">${views.map(([key, name]) => `<a href="${href(page, key, {...yearParam(at.year), ...(page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})})}"${key === at.view ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div>` : '';
-    return `<a href="${href(page, '', page === 'home' ? {} : yearParam(at.year))}"${current && !views.length ? ' aria-current="page"' : current ? ' class="open"' : ''}>${icon(page)}${label}</a>${sub}`;
+    const current = page === at.page, sub = current && views.length ? `<div class="sub">${views.map(([key, name]) => `<a href="${to(page, key)}"${key === at.view ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div>` : '';
+    return `<a href="${href(page, '', {...yearParam(at.year), ...(page === 'tracks' && at.page === 'tracks' ? {} : heldRound(at, page, ''))})}"${current && !views.length ? ' aria-current="page"' : current ? ' class="open"' : ''}>${icon(page)}${label}</a>${sub}`;
   };
-  const old = $('.rounds')?.scrollTop || 0;
   $('#side').innerHTML = `<div class="brand">Apex Data<button class="round-btn" data-do="search" aria-label="Search">${icon('find', 14)}</button></div><nav aria-label="Main">${NAV.map(link).join('')}</nav>
-    <div class="year">${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}</div><div class="rounds" id="rounds"></div>
     <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button></div>`;
-  $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${href(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
-  const season = await data.season(at.year).catch(() => null); if (!season || !$('#rounds')) return;
-  const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
-  const page = ['laps', 'tracks'].includes(at.page) ? at.page : 'telemetry', shown = Number(at.params.round);
-  $('#rounds').innerHTML = season.rounds.map(r => {
-    return `<a href="${href(page, '', {...yearParam(at.year), round: r.round})}" class="${shown === r.round && ['telemetry', 'laps', 'tracks'].includes(at.page) ? 'on' : ''}" title="${esc(r.name)}"><span class="num">${r.round}</span>${flag(r)}<span class="name">${esc(place(r))}</span>${r.status === 'done' ? '' : `<time>${r === ahead ? 'Next' : date(r.date)}</time>`}</a>`;
-  }).join('');
-  $('#rounds').scrollTop = old;
-  const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = Math.round((on.offsetTop - 130) / on.offsetHeight) * on.offsetHeight;
+  $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${to(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
 }
+
+// ---------- which race, which season
+/** The races of one season, in the panel under the title. Those not run yet are shown and cannot be pressed, except on Tracks. */
+async function raceList(at, year, round) {
+  const [season, tests] = await Promise.all([data.season(year).catch(() => null), ['telemetry', 'laps'].includes(at.page) ? data.testing(year).catch(() => []) : []]); if (!season) return '<p class="mu">Not published yet</p>';
+  const here = (await data.season(at.year).catch(() => null))?.rounds.find(r => r.round === round)?.circuit_id, to = n => href(at.page, at.view, {...yearParam(year), round: n, session: ['telemetry', 'laps'].includes(at.page) ? at.params.session : ''});
+  const row = (n, mark, name, note, open, current) => { const inner = `<span class="num">${mark}</span>${name}${note ? `<time>${note}</time>` : ''}`; return open ? `<a href="${to(n)}"${current ? ' aria-current="true"' : ''}>${inner}</a>` : `<span class="later">${inner}</span>`; };
+  const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
+  return `<div class="races">${season.rounds.map(r => row(r.round, r.round, `${flag(r)}<span class="name">${esc(place(r))}</span>`, r.status === 'done' ? '' : r === ahead ? 'Next' : date(r.date), at.page === 'tracks' || begun(r), year === at.year ? r.round === round : r.circuit_id && r.circuit_id === here)).join('')}</div>${tests.length ? `<div class="races tests">${tests.map(t => row(t.round, '', `${flag(t)}<span class="name">${esc(t.name)}</span>`, '', true, year === at.year && t.round === round)).join('')}</div>` : ''}`;
+}
+const begun = r => r.status === 'done' || Date.parse(r.sessions?.[0]?.start || r.start || r.date) < Date.now();
+/** The title of a page about one race is where the race is changed: arrows to its neighbours, and a panel with every season and race. */
+async function raceTitle(at, page) {
+  const season = await data.season(at.year).catch(() => null), rounds = (season?.rounds || []).filter(r => at.page === 'tracks' || begun(r)), i = rounds.findIndex(r => r.round === page.round);
+  const step = (r, label, cls) => (r ? `<a class="round-btn ${cls}" href="${href(at.page, at.view, {...yearParam(at.year), round: r.round, session: ['telemetry', 'laps'].includes(at.page) ? at.params.session : ''})}" aria-label="${label}: ${esc(place(r))}" title="${esc(place(r))}">${icon('down')}</a>` : `<span class="round-btn ${cls}" aria-hidden="true">${icon('down')}</span>`);
+  return `<div class="where"><div class="stepper">${step(rounds[i - 1], 'Previous race', 'prev')}${step(i < 0 ? null : rounds[i + 1], 'Next race', 'next')}</div><details class="menu pick" data-round="${page.round}"><summary title="Change race or season"><h1>${page.heading}</h1><span class="season">${at.year}</span>${icon('down', 16)}</summary><div class="pop"><div class="seasons" role="group" aria-label="Season">${YEARS.map(y => `<button type="button" data-season="${y}" aria-pressed="${y === at.year}">${y}</button>`).join('')}</div><div class="list" aria-live="polite">${await raceList(at, at.year, page.round)}</div></div></details></div>`;
+}
+const heading = async (at, page) => (at.page === 'live' ? `<h1>${page.heading || esc(page.title)}</h1>` : page.round && page.race !== false ? raceTitle(at, page) : `<h1>${page.heading || esc(page.title)}</h1>${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}`);
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-season]'); if (!button) return; const menu = button.closest('details'), year = Number(button.dataset.season);
+  $$('[data-season]', menu).forEach(b => b.setAttribute('aria-pressed', String(b === button))); const html = await raceList(read(), year, Number(menu.dataset.round)); if (button.getAttribute('aria-pressed') === 'true') $('.list', menu).innerHTML = html;
+});
+document.addEventListener('pointerdown', event => { const menu = $('.where details[open]'); if (menu && !menu.contains(event.target)) menu.open = false; });
+document.addEventListener('keydown', event => { const menu = event.key === 'Escape' && $('.where details[open]'); if (menu) { menu.open = false; $('summary', menu).focus(); } });
 // ---------- pages
 export async function show({quiet = false, history: travelled = false} = {}) {
-  const mine = ++visit, at = read(); remembered = at.year;
+  const mine = ++visit, at = read();
   if (at.moved) history.replaceState({}, '', href(at.page, at.view, at.params));
   const main = $('#main');
-  void frame(at);
+  frame(at);
   if (!quiet) { leave?.(); leave = null; }
   // The page being left stays until the next is ready, with a line along the top meanwhile.
   const line = $('#busy'), slow = setTimeout(() => { if (mine === visit && !quiet) { line.hidden = false; line.style.removeProperty('--done'); } }, 200);
@@ -91,10 +110,12 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     const [module] = await Promise.all([PAGES[at.page](), photosReady]);
     resetCredits();
     const page = await module.render({...at, go, href, data, yearParam: yearParam(at.year), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
+    const top = mine === visit && !page.moved ? await heading(at, page) : '';
     if (mine !== visit) { page?.leave?.(); return; }
+    if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); if (r && begun(r) && (held.year !== at.year || held.round !== r.round)) { held = {year: at.year, round: r.round}; frame(at); } }
     clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
-    main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top"><h1>${page.heading || esc(page.title)}</h1>${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
+    main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
     page.mount?.(main.firstElementChild);
     // A page drawn from part of its data is drawn again, in place, when the rest has come.
     if (page.rest) { line.hidden = false; page.rest.catch(() => {}).then(() => { if (mine === visit) void show({quiet: true}); }); }
@@ -104,7 +125,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
     if (!(error instanceof data.NotPublished)) console.error(error);
     const missing = error instanceof data.NotPublished;
-    main.innerHTML = `<section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? `<button class="btn" data-do="compute">Use this PC</button>` : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
+    main.innerHTML = `<header class="top">${await heading(at, {heading: NAV.find(n => n[0] === at.page)[1]})}</header><section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? `<button class="btn" data-do="compute">Use this PC</button>` : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
   }
 }
 // A link pointed at is a page about to be opened: its code and its session's laps are fetched meanwhile.
@@ -143,7 +164,7 @@ async function search() {
   openDialog(`<div class="search"><label>${icon('find')}<input type="search" role="combobox" aria-expanded="true" aria-controls="found" aria-label="Driver, race or lap" placeholder="Driver, race or lap" autocomplete="off" spellcheck="false"></label><div class="results" id="found" role="listbox" aria-label="Results"></div></div>`, {mount: root => {
     const input = $('input', root), list = $('.results', root); let at = 0;
     const drivers = season ? Object.values(season.drivers) : [], rounds = season?.rounds || [];
-    const pages = NAV.flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => ({label: `${label}: ${name}`, href: href(page, key, yearParam(year)), icon: icon(page)})) : [{label, href: href(page), icon: icon(page)}]));
+    const pages = NAV.flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => ({label: `${label}: ${name}`, href: href(page, key, yearParam(year)), icon: icon(page)})) : [{label, href: href(page, '', yearParam(year)), icon: icon(page)}]));
     const draw = () => {
       const words = plain(input.value).split(/\s+/).filter(Boolean);
       const hit = text => words.every(w => plain(text).includes(w));
@@ -187,7 +208,7 @@ const ACTIONS = {
   },
   more: () => {
     const at = read();
-    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button></nav>`);
+    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, {...yearParam(at.year), ...heldRound(at, page, key)})}">${icon(page)}${name}</a>`) : [`<a href="${href(page, '', {...yearParam(at.year), ...heldRound(at, page, '')})}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button></nav>`);
   },
 };
 /** A table a little wider than its card is drawn smaller, so its last columns are not cut off; past that it scrolls. */
@@ -223,8 +244,8 @@ document.addEventListener('click', event => {
 document.addEventListener('change', event => {
   const name = event.target.dataset?.pick; if (!name) return;
   if (name === 'year') {
-    const at = read(), value = Number(event.target.value); remembered = value;
-    history.pushState({}, '', href(at.page, at.view, value === NOW ? {} : {year: value})); void show(); return;
+    const at = read(), {driver, a, b} = at.params;
+    history.pushState({}, '', href(at.page, at.view, {...yearParam(Number(event.target.value)), driver, a, b})); void show(); return;
   }
   event.target.dispatchEvent(new CustomEvent('choose', {bubbles: true, detail: {name, value: event.target.value}}));
 });
