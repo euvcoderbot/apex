@@ -33,6 +33,10 @@ test('the cars table shows places too, and mechanical failures are counted', asy
   await open(page, 'cars?races=16,18'); await page.locator('[data-seg=by] button', {hasText: 'Rank'}).click(); await expect(page.locator('.main-table th').last()).toHaveText('Best at'); await expect(page.locator('.main-table tbody tr').first().locator('.q').first()).toHaveText(/^\d+$/);
   await open(page, 'cars/reliability'); const failures = await page.locator('.card', {has: page.getByText('Race classification')}).locator('tbody tr').evaluateAll(rows => rows.map(r => Number(r.children[4].textContent))); expect(Math.max(...failures)).toBeGreaterThan(0);
 });
+test('the difference in corner speed is between the numbers shown', async ({page}) => {
+  await open(page, 'telemetry?round=18&laps=VER,ANT'); const rows = await page.locator('.corner-speeds tbody tr').evaluateAll(list => list.slice(0, 3).map(r => [...r.cells].slice(1).map(c => c.innerText.trim().replace('−', '-'))));
+  rows[2].forEach((v, i) => { if (/^[+-]?\d+$/.test(v)) expect(Number(v)).toBe(Number(rows[1][i]) - Number(rows[0][i])); });
+});
 test('every car has a visible dot, and no name covers one', async ({page}) => {
   await open(page, 'cars?races=16,18');
   for (const view of ['#trade', '#qr']) {
@@ -77,12 +81,12 @@ test('laps take their team colours, a teammate a different one, and the full-lap
 });
 test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
   await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled();
-  await page.locator('[data-add=VER]').click(); await expect(page.locator('.lap-tile[aria-pressed=true]')).toHaveCount(0);
-  await expect(page.locator('.lap-tile.is-out')).not.toHaveCount(0); await expect(page.locator('.lap-tile.is-deleted')).toHaveCount(1);
-  await page.locator('.lap-tile.is-push').click(); await page.locator('[data-add=ANT]').click(); await page.locator('[data-lap^="ANT."][data-best]').click(); await page.locator('[data-apply]').click();
+  await expect(page.locator('.pick-rows [aria-pressed=true]')).toHaveCount(0); await expect(page.locator('.pick-head span').nth(1)).toHaveText('Q1'); await page.locator('[data-open=VER]').click();
+  await expect(page.locator('.any-lap', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.any-lap.is-deleted')).toHaveCount(1);
+  await page.locator('.quick-lap[data-lap^="VER."]:not(.is-deleted)').first().click(); await page.locator('.who-best[data-lap^="ANT."]').click(); await expect(page.locator('.picked button')).toHaveCount(2); await page.locator('[data-apply]').click();
   await expect(page.locator('.lap-chip')).toHaveCount(2); await expect(page.locator('.trace-plot svg')).toBeVisible();
   await page.getByRole('button', {name: /^Remove Verstappen/}).click(); await expect(page.locator('.lap-chip')).toHaveCount(1);
-  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.lap-picker')).toBeVisible();
+  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.pick-rows')).toBeVisible();
 });
 test('the quicker map has no grey unless asked, and three lap cards stay inside their columns', async ({page}) => {
   await page.setViewportSize({width: 1210, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT,RUS');

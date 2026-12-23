@@ -90,6 +90,7 @@ export function pedalKey(s) {
  */
 export function cornerSpeeds(ready, grid, sections, against = ready.length === 2 ? 1 : 0) {
   const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => grid.corner(s.samples, z)?.minimumSpeed ?? null));
+  // The difference is between the whole numbers shown, so that it always adds up.
   const rows = ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
   const columns = [{label: 'Turn', w: against ? 88 : 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))];
   if (against) {
@@ -98,7 +99,7 @@ export function cornerSpeeds(ready, grid, sections, against = ready.length === 2
     const all = [...inside, ...before].filter(finite), mark = new Map([[1, 'r'], [-1, 'g']].flatMap(([sign, tone]) => all.filter(v => v * sign > .0005).sort((x, y) => sign * (y - x)).slice(0, 4).map(v => [v, tone]))), total = v => (v.some(finite) ? `<b>${delta(sum(v.filter(finite)))}</b>` : blank);
     const show = (v, z) => (v === null ? blank : `<button class="q small${mark.has(v) ? ' ' + mark.get(v) : ' bare'}" data-zone="${sections.indexOf(z)}" title="Show on the chart">${mark.has(v) ? signed(v) : delta(v)}</button>`), pad = end ? [blank, blank] : [blank];
     rows.forEach(r => r.push(...pad)); if (end) columns.push({label: 'Line', w: 48, cls: 'c', title: 'From the last turn to the line'}); columns.push({label: 'Total', w: 54, cls: 'c'});
-    rows.push(['<span class="mu">Difference</span>', ...minimum.map(v => (finite(v[0]) && finite(v[against]) ? delta(v[against] - v[0], 0, {high: true}) : '')), ...pad], ['<span class="mu">Straight, s</span>', ...before.slice(0, end ? undefined : -1).map((v, i) => show(v, sections[turns.length + i])), total(before)], ['<span class="mu">Corner, s</span>', ...inside.map((v, i) => show(v, turns[i])), ...(end ? [blank] : []), total(inside)]);
+    rows.push(['<span class="mu">Difference</span>', ...minimum.map(v => (finite(v[0]) && finite(v[against]) ? delta(Math.round(v[against]) - Math.round(v[0]), 0, {high: true}) : '')), ...pad], ['<span class="mu">Straight, s</span>', ...before.slice(0, end ? undefined : -1).map((v, i) => show(v, sections[turns.length + i])), total(before)], ['<span class="mu">Corner, s</span>', ...inside.map((v, i) => show(v, turns[i])), ...(end ? [blank] : []), total(inside)]);
   }
   return {turns, html: table(columns, rows, {row: 28})};
 }
