@@ -37,7 +37,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   let view = zooms.get(memory) || [0, 1], width = 0, only = null, geometry = null, at = -1, drag = null; const off = new Set();
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
   const shown = () => { const list = has.filter(([k]) => (only ? only.includes(k) : !prefs.hidden.includes(k))); return list.length ? list : has.slice(0, 1); };
-  const laps = () => series.map((s, j) => [s, j]).filter(([, j]) => !off.has(j)), named = (s, j) => s.code + (series.some((o, i) => i !== j && o.code === s.code) ? ` L${s.lap}` : '');
+  const laps = () => series.map((s, j) => [s, j]).filter(([, j]) => !off.has(j)), named = (s, j) => s.label || s.code + (series.some((o, i) => i !== j && o.code === s.code) ? ` L${s.lap}` : '');
   const button = (act, name, inner, extra = '') => `<button class="tool" data-act="${act}" aria-label="${name}" title="${name}" ${extra}>${inner}</button>`;
   const tick = (name, words, attr = `data-pref="${name}"`) => `<label><span>${words}</span><input type="checkbox" role="switch" ${attr}></label>`, group = (title, rows) => (rows ? `<h3>${title}</h3><div class="options">${rows}</div>` : ''), many = series.length > 1;
   const shot = (kind, words) => `<div class="shot"><button data-shot="${kind}">${words}</button>${globalThis.ClipboardItem && navigator.clipboard?.write ? `<button data-copy="${kind}" aria-label="Copy ${words.toLowerCase()}" title="Copy">${icon('copy', 14)}</button>` : ''}</div>`;

@@ -69,6 +69,8 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 
 ## Comparing two laps
 
+- Where the time went stands above the traces: totals, then the four sections that cost most and the four that gave most. Pressing one zooms to it.
+- A lap from another session at the circuit carries that session's name everywhere it is named (`label` from `loadTraces`): "ANT FP1". Its own session decides its sector colours and weather.
 - On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
 - A lap's colour can be changed on its chip.
 - The first lap is the reference and says so. Any other lap can take its place with the swap button by its name.

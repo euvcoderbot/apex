@@ -252,3 +252,11 @@ test('no text in a table is cut off', async ({page}) => {
     expect(await page.locator('main .t td, main .t th').evaluateAll(l => l.filter(c => c.clientWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.trim())), `${path} at ${width}`).toEqual([]);
   }
 });
+test('laps of two sessions compare, named by session, and the biggest losses open on the chart', async ({page}) => {
+  await page.setViewportSize({width: 2000, height: 1100}); await open(page, 'telemetry?round=18&laps=ANT,ANT@2026-18-FP1'); await expect(page.locator('.trace-laps button')).toHaveText(['ANT', 'ANT FP1']);
+  await expect(page.locator('.swing-card h2')).toHaveText('ANT FP1 against ANT'); await expect(page.locator('.swings button').first()).toBeVisible(); await expect(page.locator('.trace-over')).toBeHidden(); await page.locator('.swings button').first().click(); await expect(page.locator('.trace-over')).toBeVisible();
+  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying']); await expect(page.locator('.picked button')).toHaveCount(2);
+});
+test('race pace comes ready made, without the laps of every race', async ({page}) => {
+  const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
+});

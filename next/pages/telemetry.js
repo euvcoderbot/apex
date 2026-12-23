@@ -5,23 +5,23 @@ import {traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
-import {pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT} from '../sessions.js';
+import {pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit} from '../sessions.js';
 
 export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-let tableView = 'best', mapView = 'gain', pedalLap = 0;
+let tableView = 'best', mapView = 'gain', pedalLap = 0, against = 1;
 const cleaned = new WeakMap();
 const LAST = 'apex-next-last', last = () => { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch { return {}; } }, remember = v => { try { localStorage.setItem(LAST, JSON.stringify(v)); } catch { /* private window */ } };
 
-/** The laps named in the address, "ANT.14,LEC.8" or "ANT" for a driver's fastest. Nothing is chosen for the reader. */
-export function parseLaps(value, session) {
+/** The laps named in the address: "ANT.14,LEC.8", "ANT" for a driver's fastest, "VER.12@2025-18-Q" from another session. Nothing is chosen for the reader. */
+export function parseLaps(value, session, others = new Map()) {
   return String(value || '').split(',').filter(Boolean).slice(0, COLOURS.length).map(item => {
-    const [code, number] = item.split('.'), driver = session.drivers.find(d => d.code === code.toUpperCase());
+    const [own, at = ''] = item.split('@'), from = at ? others.get(at)?.session : session, [code, number] = own.split('.'), driver = from?.drivers.find(d => d.code === code.toUpperCase());
     const lap = driver && (number ? driver.laps.find(l => l.lap === Number(number)) : driver.fastest);
-    return driver && lap ? {driver, lap} : null;
+    return driver && lap ? {driver, lap, at} : null;
   }).filter(Boolean);
 }
-const key = x => `${x.driver.code}.${x.lap.lap}`;
+const key = x => `${x.driver.code}.${x.lap.lap}${x.at ? '@' + x.at : ''}`;
 
 /** Samples for each lap, aligned on one circuit path; a lap with no telemetry is returned with a reason instead. */
 export async function loadTraces(laps, ask) {
@@ -40,6 +40,8 @@ export async function loadTraces(laps, ask) {
     const read = field => range(STEPS + 1).map(i => grid.value(l.samples, at(i), field));
     return {...l, speed: read('Speed'), throttle: read('Throttle'), brake: read('Brake'), gear: read('nGear'), rpm: read('RPM'), drs: read('DRS'), px: read('X'), py: read('Y'), gap: range(STEPS + 1).map(i => (l === ready[0] ? 0 : grid.gap(l.samples, at(i))))};
   });
+  // What each lap is called everywhere: the driver, with the session or the lap where the code alone is not enough.
+  for (const s of series) s.label = s.code + (s.x.where ? ' ' + s.x.where : series.some(o => o !== s && o.code === s.code && !o.x.where) ? ' L' + s.lap : '');
   return {ready: series, grid, missing: loaded.filter(l => l?.missing)};
 }
 /** Corner rows: the session's own positions, else the lap's, else the season's track profile. */
@@ -75,7 +77,7 @@ export function trackMap(element, series, {mode = 'gain', corners = [], rotation
 /** Under a map: how much of the lap's distance each lap is the quickest over, from the same stretches the map colours; or what the speed colours mean. */
 export function mapKey(ready, mode) {
   if (ready.length < 2 || mode !== 'gain') return '<span><i style="background:var(--slower)"></i><span class="mu">Slow</span></span><span><i style="background:var(--quicker)"></i><span class="mu">Fast</span></span>';
-  const won = ready.map(() => 0); for (let i = 0; i < STEPS; i += 12) { const gains = ready.map(s => s.gap[Math.min(STEPS, i + 12)] - s.gap[i]); won[gains.indexOf(Math.min(...gains))] += 12 / STEPS * 100; } return ready.map((s, j) => `<span><i style="background:${colourOf(j)}"></i><span class="mu">${esc(s.code)}</span><b>${fixed(won[j], 0)}%</b></span>`).join('');
+  const won = ready.map(() => 0); for (let i = 0; i < STEPS; i += 12) { const gains = ready.map(s => s.gap[Math.min(STEPS, i + 12)] - s.gap[i]); won[gains.indexOf(Math.min(...gains))] += 12 / STEPS * 100; } return ready.map((s, j) => `<span><i style="background:${colourOf(j)}"></i><span class="mu">${esc(s.label || s.code)}</span><b>${fixed(won[j], 0)}%</b></span>`).join('');
 }
 /** The share of a lap's time spent on each pedal. */
 export function pedalKey(s) {
@@ -85,7 +87,7 @@ export function pedalKey(s) {
 /** Every lap's slowest speed in each corner; for two laps, the difference and the time between them too. */
 export function cornerSpeeds(ready, grid, sections) {
   const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, [a, b] = ready, time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => grid.corner(s.samples, z)?.minimumSpeed ?? null)), diffs = b ? minimum.map(([x, y]) => (finite(x) && finite(y) ? y - x : null)) : [];
-  const rows = [...ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.code)}${ready.filter(r => r.code === s.code).length > 1 ? ' L' + s.lap : ''}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]),
+  const rows = [...ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]),
     ...(n === 2 ? [['<span class="mu">Difference</span>', ...diffs.map(v => finite(v) ? delta(v, 0, {high: true}) : '')], ['<span class="mu">Time, s</span>', ...turns.map(z => { const v = time(b, z) - time(a, z); return finite(v) ? `<span style="font-size:11.5px;letter-spacing:-.03em">${delta(v)}</span>` : ''; })]] : [])];
   return {turns, diffs, html: table([{label: 'Turn', w: 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))], rows, {row: 28})};
 }
@@ -101,16 +103,16 @@ function trackTemperature(session, lap) {
 const weatherOf = (c, track) => (c ? [['🌡️', 'Air', finite(c.air_temperature) && fixed(c.air_temperature, 1) + '°'], ['🛣️', 'Track', finite(track) && fixed(track, 1) + '°'], ['💨', 'Wind', finite(c.wind_speed) && fixed(c.wind_speed, 1) + ' m/s', finite(c.wind_direction) ? COMPASS[Math.round(c.wind_direction / 45) % 8] : ''], ['💧', 'Humidity', finite(c.humidity) && fixed(c.humidity, 0) + '%'], [c.rainfall ? '🌧️' : '☀️', 'Rain', c.rainfall === undefined ? '' : c.rainfall ? 'Yes' : 'None']].filter(([, , v]) => v) : []);
 const MINI = {2048: 'yellow', 2049: 'green', 2051: 'purple'};
 /** Everything a lap's card says. The page and the saved picture both draw from this. */
-function lapFacts({driver: d, lap}, first, session) {
+function lapFacts({driver: d, lap, whole}, first, session) {
   const versus = lap !== first && !lap.out_lap && !first.out_lap, names = compoundNames(session);
   return {code: d.code, name: d.family, photoName: d.name, number: d.number, colour: d.colour, tyre: tyre(lap.compound, null, 18), time: lapTime(lap.time ?? lap.display_time), gap: versus && finite(lap.time) && finite(first.time) ? lap.time - first.time : null,
-    meta: [names[lap.compound], finite(lap.tyre_life) ? `${lap.tyre_life} lap${lap.tyre_life === 1 ? '' : 's'} old` : '', `${lap.phase ? lap.phase + ', ' : ''}lap ${lap.lap}`].filter(Boolean),
+    meta: [names[lap.compound], finite(lap.tyre_life) ? `${lap.tyre_life} lap${lap.tyre_life === 1 ? '' : 's'} old` : '', `${lap.phase ? lap.phase + ', ' : ''}lap ${lap.lap}`, whole].filter(Boolean),
     sectors: ['s1', 's2', 's3'].map((k, j) => { const v = lap[k]; return finite(v) ? {time: v, tone: Math.abs(v - session.sectors[j]) < .0005 ? 'purple' : Math.abs(v - d.best[j]) < .0005 ? 'green' : 'yellow', gap: versus && finite(first[k]) ? v - first[k] : null, minis: (lap.minis?.[j] || []).map(m => MINI[m] || 'track')} : {time: null, tone: '', gap: null, minis: []}; }),
     weather: weatherOf(lap.conditions, trackTemperature(session, lap))};
 }
 const TONES = {purple: 'Session best', green: 'Personal best', yellow: 'No improvement'};
 function lapPanel(x, i, all, session, place) {
-  const f = lapFacts(x, all[0].lap, session), crowded = all.length > 3;
+  const f = lapFacts(x, all[0].lap, x.from?.session || session), crowded = all.length > 3;
   const sectors = f.sectors.map((s, j) => (finite(s.time) ? `<div class="sector ${s.tone}" title="${TONES[s.tone]}"><small>S${j + 1}${finite(s.gap) ? `<em>${delta(s.gap)}</em>` : ''}</small><b>${fixed(s.time)}</b><span class="minis-row">${(s.minis.length ? s.minis : [s.tone]).map(m => `<i style="background:var(--${m})"></i>`).join('')}</span></div>` : `<div class="sector"><small>S${j + 1}</small><b class="mu">No time</b></div>`)).join('');
   const under = finite(f.gap) ? delta(f.gap) : !i && all.length > 1 ? '<span class="mu">Reference</span>' : '';
   return `<article class="lap" style="--own:${colourOf(place)};--word:${wordOf(place)}"><div class="lap-in"><div class="headline"><span class="photo-box">${photo({name: f.photoName, number: f.number, colour: f.colour}, crowded ? 36 : 44)}</span><div class="who-lap"><div class="name">${pill(f.number, f.colour)}<b>${esc(f.name)}</b>${i ? `<button class="ref" data-ref="${key(x)}" aria-label="Use ${esc(f.name)} lap ${x.lap.lap} as the reference" title="Use as reference">${icon('swap', 13)}</button>` : ''}</div><div class="meta">${f.tyre}<span>${f.meta.map(m => `<span>${esc(m)}</span>`).join('')}</span></div></div><div class="clock"><div class="big">${f.time}</div><div class="to">${under}</div></div></div><div class="sectors">${sectors}</div>${f.weather.length ? `<dl class="weather" aria-label="Weather on this lap">${f.weather.map(([mark, l, v, note]) => `<div><dt>${emoji(mark, l)}</dt><dd>${v}${note ? ` <small>${note}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}</div></article>`;
@@ -132,6 +134,15 @@ function classification(session, view, picked, link) {
 }
 const median = v => { const s = v.filter(finite).sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; };
 
+const opened = new Map();
+/** Another session at the same circuit, by its key: {year, event, name, raw, session}. */
+function openSession(data, key) {
+  if (!opened.has(key)) {
+    const made = (async () => { const at = readKey(key), event = at && (await data.events(at.year)).find(e => e.round === at.round); if (!event || !ordered(event).includes(at.name)) throw new Error('No such session'); const raw = await data.session(at.year, event, at.name); return {year: at.year, event, name: at.name, raw, session: readSession({...raw, session: at.name})}; })();
+    opened.set(key, made); made.catch(() => opened.delete(key));
+  }
+  return opened.get(key);
+}
 export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
   // Opened without an address of its own: back to the session last looked at, with no laps chosen.
@@ -139,40 +150,44 @@ export async function render(ctx) {
   const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackProfile(year, event.name, event.location).catch(() => null);
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
   if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
-  const session = readSession({...raw, session: name}), picked = parseLaps(params.laps, session).map(x => ({...x, year, shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${year}.${event.round}.${name}.`})), profile = await profileP;
+  const session = readSession({...raw, session: name}), own = event.testing ? '' : sessionKey(year, event.round, name);
+  // Laps may come from other sessions at this circuit: each is opened once and kept.
+  const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1]));
+  const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; }), profile = await profileP;
+  const more = event.testing ? null : {key: own, groups: sameCircuit(data, year, event), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
   remember({year, round: event.round, session: name, laps: params.laps || ''});
   const open = laps => go({round: event.round, session: name, laps: laps.map(key).join(',')});
   // Nothing chosen yet: the chooser itself is the page, over the session's classification.
   if (!picked.length) {
     setLaps([]); const add = d => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${d.fastest.lap}`});
     return {title: `${event.testing ? event.name : event.location} telemetry`, heading, bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
-      lapChooser($('#chooser', root), session, [], open);
+      lapChooser($('#chooser', root), session, [], open, more);
       root.addEventListener('choose', e => { const {name: what, value} = e.detail; if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
     }};
   }
-  const {ready, grid, missing} = await loadTraces(picked, x => data.telemetry({year, event, sessionName: name, data: raw, driver: x.driver, lap: x.lap}));
+  const {ready, grid, missing} = await loadTraces(picked, x => data.telemetry({year: x.from.year, event: x.from.event, sessionName: x.from.name, data: x.from.raw, driver: x.driver, lap: x.lap}));
   // Laps with telemetry come first, in the order the charts draw them; every other mention of a lap looks its place up here.
-  const code = x => `${x.driver.code}.${x.lap.lap}`, order = [...ready.map(s => picked.find(x => x.driver.code === s.code && x.lap.lap === s.lap)), ...missing.map(m => m.x)].filter(Boolean), slot = x => Math.max(0, order.findIndex(o => code(o) === code(x)));
-  setLaps(order.map(x => ({key: code(x), colour: x.driver.colour})));
+  const order = [...ready.map(s => s.x), ...missing.map(m => m.x)], slot = x => Math.max(0, order.findIndex(o => key(o) === key(x)));
+  setLaps(order.map(x => ({key: key(x), colour: x.driver.colour})));
   const corners = ready.length ? placeCorners(grid, raw, profile) : [], sections = ready.length && corners.length ? grid.sections(corners) : [], turns = sections.filter(z => z.kind === 'corner'), n = ready.length;
   const query = {...yearParam, round: event.round, session: name}, link = d => { const now = picked.map(key), mine = `${d.code}.${d.fastest.lap}`; return href('telemetry', '', {...query, laps: (now.includes(mine) ? now.filter(q => q !== mine) : [...now, mine].slice(0, LAPS)).join(',')}); };
-  const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
+  const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
 
-  const time = (s, z) => grid.sectionTime(s.samples, z), a = ready[0], b = ready[1];
+  const time = (s, z) => grid.sectionTime(s.samples, z), a = ready[0], b = ready[Math.min(against, n - 1) || 1];
   const losses = b ? sections.map((z, i) => { const v = time(b, z) - time(a, z); return finite(v) && z.end > z.start ? {i, v, z, name: z.kind === 'corner' ? 'Turn ' + z.label : z.label.replace(/^(Straight|Link) before /, 'To turn ').replace(/^(Straight|Link) after /, 'After turn ').replace(/^(Straight|Link) /, 'Turns ')} : null; }).filter(Boolean) : [];
-  const total = kind => sum(losses.filter(l => (l.z.kind === 'corner') === kind).map(l => l.v)), big = [...losses].sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 9).sort((x, y) => y.v - x.v), wide = Math.max(...big.map(l => Math.abs(l.v)), .001);
-  const {diffs, html: cornerTable} = cornerSpeeds(ready, grid, sections), top = ready.map(s => Math.max(...s.speed.filter(finite))), slow = diffs.reduce((m, v, i) => (finite(v) && (m < 0 || Math.abs(v) > Math.abs(diffs[m])) ? i : m), -1);
-  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0, trapGap = b ? top[1] - top[0] : 0;
+  const total = kind => sum(losses.filter(l => (l.z.kind === 'corner') === kind).map(l => l.v)), most = sign => losses.filter(l => l.v * sign > .0005).sort((x, y) => sign * (y.v - x.v)).slice(0, 4), wide = Math.max(.001, ...losses.map(l => Math.abs(l.v)));
+  const {diffs, html: cornerTable} = cornerSpeeds(ready, grid, sections), top = ready.map(s => Math.max(...s.speed.filter(finite))), slow = n !== 2 ? -1 : diffs.reduce((m, v, i) => (finite(v) && (m < 0 || Math.abs(v) > Math.abs(diffs[m])) ? i : m), -1);
+  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0, trapGap = b ? top[ready.indexOf(b)] - top[0] : 0;
   const html = `<div class="grid">
     ${card('', `<div class="compare" style="--n:${picked.length === 4 ? 2 : Math.min(3, picked.length)}">${picked.map((x, i) => lapPanel(x, i, picked, session, slot(x))).join('')}</div>`)}
-    ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div><div class="shares" id="quicker"></div>', {right: `${segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')}`})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="shares"></div>', {right: n > 1 ? segmented('pedal', ready.map((s, i) => [i, s.code + (ready.some((o, q) => q !== i && o.code === s.code) ? ' L' + s.lap : '')]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
-    ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
-    ${b && losses.length ? card(`${esc(b.code)} against ${esc(a.code)}`, stats([['In corners', delta(total(true), 3, {unit: ' s'})], ['Between corners', delta(total(false), 3, {unit: ' s'})], ['Top speed', delta(trapGap, 0, {high: true, unit: ' km/h'}), `${fixed(top[1], 0)} and ${fixed(top[0], 0)}`], slow >= 0 && [`Biggest speed gap, turn ${turns[slow].label}`, delta(diffs[slow], 0, {high: true, unit: ' km/h'})], ['Most lost', delta(Math.max(...losses.map(l => l.v)), 3, {unit: ' s'}), losses.reduce((m, l) => (l.v > m.v ? l : m)).name], ['Most gained', delta(Math.min(...losses.map(l => l.v)), 3, {unit: ' s'}), losses.reduce((m, l) => (l.v < m.v ? l : m)).name]])) : ''}
-    ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.code} faster`, colourOf(0)], [`${b.code} faster`, colourOf(1)]]) : ''}) : ''}
+    ${b && losses.length ? card(`${esc(b.label)} against ${esc(a.label)}`, `<div class="swing">${stats([['In corners', delta(total(true), 3, {unit: ' s'})], ['Between corners', delta(total(false), 3, {unit: ' s'})], ['Top speed', delta(trapGap, 0, {high: true, unit: ' km/h'}), `${fixed(top[ready.indexOf(b)], 0)} and ${fixed(top[0], 0)}`], slow >= 0 && [`Biggest speed gap, turn ${turns[slow].label}`, delta(diffs[slow], 0, {high: true, unit: ' km/h'})]])}${[['Lost', most(1)], ['Gained', most(-1)]].map(([label, list]) => (list.length ? `<div><h3>${label}</h3><div class="swings">${list.map(l => `<button data-zone="${l.i}" title="Show on the chart"><span>${esc(l.name)}</span>${delta(l.v)}<i style="width:${Math.abs(l.v) / wide * 100}%;background:${l.v > 0 ? colourOf(0) : colourOf(ready.indexOf(b))}"></i></button>`).join('')}</div></div>` : '')).join('')}</div>`, {cls: 'swing-card', right: n > 2 ? segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b)) : ''}) : ''}
+    ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div><div class="shares" id="quicker"></div>', {right: `${segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')}`})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="shares"></div>', {right: n > 1 ? segmented('pedal', ready.map((s, i) => [i, s.label]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
+    ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code}${m.x.where ? ' ' + m.x.where : ''} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
+    ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : ''}) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
-    ${b && big.length ? `${card('Gained and lost', table([{label: 'Section', w: 92, cls: 'l'}, {label: '<span class="sr">Bar</span>', w: 90, cls: 'l'}, {label: `${esc(b.code)}, s`, w: 54, cls: 'b'}], big.map(l => [esc(l.name), split(l.v, wide, colourOf(0), colourOf(1)), delta(l.v)]), {row: 30, attrs: big.map(l => `data-zone="${l.i}" tabindex="0" style="cursor:pointer"`)}), {cls: 's5'})}${card('Lap times', '<div id="times"></div>', {cls: 's7'})}` : ''}</div>`;
+    ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
   return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, bar, right: chips, html, mount(root) {
-    root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open); });
+    root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open, more); });
     const marks = corners; let dot = () => {}, pedalDot = () => {};
     const roomy = () => beside() && WIDE.matches; // Beside the chart, and wide enough for full-size maps.
     const place = () => { if (!root.isConnected || !$('.trace-area', root)) return WIDE.removeEventListener('change', place); $('.trace-area', root).classList.toggle('beside', beside()); match(); drawMap(); drawPedals(); };
@@ -183,16 +198,16 @@ export async function render(ctx) {
     const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
     const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); $('#shares', root).innerHTML = pedalKey(ready[i]); };
     let trace = {focus() {}, read() {}};
-    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside' || what === 'level') place(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place); new ResizeObserver(() => { const old = tall; if (root.isConnected && Math.abs(match() - old) > 1) place(); }).observe($('.trace-area>.card', root)); }
+    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside' || what === 'level') place(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place); new ResizeObserver(() => { const old = tall; if (root.isConnected && Math.abs(match() - old) > 1) place(); }).observe($('.trace-area>.card', root)); }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
-      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); }
+      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); void go({}, {replace: true}); }
       if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, picked, link); }
     });
     const zoom = e => { const row = e.target.closest('[data-zone]'); if (!row || (e.type === 'keydown' && e.key !== 'Enter')) return; const z = sections[row.dataset.zone], pad = 80 / grid.length; trace.focus(z.start - pad, z.end + pad); $('#traces', root).scrollIntoView({block: 'nearest', behavior: 'smooth'}); };
     root.addEventListener('click', zoom); root.addEventListener('keydown', zoom);
-    const own = [...new Set(picked.map(p => p.driver))], times = lapTimeSeries(own, /^(Race|Sprint)$/.test(name));
-    plot($('#times', root), 'Lap times', lines(own.map((d, i) => ({name: d.code, tag: d.code, colour: d.colour, values: times.values[i], dash: own.slice(0, i).some(o => o.team === d.team)})), times.numbers.map(String), {height: 300, low: true, format: v => lapTime(v, 1), detail: v => lapTime(v), titles: times.titles, dots: times.numbers.length < 20}));
+    const mine = [...new Set(picked.filter(p => !p.at).map(p => p.driver))], times = lapTimeSeries(mine, /^(Race|Sprint)$/.test(name));
+    plot($('#times', root), 'Lap times', lines(mine.map((d, i) => ({name: d.code, tag: d.code, colour: d.colour, values: times.values[i], dash: mine.slice(0, i).some(o => o.team === d.team)})), times.numbers.map(String), {height: 220, low: true, format: v => lapTime(v, 1), detail: v => lapTime(v), titles: times.titles, dots: times.numbers.length < 20}));
   }};
 }
 export const press = event => { const group = event.target.closest('[data-seg]'); if (group) $$('button', group).forEach(b => b.setAttribute('aria-pressed', String(b === event.target))); };

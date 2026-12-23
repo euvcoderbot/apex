@@ -1,7 +1,11 @@
 // The race pace model on a made-up race: known gaps come back, traffic does not hide a quick car, wet and dry stay apart.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readdirSync, readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {racePaceOf, raceLaps} from '../next/race-pace.js';
+import {unpackRound} from '../next/race-laps.js';
+import {modelHash, packRound} from '../lib/race-pace-file.mjs';
 
 const TRUE = {AAA: 0, BBB: .4, CCC: .9, DDD: 1.5, EEE: 2.2, FFF: 3};
 /** Six cars, 50 laps, one stop each; `stuck` runs a second behind the car ahead and loses .5% a lap. */
@@ -38,4 +42,15 @@ test('pit laps, safety car laps and the lap after are left out', () => {
 test('heavier tyre wear shows in the stints', () => {
   const {stints} = racePaceOf(race({wear: {CCC: .05}})), of = team => stints.filter(s => s.team === team).reduce((a, s) => a + s.slope * s.weight, 0);
   assert.ok(of('Team CCC') > of('Team AAA') && of('Team CCC') > 0);
+});
+test('a prepared round reads back as the pages use it', () => {
+  for (const session of [race(), race({wetFrom: 40})]) {
+    const view = track => racePaceOf(session, track), round = unpackRound(JSON.parse(JSON.stringify(packRound({...session, compounds: ['C1', 'C2', 'C3']}, 'x.json.gz', view))));
+    assert.deepEqual(round.compounds, {HARD: 'C1', MEDIUM: 'C2', SOFT: 'C3'}); assert.equal(round.wetLaps, session.drivers.some(d => d.laps.some(l => /INTER|WET/.test(l.compound))));
+    for (const track of ['all', 'dry', 'wet']) { const own = view(track), got = round[track]; assert.equal(Boolean(got), Boolean(own), track); if (own) for (const [code, d] of Object.entries(own.drivers)) { assert.equal(got.drivers[code].pace.toFixed(3), d.pace.toFixed(3)); assert.equal(got.drivers[code].laps, d.laps); assert.equal(got.drivers[code].team, d.team); } if (own) assert.equal(got.stints.length, own.stints.length); }
+  }
+});
+test('the prepared files were made with the model as it is now', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url)), folder = new URL('../assets/data/race-pace/', import.meta.url), files = readdirSync(folder);
+  assert.ok(files.length); for (const file of files) assert.equal(JSON.parse(readFileSync(new URL(file, folder), 'utf8')).model, modelHash(root), `${file}: run node scripts/build-race-pace.mjs`);
 });

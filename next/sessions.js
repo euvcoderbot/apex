@@ -1,6 +1,6 @@
 // Which session a page shows, and what every session page works out from its laps.
 import '../lap-rules.js';
-import {finite, place, dataHex, plain} from './core.js';
+import {finite, place, dataHex, plain, range} from './core.js';
 import {NotPublished} from './data.js';
 
 const rules = globalThis.ApexLapRules;
@@ -26,6 +26,18 @@ export async function pickSession({data, year, params}, {latest = false} = {}) {
   const wanted = ALIAS[String(params.session || '').toLowerCase()] || params.session;
   const name = sessions.includes(wanted) ? wanted : (latest && !event.testing ? [...sessions].reverse() : PREFERRED).find(n => sessions.includes(n) && open.has(n)) || (event.testing ? sessions.at(-1) : sessions.find(n => /quali/i.test(n)) || sessions[0]);
   return {event, name, sessions, open, all};
+}
+const BRIEF = {...SHORT, Qualifying: 'Q', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SQ'}, CODE = {'Practice 1': 'FP1', 'Practice 2': 'FP2', 'Practice 3': 'FP3', Qualifying: 'Q', Race: 'R', Sprint: 'S', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SS'}, NAMED = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
+/** A session in an address: "2025-18-Q". A lap from another session than the page's own is written "VER.12@2025-18-Q". */
+export const sessionKey = (year, round, name) => `${year}-${round}-${CODE[name] || name}`;
+export function readKey(key) { const [year, round, code] = String(key).split('-'); return Number(year) >= 2018 && Number(round) > 0 && NAMED[code] ? {year: Number(year), round: Number(round), name: NAMED[code]} : null; }
+/** How a lap from another session is told apart: "FP3" in the same weekend, "2025 Q" in another year. */
+export const whereFrom = (year, name, home) => (year === home.year ? '' : year + ' ') + (BRIEF[name] || name);
+/** Every session at this circuit whose laps can be drawn, this weekend first and then year by year: [[heading, [[key, name], …]], …]. */
+export async function sameCircuit(data, year, event) {
+  if (event.testing) return []; const here = plain(place(event)), years = range(year - 2018 + 1).map(i => year - i);
+  const found = await Promise.all(years.map(async y => { const e = y === year ? event : (await data.events(y).catch(() => [])).find(x => plain(place(x)) === here); if (!e) return null; const [open, traced] = await Promise.all([data.availability(y, e), data.drawable(y, e)]); return [y === year ? 'This weekend' : String(y), ordered(e).filter(n => CODE[n] && open.has(n) && traced.has(n)).map(n => [sessionKey(y, e.round, n), n])]; }));
+  return found.filter(g => g?.[1].length);
 }
 /** The session's drivers, cleaned, in classification order, with each driver's bests. */
 export function readSession(raw) {

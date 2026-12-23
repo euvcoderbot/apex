@@ -37,30 +37,32 @@ function keyOf(url) {
   return url.pathname + '?' + query;
 }
 
-async function published(path) {
+/** Where a request's published answer is, under assets/data, or null. */
+async function locate(path) {
   const url = new URL(path, 'http://local'), key = keyOf(url), year = Number(url.searchParams.get('year'));
   if (url.pathname.startsWith('/api/season')) {
     const entry = (await index('season'))?.entries?.[url.pathname + '?year=' + year];
     const name = typeof entry === 'string' ? entry : entry?.file;
-    return name ? file('season/' + name) : null;
+    return name ? 'season/' + name : null;
   }
   const captures = await index('local-captures');
   const family = /^\/api\/(events|session)$/.test(url.pathname) ? 'sourceRevision' : /-corners$/.test(url.pathname) ? 'measurementRevision' : 'backendRevision';
   const capture = captures?.entries?.[key];
-  if (capture && GZIP_NAME.test(capture.file || '') && compatible(family, capture[family] || captures[family])) return file('local-captures/' + capture.file);
+  if (capture && GZIP_NAME.test(capture.file || '') && compatible(family, capture[family] || captures[family])) return 'local-captures/' + capture.file;
   if (RENDERED.test(url.pathname)) {
     const rendered = await index('prerendered');
     const revision = url.pathname === '/api/session' ? rendered?.sourceRevision : rendered?.revision;
     const name = rendered?.entries?.[key];
-    if (name && compatible(url.pathname === '/api/session' ? 'sourceRevision' : 'backendRevision', revision)) return file('prerendered/' + name);
+    if (name && compatible(url.pathname === '/api/session' ? 'sourceRevision' : 'backendRevision', revision)) return 'prerendered/' + name;
   }
-  if (url.pathname === '/api/events' && year >= 2014) return file(`events/${year}.json`);
+  if (url.pathname === '/api/events' && year >= 2014) return `events/${year}.json`;
   if (url.pathname === '/api/session') {
     const name = (await index('sessions'))?.[`${year}:${url.searchParams.get('gp')}:${url.searchParams.get('session')}`];
-    if (name) return file('sessions/' + name);
+    if (name) return 'sessions/' + name;
   }
   return null;
 }
+const published = async path => { const at = await locate(path); return at ? file(at) : null; };
 
 export class NotPublished extends Error {}
 const pending = new Map();
@@ -109,8 +111,12 @@ export const startRecords = async () => {
   }
   return races;
 };
+const racePath = (year, event) => '/api/session?' + query({year, gp: event.name, session: 'Race', round: event.round});
+/** The season's prepared race pace, and the name of the laps file a race is published as now. */
+export const racePaceFile = year => file(`race-pace/${year}.json`).catch(() => null);
+export const raceSource = async (year, event) => (await locate(racePath(year, event)))?.split('/').at(-1) || null;
 /** A race's laps as published (no compute service needed for past races). */
-export const raceLaps = async (year, event) => { const path = '/api/session?' + query({year, gp: event.name, session: 'Race', round: event.round}); return (await publishedOnly(path)) || (window.APEX_COMPUTE_ORIGIN ? api(path) : null); };
+export const raceLaps = async (year, event) => { const path = racePath(year, event); return (await publishedOnly(path)) || (window.APEX_COMPUTE_ORIGIN ? api(path) : null); };
 export const performance = (year, gp, session) => api('/api/performance?' + query({year, gp, session}));
 export const sprintResult = (year, gp, round) => api('/api/performance/sprint?' + query({year, gp, session: 'S', round}));
 export const pits = (year, gp) => api('/api/performance/pits?' + query({year, gp, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3');
@@ -179,6 +185,14 @@ export async function availability(year, event) {
     const q = new URLSearchParams(key.slice(13));
     if (q.get('gp') === event.name && Number(q.get('year')) === year) open.add({Q: 'Qualifying', R: 'Race'}[q.get('session')] || q.get('session'));
   }
+  return open;
+}
+
+/** The weekend's sessions whose laps can be drawn: published lap telemetry, or anything once this PC works it out. */
+export async function drawable(year, event) {
+  await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return availability(year, event);
+  const start = `${year}:${event.name}:`, open = new Set();
+  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
   return open;
 }
 

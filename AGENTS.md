@@ -12,6 +12,7 @@ already published stops being used until it is made again.
 | `next/app.js`, `next/index.html`, `next/app.css` | Shell: navigation, page loading, all styles |
 | `next/pages/*.js` | One file per page: home, telemetry, laps, live, cars, season, drivers, tracks |
 | `next/data.js` | All data access. Published files first; this PC's service only for what is not published |
+| `assets/data/race-pace/<year>.json` | Race pace worked out once per race by `scripts/build-race-pace.mjs`; ships with the site. Make it again after a race is published, or after changing `next/race-pace.js`. A race it lacks is worked out in the browser |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
 | `next/live/` | Live's parts: `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html` |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
