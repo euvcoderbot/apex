@@ -1,5 +1,5 @@
 // Telemetry: laps from one session, compared from line to line.
-import {$, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, stats, legend, lapTime, fixed, finite, range, sum, split, best, nothing, delta, flagFile, place as placeName} from '../core.js';
+import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, best, nothing, delta, flagFile, place as placeName} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
 import {traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
@@ -84,12 +84,23 @@ export function pedalKey(s) {
   const o = {f: 0, p: 0, b: 0, c: 0}; for (let i = 0; i < STEPS; i++) o[pedalAt(s, i)] += 1 / Math.max(20, s.speed[i] || 20); const t = sum(Object.values(o));
   return PEDALS.map(p => `<span><i style="background:${p[1]}"></i><span class="mu">${p[0]}</span><b>${fixed(o[p[2]] / t * 100, 0)}%</b></span>`).join('');
 }
-/** Every lap's slowest speed in each corner; for two laps, the difference and the time between them too. */
-export function cornerSpeeds(ready, grid, sections) {
-  const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, [a, b] = ready, time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => grid.corner(s.samples, z)?.minimumSpeed ?? null)), diffs = b ? minimum.map(([x, y]) => (finite(x) && finite(y) ? y - x : null)) : [];
-  const rows = [...ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]),
-    ...(n === 2 ? [['<span class="mu">Difference</span>', ...diffs.map(v => finite(v) ? delta(v, 0, {high: true}) : '')], ['<span class="mu">Time, s</span>', ...turns.map(z => { const v = time(b, z) - time(a, z); return finite(v) ? `<span style="font-size:11.5px;letter-spacing:-.03em">${delta(v)}</span>` : ''; })]] : [])];
-  return {turns, diffs, html: table([{label: 'Turn', w: 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))], rows, {row: 28})};
+/**
+ * Every lap's slowest speed in each corner. For two laps, or for the first lap and the one named by `against`, also the
+ * difference, the time won or lost in each turn and on the way to it, and what both add up to. The four biggest losses and gains are shaded.
+ */
+export function cornerSpeeds(ready, grid, sections, against = ready.length === 2 ? 1 : 0) {
+  const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => grid.corner(s.samples, z)?.minimumSpeed ?? null));
+  const rows = ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
+  const columns = [{label: 'Turn', w: against ? 88 : 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))];
+  if (against) {
+    // The links follow the corners in `sections`: one before each turn, and the last one runs to the line.
+    const lost = z => { const v = z && z.end > z.start ? time(b, z) - time(a, z) : null; return finite(v) ? v : null; }, inside = turns.map(lost), before = range(turns.length + 1).map(i => lost(sections[turns.length + i])), end = before.at(-1) !== null, blank = ' ';
+    const all = [...inside, ...before].filter(finite), mark = new Map([[1, 'r'], [-1, 'g']].flatMap(([sign, tone]) => all.filter(v => v * sign > .0005).sort((x, y) => sign * (y - x)).slice(0, 4).map(v => [v, tone]))), total = v => (v.some(finite) ? `<b>${delta(sum(v.filter(finite)))}</b>` : blank);
+    const show = (v, z) => (v === null ? blank : `<button class="q small${mark.has(v) ? ' ' + mark.get(v) : ' bare'}" data-zone="${sections.indexOf(z)}" title="Show on the chart">${mark.has(v) ? signed(v) : delta(v)}</button>`), pad = end ? [blank, blank] : [blank];
+    rows.forEach(r => r.push(...pad)); if (end) columns.push({label: 'Line', w: 48, cls: 'c', title: 'From the last turn to the line'}); columns.push({label: 'Total', w: 54, cls: 'c'});
+    rows.push(['<span class="mu">Difference</span>', ...minimum.map(v => (finite(v[0]) && finite(v[against]) ? delta(v[against] - v[0], 0, {high: true}) : '')), ...pad], ['<span class="mu">To the turn, s</span>', ...before.slice(0, end ? undefined : -1).map((v, i) => show(v, sections[turns.length + i])), total(before)], ['<span class="mu">In the turn, s</span>', ...inside.map((v, i) => show(v, turns[i])), ...(end ? [blank] : []), total(inside)]);
+  }
+  return {turns, html: table(columns, rows, {row: 28})};
 }
 
 // ---------- parts of the page
@@ -175,17 +186,13 @@ export async function render(ctx) {
   const query = {...yearParam, round: event.round, session: name}, link = d => { const now = picked.map(key), mine = `${d.code}.${d.fastest.lap}`; return href('telemetry', '', {...query, laps: (now.includes(mine) ? now.filter(q => q !== mine) : [...now, mine].slice(0, LAPS)).join(',')}); };
   const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
 
-  const time = (s, z) => grid.sectionTime(s.samples, z), a = ready[0], b = ready[Math.min(against, n - 1) || 1];
-  const losses = b ? sections.map((z, i) => { const v = time(b, z) - time(a, z); return finite(v) && z.end > z.start ? {i, v, z, name: z.kind === 'corner' ? 'Turn ' + z.label : z.label.replace(/^(Straight|Link) before /, 'To turn ').replace(/^(Straight|Link) after /, 'After turn ').replace(/^(Straight|Link) /, 'Turns ')} : null; }).filter(Boolean) : [];
-  const total = kind => sum(losses.filter(l => (l.z.kind === 'corner') === kind).map(l => l.v)), most = sign => losses.filter(l => l.v * sign > .0005).sort((x, y) => sign * (y.v - x.v)).slice(0, 4), wide = Math.max(.001, ...losses.map(l => Math.abs(l.v)));
-  const {diffs, html: cornerTable} = cornerSpeeds(ready, grid, sections), top = ready.map(s => Math.max(...s.speed.filter(finite))), slow = n !== 2 ? -1 : diffs.reduce((m, v, i) => (finite(v) && (m < 0 || Math.abs(v) > Math.abs(diffs[m])) ? i : m), -1);
-  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0, trapGap = b ? top[ready.indexOf(b)] - top[0] : 0;
+  const a = ready[0], b = ready[Math.min(against, n - 1) || 1], cornerTable = cornerSpeeds(ready, grid, sections, b ? ready.indexOf(b) : 0).html;
+  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0;
   const html = `<div class="grid">
     ${card('', `<div class="compare" style="--n:${picked.length === 4 ? 2 : Math.min(3, picked.length)}">${picked.map((x, i) => lapPanel(x, i, picked, session, slot(x))).join('')}</div>`)}
-    ${b && losses.length ? card('', `<div class="swing"><div class="swing-who">${n > 2 ? segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b)) : ''}<h2>${n > 2 ? `<span class="sr">${esc(b.label)} </span>` : esc(b.label) + ' '}against ${esc(a.label)}</h2></div>${stats([['In corners', delta(total(true), 3)], ['Between corners', delta(total(false), 3)], ['Top speed', delta(trapGap, 0, {high: true, unit: ' km/h'})], slow >= 0 && [`Speed at T${turns[slow].label}`, delta(diffs[slow], 0, {high: true, unit: ' km/h'})]])}<div class="swings">${[...most(1), ...most(-1)].map(l => `<button data-zone="${l.i}" title="${esc(l.name)}: ${l.v > 0 ? 'lost' : 'gained'}. Show on the chart"><span>${esc(l.name.replace(/^Turns? /, 'T').replace(/ turn /, ' T'))}</span>${delta(l.v)}<i style="width:${Math.abs(l.v) / wide * 100}%;background:${l.v > 0 ? colourOf(0) : colourOf(ready.indexOf(b))}"></i></button>`).join('')}</div></div>`, {cls: 'swing-card'}) : ''}
     ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div><div class="shares" id="quicker"></div>', {right: `${segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')}`})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="shares"></div>', {right: n > 1 ? segmented('pedal', ready.map((s, i) => [i, s.label]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
     ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code}${m.x.where ? ' ' + m.x.where : ''} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
-    ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : ''}) : ''}
+    ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : n > 2 ? `<div class="note">${segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b))}<span class="mu">against ${esc(a.label)}</span></div>` : '', cls: 'corner-speeds'}) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
     ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
   return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, bar, right: chips, html, mount(root) {
