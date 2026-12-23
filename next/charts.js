@@ -112,31 +112,31 @@ function endTags(tags, x, top, bottom) {
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
   return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, 34, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
-/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+/** Lines over rounds or laps. Without lo and hi there is air above and below, so no point sits on the frame; a value beyond hi breaks its line. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
-    const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 44 : 10, top = 12, bottom = height - 28, count = labels.length;
-    const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); };
+    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, left = 36, right = tags ? 44 : 10, top = 12, bottom = height - 28, count = labels.length;
+    const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); }, within = v => finite(v) && (v - min) / (max - min || 1) < 1.02;
     let svg = (ticks || ticksOf(min, max)).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     // As many labels as fit, and always the last one.
     const room = Math.max(...labels.map(l => String(l).length)) * 6.4 + 7, every = step || Math.max(1, Math.ceil(count * room / (w - left - right))), end = count - 1, laps = !step && count > 30 && labels.every(l => /^\d+$/.test(l)), gap = every > 5 ? 10 : 5;
     // Laps are numbered 1, 5, 10 and on; rounds and anything else at even steps.
     const due = (l, i) => (laps ? i === 0 || Number(l) % gap === 0 : i % every === 0);
-    let edge = -99; labels.forEach((l, i) => { if (at ? X(i) - edge > 26 : i === end || (due(l, i) && X(end) - X(i) >= room)) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
+    let edge = -99; labels.forEach((l, i) => { if (at && !laps ? X(i) - edge > 26 : i === end || (due(l, i) && X(end) - X(i) >= room)) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
       svg += `<g class="series" data-series="${series.indexOf(s)}">`;
-      const all = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)), points = join ? all.filter(Boolean) : all, colour = drawn(s.colour);
+      const all = s.values.map((v, i) => (within(v) ? [X(i), Y(v)] : null)), points = join ? all.filter(Boolean) : all, colour = drawn(s.colour);
       if (area && !s.quiet) svg += `<path d="${line(points)}L${n1(X(points.findLastIndex(Boolean)))},${bottom}L${n1(X(points.findIndex(Boolean)))},${bottom}Z" fill="${colour}" fill-opacity=".1"/>`;
       svg += path(points, colour, s.quiet ? 1.2 : 2, `${s.quiet ? 'stroke-opacity=".3"' : ''} ${s.dash ? 'stroke-dasharray="5 4"' : ''}`);
       points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; }); svg += '</g>';
     }
     // Where every line stops before the right edge, as in a season still running, the tags sit where the lines end.
     const until = Math.max(...series.filter(s => !s.quiet && s.tag).map(s => s.values.findLastIndex(finite)), 0), edgeX = tags && until < count - 2 && X(until) + 48 < w - right ? X(until) : w - right;
-    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i]), from: i < 0 ? NaN : X(i)}; }), edgeX + 14, top, bottom);
-    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), guide: [top, bottom], left, dots: series.filter(s => finite(s.values[i])).map(s => [X(i), Y(s.values[i]), drawn(s.colour), series.indexOf(s)]), ys: series.length > 1 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
-    return {svg, w, h: height, stops, columns: true, names: series.map(s => s.name), paths: series.map(s => { const p = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)); return join ? p.filter(Boolean) : p; })};
+    if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(within); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i]), from: i < 0 ? NaN : X(i)}; }), edgeX + 14, top, bottom);
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), guide: [top, bottom], left, dots: series.filter(s => within(s.values[i])).map(s => [X(i), Y(s.values[i]), drawn(s.colour), series.indexOf(s)]), ys: series.length > 1 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
+    return {svg, w, h: height, stops, columns: true, names: series.map(s => s.name), paths: series.map(s => { const p = s.values.map((v, i) => (within(v) ? [X(i), Y(v)] : null)); return join ? p.filter(Boolean) : p; })};
   };
 }
 /** Columns. values: numbers or null; colour: one or a function (value, index). */

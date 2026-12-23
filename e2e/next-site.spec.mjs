@@ -142,7 +142,7 @@ test('the trap view is coloured by speed, qualifying marks the best lap, and tab
 });
 test('winners sit under their rounds on the points chart, and every long pairing has a card', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, ''); await expect(page.locator('#race-of svg')).toBeVisible();
-  const [chart, first, last] = await page.evaluate(() => { const r = q => { const b = document.querySelector(q).getBoundingClientRect(); return b.left + b.width / 2; }, b = document.querySelector('#race-of').getBoundingClientRect(); return [[b.left + 36, b.right - 40], r('.strip a:first-child'), r('.strip a:last-child')]; });
+  const [chart, first, last] = await page.evaluate(() => { const r = q => { const b = document.querySelector(q).getBoundingClientRect(); return b.left + b.width / 2; }, b = document.querySelector('#race-of').getBoundingClientRect(); return [[b.left + 36, b.right - 44], r('.strip a:first-child'), r('.strip a:last-child')]; });
   expect(Math.abs(first - chart[0])).toBeLessThan(1.5); expect(Math.abs(last - chart[1])).toBeLessThan(1.5);
   await open(page, 'drivers/teammates'); expect(await page.locator('.duel-card').count()).toBeGreaterThan(10); expect(await page.locator('.mate b').evaluateAll(l => l.filter(b => b.scrollWidth > b.clientWidth + 1).length)).toBe(0);
 });
@@ -259,4 +259,18 @@ test('laps of two sessions compare, named by session, and the biggest losses ope
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
+});
+
+test('a start counts from the moment the field launches, and signed figures are green or red', async ({page}) => {
+  await open(page, 'cars/starts?year=2026&round=16'); const card = page.locator('section', {has: page.locator('.launch')});
+  await expect(card.locator('h2')).toContainText('end of lap 2'); await expect(card.locator('th', {hasText: 'After lap 3'})).toBeVisible();
+  // Bearman left the pit lane long after the field in Madrid: no launch time, and the cell says so.
+  await expect(page.locator('.starts tbody tr', {hasText: 'Bearman'}).locator('.none.said', {hasText: '+19s'})).toHaveAttribute('title', /after the field/);
+  await open(page, 'cars?year=2026'); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
+});
+
+test('no point of a lap time chart sits on its frame', async ({page}) => {
+  await open(page, 'laps?round=18&session=Qualifying'); await expect(page.locator('#story svg').first()).toBeVisible();
+  const room = await page.locator('#story svg').first().evaluate(svg => { const y = [...svg.querySelectorAll('.series:not(.tag) > path')].map(p => p.getBBox()).filter(b => b.width); return svg.viewBox.baseVal.height - 28 - Math.max(...y.map(b => b.y + b.height)); });
+  expect(room).toBeGreaterThan(12);
 });

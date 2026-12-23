@@ -102,13 +102,18 @@ export async function trackProfile(year, name, place) {
   return null;
 }
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
-/** Start records, with the cars whose first packets were too far apart for the main file filled in from their lap 1 telemetry. */
+/** 10 m in under 1.1 s would take 1.7 g from rest: the first reading came too long after the car moved. */
+const tooQuick = x => x.marks?.['10']?.seconds < 1.1;
+/** Start records, with the cars whose first packets were too far apart for the main file filled in from their telemetry. A race whose field launched later than
+ *  lap 1 counts only that launch (whole), and a car that left well after the field is listed under late, without figures. */
 export const startRecords = async () => {
   const [main, lap1] = await Promise.all([file('start-execution.json'), file('start-lap1.json').catch(() => null)]), races = (main?.races || []).map(r => ({...r}));
   for (const extra of lap1?.races || []) {
-    const own = races.find(r => r.year === extra.year && r.event === extra.event && (r.session || 'Race') === extra.session); if (!own) { races.push(extra); continue; }
-    const have = new Map((own.standing || []).map(x => [x.driver, x])); own.standing = [...new Set([...have.keys(), ...extra.standing.map(x => x.driver)])].map(code => { const a = have.get(code), b = extra.standing.find(x => x.driver === code); return a && b ? {...a, marks: {...b.marks, ...a.marks}} : a || b; });
+    const own = races.find(r => r.year === extra.year && r.event === extra.event && (r.session || 'Race') === extra.session); if (!own) { races.push({...extra}); continue; }
+    if (extra.whole) { Object.assign(own, {standing: extra.standing, late: extra.late, lap: extra.lap}); continue; } own.late = extra.late;
+    const have = new Map((own.standing || []).map(x => [x.driver, x])); own.standing = [...new Set([...have.keys(), ...extra.standing.map(x => x.driver)])].map(code => { const a = have.get(code), b = extra.standing.find(x => x.driver === code); return a && b ? tooQuick(a) ? b : {...a, marks: {...b.marks, ...a.marks}} : a || b; }).filter(x => !own.late?.some(y => y.driver === x.driver));
   }
+  for (const r of races) { const quick = (r.standing || []).filter(tooQuick); if (quick.length) Object.assign(r, {unsure: quick.map(x => x.driver), standing: r.standing.filter(x => !quick.includes(x))}); }
   return races;
 };
 const racePath = (year, event) => '/api/session?' + query({year, gp: event.name, session: 'Race', round: event.round});

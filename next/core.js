@@ -129,6 +129,8 @@ export function heatColumn(rows, get, format, {high = false, best: mark = 'k', l
     return words ? html.replace('<span', `<span title="${esc(words)}"`) : html;
   });
 }
+/** A column of signed figures: green is better, red is worse, and anything nearer to zero than `even` has no colour. */
+export const signedColumn = (rows, get, digits = 2, {even = .5 * 10 ** -digits, high = false} = {}) => rows.map(r => { const v = get(r); return finite(v) ? cell(signed(v, digits), Math.abs(v) < even ? '' : (v < 0) !== high ? 'g' : 'r') : ''; });
 /** columns: [{label, w, cls, sort, title}], rows: arrays of cell HTML. */
 const NAMES = /^(Team|Driver|Circuit)$/;
 // Rows are always an even height: an 18px number pill then sits on whole pixels, with its digits in the middle.
