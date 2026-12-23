@@ -106,17 +106,19 @@ export const tipTable = (title, rows) => { const half = rows.length > 12 ? Math.
 /** Name tags down the right edge, moved apart so none overlap, each joined to its line's end: by dots where that line stopped earlier. */
 /** To the nearest whole screen pixel, so a box and the letters in it round together at any display scale. */
 export const snap = v => { const r = devicePixelRatio || 1; return Math.round(v * r) / r; };
+/** How wide a name tag is: three letters fit the usual size, a longer name takes what it needs. */
+const tagWide = (name, usual = 28) => usual + Math.max(0, String(name || '').length - 3) * 8;
 function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, 34, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, tagWide(t.tag) + 6, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, tagWide(t.tag), 16, fill, 6) + text(x + tagWide(t.tag) / 2, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** Lines over rounds or laps. Without lo and hi there is air above and below, so no point sits on the frame; a value beyond hi breaks its line. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
-    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, left = 36, right = tags ? 44 : 10, top = 12, bottom = height - 28, count = labels.length;
+    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, left = 36, right = tags ? 16 + Math.max(28, ...series.filter(s => !s.quiet && s.tag).map(s => tagWide(s.tag))) : 10, top = 12, bottom = height - 28, count = labels.length;
     const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); }, within = v => finite(v) && (v - min) / (max - min || 1) < 1.02;
     let svg = (ticks || ticksOf(min, max)).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     // As many labels as fit, and always the last one.
@@ -165,18 +167,18 @@ export function scatter(points, {height = 250, xLabel, yLabel, format = v => fix
     let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
     svg += text(w - right, height - 5, xLabel, {anchor: 'end', size: 11}) + text(left, 11, yLabel, {size: 11});
     const spots = points.map(p => ({...p, px: X(p.x), py: Y(p.y)})), placed = [];
-    const wide = 32, tall = 17, dot = 5;
+    const tall = 17, dot = 5;
     // A tag's place is free when it covers no dot (its own included) and no tag, and stays inside the plot.
-    const free = (cx, cy) => cx - wide / 2 > left - 2 && cx + wide / 2 < w - 2 && cy - tall / 2 > 14 && cy + tall / 2 < bottom + 4
-      && spots.every(s => Math.abs(s.px - cx) > wide / 2 + dot + 1 || Math.abs(s.py - cy) > tall / 2 + dot + 1) && placed.every(q => Math.abs(q[0] - cx) > wide + 2 || Math.abs(q[1] - cy) > tall + 2);
+    const free = (cx, cy, wide) => cx - wide / 2 > left - 2 && cx + wide / 2 < w - 2 && cy - tall / 2 > 14 && cy + tall / 2 < bottom + 4
+      && spots.every(s => Math.abs(s.px - cx) > wide / 2 + dot + 1 || Math.abs(s.py - cy) > tall / 2 + dot + 1) && placed.every(q => Math.abs(q[0] - cx) > (wide + q[3]) / 2 + 2 || Math.abs(q[1] - cy) > tall + 2);
     let tags = '', leaders = '';
     // The most crowded points choose first.
     const crowd = s => spots.reduce((n, q) => n + (Math.hypot(q.px - s.px, q.py - s.py) < 46 ? 1 : 0), 0);
     for (const s of [...spots].sort((a, b) => crowd(b) - crowd(a))) {
-      let at = null;
+      let at = null; const wide = tagWide(s.tag, 32);
       for (let gap = 0; gap < 90 && !at; gap += 3) for (const angle of [0, 180, -90, 90, -35, 35, -145, 145, -65, 65, -115, 115]) {
         const rad = angle * Math.PI / 180, cx = s.px + Math.cos(rad) * (wide / 2 + dot + 3 + gap), cy = s.py + Math.sin(rad) * (tall / 2 + dot + 3 + gap);
-        if (free(cx, cy)) { at = [cx, cy, gap]; break; }
+        if (free(cx, cy, wide)) { at = [cx, cy, gap, wide]; break; }
       }
       if (!at) continue;
       placed.push(at);
