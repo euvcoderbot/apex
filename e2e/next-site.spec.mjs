@@ -276,3 +276,9 @@ test('no point of a lap time chart sits on its frame', async ({page}) => {
   const room = await page.locator('#story svg').first().evaluate(svg => { const y = [...svg.querySelectorAll('.series:not(.tag) > path')].map(p => p.getBBox()).filter(b => b.width); return svg.viewBox.baseVal.height - 28 - Math.max(...y.map(b => b.y + b.height)); });
   expect(room).toBeGreaterThan(12);
 });
+
+test('race time is for drivers, and leaving it goes back to teams', async ({page}) => {
+  await open(page, 'cars/pace?year=2026'); await expect(page.locator('#pace tbody tr')).toHaveCount(11);
+  await page.locator('[data-seg=kind] [data-value=time]').click(); await expect(page.locator('#pace thead')).toContainText('Driver'); await expect(page.locator('[data-seg=subject]')).toHaveCount(0); expect(await page.locator('#pace tbody tr').count()).toBeGreaterThan(20);
+  await page.locator('[data-seg=kind] [data-value=race]').click(); await expect(page.locator('#pace tbody tr')).toHaveCount(11); await expect(page.locator('[data-seg=subject] [aria-pressed=true]')).toHaveText('Teams');
+});

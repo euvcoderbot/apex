@@ -90,11 +90,14 @@ export function raceTimes(session) {
   const slow = l => l.neutralised || l.red_flag || /[4567]/.test(l.track_status || ''), all = session.drivers || [], length = Math.max(0, ...all.map(d => d.laps?.length || 0)), out = {}, byLap = new Map(), covered = new Set();
   for (const d of all) for (const l of d.laps || []) { if (slow(l)) covered.add(l.lap); if (!(l.time > 0)) continue; if (!byLap.has(l.lap)) byLap.set(l.lap, []); byLap.get(l.lap).push(l.time); }
   const usual = new Map([...byLap].filter(([, v]) => v.length >= 4).map(([lap, v]) => [lap, median(v)])), typical = median([...usual.values()]);
+  // The lap after a neutralised one, two after a red flag, and any lap the field was strung out on (a restart, laps behind the safety car) say nothing about time lost.
+  const stopped = new Set(all.flatMap(d => (d.laps || []).filter(l => l.red_flag).map(l => l.lap))); for (const lap of [...covered]) { covered.add(lap + 1); if (stopped.has(lap)) covered.add(lap + 2); }
+  for (const [lap, mid] of usual) if (mid > typical * 1.25 || median(byLap.get(lap).map(t => Math.abs(t - mid))) > typical * .04) covered.add(lap);
   for (const d of all) {
     const laps = d.laps || []; if (!laps.length) continue; const stints = []; for (const l of laps) { const s = stints.at(-1); if (s && s.stint === l.stint) s.laps++; else stints.push({stint: l.stint, compound: l.compound, laps: 1}); }
     let lost = 0, count = 0; laps.forEach((l, i) => {
       if (l.lap < 2 || !(l.time > 0) || !usual.has(l.lap)) return; const over = l.time - usual.get(l.lap);
-      if (!covered.has(l.lap)) { lost += over; count++; } else if (!l.red_flag && ((laps[i + 1] && laps[i + 1].stint !== l.stint) || (i && laps[i - 1].stint !== l.stint))) lost += Math.max(0, Math.min(30, over));
+      if (!covered.has(l.lap)) { lost += over; count++; } else if (!l.red_flag && !stopped.has(l.lap) && !stopped.has(l.lap - 1) && !stopped.has(l.lap - 2) && ((laps[i + 1] && laps[i + 1].stint !== l.stint) || (i && laps[i - 1].stint !== l.stint))) lost += Math.max(0, Math.min(30, over));
     });
     out[d.code] = {stops: stints.length - 1, tyres: stints.map(s => [s.compound, s.laps]), time: laps.length >= length * .9 && count > length * .5 ? lost / count / typical * 100 : null};
   }

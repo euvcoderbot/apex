@@ -52,6 +52,8 @@ test('race time counts every stop, and leaves out safety car laps and cars that 
   const plain = race(), extra = race(), of = r => raceTimes(r); const lap = extra.drivers[0].laps; lap[30].time += 22; for (let i = 30; i < 50; i++) lap[i].stint = 3;
   assert.equal(of(plain).AAA.time, 0); assert.equal(of(plain).AAA.stops, 1); assert.equal(of(extra).AAA.stops, 2); assert.ok(of(extra).AAA.time > 0 || of(extra).BBB.time < of(plain).BBB.time - .3);
   const slow = race(); for (const d of slow.drivers) { d.laps[34].neutralised = 'SC'; d.laps[34].time += 40; } slow.drivers[0].laps[34].time += 60; assert.ok(Math.abs(of(slow).CCC.time - of(plain).CCC.time) < .1);
+  // A red flag: the restart shows as a long lap for some cars and a lap later for others. It is nobody's lost time.
+  const red = race(); red.drivers.forEach((d, i) => { d.laps[9].red_flag = true; d.laps[9].time += 1500 - i * 20; d.laps[10].time += i < 3 ? 60 : 0; d.laps[11].time += i < 3 ? 0 : 60; }); assert.ok(Math.abs(of(red).CCC.time - of(plain).CCC.time) < .1, String(of(red).CCC.time));
   const out = race(); out.drivers[2].laps.length = 30; assert.equal(of(out).CCC.time, null);
 });
 test('a prepared round reads back as the pages use it', () => {
