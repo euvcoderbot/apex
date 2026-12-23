@@ -332,6 +332,12 @@ test('the driving style page opens on every driver, and one of them against his 
   await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('#everyone td .q b').first()).toBeVisible();
   await open(page, 'drivers/style?year=2021&a=hamilton'); await expect(page.locator('#cornering svg').first()).toBeVisible(); await expect(page.locator('#everyone thead th')).toHaveCount(18); await page.locator('[data-seg="history"] button').nth(1).click(); await expect(page.locator('#history tbody tr').first()).toBeVisible();
 });
+test('every dot on the style charts names its driver, wherever it stands on the row', async ({page}) => {
+  await open(page, 'drivers/style?year=2026&a=max_verstappen'); for (const id of ['rating', 'cornering']) {
+    const chart = page.locator('#' + id); await chart.scrollIntoViewIfNeeded(); await page.waitForTimeout(900); const dots = await chart.evaluate(e => [...e.querySelectorAll('svg circle')].filter(c => !c.closest('.reader')).map(c => { const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })); expect(dots.length).toBeGreaterThan(50);
+    const silent = []; for (const [x, y] of dots) { await page.mouse.move(5, 5); await page.mouse.move(x, y); if (!await chart.locator('.tip').isVisible() || !/Score/.test(await chart.locator('.tip').innerText())) silent.push([x, y]); } expect(silent, id).toEqual([]); expect(await chart.locator('.reader circle').first().getAttribute('fill')).toMatch(/^var/);
+  }
+});
 test('two drivers are a circle and a diamond, in their team colour and white between teammates', async ({page}) => {
   await open(page, 'drivers/head-to-head?a=hamilton&b=leclerc'); await expect(page.locator('.versus .mk')).toHaveCount(2); await expect(page.locator('#versus svg .series path[stroke-linejoin="round"]').first()).toBeAttached(); const pair = () => page.evaluate(() => ['--pair1', '--pair2'].map(k => document.documentElement.style.getPropertyValue(k)));
   const [first, second] = await pair(); expect(first).not.toBe(second); expect(['#ffffff', '#15171c']).toContain(second); await open(page, 'drivers/head-to-head?a=hamilton&b=norris'); expect(['#ffffff', '#15171c']).not.toContain((await pair())[1]);

@@ -77,14 +77,15 @@ export async function style(ctx) {
     keys.forEach((k, i) => {
       const y = i * tall + (narrow ? 34 : 18), ends = RATINGS[k] ? ['', ''] : shown[k].slice(1, 3), gap = apart(k, first, second), near = [];
       svg += text(0, narrow ? y - 18 : y + 4, name(k), {size: 13, weight: 650, fill: 'var(--ink)'}) + rect(X(0), y - 2, X(100) - X(0), 4, 'var(--track)', 2) + `<path d="M${X(50)},${y - 7}V${y + 7}" stroke="var(--muted)" stroke-opacity=".6"/>` + text(X(0), y + 19, ends[0], {size: 11}) + text(X(100), y + 19, ends[1], {size: 11, anchor: 'end'});
-      for (const id of field) { const v = score(k, id); if (!finite(v)) continue; const d = s.driver(id); near.push([X(v), y, d.name, [['Score', fixed(v, 0)], ...(read(k, id) ? [['Measured', read(k, id)]] : [])]]); if (!pairOf.includes(id)) svg += `<circle cx="${X(v).toFixed(1)}" cy="${y}" r="3.5" fill="var(--muted)" fill-opacity=".5"/>`; }
+      for (const id of field) { const v = score(k, id); if (!finite(v)) continue; const d = s.driver(id); near.push([X(v), y, d.name, [['Score', fixed(v, 0)], ...(read(k, id) ? [['Measured', read(k, id)]] : [])], id === first ? 'var(--a)' : id === second ? 'var(--s)' : 'var(--muted)']); if (!pairOf.includes(id)) svg += `<circle cx="${X(v).toFixed(1)}" cy="${y}" r="3.5" fill="var(--muted)" fill-opacity=".5"/>`; }
       const [p, q] = pairOf.map(id => score(k, id)); if (finite(p) && finite(q)) svg += rect(Math.min(X(p), X(q)), y - 2, Math.abs(X(p) - X(q)), 4, 'var(--ink)', 0, 'fill-opacity=".55"');
       if (finite(q)) svg += marker(X(q), y, 6.5, 'var(--s)', 'diamond'); if (finite(p)) svg += marker(X(p), y, 7, 'var(--a)');
       const e = w - (narrow ? 0 : 84); svg += text(e - 34, y + 4, finite(p) ? fixed(p, 0) : '–', {size: 14, weight: 700, anchor: 'end', fill: 'var(--a-text)'}) + text(e, y + 4, finite(q) ? fixed(q, 0) : '–', {size: 14, weight: 700, anchor: 'end', fill: 'var(--s-text)'});
       if (gap) svg += text(w, narrow ? y + 19 : y + 4, `${fixed(Math.abs(gap.gap), digits(k))} ${unit(k)}`, {size: 12, weight: gap.sure ? 650 : 400, anchor: 'end', fill: gap.sure ? 'var(--ink)' : 'var(--muted)'});
       stops.push({x: X(finite(p) ? p : 50), y, band: [0, y - (narrow ? 32 : 17), w, tall - 2], near, html: tipTable(TITLES[k], [[a.code, finite(p) ? fixed(p, 0) : '–'], [b.code, finite(q) ? fixed(q, 0) : '–'], ...(gap ? [['Apart', `${fixed(Math.abs(gap.gap), digits(k))} ${unit(k)}${gap.sure ? '' : ', within the margin'}`]] : [])])});
     });
-    return {svg, w, h, stops};
+    // A row answers along its whole length, so every driver's dot can be read, not only those beside the first driver's.
+    return {svg, w, h, stops, rows: true};
   };
   const marks = id => headline(k => far(k, id), k => Math.abs(value[k].get(id) - spread[k][0]) > 1.3 * known[id].style[at[k]][1], 6, 4).map(h => `<span class="chip${h[2] ? '' : ' mu'}">${words(h)}</span>`).join('');
   const alike = id => styled.filter(o => o !== id).map(o => [o, likeness(k => far(k, id), k => far(k, o))]).sort((x, y) => y[1] - x[1]);
