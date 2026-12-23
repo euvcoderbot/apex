@@ -41,6 +41,9 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 | Minimum speed | .70 / .79 | .65 | Corner shape | .69 / .80 | .43 |
 | Speed kept for entry or exit | .57 / .77 | .56 | Braking point | .56 / .77 | .66 |
 
+Minimum speed is kept with the ratings and not as style: it follows the qualifying gap between teammates (.79, 3 km/h a percent), so it says who is quicker. With that gap taken
+out, unseen pairings fall from .65 to .35, and Verstappen, highest of all before, is at the average.
+
 More teammates make a better reading: unseen pairings come out at .56 when a driver has one other teammate to go by, .68 with three and .79 with four or more.
 Left out: lifting before the brake (.23), throttle kept in fast corners (.44), peak deceleration (.38), grip used on the way in (.37), share of speed kept (.27), and the full-throttle
 share, which repeats full throttle. The driving line cannot be read: the feed's positions sit within 3 to 5 cm of one line for everyone. There is no steering or brake pressure in the feed.
@@ -48,7 +51,7 @@ Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.c
 and Tracks pages read the same archive in the browser for laps of those seasons (`archivedLap` in `next/data.js`); nothing of it is copied.
 
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
-more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' fourteen traits, so the pattern counts and not how strong it is.
+more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' thirteen traits, so the pattern counts and not how strong it is.
 
 Ratings take the car out by using only gaps between teammates, all pairings since 2010 read together: a driver is a career level plus each season's own difference.
 Qualifying is the gap in % over the parts where both set a time; race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
