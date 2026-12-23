@@ -48,6 +48,13 @@ export function movement(rounds) {
   }
   const span = rounds.at(-1).round - rounds[0].round; return new Map([...line].map(([n, [, b]]) => [n, b * span]));
 }
+/**
+ * Places gained says more of where a driver starts than of him: from P20 a finish is 6 places up on average, from P1 1.1 down. This is what is left of a classified finish once the
+ * usual gain is taken away: from that slot, for someone who usually starts where he does, with that many cars out. Fitted on every classified finish since 2018. Season
+ * totals agree between halves at .44, plain places gained at .30, and the link with the average grid slot goes from .42 to 0.
+ * finishes: [{grid, position, usual (his average grid in his other races), out (cars not classified), cars}].
+ */
+export const placesOverUsual = finishes => sum(finishes.map(f => f.grid - f.position - (.083 + .521 * f.grid - .535 * f.usual + .992 * f.out * f.grid / f.cars - .1 * f.out)));
 /** Races differ by more than their measured margins: how much a car's degradation really varies from race to race, in s per lap per lap. */
 const VARIES = {team: .025, driver: .031};
 export const STINT_LAPS = 20, STINT_SUM = STINT_LAPS * (STINT_LAPS - 1) / 2;

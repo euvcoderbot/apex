@@ -112,6 +112,8 @@ export async function trackProfile(year, name, place) {
   return null;
 }
 /** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
+/** Teammates' qualifying and race pace gaps by season from 2007 on, {quali, race: [[year, a, b, gap %, margin]], codes}. */
+export const teammatesBefore = () => file('driving-style/mates.json').catch(() => null);
 export const careers = () => file('driving-style/career.json').catch(() => null);
 export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Every driver's season in two parts, worked out once and shipped with the site (assets/data/driving-style/<year>.json), like race pace.
 //
-// ratings: qualifying, race pace and tyre care with the car taken out. Teammates share a car, so only their gaps are used: every pairing since 2010 is
+// ratings: qualifying, race pace and tyre care with the car taken out. Teammates share a car, so only their gaps are used: every pairing since 2007 is
 //   read together, each driver-season being a career level plus that season's own difference (method in lib/driving-style.mjs). On pairings it had not
 //   seen it was right to .15% in qualifying (.74 correlation), .16% in race pace (.72) and .51 in tyre care. Places gained and lap-to-lap
 //   consistency were tried and left out: .05 and .13.
@@ -42,8 +42,10 @@ for (const [year, s] of seasons) {
     pairs([...sets.values()].map(k => ({...k, v: k.top / k.under * 10})), 1.5, gaps.tyre, Number(round));
   }
 }
-/** Teammates of 2010 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
-const before = attempt(path.join(own, 'driving-style', 'before.json')), rated = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, carFree([...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))])]));
+/** Teammates of 2007 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
+const before = attempt(path.join(own, 'driving-style', 'before.json')), paired = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, [...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))]])), rated = Object.fromEntries(Object.entries(paired).map(([k, list]) => [k, carFree(list)]));
+/** The same pairings for the page's table of a driver's teammates. */
+{ const codes = {...before?.codes}; for (const s of seasons.values()) for (const [id, d] of Object.entries(s.drivers)) codes[id] = d.code; fs.writeFileSync(path.join(own, 'driving-style', 'mates.json'), JSON.stringify({codes, ...Object.fromEntries(['quali', 'race'].map(k => [k, paired[k].map(p => [p.year, p.a, p.b, cut(p.gap, 4), cut(p.margin, 4)]).sort((x, y) => x[0] - y[0])]))}) + '\n'); }
 
 /** Everyone's best laps of a session: Map(driver → laps), and who drove for whom. */
 const best = laps => { const v = laps.filter(Boolean).sort((a, b) => a.time - b.time); return v.filter(l => l.time <= v[0].time * 1.015).slice(0, 6); }, SESSIONS = ['Qualifying', 'Sprint Qualifying', 'Sprint Shootout'];

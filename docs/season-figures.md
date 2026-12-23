@@ -44,6 +44,9 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 Minimum speed is kept with the ratings and not as style: it follows the qualifying gap between teammates (.79, 3 km/h a percent), so it says who is quicker. With that gap taken
 out, unseen pairings fall from .65 to .35, and Verstappen, highest of all before, is at the average.
 
+Every other trait was checked the same way: none follows pace beyond .30, and taking pace out changes their unseen score by .05 at most. On the page of every driver a
+headline is stated only where it stands further from the middle than 1.3 times its margin; others fill up to three lines in grey.
+
 More teammates make a better reading: unseen pairings come out at .56 when a driver has one other teammate to go by, .68 with three and .79 with four or more.
 Left out: lifting before the brake (.23), throttle kept in fast corners (.44), peak deceleration (.38), grip used on the way in (.37), share of speed kept (.27), and the full-throttle
 share, which repeats full throttle. The driving line cannot be read: the feed's positions sit within 3 to 5 cm of one line for everyone. There is no steering or brake pressure in the feed.
@@ -53,10 +56,14 @@ and Tracks pages read the same archive in the browser for laps of those seasons 
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
 more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' thirteen traits, so the pattern counts and not how strong it is.
 
-Ratings take the car out by using only gaps between teammates, all pairings since 2010 read together: a driver is a career level plus each season's own difference.
+Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
+average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
+odd and even slots and front and back agree within the margin. Race pace since 2018 already allows for the car ahead; for 2007 to 2017 laps begun within a second of one are left out.
+
+Ratings take the car out by using only gaps between teammates, all pairings since 2007 read together: a driver is a career level plus each season's own difference.
 Qualifying is the gap in % over the parts where both set a time; race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
 lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). Tyre care starts in 2018. The seasons from
-2010 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, between two who raced before, qualifying went from .76 to .87 and race pace
-from .74 to .78. Going back to 2006 gave .84 and .74, to 1994 .72 and .66. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
+2007 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, qualifying went from .66 to .69, and from .76 to .84 between two who raced
+before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
 the average of those shown; a tenth of a percent of a lap is 7 points.

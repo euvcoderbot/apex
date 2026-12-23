@@ -1,7 +1,7 @@
 // The season figures (next/estimates.js) on made-up seasons with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {steady, acrossRounds, qualifyingPace, movement, degradation, lapsCompleted} from '../next/estimates.js';
+import {steady, acrossRounds, qualifyingPace, movement, degradation, lapsCompleted, placesOverUsual} from '../next/estimates.js';
 
 const near = (a, b, by, word) => assert.ok(Math.abs(a - b) < by, `${word || ''} ${a} for ${b}`);
 test('one odd value does not move a steady mean', () => near(steady([1, 1.1, .9, 1, 1.05, 30]), 1, .1));
@@ -23,4 +23,9 @@ test('degradation is weighed by how well each race knew it, and reads as seconds
 test('a lapped car has completed the race, one that stopped has not', () => {
   const race = [{team: 'x', laps: 50, position_text: '1', status: 'Finished'}, {team: 'y', laps: 48, position_text: '9', status: 'Lapped'}, {team: 'y', laps: 25, position_text: 'R', status: 'Retired'}, {team: 'z', laps: 0, position_text: 'W', status: 'Did not start'}], of = t => lapsCompleted([{race}], x => x.team === t);
   assert.equal(of('x'), 100); assert.equal(of('y'), 75); assert.equal(of('z'), 0); assert.equal(of('q'), null);
+});
+test('places over the usual do not reward starting further back', () => {
+  // Someone at the back who finishes where the back usually finishes, and someone who does better from the same slots.
+  const at = (grid, position) => ({grid, position, usual: grid, out: 2, cars: 20}), back = placesOverUsual([at(18, 16), at(18, 16)]), front = placesOverUsual([at(2, 2), at(2, 2)]);
+  assert.ok(Math.abs(back - front) < 1.5, `${back} and ${front}`); assert.ok(placesOverUsual([at(18, 12)]) - placesOverUsual([at(18, 16)]) === 4);
 });

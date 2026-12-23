@@ -2,7 +2,7 @@
 import {$, card, segmented, picker, table, cell, heatColumn, heatStep, photo, pill, mark, pairKey, flag, place, drawn, esc, fixed, signed, finite, stats, emoji, roundCode, sum, tag} from '../core.js';
 import {plot, columns, lines, placeScale} from '../charts.js';
 import {racePace, qualifyingGaps, sharedGap, series, rolling, practice, median} from '../form.js';
-import {steady} from '../estimates.js';
+import {steady, placesOverUsual} from '../estimates.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy} from '../season-model.js';
 import {setPair} from '../lap-colours.js';
 import {press} from './telemetry.js';
@@ -107,14 +107,22 @@ async function teammates(ctx) {
 }
 
 let mode = 'value';
+const classified = x => /^\d+$/.test(x?.position_text || '');
+/** [places gained over a season beyond the usual from his grid slots, finishes behind it]; null with too few. */
+function overUsual(s, id) {
+  const ran = s.done.map(r => [r, s.results.get(id)?.get(r.round)]).filter(([, x]) => x?.grid > 0), all = sum(ran.map(([, x]) => x.grid)), ends = ran.filter(([, x]) => classified(x)); if (ran.length < 3 || ends.length < 3) return null;
+  return [placesOverUsual(ends.map(([r, x]) => ({grid: x.grid, position: x.position, usual: (all - x.grid) / (ran.length - 1), out: r.race.filter(y => !classified(y)).length, cars: Math.max(...r.race.map(y => y.grid || 0))}))), ends.length];
+}
 async function field(ctx) {
-  const {href, yearParam} = ctx, s = await loadSeason(ctx), rows = s.table.map(d => ({d, ...(s.stats[d.id] || {}), gained: sum(s.done.map(r => { const x = s.results.get(d.id)?.get(r.round); return x?.position && x.grid ? x.grid - x.position : 0; })), up: sum(s.done.map(r => { const x = s.results.get(d.id)?.get(r.round); return x?.position && x.grid ? Math.max(0, x.grid - x.position) : 0; })), quali: avg(s.done.map(r => r.qualifying?.find(q => q.driver === d.id)?.position))}));
-  const cols = [['Points', r => r.d.points, 0, 1], ['Wins', r => r.wins, 0, 1], ['Podiums', r => r.podiums, 0, 1], ['Points finishes', r => r.points_finishes, 0, 1], ['Poles', r => r.poles, 0, 1], ['Front rows', r => r.front_rows, 0, 1], ['Q3', r => r.q3, 0, 1], ['Average quali', r => r.quali, 2, 0], ['Average grid', r => r.average_grid, 2, 0], ['Average finish', r => r.average_finish, 2, 0], ['Best finish', r => r.best_finish, 0, 0], ['Places gained', r => r.up, '+', 1], ['Net places', r => r.gained, '+', 1], ['Sprint points', r => r.sprint_points, 0, 1], ['Sprint wins', r => r.sprint_wins, 0, 1], ['Finish rate, %', r => (finite(r.finish_rate) ? r.finish_rate * 100 : null), 0, 1], ['DNFs', r => r.retirements, 0, 0], ['Mech. DNFs', r => r.mechanical_retirements, 0, 0], ['Team share, %', r => (finite(r.team_share) ? r.team_share * 100 : null), 0, 1]];
+  const {href, yearParam} = ctx, s = await loadSeason(ctx), rows = s.table.map(d => ({d, ...(s.stats[d.id] || {}), gained: sum(s.done.map(r => { const x = s.results.get(d.id)?.get(r.round); return x?.position && x.grid ? x.grid - x.position : 0; })), usual: overUsual(s, d.id), quali: avg(s.done.map(r => r.qualifying?.find(q => q.driver === d.id)?.position))}));
+  // A field of 22 gains a little more than the 20 it was fitted on: the season's own average finish is 0.
+  const counted = rows.filter(r => r.usual), each = sum(counted.map(r => r.usual[0])) / (sum(counted.map(r => r.usual[1])) || 1);
+  const cols = [['Points', r => r.d.points, 0, 1], ['Wins', r => r.wins, 0, 1], ['Podiums', r => r.podiums, 0, 1], ['Points finishes', r => r.points_finishes, 0, 1], ['Poles', r => r.poles, 0, 1], ['Front rows', r => r.front_rows, 0, 1], ['Q3', r => r.q3, 0, 1], ['Average quali', r => r.quali, 2, 0], ['Average grid', r => r.average_grid, 2, 0], ['Average finish', r => r.average_finish, 2, 0], ['Best finish', r => r.best_finish, 0, 0], ['Places gained', r => r.gained, '+', 1], ['Places over usual', r => (r.usual ? r.usual[0] - each * r.usual[1] : null), '+', 1, 'Places gained beyond what his grid slots usually give'], ['Sprint points', r => r.sprint_points, 0, 1], ['Sprint wins', r => r.sprint_wins, 0, 1], ['Finish rate, %', r => (finite(r.finish_rate) ? r.finish_rate * 100 : null), 0, 1], ['DNFs', r => r.retirements, 0, 0], ['Mech. DNFs', r => r.mechanical_retirements, 0, 0], ['Team share, %', r => (finite(r.team_share) ? r.team_share * 100 : null), 0, 1]];
   // Someone with under half the season's starts is shown, but the scale and the best mark come from the others.
   const regular = rows.map(r => s.done.filter(q => s.results.get(r.d.id)?.get(q.round)).length * 2 >= s.done.length), fair = (values, format, high) => { const known = values.filter((v, i) => regular[i] && finite(v)), made = heatColumn(values, v => v, format, {high, low: Math.min(...known), top: Math.max(...known)}); return made.map((m, i) => (regular[i] ? m : m.replace('class="q k"', 'class="q"'))); };
   const draw = () => {
     const made = cols.map(([, get, digits, high]) => { if (mode === 'value') return fair(rows.map(get), v => (digits === '+' ? signed(v, 0) || '0' : fixed(v, digits)), Boolean(high)); const v = rows.map(get), rank = v.map(x => (finite(x) ? 1 + v.filter(y => finite(y) && (high ? y > x : y < x)).length : null)); return fair(rank, x => String(x), false); });
-    return table([{label: '', w: 24, cls: 'c'}, {label: 'Driver', w: 124, cls: 'l'}, ...cols.map(([l]) => ({label: l, w: 51, cls: 'c'}))], rows.map((r, i) => [r.d.position, s.cell(r.d.id), ...made.map(m => m[i])]), {row: 26, cls: 'wrap all', attrs: rows.map(r => `data-go="${href('drivers', '', {...yearParam, driver: r.d.id})}"`)});
+    return table([{label: '', w: 24, cls: 'c'}, {label: 'Driver', w: 124, cls: 'l'}, ...cols.map(([l, , , , title]) => ({label: l, w: 51, cls: 'c', title}))], rows.map((r, i) => [r.d.position, s.cell(r.d.id), ...made.map(m => m[i])]), {row: 26, cls: 'wrap all', attrs: rows.map(r => `data-go="${href('drivers', '', {...yearParam, driver: r.d.id})}"`)});
   };
   return {title: 'All drivers', html: `<div class="grid">${card(String(s.year), draw(), {right: segmented('mode', [['value', 'Value'], ['rank', 'Rank']], mode)})}</div>`, mount(root) { root.addEventListener('choose', e => { if (e.detail.name === 'mode') { mode = e.detail.value; press(e); $('.all', root).closest('.scroll').outerHTML = draw(); } }); }};
 }
