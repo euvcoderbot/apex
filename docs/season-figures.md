@@ -38,7 +38,7 @@ own difference. Two scores a trait: random halves of a season agreeing on the ga
 | Full throttle | .83 / .83 | .70 | Coasting | .80 / .89 | .70 |
 | Upshift revs | .79 / .89 | .59 | Brake release | .75 / .89 | .70 |
 | First throttle | .75 / .70 | .68 | Part throttle | .74 / .88 | .67 |
-| Minimum speed | .70 / .79 | .65 | Corner shape | .69 / .80 | .43 |
+| Minimum speed | .70 / .79 | .65 | Corner shape | .77 (2018 to 2025) | .59 |
 | Entry/exit speed | .57 / .77 | .56 | Braking point | .56 / .77 | .66 |
 
 Minimum speed is kept with the ratings and not as style: it follows the qualifying gap between teammates (.79, 3 km/h a percent), so it says who is quicker. With that gap taken
@@ -87,6 +87,11 @@ together did no better. Left out: places gained on the first lap (.30), steadine
 the average of those shown; a tenth of a percent of a lap is 7 points.
 "Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
 the other side of it from the driver named in the heading, in words about the driver of the row.
+
+Corner shape is the metres driven within 10 km/h of the slowest point. It was the seconds spent there until December 2026: whoever carries more
+speed is through it sooner, so a quick driver read as a V (-.33 with the qualifying gap; metres -.08). On the same 86 pairings of 2018 to 2025,
+metres and seconds are equally steady (.77 between halves) and metres read an unseen pairing better (.59 against .46). Also tried: within 20 km/h
+(.51), widths at a fifth and a third of the speed lost (.43, .44), and the lowest speed against the speed 30 to 120 m around it (.34 to .60).
 
 ## Seasons before 2018
 

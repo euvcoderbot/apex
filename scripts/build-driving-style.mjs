@@ -6,7 +6,7 @@
 //   seen it was right to .15% in qualifying (.74 correlation), .16% in race pace (.72) and .51 in tyre care. Places gained and lap-to-lap
 //   consistency were tried and left out: .05 and .13.
 // style: how a driver takes a corner in qualifying, from the lap telemetry of his ten best laps within 3%, with the car taken out the same way: teammates' gaps in every
-//   trait since 2018 are read together. On pairings it had not seen it was right at .43 (corner shape) to .74 (downshifts). Left out: lifting before the
+//   trait since 2018 are read together. On pairings it had not seen it was right at .56 (entry against exit speed) to .74 (downshifts). Left out: lifting before the
 //   brake (.23 between halves of 2026), throttle kept in fast corners (.44) and full-throttle share, which says the same as the way to full throttle.
 //   Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0), F1's own live timing feed.
 //
