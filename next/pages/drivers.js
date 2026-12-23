@@ -76,7 +76,7 @@ async function headToHead(ctx) {
     // One chart, as tall as the figures beside it.
     const chart = () => {
       const old = $('#versus', root), box = old.cloneNode(false), height = Math.max(300, innerWidth > 1360 ? $('#duel .body', root).offsetHeight - 4 : 300), running = v => { let t = 0; return v.map(p => (t += p)); }, bars = (values, digits, name) => columns(values, labels, {colour: side, format: v => fixed(Math.abs(v), digits), titles, name, height});
-      const paces = key => { const [x, y] = pace[key].map(p => { const m = new Map(p); return s.done.map(r => m.get(r.round) ?? null); }); return lines(two(x, y), labels, {height, lo: 0, format: v => fixed(v, 2), detail: v => fixed(v, 3) + ' s', titles, dots: true}); };
+      const paces = key => { const [x, y] = pace[key].map(p => { const m = new Map(p); return s.done.map(r => m.get(r.round) ?? null); }); return lines(two(x, y), labels, {height, lo: 0, bridge: true, format: v => fixed(v, 2), detail: v => fixed(v, 3) + ' s', titles, dots: true}); };
       const [title, draw] = {gap: ['Qualifying gap, %', () => bars(qs.map(q => q.share), 2, 'Gap, %')], gain: ['Points gained each round', () => bars(gain, 0, 'Points')], race: ['Race pace, s off the fastest', () => paces('race')], qualifying: ['Qualifying pace, s off the fastest', () => paces('qualifying')], points: ['Points', () => lines(two(running(pa), running(pb)), labels, {height, lo: 0, format: v => fixed(v, 0), titles})], leader: ['Points behind the leader', () => lines(two(behind(first), behind(second)), labels, {height, hi: 0, format: v => fixed(v, 0), titles})]}[duelView];
       box.className = ''; old.replaceWith(box); $('#versus-title', root).textContent = title; plot(box, `${title}, ${a.family} and ${b.family}`, draw());
     };

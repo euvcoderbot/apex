@@ -82,8 +82,8 @@ test('laps take their team colours, a teammate a different one, and the full-lap
 test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
   await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled();
   await expect(page.locator('.pick-rows [aria-pressed=true]')).toHaveCount(0); await expect(page.locator('.pick-head span').nth(1)).toHaveText('Q1'); await page.locator('[data-open=VER]').click();
-  await expect(page.locator('.any-lap', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.any-lap.is-deleted')).toHaveCount(1);
-  await page.locator('.quick-lap[data-lap^="VER."]:not(.is-deleted)').first().click(); await page.locator('.who-best[data-lap^="ANT."]').click(); await expect(page.locator('.picked button')).toHaveCount(2); await page.locator('[data-apply]').click();
+  await expect(page.locator('.wide .quick-lap', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.wide .quick-lap.is-deleted')).toHaveCount(1);
+  await page.locator('.quick-lap.is-push[data-lap^="VER."]').first().click(); await page.locator('.who-best[data-lap^="ANT."]').click(); await expect(page.locator('.picked button')).toHaveCount(2); await page.locator('[data-apply]').click();
   await expect(page.locator('.lap-chip')).toHaveCount(2); await expect(page.locator('.trace-plot svg')).toBeVisible();
   await page.getByRole('button', {name: /^Remove Verstappen/}).click(); await expect(page.locator('.lap-chip')).toHaveCount(1);
   await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.pick-rows')).toBeVisible();
@@ -300,4 +300,9 @@ test('the race chosen in the title goes along to every page about one race, and 
   await page.locator('.pick summary').click(); await page.keyboard.press('Escape'); await expect(page.locator('.pick .pop')).toBeHidden();
   await nav('Cars').click(); await expect(page.locator('.top h1')).toHaveText('Cars'); await page.locator('[data-pick=year]').selectOption('2025'); await expect(page).toHaveURL(/year=2025/); await nav('Season').click(); await expect(page).toHaveURL(/season\?year=2025/);
   await page.locator('[data-pick=year]').selectOption('2026'); await expect(page).not.toHaveURL(/year=/); await expect(page.locator('[data-pick=year]')).toHaveValue('2026');
+});
+test('a race lap left out of the lap times is bridged by dots, and the reader says why', async ({page}) => {
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=18&session=Race'); await page.locator('[data-seg=story] button', {hasText: 'Lap times'}).click(); const chart = page.locator('#story');
+  await expect(chart.locator('[data-bridge]').first()).toBeAttached(); await chart.scrollIntoViewIfNeeded(); await chart.focus(); await page.keyboard.press('End'); const seen = [];
+  for (let i = 0; i < 40; i++) { seen.push(await chart.locator('.tip').innerText()); await page.keyboard.press('ArrowLeft'); } expect(seen.join(' ')).toMatch(/VSC, 2:\d\d\.\d{3}/); expect(seen.join(' ')).toMatch(/Pit out, /);
 });

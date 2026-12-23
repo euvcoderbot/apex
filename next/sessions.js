@@ -1,6 +1,6 @@
 // Which session a page shows, and what every session page works out from its laps.
 import '../lap-rules.js';
-import {finite, place, dataHex, plain, range} from './core.js';
+import {finite, place, dataHex, plain, range, lapTime} from './core.js';
 import {NotPublished} from './data.js';
 
 const rules = globalThis.ApexLapRules;
@@ -61,14 +61,17 @@ const nice = word => word.split(/(\s|-)/).map(w => (w.length > 2 && w === w.toUp
 export const phaseBest = (driver, phase) => rules.bestTimed(driver.laps, phase);
 /** Laps within 7% of the driver's own best: the push laps every pace chart uses. */
 export const pushLaps = driver => driver.timed.filter(l => driver.fastest && l.time <= driver.fastest.time * 1.07);
+/** Why a race lap is not on a lap time chart, with its time: it would squash every other lap. */
+const leftOut = l => { const time = l.time > 0 ? l.time : l.display_time, state = String(l.track_status || ''), why = l.in_lap ? 'Pit in' : l.out_lap ? 'Pit out' : l.neutralised === 'VSC' || /[67]/.test(state) ? 'VSC' : l.neutralised === 'SC' || state.includes('4') ? 'SC' : l.red_flag || l.neutralised === 'RED' ? 'Red flag' : l.deleted ? 'Deleted' : 'Slow'; return finite(time) ? `${why}, ${lapTime(time)}` : why; };
 /**
  * Lap times for a line chart. A race goes by lap number; anywhere else drivers run at different times, so it goes by attempt:
  * each driver's first push lap, second, and so on (within 4% of the driver's best).
  */
 export function lapTimeSeries(drivers, race, use = pushLaps) {
   const lists = drivers.map(d => (race ? use(d) : d.timed.filter(l => d.fastest && l.time <= d.fastest.time * 1.04)));
-  const numbers = race ? [...new Set(lists.flat().map(l => l.lap))].sort((a, b) => a - b) : [...Array(Math.max(0, ...lists.map(l => l.length))).keys()].map(i => i + 1);
-  return {numbers, titles: numbers.map(n => (race ? 'Lap ' : 'Attempt ') + n), values: lists.map(list => { const at = new Map(list.map((l, i) => [race ? l.lap : i + 1, l.time])); return numbers.map(n => at.get(n) ?? null); })};
+  // Every lap of a race keeps its place, also one nobody has a time to compare on.
+  const known = lists.flat().map(l => l.lap), numbers = race ? (known.length ? range(Math.max(...known) - Math.min(...known) + 1).map(i => i + Math.min(...known)) : []) : [...Array(Math.max(0, ...lists.map(l => l.length))).keys()].map(i => i + 1);
+  return {numbers, titles: numbers.map(n => (race ? 'Lap ' : 'Attempt ') + n), values: lists.map(list => { const at = new Map(list.map((l, i) => [race ? l.lap : i + 1, l.time])); return numbers.map(n => at.get(n) ?? null); }), why: race ? drivers.map(d => { const at = new Map(d.laps.map(l => [l.lap, leftOut(l)])); return numbers.map(n => at.get(n) || ''); }) : []};
 }
 export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
