@@ -29,10 +29,14 @@ test('head to head shows only the two drivers', async ({page}) => {
   await open(page, 'drivers/head-to-head?a=antonelli&b=russell');
   await expect(page.locator('#main .pill').filter({hasNotText: /^(12|63)$/})).toHaveCount(0);
 });
+test('the cars table shows places too, and mechanical failures are counted', async ({page}) => {
+  await open(page, 'cars?races=16,18'); await page.locator('[data-seg=by] button', {hasText: 'Rank'}).click(); await expect(page.locator('.main-table th').last()).toHaveText('Best at'); await expect(page.locator('.main-table tbody tr').first().locator('.q').first()).toHaveText(/^\d+$/);
+  await open(page, 'cars/reliability'); const failures = await page.locator('.card', {has: page.getByText('Race classification')}).locator('tbody tr').evaluateAll(rows => rows.map(r => Number(r.children[4].textContent))); expect(Math.max(...failures)).toBeGreaterThan(0);
+});
 test('every car has a visible dot, and no name covers one', async ({page}) => {
   await open(page, 'cars?races=16,18');
-  for (const view of ['Straights and corners', 'Qualifying and race']) {
-    await page.locator('[data-seg=plane] button', {hasText: view}).click(); const hit = await page.locator('#plane').evaluate(node => {
+  for (const view of ['#trade', '#qr']) {
+    await expect(page.locator(view + ' circle').first()).toBeVisible(); const hit = await page.locator(view).evaluate(node => {
       const dots = [...node.querySelectorAll('circle')].map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]), tags = [...node.querySelectorAll('rect')].map(r => ['x', 'y', 'width', 'height'].map(k => +r.getAttribute(k)));
       return {dots: dots.length, tags: tags.length, covered: dots.filter(([x, y]) => tags.some(([a, b, w, h]) => x > a - 4 && x < a + w + 4 && y > b - 4 && y < b + h + 4)).length};
     });
@@ -221,7 +225,7 @@ test('pointing at a tag or line lights exactly that one, and pressing keeps the 
   // On a line: a point of it, read from the drawing itself. Away from every line: all of them, each with its dot.
   const at = await plot.locator('g.series:not(.tag)[data-series="0"] path').evaluate(p => { const q = p.getPointAtLength(p.getTotalLength() * .6), m = p.getScreenCTM(); return [q.x * m.a + m.e, q.y * m.d + m.f]; }); await page.mouse.move(...at); expect(await lit()).toEqual(['ANT']); await expect(plot.locator('.reader circle')).toHaveCount(1);
   const box = await plot.boundingBox(); await page.mouse.move(box.x + box.width * .3, box.y + 12); expect(await lit()).toEqual([]); expect(await plot.locator('.reader circle').count()).toBeGreaterThan(15); await expect(plot.locator('.reader path')).toHaveCount(1);
-  await open(page, 'cars'); await page.waitForLoadState('networkidle'); await expect(page.locator('#busy')).toBeHidden(); const spots = page.locator('#plane'); await expect(spots.locator('.tag').first()).toBeVisible(); await spots.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await spots.locator('.tag', {hasText: 'ALP'}).click(); await page.mouse.move(5, 5); expect(await spots.locator('.tag.on text').allTextContents()).toEqual(['ALP']);
+  await open(page, 'cars'); await page.waitForLoadState('networkidle'); await expect(page.locator('#busy')).toBeHidden(); const spots = page.locator('#qr'); await expect(spots.locator('.tag').first()).toBeVisible(); await spots.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await spots.locator('.tag', {hasText: 'ALP'}).click(); await page.mouse.move(5, 5); expect(await spots.locator('.tag.on text').allTextContents()).toEqual(['ALP']);
 });
 test('the two track maps are one size, and reading one moves the traces and the other', async ({page}) => {
   for (const width of [2300, 1440, 390]) { await page.setViewportSize({width, height: 1100}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await page.waitForTimeout(700); const [a, b] = [await page.locator('#map svg').boundingBox(), await page.locator('#pedals svg').boundingBox()]; expect([a.width, a.height]).toEqual([b.width, b.height]); }
