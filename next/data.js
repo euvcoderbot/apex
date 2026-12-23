@@ -93,7 +93,8 @@ export function api(path) {
 }
 const query = values => new URLSearchParams(Object.entries(values).filter(([, v]) => v !== undefined && v !== null)).toString();
 
-export const season = year => api('/api/season?year=' + year);
+/** A season. The published file calls the 2024 team by its later name; that year it raced, and its sessions list it, as RB. */
+export const season = async year => { const s = await api('/api/season?year=' + year); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
 /** Declared upgrades. The FIA has listed one race's document under another race as well (2024, 2026): the same words for the same round count once. */
 export const upgrades = async year => {
   const listed = await api('/api/season/upgrades?year=' + year), seen = new Set(), same = x => JSON.stringify([x.round, x.team, x.component, x.reason, x.geometry, x.description].map(v => String(v ?? '').trim().toLowerCase()));
