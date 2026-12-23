@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {racePaceOf, raceLaps} from '../next/race-pace.js';
+import {racePaceOf, raceLaps, raceTimes} from '../next/race-pace.js';
 import {unpackRound} from '../next/race-laps.js';
 import {modelHash, packRound} from '../lib/race-pace-file.mjs';
 
@@ -43,11 +43,22 @@ test('heavier tyre wear shows in the stints', () => {
   const {stints} = racePaceOf(race({wear: {CCC: .05}})), of = team => stints.filter(s => s.team === team).reduce((a, s) => a + s.slope * s.weight, 0);
   assert.ok(of('Team CCC') > of('Team AAA') && of('Team CCC') > 0);
 });
+test('one car\'s tyre wear does not pass for pace', () => {
+  // BBB wears its tyres much faster than the rest. At the race's average tyre age it is as far back as its wear puts it, and the others stay where they are.
+  const {drivers} = racePaceOf(race({wear: {BBB: .04}})); for (const code of ['CCC', 'DDD', 'EEE']) assert.ok(Math.abs(drivers[code].pace - drivers.AAA.pace - TRUE[code]) < .15, code);
+  assert.ok(drivers.BBB.pace > .6 && drivers.BBB.pace < 1.2, String(drivers.BBB.pace));
+});
+test('race time counts every stop, and leaves out safety car laps and cars that stopped early', () => {
+  const plain = race(), extra = race(), of = r => raceTimes(r); const lap = extra.drivers[0].laps; lap[30].time += 22; for (let i = 30; i < 50; i++) lap[i].stint = 3;
+  assert.equal(of(plain).AAA.time, 0); assert.equal(of(plain).AAA.stops, 1); assert.equal(of(extra).AAA.stops, 2); assert.ok(of(extra).AAA.time > 0 || of(extra).BBB.time < of(plain).BBB.time - .3);
+  const slow = race(); for (const d of slow.drivers) { d.laps[34].neutralised = 'SC'; d.laps[34].time += 40; } slow.drivers[0].laps[34].time += 60; assert.ok(Math.abs(of(slow).CCC.time - of(plain).CCC.time) < .1);
+  const out = race(); out.drivers[2].laps.length = 30; assert.equal(of(out).CCC.time, null);
+});
 test('a prepared round reads back as the pages use it', () => {
   for (const session of [race(), race({wetFrom: 40})]) {
     const view = track => racePaceOf(session, track), round = unpackRound(JSON.parse(JSON.stringify(packRound({...session, compounds: ['C1', 'C2', 'C3']}, 'x.json.gz', view))));
     assert.deepEqual(round.compounds, {HARD: 'C1', MEDIUM: 'C2', SOFT: 'C3'}); assert.equal(round.wetLaps, session.drivers.some(d => d.laps.some(l => /INTER|WET/.test(l.compound))));
-    for (const track of ['all', 'dry', 'wet']) { const own = view(track), got = round[track]; assert.equal(Boolean(got), Boolean(own), track); if (own) for (const [code, d] of Object.entries(own.drivers)) { assert.equal(got.drivers[code].pace.toFixed(3), d.pace.toFixed(3)); assert.equal(got.drivers[code].laps, d.laps); assert.equal(got.drivers[code].team, d.team); } if (own) assert.equal(got.stints.length, own.stints.length); }
+    for (const track of ['all', 'dry', 'wet']) { const own = view(track), got = round[track]; assert.equal(Boolean(got), Boolean(own), track); if (own) for (const [code, d] of Object.entries(own.drivers)) { assert.equal(got.drivers[code].pace.toFixed(3), d.pace.toFixed(3)); assert.equal(got.drivers[code].laps, d.laps); assert.equal(got.drivers[code].stops, d.stops); assert.equal(got.drivers[code].time?.toFixed(3), d.time?.toFixed(3)); assert.equal(got.drivers[code].team, d.team); } if (own) assert.equal(got.stints.length, own.stints.length); }
   }
 });
 test('the prepared files were made with the model as it is now', () => {

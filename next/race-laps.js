@@ -3,9 +3,9 @@
 const kept = new Map();
 export const compoundsOf = session => { const c = session.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const hasWetLaps = session => session.drivers.some(d => d.laps.some(l => /^(INTERMEDIATE|WET)$/.test(l.compound)));
-const unpack = fit => fit && {drivers: Object.fromEntries(Object.entries(fit.drivers).map(([code, [team, pace, margin, laps, clear]]) => [code, {team, pace, margin, laps, clear}])), stints: fit.stints.map(([driver, compound, slope, weight, laps, team]) => ({driver, compound, slope, weight, laps, team}))};
+const unpack = (fit, times = {}) => fit && {drivers: Object.fromEntries(Object.entries(fit.drivers).map(([code, [team, pace, margin, laps, clear]]) => [code, {team, pace, margin, laps, clear, ...(times[code] ? {time: times[code][0], stops: times[code][1], tyres: times[code][2]} : {})}])), stints: fit.stints.map(([driver, compound, slope, weight, laps, team]) => ({driver, compound, slope, weight, laps, team}))};
 /** A prepared round as the pages use it. */
-export const unpackRound = r => ({all: unpack(r.all), dry: unpack(r.wetLaps ? r.dry : r.all), wet: r.wetLaps ? unpack(r.wet) : null, compounds: r.compounds, wetLaps: r.wetLaps});
+export const unpackRound = r => ({all: unpack(r.all, r.times), dry: unpack(r.wetLaps ? r.dry : r.all, r.times), wet: r.wetLaps ? unpack(r.wet, r.times) : null, compounds: r.compounds, wetLaps: r.wetLaps});
 async function prepared(data, year, event) {
   const round = (await data.racePaceFile(year))?.rounds?.[event.round]; if (!round) return null;
   return round.file === await data.raceSource(year, event) ? unpackRound(round) : null;

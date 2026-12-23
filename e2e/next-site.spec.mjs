@@ -207,7 +207,7 @@ for (const path of ['', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars
   }
 });
 test('a missing race pace says why, starts cover the season, and standings share one table', async ({page}) => {
-  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'cars/pace'); await page.locator('[data-seg=kind] button', {hasText: 'Race'}).click(); await page.locator('[data-seg=subject] button', {hasText: 'Teams'}).click();
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'cars/pace'); await page.locator('[data-seg=kind] [data-value=race]').click(); await page.locator('[data-seg=subject] button', {hasText: 'Teams'}).click();
   await expect(page.locator('.pace tbody tr', {hasText: 'McLaren'}).locator('td').nth(2)).toHaveText('DNS'); expect(await page.locator('.pace .none:not(.said)').count()).toBe(0);
   await open(page, 'cars/starts?round=6'); await page.locator('[data-seg=metres] button', {hasText: '20 m'}).click(); for (const column of [4, 6]) expect(await page.locator(`.starts tbody tr td:nth-child(${column + 1}) .q`).count()).toBeGreaterThan(17);
   // The line runs from the grid to 100 m, over any distance that has no figure.
@@ -239,7 +239,7 @@ test('every chart of drivers can show all of them, and the choice holds from pag
   for (const [path, box] of [['season', '#points'], ['', '#race-of'], ['cars/starts', '#off']]) { await open(page, path); await expect(page.locator('[data-seg=many] [aria-pressed=true]')).toHaveText('All'); expect(await page.locator(box + ' .tag').count()).toBeGreaterThan(19); expect(await clash(box)).toBe(false); }
 });
 test('sessions are listed in the order they run, and pace opens on the table of the latest', async ({page}) => {
-  await open(page, 'cars/pace'); await expect(page.locator('[data-seg=kind] button')).toHaveText(['Qualifying', 'Race']); await expect(page.locator('[data-seg=kind] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('#pace table')).toBeVisible();
+  await open(page, 'cars/pace'); await expect(page.locator('[data-seg=kind] button')).toHaveText(['Qualifying', 'Race', 'Race time']); await expect(page.locator('[data-seg=kind] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('#pace table')).toBeVisible();
   await page.locator('[data-seg=paceview] button', {hasText: 'Chart'}).click(); await expect(page.locator('#pace svg').first()).toBeVisible(); await open(page, 'season/results'); await expect(page.locator('[data-seg=list] [aria-pressed=true]')).toHaveText('Race'); await expect(page.locator('[data-seg=list] button').last()).toHaveText('Race');
 });
 test('the title race lists every driver and where it ended', async ({page}) => {
@@ -268,7 +268,7 @@ test('a start counts from the moment the field launches, and signed figures are 
   await expect(page.locator('.starts tbody tr', {hasText: 'Bearman'}).locator('.none.said', {hasText: '+19s'})).toHaveAttribute('title', /after the field/);
   // Austria is whole, and cars that began in the pit lane say so.
   expect(await page.locator('.starts tbody tr td:nth-child(9) .q').count()).toBeGreaterThan(21); await expect(page.locator('.starts tbody tr', {hasText: 'Piastri'}).locator('.none.said', {hasText: 'PIT'})).toHaveCount(1);
-  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali, last 5'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
+  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali gap change'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
 });
 
 test('no point of a lap time chart sits on its frame', async ({page}) => {
