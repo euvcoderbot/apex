@@ -164,10 +164,10 @@ export function columns(values, labels, {height = 200, colour, format = v => fix
  * Points with names. Every point is always drawn at its exact place, on top of everything; its name tag sits beside it, never
  * over any point, and a hairline joins them when the tag had to move further off.
  */
-export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%'} = {}) {
+export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%', most} = {}) {
   return w => {
     points = points.filter(p => finite(p.x) && finite(p.y)).map((p, i) => ({...p, series: i})); if (!points.length) return {svg: '', w, h: height};
-    const left = 54, right = 14, top = 10, bottom = height - 42, mx = Math.max(...points.map(p => p.x)) * 1.12 || 1, my = Math.max(...points.map(p => p.y)) * 1.12 || 1;
+    const left = 54, right = 14, top = 10, bottom = height - 42, mx = most ?? (Math.max(...points.map(p => p.x)) * 1.12 || 1), my = most ?? (Math.max(...points.map(p => p.y)) * 1.12 || 1);
     const X = v => left + 8 + v / mx * (w - left - right - 8), Y = v => bottom - 8 - v / my * (bottom - top - 8);
     let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
     // Each axis is named along itself: upright on the left, centred underneath.

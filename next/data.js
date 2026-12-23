@@ -116,6 +116,8 @@ export async function trackProfile(year, name, place) {
 export const teammatesBefore = () => file('driving-style/mates.json').catch(() => null);
 export const careers = () => file('driving-style/career.json').catch(() => null);
 export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
+/** The same traits in slow and in fast corners apart. */
+export const cornerStyle = year => file(`driving-style/corners-${year}.json`).catch(() => null);
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
 /** 10 m in under 1.1 s would take 1.7 g from rest: the first reading came too long after the car moved. */
 const tooQuick = x => (x.marks?.['10'] ? x.marks['10'].seconds < 1.1 : x.marks?.['5']?.seconds < .75);

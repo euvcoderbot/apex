@@ -191,6 +191,7 @@ dialog{width:min(640px,calc(100vw - 24px));max-height:min(720px,calc(100vh - 48p
 .card:has(>.body>.versus)>.body{container-type:inline-size}
 @container (max-width:1040px){.versus{gap:18px}.score{gap:20px}.score dd{font-size:27px;line-height:32px}.score dd i{margin:0 4px}.versus .photo{width:64px!important;height:64px!important}.versus .photo img{width:64px;height:64px}.versus h2{font-size:21px}.versus .person{gap:12px}}
 @container (max-width:860px){.versus:has(.score){grid-template-columns:1fr 1fr}.versus .score{grid-column:1/-1;grid-row:2;justify-content:space-around}}
+.gap-below{margin-bottom:12px}.picks{display:flex;flex-wrap:wrap;gap:8px}@media (max-width:600px){.t .ends{display:none}}
 .style-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:12px;margin-bottom:12px}.style-card{display:flex;flex-direction:column;gap:10px}.style-card:hover{background:linear-gradient(var(--on),var(--on)),var(--card)}.style-who{display:flex;align-items:center;gap:12px}.style-who h2{font-size:17px;font-weight:650;letter-spacing:-.02em;margin-bottom:4px}
 .style-card ul{display:grid;gap:5px;font-size:13px}.style-card li{display:flex;justify-content:space-between;gap:8px}.style-card li b{font-weight:650}.style-card li.mu b{font-weight:400}.style-like{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:auto}.style-like .mu:not(:first-child){margin-left:auto}
 @container (max-width:430px){.score{gap:8px}.score dd{font-size:21px;line-height:27px}.score dd i{margin:0 2px}.score small{font-size:11px}}

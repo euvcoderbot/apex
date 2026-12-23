@@ -330,7 +330,13 @@ test('the driving style page opens on every driver, and one of them against his 
   const season = await page.locator('.style-card').count(); await page.locator('[data-seg="crowd"] button').nth(1).click(); expect(await page.locator('.style-card').count()).toBeGreaterThan(season + 10); await page.locator('[data-seg="crowd"] button').first().click();
   await page.locator('.style-card', {hasText: 'Norris'}).click(); await expect(page.locator('.style-head h2').first()).toHaveText('Norris'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Piastri'); await expect(page.locator('#braking svg').first()).toBeVisible();
   await page.locator('[data-seg="against"] button', {hasText: 'teammate'}).click(); await expect(page.locator('#everyone td .q b').first()).toBeVisible();
-  await open(page, 'drivers/style?year=2021&a=hamilton'); await expect(page.locator('#cornering svg').first()).toBeVisible(); await expect(page.locator('#everyone thead th')).toHaveCount(18); await page.locator('[data-seg="history"] button').nth(1).click(); await expect(page.locator('#history tbody tr').first()).toBeVisible();
+  await open(page, 'drivers/style?year=2021&a=hamilton'); await expect(page.locator('#cornering svg').first()).toBeVisible(); await expect(page.locator('#everyone thead th')).toHaveCount(19); await page.locator('[data-seg="history"] button').nth(1).click(); await expect(page.locator('#history tbody tr').first()).toBeVisible();
+});
+test('two traits place every driver, a trait runs through the seasons, and corners split into slow and fast', async ({page}) => {
+  await open(page, 'drivers/style?year=2026'); const axis = () => page.locator('#plane svg text').allTextContents(); await expect(page.locator('#plane svg g.tag')).toHaveCount(await page.locator('.style-card').count());
+  await page.locator('[data-pick="across"]').selectOption('brake'); expect((await axis()).join(' ')).toContain('Braking point, early to late');
+  await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('#seasons svg g.tag')).toHaveCount(2); const line = () => page.locator('#seasons svg .series path').first().getAttribute('d'), had = await line();
+  await page.locator('[data-pick="followed"]').selectOption('quali'); expect(await line()).not.toBe(had); await expect(page.locator('.card', {hasText: 'Slow and fast corners'}).locator('tbody tr')).toHaveCount(12);
 });
 test('every dot on the style charts names its driver, wherever it stands on the row', async ({page}) => {
   await open(page, 'drivers/style?year=2026&a=max_verstappen'); for (const id of ['rating', 'cornering']) {

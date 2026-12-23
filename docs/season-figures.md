@@ -24,7 +24,7 @@ Tried and dropped for degradation: corner times from race telemetry (.08 halves;
 
 ## Driving style and ratings
 
-Drivers' style comes from the lap telemetry of qualifying and sprint qualifying, 2018 to 2026: each driver's best six laps within 1.5%. Every lap is laid on one line of
+Drivers' style comes from the lap telemetry of qualifying and sprint qualifying, 2018 to 2026: each driver's best ten laps within 3% (six within 1.5% scored a little lower on both tests; leaving out wet sessions gained nothing). Every lap is laid on one line of
 the circuit, made from everybody's positions, so the same metre is the same place for all; that alone took downshifts, brake release and throttle from about .7 to .8 to .95.
 Every corner slowed for by 35 km/h or more is read against the field in that corner, in that corner's own spread.
 
@@ -49,6 +49,9 @@ Braking force is the deceleration over the first half of the speed lost, where a
 pairings, and goes with a later braking point (-.41 between different rounds). Three other traits come in near doubles, trail braking, brake release and coasting (.82, .86), and
 throttle build, full and part throttle (.91, .78): a headline states one of them and each counts half in likeness.
 
+Balance throttle, the time on 5 to 60% throttle within 60 m of the slowest point, was added: .85 / .86 between halves, .48 on unseen pairings, -.18 with qualifying pace, .63 at most
+with another trait. Each corner trait is also kept for corners under and over 120 km/h (`corners-<year>.json`); a driver is much the same in both (.42 to .84), least so in first throttle and
+corner shape. Tried and left out: lap-to-lap spread of each trait (.12 to .45 between halves), lifts at full throttle (.21 in 2026), and where in the corner the slowest point lies (.82 with speed kept for entry or exit).
 Every other trait was checked the same way: none follows pace beyond .30, and taking pace out changes their unseen score by .05 at most. On the page of every driver a
 headline is stated only where it stands further from the middle than 1.3 times its margin; the next strongest fill up to four, in grey.
 
@@ -59,7 +62,7 @@ Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.c
 and Tracks pages read the same archive in the browser for laps of those seasons (`archivedLap` in `next/data.js`); nothing of it is copied.
 
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
-more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' thirteen traits, so the pattern counts and not how strong it is.
+more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' fourteen traits, so the pattern counts and not how strong it is.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
