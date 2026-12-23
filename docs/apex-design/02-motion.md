@@ -64,3 +64,14 @@ Motion explains a change. If it does not help someone follow what changed, leave
 ## Reduced motion
 
 With the system setting on, all of the above happen instantly. A best lap keeps its tint, a new position keeps its arrow. Nothing is lost.
+
+## Reading a chart
+
+Every chart made with `plot()` answers the same way.
+
+- Pointing at it draws a dashed line through the lap, round or distance, and a dot at the exact place on every line there. A dot is always on its line.
+- Only what is under the pointer lights up: a name tag, a line within 11 px, a point, a row or a column. Never the nearest guess.
+- Pressing a tag, line, point, row or column keeps it lit, and more can be added. Pressing it again lets it go. An empty spot or Escape lets all go. Enter goes through them one by one.
+- The rest step back but their tags stay readable.
+- A chart with single marks (race laps by tyre) names the one under the pointer.
+- Maps and charts of the same lap move together, whichever is read. Maps shown together are the same size.

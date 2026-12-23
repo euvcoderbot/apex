@@ -200,9 +200,10 @@ for (const path of ['', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars
   const empty = () => page.evaluate(() => [...document.querySelectorAll('section.card')].flatMap(c => { const name = c.querySelector('h2')?.textContent || 'untitled'; return [...[...c.querySelectorAll('table')].filter(t => !t.querySelector('tbody tr')).map(() => name + ': table'), ...[...c.querySelectorAll('.plot')].filter(p => p.querySelectorAll('svg path, svg circle, svg rect').length < 2).map(() => name + ': chart')]; }));
   const names = await page.locator('main [data-seg]').evaluateAll(l => l.map(x => x.dataset.seg).filter(n => n !== 'scope' && n !== 'session'));
   for (const outer of names) for (const a of await page.locator(`main [data-seg="${outer}"] button`).allTextContents()) {
-    await page.locator(`main [data-seg="${outer}"] button`, {hasText: a}).first().click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(60); expect(await empty(), a).toEqual([]);
+    // Teams and drivers can have different choices: one that has gone with the last press is passed over.
+    const button = page.locator(`main [data-seg="${outer}"] button`, {hasText: a}).first(); await expect(page.locator('#busy')).toBeHidden(); if (!await button.count()) continue; await button.click(); await page.waitForTimeout(200); await page.waitForLoadState('networkidle'); await expect.poll(empty, {message: a}).toEqual([]);
     // Two controls on one card act together.
-    const partner = {kind: 'subject'}[outer]; if (partner) for (const b of await page.locator(`main [data-seg="${partner}"] button`).allTextContents()) { await page.locator(`main [data-seg="${partner}"] button`, {hasText: b}).click(); await page.waitForTimeout(60); expect(await empty(), a + ', ' + b).toEqual([]); }
+    const partner = {kind: 'subject'}[outer]; if (partner) for (const b of await page.locator(`main [data-seg="${partner}"] button`).allTextContents()) { await page.locator(`main [data-seg="${partner}"] button`, {hasText: b}).click(); await expect.poll(empty, {message: a + ', ' + b}).toEqual([]); }
   }
 });
 test('a missing race pace says why, starts cover the season, and standings share one table', async ({page}) => {
@@ -212,4 +213,21 @@ test('a missing race pace says why, starts cover the season, and standings share
   // The line runs from the grid to 100 m, over any distance that has no figure.
   expect(await page.locator('#off .series path').first().getAttribute('d')).toMatch(/^M[^M]*(L[^M]*){4,}$/);
   await open(page, 'season'); await expect(page.locator('table.matrix')).toHaveCount(1); await page.locator('[data-seg=subject] button', {hasText: 'Constructors'}).click(); await expect(page.locator('table.matrix tbody tr')).toHaveCount(11); await page.locator('[data-seg=what] button', {hasText: 'Finish'}).click(); await expect(page.locator('table.matrix tbody tr').first().locator('td').nth(2)).toHaveText('1 · 2');
+});
+test('pointing at a tag or line lights exactly that one, and pressing keeps the ones chosen', async ({page}) => {
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); const plot = page.locator('#points'), lit = () => plot.locator('.series.tag.on text').allTextContents(), tag = name => plot.locator('.series.tag', {hasText: name}); await page.waitForTimeout(900);
+  await plot.scrollIntoViewIfNeeded(); for (const name of ['ANT', 'RUS', 'PIA', 'GAS']) { await tag(name).hover(); expect(await lit()).toEqual([name]); }
+  await tag('ANT').click(); await tag('PIA').click(); await page.mouse.move(5, 5); expect((await lit()).sort()).toEqual(['ANT', 'PIA']); await tag('ANT').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual(['PIA']); await tag('PIA').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual([]); await expect(plot).not.toHaveClass(/picking/);
+  // On a line: a point of it, read from the drawing itself. Away from every line: all of them, each with its dot.
+  const at = await plot.locator('g.series:not(.tag)[data-series="0"] path').evaluate(p => { const q = p.getPointAtLength(p.getTotalLength() * .6), m = p.getScreenCTM(); return [q.x * m.a + m.e, q.y * m.d + m.f]; }); await page.mouse.move(...at); expect(await lit()).toEqual(['ANT']); await expect(plot.locator('.reader circle')).toHaveCount(1);
+  const box = await plot.boundingBox(); await page.mouse.move(box.x + box.width * .3, box.y + 12); expect(await lit()).toEqual([]); expect(await plot.locator('.reader circle').count()).toBeGreaterThan(15); await expect(plot.locator('.reader path')).toHaveCount(1);
+  await open(page, 'cars'); await page.waitForLoadState('networkidle'); await expect(page.locator('#busy')).toBeHidden(); const spots = page.locator('#trade'); await expect(spots.locator('.tag').first()).toBeVisible(); await spots.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await spots.locator('.tag', {hasText: 'ALP'}).click(); await page.mouse.move(5, 5); expect(await spots.locator('.tag.on text').allTextContents()).toEqual(['ALP']);
+});
+test('the two track maps are one size, and reading one moves the traces and the other', async ({page}) => {
+  for (const width of [2300, 1440, 390]) { await page.setViewportSize({width, height: 1100}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await page.waitForTimeout(700); const [a, b] = [await page.locator('#map svg').boundingBox(), await page.locator('#pedals svg').boundingBox()]; expect([a.width, a.height]).toEqual([b.width, b.height]); }
+  await page.setViewportSize({width: 2300, height: 1100}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await page.waitForTimeout(700); const at = await page.locator('#map svg path').first().evaluate(p => { const q = p.getPointAtLength(p.getTotalLength() * .4), m = p.getScreenCTM(); return [q.x * m.a + m.e, q.y * m.d + m.f]; });
+  await page.mouse.move(...at); await expect(page.locator('#pedals circle')).toHaveAttribute('visibility', 'visible'); await expect(page.locator('#traces .cursor')).toHaveAttribute('visibility', 'visible'); await expect(page.locator('#traces .tip')).toContainText('km');
+  // Every dot sits on its own line: the drawn point nearest it is no more than a pixel or two away.
+  const off = await page.locator('#traces svg:has(.cursor)').evaluate(svg => { const x = Number(svg.querySelector('.cursor').getAttribute('transform').match(/\(([\d.]+)/)[1]); return [...svg.querySelectorAll('.cursor circle')].filter(c => c.getAttribute('visibility') !== 'hidden').map(c => Math.min(...[...svg.querySelectorAll(`path[stroke="${c.getAttribute('fill')}"]`)].map(p => { const n = p.getTotalLength(); let d = 1e9; for (let i = 0; i <= 3000; i++) { const q = p.getPointAtLength(n * i / 3000); d = Math.min(d, Math.hypot(q.x - x, q.y - Number(c.getAttribute('cy')))); } return d; }))); });
+  expect(off.length).toBeGreaterThan(5); expect(Math.max(...off)).toBeLessThan(2.5);
 });

@@ -70,7 +70,7 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 
 ## Home, Teammates and a circuit
 
-- Home leads with points through the season. Winners sit under their own round, on the chart's own axis. Season leaders are three deep, never one name beside a number.
+- Home leads with points through the season. Winners sit under their own round, on the chart's own axis. Standings is one card with drivers and constructors in it, beside season leaders five deep.
 - Teammates is one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. The leader's bars take the team's colour, the other's are grey.
 - A circuit has one map, switched between speed and pedals, and one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
 - `leaders()` in `next/core.js` draws every short ranking.
@@ -80,7 +80,6 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 A race shows every racing lap as a dot in its tyre's colour, one column per driver, quickest median first: the middle half shaded, the median a diamond joined from driver
 to driver, its time or gap under the name. Qualifying has no such chart. Stints, Position, Gap and Lap times share one card beside Best sectors.
 
-- Push laps are dots in a tinted column with one bar across them. In a race or practice the bar is the median; in qualifying it is the best lap, and drivers go in that order.
 - A view is shaded by its own measure: the trap by speed, never by the lap's time.
 
 ## Live

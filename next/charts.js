@@ -10,54 +10,84 @@ export const path = (points, stroke, width = 2, extra = '') => `<path d="${line(
 export function line(points) { let d = '', open = false; for (const p of points) { if (!p || !finite(p[1])) { open = false; continue; } d += `${open ? 'L' : 'M'}${n1(p[0])},${n1(p[1])}`; open = true; } return d; }
 const ticksOf = (lo, hi, count = 4) => (niceTicks(lo, hi, count) || []).filter(v => v >= lo - 1e-9 && v <= hi + 1e-9);
 
-const readers = new WeakMap();
+const readers = new WeakMap(), choices = new Map(), REACH = 11;
+/** How far a point is from a line through these points; a null breaks the line. */
+const away = (points, x, y) => points.reduce((d, p, i) => { if (!p) return d; const q = points[i + 1], dx = q ? q[0] - p[0] : 0, dy = q ? q[1] - p[1] : 0, t = q ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1))) : 0; return Math.min(d, Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y)); }, Infinity);
 /**
  * Puts a chart in an element, redrawn when its width changes. draw(width) returns {svg, stops: [{x, y, html, label}], w, h}.
  * The nearest stop answers the pointer and the arrow keys; its label is what a screen reader hears. onStop hears of each one, null when it closes.
+ * A stop says where it is on the chart: guide [top, bottom] is a line down through it, dots [[x, y, colour, series]] a dot on every line there, band [x, y, w, h]
+ * a column, cross [left, bottom] lines to both axes, near [[x, y, title, value, colour]] single marks that answer when the pointer is on them.
+ * What is drawn for one driver or team sits in groups with data-series (a name tag's group also has the class tag); paths holds each line's points.
+ * Pointing at a tag or a line brings that one forward. Pressing it keeps it, along with any others pressed; pressing it again lets it go, and an empty spot or
+ * Escape lets all go. pick on a stop is the series its column, row or point stands for. Enter goes through them one by one. memory keeps the choice when the chart is drawn anew.
+ * Returns {show(i)}.
  */
-export function plot(element, label, draw, {onStop} = {}) {
+export function plot(element, label, draw, {onStop, memory = ''} = {}) {
   if (!element) return;
-  let chart = null, at = -1, width = 0;
+  let chart = null, at = -1, width = 0, over = null; const chosen = new Set(), store = () => { if (memory) choices.set(memory, new Set([...chosen].map(i => chart?.names?.[i]).filter(Boolean))); };
   element.classList.add('plot');
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
   const say = document.createElement('span'); say.className = 'sr'; say.setAttribute('aria-live', 'polite');
-  const show = (i, y) => {
-    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop; onStop?.(stop || null);
-    // The line under the pointer comes forward; the others step back.
-    const near = stop?.ys && finite(y) ? stop.ys.map(([s, v], row) => [Math.abs(v - y), s, row]).sort((a, b) => a[0] - b[0])[0] : null, on = near && near[0] < 26 ? near : null;
-    element.classList.toggle('picking', Boolean(on)); for (const g of element.querySelectorAll('.series')) g.classList.toggle('on', on !== null && Number(g.dataset.series) === on[1]);
-    if (!stop) { say.textContent = ''; return; }
-    tip.innerHTML = stop.html; if (on) tip.querySelectorAll('tr')[on[2]]?.classList.add('on'); say.textContent = stop.label || tip.textContent;
-    const scale = element.clientWidth / chart.w, x = stop.x * scale;
-    tip.style.left = Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, x + 14 + tip.offsetWidth > element.clientWidth ? x - tip.offsetWidth - 14 : x + 14)) + 'px';
-    tip.style.top = Math.max(0, stop.y * scale - tip.offsetHeight / 2) + 'px';
+  const front = () => { const on = new Set(chosen); if (over !== null) on.add(over); return on; };
+  /** Brings the chosen ones, and the one pointed at, forward; the rest step back. */
+  const light = () => { const on = front(); element.classList.toggle('picking', on.size > 0); for (const g of element.querySelectorAll('[data-series]')) g.classList.toggle('on', on.has(Number(g.dataset.series))); return on; };
+  const mark = (stop, one, on) => {
+    const g = element.querySelector('.reader'); if (!g) return; if (!stop) { g.innerHTML = ''; return; }
+    const line = (x1, y1, x2, y2) => `<path d="M${n1(x1)},${n1(y1)}L${n1(x2)},${n1(y2)}" stroke="var(--muted)" stroke-opacity=".75" stroke-dasharray="3 3"/>`, dot = (x, y, colour, r) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="${r}" fill="${colour}" stroke="var(--card)" stroke-width="2"/>`;
+    const dots = (stop.dots || []).filter(d => !on.size || d[3] === undefined || on.has(d[3])), level = on.size ? dots.filter(d => d[3] === over || on.size === 1) : [];
+    g.innerHTML = (stop.band ? rect(...stop.band, 'var(--ink)', 6, 'fill-opacity=".07"') : '') + (stop.guide ? line(stop.x, stop.guide[0], stop.x, stop.guide[1]) : '') + (stop.cross ? line(stop.cross[0], stop.y, stop.x, stop.y) + line(stop.x, stop.y, stop.x, stop.cross[1]) : '')
+      + (level.length === 1 && stop.guide ? line(stop.left ?? 0, level[0][1], level[0][0], level[0][1]) : '') + dots.map(d => dot(d[0], d[1], d[2], on.size ? 5.5 : 4)).join('') + (stop.ring ? `<circle cx="${n1(stop.x)}" cy="${n1(stop.y)}" r="${stop.ring}" fill="none" stroke="var(--ink)" stroke-width="2"/>` : '') + (one ? `<circle cx="${n1(one[0])}" cy="${n1(one[1])}" r="6" fill="${one[4]}" stroke="var(--ink)" stroke-width="2"/>` : '');
+  };
+  const show = (i, y, x) => {
+    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop; onStop?.(stop || null); if (!stop) over = null;
+    const on = light(), one = stop?.near && finite(y) ? stop.near.map(m => [Math.hypot(m[0] - x, m[1] - y), m]).sort((a, b) => a[0] - b[0])[0] : null, single = one && one[0] < 9 ? one[1] : null;
+    mark(stop, single, on); if (!stop) { say.textContent = ''; return; }
+    tip.innerHTML = single ? tipTable(single[2], single[3]) : stop.html; if (!single) stop.ys?.forEach(([k], row) => { if (on.has(k)) tip.querySelectorAll('tr')[row]?.classList.add('on'); }); say.textContent = stop.label || tip.textContent;
+    const scale = element.clientWidth / chart.w, px = (single ? single[0] : stop.x) * scale, py = (single ? single[1] : stop.y) * scale;
+    tip.style.left = Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, px + 14 + tip.offsetWidth > element.clientWidth ? px - tip.offsetWidth - 14 : px + 14)) + 'px';
+    tip.style.top = Math.max(0, Math.min(Math.max(0, element.clientHeight - tip.offsetHeight), py - tip.offsetHeight / 2)) + 'px';
   };
   const paint = () => {
     const next = Math.floor(element.clientWidth);
     if (!next || next === width) return;
     width = next; chart = draw(width);
-    element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" style="width:${chart.w}px;height:${chart.h}px" aria-hidden="true">${chart.svg}</svg>`;
-    element.append(tip, say); tip.hidden = true;
+    element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" style="width:${chart.w}px;height:${chart.h}px" aria-hidden="true">${chart.svg}<g class="reader" pointer-events="none"></g></svg>`;
+    element.append(tip, say); tip.hidden = true; const names = memory && choices.get(memory); if (names) { chosen.clear(); chart.names?.forEach((n, i) => { if (names.has(n)) chosen.add(i); }); } light();
     const interactive = chart.stops?.length > 0;
     element.tabIndex = interactive ? 0 : -1;
     element.setAttribute('role', interactive ? 'application' : 'img');
     element.setAttribute('aria-label', label + (interactive ? '. Arrow keys read the values.' : ''));
   };
-  element.addEventListener('pointermove', event => {
-    if (!chart?.stops?.length) return;
-    const box = element.getBoundingClientRect(), k = chart.w / box.width, x = (event.clientX - box.left) * k, y = (event.clientY - box.top) * k;
-    let near = -1, distance = Infinity;
-    chart.stops.forEach((s, i) => { const d = chart.columns ? Math.abs(s.x - x) : Math.hypot(s.x - x, s.y - y); if (d < distance) { distance = d; near = i; } });
-    show(chart.columns || distance < 40 ? near : -1, y);
+  /** The stop, the place, and the one series exactly under the pointer: its tag, its line, or the point it stands on. */
+  const spot = event => {
+    const box = element.getBoundingClientRect(), k = chart.w / box.width, x = (event.clientX - box.left) * k, y = (event.clientY - box.top) * k, tag = event.target.closest?.('.tag[data-series]');
+    let near = -1, distance = Infinity, hit = tag ? Number(tag.dataset.series) : null;
+    chart.stops.forEach((s, i) => { const d = chart.columns ? Math.abs(s.x - x) : chart.rows ? Math.abs(s.y - y) : Math.hypot(s.x - x, s.y - y); if (d < distance) { distance = d; near = i; } });
+    if (hit === null && chart.paths) { const line = chart.paths.map((p, i) => [away(p, x, y), i]).sort((a, b) => a[0] - b[0])[0]; if (line && line[0] <= REACH) hit = line[1]; }
+    if (!chart.columns && !chart.rows) { if (hit !== null) near = chart.stops.findIndex(s => s.pick === hit); else if (distance > 24) near = -1; else hit = chart.stops[near].pick ?? null; }
+    return {i: near, y, x, hit};
+  };
+  const point = event => { const p = spot(event); over = p.hit; element.classList.toggle('can-press', p.hit !== null || chart.stops[p.i]?.pick !== undefined); show(p.i, p.y, p.x); if (p.i < 0) { over = p.hit; light(); } };
+  element.addEventListener('pointermove', event => { if (chart?.stops?.length) point(event); });
+  element.addEventListener('pointerdown', event => { if (chart?.stops?.length && event.pointerType !== 'mouse') point(event); });
+  element.addEventListener('click', event => {
+    if (!chart?.stops?.length) return; const p = spot(event), hit = p.hit ?? chart.stops[p.i]?.pick;
+    if (hit === undefined || hit === null) chosen.clear(); else if (!chosen.delete(hit)) chosen.add(hit);
+    store();
+    // Let go by pressing: it stays back until the pointer comes to it again.
+    over = hit !== undefined && chosen.has(hit) ? hit : null; show(p.i, p.y, p.x);
   });
   element.addEventListener('pointerleave', () => show(-1));
   element.addEventListener('blur', () => show(-1));
   element.addEventListener('keydown', event => {
     const last = (chart?.stops?.length || 0) - 1, move = {ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at < 0 ? last : at - 1, ArrowUp: at < 0 ? last : at - 1, Home: 0, End: last}[event.key];
-    if (event.key === 'Escape') show(-1); else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
+    if (event.key === 'Escape') { chosen.clear(); store(); show(-1); }
+    else if (event.key === 'Enter') { const all = [...new Set([...element.querySelectorAll('[data-series]')].map(g => Number(g.dataset.series)))].sort((a, b) => a - b), next = all[all.indexOf([...chosen].at(-1)) + 1]; chosen.clear(); if (next !== undefined) chosen.add(next); over = null; store(); show(at); } else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
   });
   paint();
   const watcher = new ResizeObserver(paint); watcher.observe(element); readers.set(element, watcher);
+  return {show};
 }
 export const tipTable = (title, rows) => `<div class="mu">${esc(title)}</div><table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
 
@@ -68,7 +98,7 @@ function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
+  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, 34, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false} = {}) {
@@ -93,8 +123,8 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
     // Where every line stops before the right edge, as in a season still running, the tags sit where the lines end.
     const until = Math.max(...series.filter(s => !s.quiet && s.tag).map(s => s.values.findLastIndex(finite)), 0), edgeX = tags && until < count - 2 && X(until) + 44 < w - right ? X(until) : w - right;
     if (tags) svg += endTags(series.filter(s => !s.quiet && s.tag).map(s => { const i = s.values.findLastIndex(finite); return {tag: s.tag, series: series.indexOf(s), colour: s.colour, y: i < 0 ? NaN : Y(s.values[i])}; }), edgeX + 10, top, bottom);
-    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), ys: pick && series.length > 2 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
-    return {svg, w, h: height, stops, columns: true};
+    const stops = labels.map((l, i) => { const here = series.filter(s => finite(s.values[i])).sort((a, b) => (low ? 1 : -1) * (a.values[i] - b.values[i])).slice(0, 12); return here.length ? {x: X(i), y: (top + bottom) / 2, html: tipTable(titles[i], here.map(s => [s.name, detail(s.values[i]), drawn(s.colour)])), guide: [top, bottom], left, dots: series.filter(s => finite(s.values[i])).map(s => [X(i), Y(s.values[i]), drawn(s.colour), series.indexOf(s)]), ys: series.length > 1 ? here.map(s => [series.indexOf(s), Y(s.values[i])]) : null} : null; }).filter(Boolean);
+    return {svg, w, h: height, stops, columns: true, names: series.map(s => s.name), paths: series.map(s => { const p = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)); return join ? p.filter(Boolean) : p; })};
   };
 }
 /** Columns. values: numbers or null; colour: one or a function (value, index). */
@@ -105,10 +135,10 @@ export function columns(values, labels, {height = 200, colour, format = v => fix
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {
       const x = left + i * step + step * .16, wide = step * .68;
-      if (finite(v)) { svg += rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); }
+      if (finite(v)) { svg += `<g class="series" data-series="${i}">` + rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); svg += '</g>'; }
       if (i % every === 0) svg += text(x + wide / 2, height - 4, labels[i], {anchor: 'middle'});
     });
-    return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};
+    return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), pick: i, band: [left + i * step, 0, step, height - 16], html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};
   };
 }
 /**
@@ -117,7 +147,7 @@ export function columns(values, labels, {height = 200, colour, format = v => fix
  */
 export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%'} = {}) {
   return w => {
-    points = points.filter(p => finite(p.x) && finite(p.y)); if (!points.length) return {svg: '', w, h: height};
+    points = points.filter(p => finite(p.x) && finite(p.y)).map((p, i) => ({...p, series: i})); if (!points.length) return {svg: '', w, h: height};
     const left = 34, right = 14, top = 22, bottom = height - 38, mx = Math.max(...points.map(p => p.x)) * 1.12 || 1, my = Math.max(...points.map(p => p.y)) * 1.12 || 1;
     const X = v => left + 8 + v / mx * (w - left - right - 8), Y = v => bottom - 8 - v / my * (bottom - top - 8);
     let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
@@ -139,11 +169,11 @@ export function scatter(points, {height = 250, xLabel, yLabel, format = v => fix
       if (!at) continue;
       placed.push(at);
       const [fill, ink] = pillColours(s.colour);
-      if (at[2] > 5) leaders += `<path d="M${n1(s.px)},${n1(s.py)}L${n1(at[0])},${n1(at[1])}" stroke="var(--muted)" stroke-opacity=".7"/>`;
-      tags += rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink});
+      if (at[2] > 5) leaders += `<path class="series" data-series="${s.series}" d="M${n1(s.px)},${n1(s.py)}L${n1(at[0])},${n1(at[1])}" stroke="var(--muted)" stroke-opacity=".7"/>`;
+      tags += `<g class="series tag" data-series="${s.series}">` + rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>';
     }
-    const dots = spots.map(s => `<circle cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
-    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), format(s.x) + unit], [yLabel.replace(/, .*/, ''), format(s.y) + unit]])}))};
+    const dots = spots.map(s => `<circle class="series" data-series="${s.series}" cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
+    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), format(s.x) + unit], [yLabel.replace(/, .*/, ''), format(s.y) + unit]])}))};
   };
 }
 
@@ -173,6 +203,11 @@ export function cornerTags(points, corners, centre) {
     }
     if (best) placed.push([best[0], best[1], half]); return best ? text(best[0], best[1] + 3.8, c.label, {anchor: 'middle', weight: 600}) : '';
   }).join('');
+}
+/** Reads a drawn track: the outline point nearest the pointer, or -1 when the pointer is off it. points: in the drawing's own units. */
+export function readTrack(svg, points, onPoint, reach = 34) {
+  svg.addEventListener('pointermove', e => { const m = svg.getScreenCTM(); if (!m) return; const x = (e.clientX - m.e) / m.a, y = (e.clientY - m.f) / m.d; let best = -1, far = reach; points.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < far) { far = d; best = i; } }); onPoint(best); });
+  svg.addEventListener('pointerleave', () => onPoint(-1));
 }
 export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
 export {range};

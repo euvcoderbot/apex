@@ -33,7 +33,7 @@ const zooms = new Map();
  * Returns {focus(from, to)}. `memory` keeps the zoom when the same chart is drawn again (Live).
  */
 export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], label = 'Lap traces', memory = '', heading = '', flag = '', note = '', facts}) {
-  if (!element || !series.length) return {focus() {}};
+  if (!element || !series.length) return {focus() {}, read() {}};
   let view = zooms.get(memory) || [0, 1], width = 0, only = null, geometry = null, at = -1, drag = null; const off = new Set();
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
   const shown = () => { const list = has.filter(([k]) => (only ? only.includes(k) : !prefs.hidden.includes(k))); return list.length ? list : has.slice(0, 1); };
@@ -111,7 +111,8 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       if (k === 'speed') { lo = Math.min(...values); hi = Math.max(...values); const room = prefs.speeds ? live.length * 12 + 14 : 8, each = (hi - lo || 1) / Math.max(40, h - room * 2); lo -= room * each; hi += room * each; ticks = [50, 100, 150, 200, 250, 300, 350].filter(v => v > lo && v < hi && (h > 200 || v % 100 === 0)); }
       else if (k === 'gap') { lo = Math.min(0, ...values); hi = Math.max(0, ...values); const pad = Math.max(.02, (hi - lo) * .08), mid = (lo + hi) / 2, half = ((hi - lo) / 2 + pad) / prefs.gapScale; lo = mid - half; hi = mid + half; const step = [.01, .02, .05, .1, .2, .5, 1, 2, 5].find(s => (hi - lo) / s <= 5) || 10; ticks = range(81).map(i => (i - 40) * step).filter(v => v >= lo && v <= hi); }
       else if (k === 'throttle') { lo = -6; hi = 106; ticks = [0, 50, 100]; } else if (k === 'gear') { lo = .6; hi = 8.4; ticks = [2, 4, 6, 8]; } else { lo = Math.min(...values); hi = Math.max(...values); const pad = (hi - lo) * .06; lo -= pad; hi += pad; ticks = [6000, 8000, 10000, 12000].filter(v => v > lo && v < hi); }
-      const Y = v => y + h - (v - lo) / (hi - lo || 1) * h, reference = series[0];
+      const base = y; // Kept: y moves on to the next panel, and the reader's dots are placed later.
+      const Y = v => base + h - (v - lo) / (hi - lo || 1) * h, reference = series[0];
       // The name stands beside its own axis: in words down the left on a wide chart, turned along the axis on a narrow one.
       const middle = y + h / 2, under = k === 'gap' ? `to ${named(reference, 0)}, s` : unit;
       if (roomy) front += text(0, under ? middle - 2 : middle + 4.5, name, {size: 13, weight: 650, fill: 'var(--ink)'}) + (under ? text(0, middle + 13, under, {size: 11}) : '');
@@ -141,7 +142,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
         // Where each lap ends up against the reference.
         if (k === 'gap' && f1 >= 1 && h > 60) { const ends = live.filter(([s, j]) => j && finite(s.gap[STEPS])).map(([s, j]) => ({v: s.gap[STEPS], j, y: (() => { const end = Y(s.gap[STEPS]), over = Math.max(...s.gap.slice(-Math.ceil(46 / W * (f1 - f0) * STEPS)).filter(finite)); return Math.max(y + 12, Math.min(y + h - 4, Y(over) < end - 5 ? end + 14 : end - 6)); })()})).sort((a, b) => a.y - b.y); ends.forEach((e, n) => { if (n) e.y = Math.max(e.y, ends[n - 1].y + 12); }); if (!ends.length || ends.at(-1).y <= y + h) ink += `<g ${HALO}>${ends.map(e => text(left + W - 5, e.y, signed(e.v), {anchor: 'end', size: 11, weight: 650, fill: ends.length > 1 ? wordOf(e.j) : e.v < 0 ? 'var(--green)' : 'var(--b-text)'})).join('')}</g>`; }
         front += k === 'gap' ? `<g clip-path="url(#gap-${memory || 'main'})">${ink}</g>` : ink;
-        if (k === 'speed') { live.forEach(([s, j]) => dots.push([s, colourOf(j), Y])); if (prefs.speeds) front += speedLabels(X, Y, f0, f1, y, y + h); }
+        live.forEach(([s, j]) => { if (k !== 'gap' || j) dots.push([s, colourOf(j), Y, k, [y, y + h]]); }); if (k === 'speed') { if (prefs.speeds) front += speedLabels(X, Y, f0, f1, y, y + h); }
       }
       y += h;
     }
@@ -154,7 +155,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     const step = [.05, .1, .2, .5, 1, 2].find(s => (f1 - f0) * km / s <= W / 80) || 2; let axis = '';
     for (let q = Math.ceil(f0 * km / step) * step; q <= f1 * km + 1e-9; q += step) if (q > 0 && X(q / km) < w - 16 && prefs.axis) axis += text(X(q / km), bottom + 13, `${Number(q.toFixed(2))} km`, {anchor: 'middle'});
     geometry = {X, left, W, dots, bottom, top, w, bands};
-    plot.innerHTML = `<svg viewBox="0 0 ${w} ${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}" style="width:${w}px;height:${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}px" aria-hidden="true"><defs>${defs}</defs>${back}${front}${marks}${axis}<rect class="drag" y="${top}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".12" visibility="hidden"/><g class="cursor" visibility="hidden"><path d="M0,${top}V${bottom}" stroke="var(--ink)" stroke-width="1.5" stroke-opacity=".55"/>${dots.map(([, c]) => `<circle r="5" fill="${c}" stroke="var(--card)" stroke-width="2.5"/>`).join('')}</g></svg><div class="tip" hidden></div>`;
+    plot.innerHTML = `<svg viewBox="0 0 ${w} ${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}" style="width:${w}px;height:${Math.ceil(bottom) + (prefs.axis ? 18 : 4)}px" aria-hidden="true"><defs>${defs}</defs>${back}${front}${marks}${axis}<rect class="drag" y="${top}" height="${bottom - top}" fill="var(--ink)" fill-opacity=".12" visibility="hidden"/><g class="cursor" visibility="hidden"><path d="M0,${top}V${bottom}" stroke="var(--ink)" stroke-width="1.5" stroke-opacity=".55"/>${dots.map(([, c, , k]) => `<circle r="${k === 'speed' ? 5 : 4}" fill="${c}" stroke="var(--card)" stroke-width="2.5"/>`).join('')}</g></svg><div class="tip" hidden></div>`;
     const base = series[0].speed, sLo = Math.min(...base.filter(finite)), sHi = Math.max(...base.filter(finite)), OX = f => left + f * W, small1 = base.map((v, i) => (i % 3 || !finite(v) ? null : [OX(i / STEPS), 25 - (v - sLo) / (sHi - sLo) * 20])).filter(Boolean);
     over.hidden = f1 - f0 > .999; // Only a zoomed chart needs the strip that shows where it is.
     over.innerHTML = `<svg viewBox="0 0 ${w} 30">${rect(left, 1, W, 28, 'var(--chip)', 6)}${path(small1, 'var(--muted)', 1.3)}${f1 - f0 < .999 ? `<rect x="${OX(f0).toFixed(1)}" y="1" width="${((f1 - f0) * W).toFixed(1)}" height="28" rx="5" fill="var(--ink)" fill-opacity=".14" stroke="var(--ink)" stroke-width="1.5"/>` : ''}</svg>`;
@@ -167,7 +168,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     if (i < 0) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; $$('[data-corner].on', plot).forEach(g => g.classList.remove('on')); onMove?.(-1); return; }
     const f = i / STEPS, x = geometry.X(f), corner = corners.length ? corners.reduce((a, c) => (Math.abs(c.fraction - f) < Math.abs(a.fraction - f) ? c : a)) : null, live = laps();
     cursor.setAttribute('visibility', 'visible'); cursor.setAttribute('transform', `translate(${x.toFixed(1)},0)`);
-    $$('circle', cursor).forEach((c, j) => { const [s, , Y] = geometry.dots[j], v = s.speed[i]; c.setAttribute('cy', finite(v) ? Y(v).toFixed(1) : -20); });
+    $$('circle', cursor).forEach((c, j) => { const [s, , Y, k, [y0, y1]] = geometry.dots[j], v = k === 'gear' ? Math.round(s.gear[i]) : s[k][i], cy = finite(v) ? Y(v) : NaN; const on = cy >= y0 - 1 && cy <= y1 + 1; c.setAttribute('visibility', on ? 'inherit' : 'hidden'); if (on) c.setAttribute('cy', cy.toFixed(1)); });
     const nearest = corner && Math.abs(corner.fraction - f) * km < .09 ? corners.indexOf(corner) : -1; $$('[data-corner]', plot).forEach(g => g.classList.toggle('on', Number(g.dataset.corner) === nearest));
     const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : delta(s.gap[i]));
     tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => prefs.hoverAll || k === (near || shown()[0][0])).map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -240,5 +241,5 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   sync();
   $$('[data-colour]', element).forEach(input => { const c = getComputedStyle(input.parentElement.firstElementChild).backgroundColor.match(/\d+/g); if (c) input.value = '#' + c.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join(''); });
   new ResizeObserver(() => { const w = Math.floor(plot.clientWidth); if (w && w !== width) { width = w; draw(); } }).observe(plot);
-  return {focus: setView};
+  return {focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
 }
