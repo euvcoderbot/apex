@@ -94,7 +94,7 @@ export const driverCell = (number, colour, name) => `<span class="who">${pill(nu
 
 // ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)
 let photoList = null;
-export const photosReady = fetch('assets/drivers/credits.json').then(r => (r.ok ? r.json() : {})).then(data => { photoList = data.photos || {}; }).catch(() => { photoList = {}; });
+export const photosReady = (globalThis.apexCredits || fetch('assets/drivers/credits.json')).then(r => (r.ok ? r.json() : {})).then(data => { photoList = data.photos || {}; }).catch(() => { photoList = {}; });
 export function photoId(id, name) {
   if (photoList?.[id]) return id;
   const wanted = plain(name).replace(/[^a-z]+/g, ' ').trim();
@@ -116,7 +116,7 @@ export const resetCredits = () => shown.clear();
 export const credits = () => (shown.size ? `<p class="credits">Photos: ${[...shown].map(id => { const p = photoList[id]; return `<a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.name.split(' ').at(-1))}</a> by ${esc(p.author)}, <a href="${esc(p.licence_url)}" target="_blank" rel="noopener">${esc(p.licence)}</a>`; }).join('; ')}. Cropped, background removed.</p>` : '');
 
 // ---------- cards, controls, tables
-export const card = (title, body, {right = '', cls = '', style = '', id = ''} = {}) => `<section class="card ${cls}"${style ? ` style="${style}"` : ''}${id ? ` id="${id}"` : ''}>${title || right ? `<header><h2>${title}</h2>${right}</header>` : ''}<div class="body">${body}</div></section>`;
+export const card = (title, body, {right = '', cls = '', style = '', id = '', of = ''} = {}) => `<section class="card ${cls}"${style ? ` style="${style}"` : ''}${id ? ` id="${id}"` : ''}${of ? ` data-of="${of}"` : ''}>${title || right ? `<header><h2>${title}</h2>${right}</header>` : ''}<div class="body">${body}</div></section>`;
 /** items: [[value, label], …]. A change fires a bubbling 'choose' event with {name, value}. */
 export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" data-label="${esc(label)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
 export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${items.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('down', 14)}</label>`;

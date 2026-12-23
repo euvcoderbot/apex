@@ -65,8 +65,10 @@ async function locate(path) {
   return null;
 }
 // Race results are asked for without the diagnostics no page reads, where the server can leave them out (lib/lean-race.mjs).
+/** The same request's answer among the other published files, for when the one listed first cannot be had. */
+const elsewhere = async (path, at) => { const url = new URL(path, 'http://local'), year = Number(url.searchParams.get('year')); if (!at.startsWith('local-captures/') || !RENDERED.test(url.pathname)) return null; const rendered = await index('prerendered', year, url.pathname.endsWith('/trace-batch') ? 'speeds' : ''), name = rendered?.entries?.[keyOf(url)], session = url.pathname === '/api/session'; return name && compatible(session ? 'sourceRevision' : 'backendRevision', session ? rendered.sourceRevision : rendered.revision) ? file('prerendered/' + name) : null; };
 const RESULTS = /^\/api\/performance\?(.*&)?session=R(&|$)/;
-const published = async path => { const at = await locate(path); return at ? file(at + (RESULTS.test(path) && GZIP_NAME.test(at.split('/').at(-1)) ? '?lean=' + LEAN : '')) : null; };
+const published = async path => { const at = await locate(path); if (!at) return null; const own = await file(at + (RESULTS.test(path) && GZIP_NAME.test(at.split('/').at(-1)) ? '?lean=' + LEAN : '')).catch(() => null); return own || elsewhere(path, at); };
 
 export class NotPublished extends Error {}
 const range = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i);
@@ -102,7 +104,8 @@ export const upgrades = async year => {
   return listed?.items ? {...listed, items: listed.items.filter(x => { const k = same(x); return !seen.has(k) && seen.add(k); })} : listed;
 };
 export const powerUnits = year => api('/api/season/power-units?year=' + year);
-export const events = async year => (await api('/api/events?year=' + year)).filter(event => !event.testing);
+/** The calendar. Every page starts from it, so where the published one does not arrive the copy that ships with the site stands in. */
+export const events = async year => (await api('/api/events?year=' + year).catch(async error => { const own = year >= 2014 && await file(`events/${year}.json`).catch(() => null); if (!own) throw error; return own; })).filter(event => !event.testing);
 export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
 /** One round's profile; a round not profiled yet borrows the last season's at the same circuit, marked with its year. */
 export async function trackProfile(year, name, place) {
@@ -139,9 +142,17 @@ export const racePaceFile = year => file(`race-pace/${year}.json`).catch(() => n
 export const raceSource = async (year, event) => (await locate(racePath(year, event)))?.split('/').at(-1) || null;
 /** A race's laps as published (no compute service needed for past races). */
 export const raceLaps = async (year, event) => { const path = racePath(year, event); return (await publishedOnly(path)) || (window.APEX_COMPUTE_ORIGIN ? api(path) : null); };
-export const performance = (year, gp, session) => api('/api/performance?' + query({year, gp, session}));
-export const sprintResult = (year, gp, round) => api('/api/performance/sprint?' + query({year, gp, session: 'S', round}));
-export const pits = (year, gp) => api('/api/performance/pits?' + query({year, gp, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3');
+const ROUND = {
+  Q: (year, e) => '/api/performance?' + query({year, gp: e.name, session: 'Q'}), R: (year, e) => '/api/performance?' + query({year, gp: e.name, session: 'R'}),
+  S: (year, e) => '/api/performance/sprint?' + query({year, gp: e.name, session: 'S', round: e.round}), pits: (year, e) => '/api/performance/pits?' + query({year, gp: e.name, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3'
+};
+const nameOf = async path => (await locate(path))?.split('/').at(-1), aheadOf = (year, subject) => file(`cars-season/${year}${subject ? '-' + subject : ''}.json.gz`).catch(() => null);
+/** A round's qualifying (Q), race (R), sprint (S) or pit stops (pits), whole as published. */
+export const result = (year, event, kind) => api(ROUND[kind](year, event));
+/** The same from the season's file made ahead (scripts/build-cars-season.mjs) while that is made from what is published now, or as published. */
+export async function seasonResult(year, event, kind) { const held = (await aheadOf(year))?.rounds?.[event.round]?.[kind]; return held && held.file === await nameOf(ROUND[kind](year, event)) ? held.data : result(year, event, kind); }
+/** A round's corner and straight speeds from the season's file, {domain, drivers}, or null where it does not have them for the qualifying published now. */
+export async function seasonSpeeds(year, event, subject) { const held = (await aheadOf(year, subject))?.rounds?.[event.round]; return held && compatible('backendRevision', held.revision) && held.q === await nameOf(ROUND.Q(year, event)) ? held : null; }
 export const publishedOnly = path => published(path).catch(() => null);
 
 const SHORT = {'Qualifying': 'Q', 'Race': 'R'};

@@ -61,8 +61,8 @@ share, which repeats full throttle. The driving line cannot be read: the feed's 
 Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0); only the results are kept here. The Telemetry
 and Tracks pages read the same archive in the browser for laps of those seasons (`archivedLap` in `next/data.js`); nothing of it is copied.
 
-Shown on the site: pace is a rating of 1 to 99, more is better. A trait has two sides and neither is better (none follows pace beyond .30), so it is written as its side and how far
-out it is, 0 the average driver and 100 the far end, three standard deviations: "82 Late".
+Shown on the site: every score runs from 1 to 99 with the average driver at 50 (17 points a standard deviation). A trait is named after its high end, so more is more of what the name
+says; that is not better (none follows pace beyond .30). Only the pace ratings are also better when higher. On the cards the words name his own side, with the number for that side.
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
 more than .7 of a standard deviation from the middle; most alike is the cosine between two drivers' fourteen traits, so the pattern counts and not how strong it is.
 

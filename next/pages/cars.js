@@ -8,7 +8,7 @@ import {press} from './telemetry.js';
 import * as E from '../engine/cars.js';
 import {acrossRounds, qualifyingPace, movement, degradation, lapsCompleted, STINT_LAPS, STINT_SUM} from '../estimates.js';
 import {speedDomainSeason, speedDomainTradeOff} from '../../speed-domain.js';
-import {fastestTeamTelemetrySelections, repeatQualifyingTelemetrySelections, driverPhaseSelections, driverPhaseWindows, speedBatchPath} from '../../qualifying-telemetry.js';
+import {enough, speedChoice} from '../../lib/speed-choice.mjs';
 
 const tag = teamTag;
 export const render = ctx => ({pace, corners, tyres, starts, upgrades, reliability})[ctx.view]?.(ctx) || overview(ctx);
@@ -27,11 +27,11 @@ async function load(ctx, rounds, {speed = null, pits = false, sprint = false, la
   const {data, year} = ctx, now = Date.now(), items = rounds.map(e => { const key = year + ':' + e.round; if (!store.has(key)) store.set(key, {...e, traces: {}}); return store.get(key); }), raced = items.filter(e => E.sessionAvailable(e, 'Race', now));
   let done = 0; const jobs = [], quiet = p => p.catch(() => null), add = (list, key, f) => { for (const e of list) if (e[key] === undefined) jobs.push(async () => { e[key] = await f(e); if (!part) ctx.progress(`${++done} of ${jobs.length}`); }); };
   // Results first: a page can be drawn from them while the laps and the telemetry follow.
-  add(items, 'Q', e => quiet(data.performance(year, e.name, 'Q'))); add(raced, 'R', e => quiet(data.performance(year, e.name, 'R')));
-  if (pits) add(raced, 'pits', e => quiet(data.pits(year, e.name)));
-  if (sprint) add(items.filter(e => (e.sessions || []).includes('Sprint') && E.sessionAvailable(e, 'Sprint', now)), 'S', e => quiet(data.sprintResult(year, e.name, e.round)));
+  add(items, 'Q', e => quiet(data.seasonResult(year, e, 'Q'))); add(raced, 'R', e => quiet(data.seasonResult(year, e, 'R')));
+  if (pits) add(raced, 'pits', e => quiet(data.seasonResult(year, e, 'pits')));
+  if (sprint) add(items.filter(e => (e.sessions || []).includes('Sprint') && E.sessionAvailable(e, 'Sprint', now)), 'S', e => quiet(data.seasonResult(year, e, 'S')));
   if (laps) add(raced, 'pace', e => raceRound(data, year, e));
-  if (speed) add(items, 'tried' + speed, async e => { if (e.Q === undefined) e.Q = await quiet(data.performance(year, e.name, 'Q')); if (e.Q?.teams && !e.speedDomain?.[speed]) await loadSpeed(ctx, e, speed); return true; });
+  if (speed) add(items, 'tried' + speed, async e => { if (e.Q === undefined) e.Q = await quiet(data.seasonResult(year, e, 'Q')); if (e.Q?.teams && !e.speedDomain?.[speed]) await loadSpeed(ctx, e, speed); return true; });
   await pool(jobs);
   // A round with a sprint result but no race file: its drivers' teams go by the names the other rounds use.
   const team = new Map(items.flatMap(e => (e.R?.teams || []).flatMap(t => (t.drivers || []).map(code => [code, t.team]))));
@@ -40,12 +40,12 @@ async function load(ctx, rounds, {speed = null, pits = false, sprint = false, la
 }
 /** Two laps per entrant where published, otherwise each entrant's fastest. */
 async function loadSpeed({data, year}, e, subject) {
-  const picked = driverPhaseSelections(e.Q.teams), repeat = repeatQualifyingTelemetrySelections(e.Q.teams, subject);
-  if (subject === 'driver') e.qualifyingDrivers ||= (picked || []).map(p => ({team: p.driver, color: p.color, teamName: p.teamName, number: p.number}));
-  let result = null, policy = 'single';
-  if (repeat.length) { const path = speedBatchPath(year, e.name, repeat), full = await (window.APEX_COMPUTE_ORIGIN ? data.api(path).catch(() => null) : data.publishedOnly(path)); if (Object.values(full?.speed_domain?.cars || {}).filter(c => c.lap_evidence?.laps >= 2).length >= 3) { result = full; policy = 'repeat'; } }
-  if (!result) { const windows = subject === 'team' ? fastestTeamTelemetrySelections(e.Q.teams) : driverPhaseWindows(picked); if (windows.length >= 3) result = await data.api(speedBatchPath(year, e.name, windows)).catch(() => null); }
-  if (Object.keys(result?.speed_domain?.cars || {}).length) (e.speedDomain ||= {})[subject] = {...result.speed_domain, ...(policy === 'repeat' ? {samplePolicy: 'repeat'} : {})};
+  const put = (domain, repeat) => { (e.speedDomain ||= {})[subject] = {...domain, ...(repeat ? {samplePolicy: 'repeat'} : {})}; }, ahead = await data.seasonSpeeds(year, e, subject).catch(() => null);
+  if (ahead) { if (ahead.drivers) e.qualifyingDrivers ||= ahead.drivers; put(ahead.domain, true); return; }
+  // The laps are chosen from the whole result: the season's file leaves out what only this needs.
+  const whole = await data.result(year, e, 'Q').catch(() => null); if (!whole?.teams) return; const {repeat, single, drivers} = speedChoice(whole.teams, year, e.name, subject); if (drivers) e.qualifyingDrivers ||= drivers;
+  const full = repeat && await (window.APEX_COMPUTE_ORIGIN ? data.api(repeat).catch(() => null) : data.publishedOnly(repeat)); if (enough(full)) { put(full.speed_domain, true); return; }
+  const lesser = single && await data.api(single).catch(() => null); if (Object.keys(lesser?.speed_domain?.cars || {}).length) put(lesser.speed_domain);
 }
 const SPEED = [['slow', 'corner_low'], ['medium', 'corner_medium'], ['fast', 'corner_high'], ['exit', 'exit'], ['straights', 'track_straights'], ['braking', 'braking']];
 const middle = v => { const s = v.filter(finite).sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; };

@@ -118,5 +118,5 @@ Text in a small box looks off centre when the box lands between two pixels. So:
 - A chart or map gets its height in pixels, never `height: auto` from a width.
 - Check at 100% and at 90% or 125% browser zoom: the digits may be off by at most half a pixel at 100%, one screen pixel otherwise.
 
-A number that can be good or bad runs one way across the site, and more is better, or a sign with green and red says which. A number with two sides and no better one (a driver's style)
-never looks like a rating: it says its side in a word and how far out it is, its bar grows from the middle, and it is not green or red.
+A score runs from 1 to 99 with 50 as the average, and its name says what more of it means ("Late braking", not "Braking point"). Green and red are only for better and worse, so a driver's
+style never has them.
