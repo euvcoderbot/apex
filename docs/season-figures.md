@@ -111,6 +111,13 @@ the average of those shown; a tenth of a percent of a lap is 7 points.
 "Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
 the other side of it from the driver named in the heading, in words about the driver of the row.
 
+Ratings, 24 December 2026: a round's gap counts for 1% at most, and a race by how sure its own gap is (`pairings`). Unseen pairings .588 to .614 in race pace and .653 to .672 in qualifying; scores
+moved by 2 at most. Tried and not used: only races where both did 20 or 30 laps, wet races apart, gaps over 1.5% left out, the last shared part of qualifying (.61), best laps alone (.65), and a
+steadier or looser season (.56, .61). The band behind a mark is one margin either side, about two in three; a career score further than 14 points out, or from one teammate, is set faint in the table.
+
+Career, on the Drivers pages (`next/pages/career.js`): 2018 on from the season files, before that from `seasons-before.json`. Averages count every race once. Races between teammates before 2018 go by F1's own
+order of classification, as after it. "Of the champion's points" is free of the changes in the points system, so points themselves are not set beside each other between drivers of different times.
+
 ## Seasons before 2018
 
 Season, By season goes back to 1991. `scripts/build-seasons-before.mjs` makes `assets/data/seasons-before.json` once, from F1DB (CC BY 4.0,

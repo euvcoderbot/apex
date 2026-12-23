@@ -8,7 +8,8 @@ import {setPair} from '../lap-colours.js';
 import {press} from './telemetry.js';
 import {style, styleSummary} from './style.js';
 
-export const render = ctx => ({'head-to-head': headToHead, style, teammates, all: field})[ctx.view]?.(ctx) || profile(ctx);
+export const render = ctx => (ctx.career && ctx.view !== 'style' ? import('./career.js').then(m => m.render(ctx)) : view(ctx));
+const view = ctx => ({'head-to-head': headToHead, style, teammates, all: field})[ctx.view]?.(ctx) || profile(ctx);
 const NATIONS = {British: 'gb', Italian: 'it', Monegasque: 'mc', Dutch: 'nl', Brazilian: 'br', French: 'fr', Spanish: 'es', Mexican: 'mx', Canadian: 'ca', Australian: 'au', German: 'de', Japanese: 'jp', Chinese: 'cn', American: 'us', Austrian: 'at', Belgian: 'be', Russian: 'ru', Portuguese: 'pt'};
 const choices = s => s.table.map(d => [d.id, s.driver(d.id).name]);
 
