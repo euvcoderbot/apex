@@ -119,11 +119,11 @@ export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filt
 /** How dark a cell is: 0 (worst) to 9, by closeness to the column's best. */
 export const heatStep = (value, low, high, higherIsBest = false) => { if (!finite(value) || low === high) return 0; const f = (value - low) / (high - low); return Math.round(Math.min(1, Math.max(0, higherIsBest ? f : 1 - f)) ** 1.5 * 9); };
 export const cell = (text, state = '') => `<span class="q${state ? ' ' + state : ''}">${text}</span>`;
-/** A column of shaded cells. The best value is solid; ties share it; a missing value stays empty. */
-export function heatColumn(rows, get, format, {high = false, best: mark = 'k', low, top, tip} = {}) {
+/** A column of shaded cells. The best value is solid; ties share it; a missing value stays empty, or says why through blank(row). */
+export function heatColumn(rows, get, format, {high = false, best: mark = 'k', low, top, tip, blank} = {}) {
   const values = rows.map(get), known = values.filter(finite), lo = low ?? Math.min(...known), hi = top ?? Math.max(...known);
   return values.map((v, i) => {
-    if (!finite(v)) return '';
+    if (!finite(v)) return blank?.(rows[i]) || '';
     const isBest = lo !== hi && known.length > 1 && format(v) === format(high ? hi : lo), step = heatStep(v, lo, hi, high);
     const html = cell(format(v), isBest ? mark : step ? 'h' + step : ''), words = tip?.(rows[i]);
     return words ? html.replace('<span', `<span title="${esc(words)}"`) : html;

@@ -5,7 +5,7 @@
 // Left out: the first two laps, laps into and out of the pits, safety car, VSC and red flag laps, and the lap after them.
 // pace is % off the quickest driver; margin is one standard error in the same unit.
 const finite = Number.isFinite, DRY = /^(HYPERSOFT|ULTRASOFT|SUPERSOFT|SOFT|MEDIUM|HARD|SUPERHARD)$/, WET = /^(INTERMEDIATE|WET)$/;
-export const MIN_LAPS = 8, WIDEST = .6;
+export const MIN_LAPS = 8, WIDEST = .8;
 const TRAFFIC = .35, CLEAR = 2.5, AGE_PULL = 6;
 const median = v => { const s = [...v].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : NaN; };
 

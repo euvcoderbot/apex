@@ -70,8 +70,8 @@ function endTags(tags, x, top, bottom) {
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
   return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series" data-series="${t.series}"><path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>` + rect(x, spots[i] - 8, 28, 16, fill, 6) + text(x + 14, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
-/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks} = {}) {
+/** Lines over rounds or laps. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
     const min = lo ?? Math.min(...all), max = hi ?? Math.max(...all), left = 36, right = tags ? 40 : 8, top = 8, bottom = height - 22, count = labels.length;
@@ -85,7 +85,7 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
       svg += `<g class="series" data-series="${series.indexOf(s)}">`;
-      const points = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)), colour = drawn(s.colour);
+      const all = s.values.map((v, i) => (finite(v) ? [X(i), Y(v)] : null)), points = join ? all.filter(Boolean) : all, colour = drawn(s.colour);
       if (area && !s.quiet) svg += `<path d="${line(points)}L${n1(X(points.findLastIndex(Boolean)))},${bottom}L${n1(X(points.findIndex(Boolean)))},${bottom}Z" fill="${colour}" fill-opacity=".1"/>`;
       svg += path(points, colour, s.quiet ? 1.2 : 2, `${s.quiet ? 'stroke-opacity=".3"' : ''} ${s.dash ? 'stroke-dasharray="5 4"' : ''}`);
       points.forEach((p, i) => { if (p && (dots || (!points[i - 1] && !points[i + 1]))) svg += `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="3.5" fill="${colour}" stroke="var(--card)" stroke-width="1.5"/>`; }); svg += '</g>';

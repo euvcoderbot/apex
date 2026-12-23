@@ -54,8 +54,8 @@ test('a lapped finisher reads as laps down, and standings can be read after an e
 });
 test('race pace covers every team that ran, and a circuit opens from the list', async ({page}) => {
   await open(page, 'cars/pace');
-  // Seen gaps only: McLaren did not start in China, Cadillac in Austria; Aston Martin ran too few laps in Monaco and Mexico.
-  await expect(page.locator('.pace .none')).toHaveCount(4);
+  // Seen gaps only: McLaren did not start in China, Cadillac in Austria; Aston Martin stopped after five laps in Mexico.
+  await expect(page.locator('.pace .none')).toHaveCount(3);
   await open(page, 'tracks'); await page.getByRole('link', {name: /Silverstone/}).last().click();
   await expect(page.locator('header.top h1')).toHaveText('Silverstone');
 });
@@ -135,7 +135,7 @@ test('results show every name in full, a part-season driver is never marked best
 });
 test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/pages/live.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });
 test('the trap view is coloured by speed, qualifying marks the best lap, and table rows are whole pixels', async ({page}) => {
-  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('.card', {hasText: 'Push laps and best lap'}).locator('#spread svg')).toBeVisible();
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('.card', {hasText: 'Best sectors'})).toBeVisible(); await expect(page.locator('.card', {hasText: 'Push laps'})).toHaveCount(0);
   await page.locator('[data-seg=laps] [data-value=trap]').click(); const speeds = await page.locator('.every button.q').evaluateAll(list => list.map(b => [Number(b.textContent), b.classList.contains('p')])), top = Math.max(...speeds.map(s => s[0]));
   expect(speeds.every(([v, purple]) => purple === (v === top))).toBe(true);
   expect(await page.locator('.every tbody tr').first().evaluate(r => Math.abs(r.getBoundingClientRect().height - Math.round(r.getBoundingClientRect().height)))).toBeLessThan(.02);
@@ -163,7 +163,7 @@ test('Live lists sessions that arrive late, says why a replay failed, and starts
 test('no upgrade text is cut, the better driver never has the shorter bar, and one stop has no spread', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'cars/upgrades'); expect(await page.locator('.words td').evaluateAll(l => l.filter(c => c.scrollWidth > c.clientWidth + 1).length)).toBe(0);
   await open(page, 'drivers/head-to-head?a=antonelli&b=russell'); const wrong = await page.locator('.duel > div').evaluateAll(l => l.filter(d => { const [x, y] = [...d.querySelectorAll('.bar i')].map(i => parseFloat(i.style.width)), won = [...d.children].findIndex(c => c.classList.contains('win')); return won === 0 ? x < y : won === 4 ? y < x : false; }).map(d => d.textContent)); expect(wrong).toEqual([]);
-  await open(page, 'cars/tyres'); const single = await page.locator('.card', {hasText: 'Stationary time, s'}).locator('tbody tr').evaluateAll(l => l.filter(r => r.lastElementChild.textContent.trim() === '1').map(r => r.children[4].textContent.trim())); expect(single.every(v => v === '–')).toBe(true);
+  await open(page, 'cars/tyres'); const single = await page.locator('.card', {hasText: 'Pit stops, s'}).locator('tbody tr').evaluateAll(l => l.filter(r => r.lastElementChild.textContent.trim() === '1').map(r => r.children[4].textContent.trim())); expect(single.every(v => v === '–')).toBe(true);
   await open(page, 'drivers/teammates'); await expect(page.locator('.rounds-won')).toHaveCount(0);
 });
 test('results use F1 terms in full, and Cars opens on the whole season', async ({page}) => {
@@ -178,7 +178,7 @@ test('the page being left stays until the next is ready, with a line along the t
 });
 test('the podium cards are one size, and drivers’ shares line up under each other', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, ''); expect(new Set(await page.locator('.podium .photo').evaluateAll(l => l.map(p => Math.round(p.getBoundingClientRect().width)))).size).toBe(1);
-  const lefts = await page.locator('.split-of').evaluateAll(l => l.map(x => x.children[2] && Math.round(x.children[2].getBoundingClientRect().left)).filter(Boolean)); expect(new Set(lefts).size).toBe(1);
+  await page.locator('[data-seg=standing] button', {hasText: 'Constructors'}).click(); const lefts = await page.locator('.split-of').evaluateAll(l => l.map(x => x.children[2] && Math.round(x.children[2].getBoundingClientRect().left)).filter(Boolean)); expect(new Set(lefts).size).toBe(1);
 });
 test('Live finds the PC by itself, shows a session that is on, and asks only for the F1 TV sign-in', async ({page}) => {
   await page.setViewportSize({width: 2000, height: 1000}); await page.addInitScript(() => { window.feeds = []; window.EventSource = class { constructor(u) { if (/live\/stream/.test(u)) window.feeds.push(this); } close() {} addEventListener() {} }; });
@@ -193,4 +193,23 @@ test('Live finds the PC by itself, shows a session that is on, and asks only for
 test('Live without its recorder offers to start it, and goes on when it answers', async ({page}) => {
   let up = false; await page.route('**/api/local-status', r => (up ? r.fulfill({json: {mode: 'local'}}) : r.abort())); await page.route('**/api/local-tab', r => r.fulfill({json: {}})); await page.route('**/api/live/status*', r => r.fulfill({json: {source: null, auth: {}, replays: [], replay_archive: 'ready'}}));
   await open(page, 'live'); await expect(page.getByRole('link', {name: 'Start live timing'})).toHaveAttribute('href', 'apex-local://start'); up = true; await expect(page.getByRole('heading', {name: 'Next session'})).toBeVisible({timeout: 12000});
+});
+// Every option of every control is pressed: none may leave a table without rows or a chart without marks.
+for (const path of ['', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results', 'drivers/head-to-head', 'laps?round=18&session=Qualifying']) test(`no option leaves an empty table or chart: ${path || 'home'}`, async ({page}) => {
+  test.setTimeout(120000); await page.setViewportSize({width: 1900, height: 1000}); await open(page, path); await page.waitForLoadState('networkidle');
+  const empty = () => page.evaluate(() => [...document.querySelectorAll('section.card')].flatMap(c => { const name = c.querySelector('h2')?.textContent || 'untitled'; return [...[...c.querySelectorAll('table')].filter(t => !t.querySelector('tbody tr')).map(() => name + ': table'), ...[...c.querySelectorAll('.plot')].filter(p => p.querySelectorAll('svg path, svg circle, svg rect').length < 2).map(() => name + ': chart')]; }));
+  const names = await page.locator('main [data-seg]').evaluateAll(l => l.map(x => x.dataset.seg).filter(n => n !== 'scope' && n !== 'session'));
+  for (const outer of names) for (const a of await page.locator(`main [data-seg="${outer}"] button`).allTextContents()) {
+    await page.locator(`main [data-seg="${outer}"] button`, {hasText: a}).first().click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(60); expect(await empty(), a).toEqual([]);
+    // Two controls on one card act together.
+    const partner = {kind: 'subject'}[outer]; if (partner) for (const b of await page.locator(`main [data-seg="${partner}"] button`).allTextContents()) { await page.locator(`main [data-seg="${partner}"] button`, {hasText: b}).click(); await page.waitForTimeout(60); expect(await empty(), a + ', ' + b).toEqual([]); }
+  }
+});
+test('a missing race pace says why, starts cover the season, and standings share one table', async ({page}) => {
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'cars/pace'); await page.locator('[data-seg=kind] button', {hasText: 'Race'}).click(); await page.locator('[data-seg=subject] button', {hasText: 'Teams'}).click();
+  await expect(page.locator('.pace tbody tr', {hasText: 'McLaren'}).locator('td').nth(2)).toHaveText('DNS'); expect(await page.locator('.pace .none:not(.said)').count()).toBe(0);
+  await open(page, 'cars/starts?round=6'); await page.locator('[data-seg=metres] button', {hasText: '20 m'}).click(); for (const column of [4, 6]) expect(await page.locator(`.starts tbody tr td:nth-child(${column + 1}) .q`).count()).toBeGreaterThan(17);
+  // The line runs from the grid to 100 m, over any distance that has no figure.
+  expect(await page.locator('#off .series path').first().getAttribute('d')).toMatch(/^M[^M]*(L[^M]*){4,}$/);
+  await open(page, 'season'); await expect(page.locator('table.matrix')).toHaveCount(1); await page.locator('[data-seg=subject] button', {hasText: 'Constructors'}).click(); await expect(page.locator('table.matrix tbody tr')).toHaveCount(11); await page.locator('[data-seg=what] button', {hasText: 'Finish'}).click(); await expect(page.locator('table.matrix tbody tr').first().locator('td').nth(2)).toHaveText('1 · 2');
 });

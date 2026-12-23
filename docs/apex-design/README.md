@@ -30,6 +30,17 @@ The signature of the site. Any table that compares a set of values uses them.
 - The number is always printed, so shade is never the only signal.
 - Cells are 4 px apart with a 6.3 px radius (`radius-cell`). No lines between rows or columns.
 
+## No blank without a reason
+
+A cell with no figure says why: `DNS`, `DNF` (its title gives the laps done), `NT` for no qualifying time, `PIT` for a pit lane start. A driver who was not
+entered has an empty cell. A dash is only for something that ran and was not recorded. Where nothing means none (no DNF that weekend), leave it empty (`gaps: false`).
+A view with nothing to show says so in words (`nothing()`); a table with only a heading is a fault, and `next-site.spec.mjs` presses every option to find one.
+
+## One card, not two
+
+Two tables of the same kind for different subjects (drivers and constructors, stationary time and pit lane) share a card with a `segmented` control. A choice that changes
+the whole page goes beside the page title.
+
 ## Drivers
 
 - **Number pill** only where the driver's name or code stands beside it: team colour, car number, 26 by 18 px.

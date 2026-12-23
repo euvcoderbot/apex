@@ -28,3 +28,11 @@ export function finishGap(race, row) {
   const lapped = row.position > 0 && down > 0 && (/^(?:finished|classified|lapped|\+?\d+ laps?)$/i.test(row.status || '') || (!row.status && /^\+?\d/.test(row.gap || '')));
   return lapped ? `+${down} lap${down > 1 ? 's' : ''}` : row.gap || row.status;
 }
+
+/** Why these drivers have no figure for a race: DNS, DNF with the laps they did, or nothing where they were not entered. Empty when they finished. */
+export function whyNot(s, round, codes) {
+  const rows = (s?.rounds.find(r => r.round === round)?.race || []).filter(x => codes.includes(s.drivers[x.driver]?.code)), said = (text, title) => `<span class="none said" title="${title}">${text}</span>`;
+  if (!rows.length) return s?.rounds.find(r => r.round === round)?.race?.length ? '<span class="sr">Not entered</span>' : '';
+  const ran = rows.filter(x => !/^(DNS|WD)$/.test(finishText(x))); if (!ran.length) return said('DNS', 'Did not start');
+  const most = Math.max(...ran.map(x => x.laps || 0)); return ran.every(x => !/^\d+$/.test(finishText(x))) ? said('DNF', most ? `Retired after ${most} lap${most > 1 ? 's' : ''}` : 'Retired on lap 1') : '';
+}
