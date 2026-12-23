@@ -24,10 +24,27 @@ Tried and dropped for degradation: corner times from race telemetry (.08 halves;
 
 ## Driving style and ratings
 
-Drivers' style comes from the lap telemetry of qualifying: each driver's best five laps within 1.5%, every corner slowed for by 35 km/h or more, against the
-field in the same corner. Random halves of 2026 agree on the gap between teammates, where the car is the same, by: coasting .78, full throttle .72, throttle
-opening .71, brake release .71, corner speed .70, corner shape .68, part throttle .68, braking point .55. Left out as noise: throttle corrections .13, spread from
-lap to lap .37, peak deceleration .48. Two rounds of 2026 (Qatar, Abu Dhabi) have no corner positions yet. Seasons before 2026 have no lap telemetry published.
+Drivers' style comes from the lap telemetry of qualifying and sprint qualifying, 2018 to 2026: each driver's best six laps within 1.5%. Every lap is laid on one line of
+the circuit, made from everybody's positions, so the same metre is the same place for all; that alone took downshifts, brake release and throttle from about .7 to .8 to .95.
+Every corner slowed for by 35 km/h or more is read against the field in that corner, in that corner's own spread.
+
+The car is taken out as in the ratings: only gaps between teammates, all pairings since 2018 read together, each driver-season being a career level plus that season's
+own difference. Two scores a trait: random halves of a season agreeing on the gap between teammates (2026 / 2022 to 2025), and the gap in a pairing the method had not seen.
+
+| Trait | Halves | Unseen pairing | Trait | Halves | Unseen pairing |
+| --- | --- | --- | --- | --- | --- |
+| Downshifts | .95 / .95 | .74 | Braking force | .86 / .84 | .59 |
+| Throttle build | .85 / .84 | .73 | Trail braking | .84 / .89 | .70 |
+| Full throttle | .83 / .83 | .70 | Coasting | .80 / .89 | .70 |
+| Upshift revs | .79 / .89 | .59 | Brake release | .75 / .89 | .70 |
+| First throttle | .75 / .70 | .68 | Part throttle | .74 / .88 | .67 |
+| Minimum speed | .70 / .79 | .65 | Corner shape | .69 / .80 | .43 |
+| Speed kept for entry or exit | .57 / .77 | .56 | Braking point | .56 / .77 | .66 |
+
+More teammates make a better reading: unseen pairings come out at .56 when a driver has one other teammate to go by, .68 with three and .79 with four or more.
+Left out: lifting before the brake (.23), throttle kept in fast corners (.44), peak deceleration (.38), grip used on the way in (.37), share of speed kept (.27), and the full-throttle
+share, which repeats full throttle. The driving line cannot be read: the feed's positions sit within 3 to 5 cm of one line for everyone. There is no steering or brake pressure in the feed.
+Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0); only the results are kept here.
 
 Ratings take the car out by using only gaps between teammates, all pairings since 2018 read together. On pairings not seen: qualifying .74 correlation, race
 pace .72, tyre care .51. Left out: places gained .05, consistency .13. 50 is the season's average driver; a tenth of a percent of a lap is 7 points.

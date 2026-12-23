@@ -178,3 +178,6 @@ dialog{width:min(640px,calc(100vw - 24px));max-height:min(720px,calc(100vh - 48p
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.marks .chip{background:var(--chip);border-radius:var(--r-pill);padding:3px 10px;font-size:12px;font-weight:550}.style-head{grid-template-columns:1fr 1fr}.style-head .side-b h2{justify-content:flex-end}.side-b .marks,.style-head .side-b .who{justify-content:flex-end}.styles tbody tr{cursor:pointer}
 /* On a phone a control that comes and goes stands after the ones that stay, so a press moves nothing. */
 @media (max-width:900px){.note #key,.tools #many,.note #many,.tools [data-seg=many],.tools [data-seg=smooth],.tools [data-seg=subject]{order:1}.tools,.note:has(#key){width:100%;justify-content:flex-start}.tools>.seg{flex:none;max-width:100%}}
+/* A highlighted row ends with its last shaded cell. */
+.t.styles th{padding-inline:3px}.t.styles th.l{padding-inline:8px 0}
+.t tr.on td:last-child:has(>.q),.t tbody tr:hover td:last-child:has(>.q){background:linear-gradient(var(--on),var(--on)) 0 0/calc(100% - 8px) 100% no-repeat}
