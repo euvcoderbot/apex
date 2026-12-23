@@ -3,11 +3,11 @@
 // file per season, so a finished season loads with one request instead of one per race and up to three per round.
 //
 // From the captured results the Site publishes (assets/data/local-captures, then assets/data/prerendered for the current
-// season), with the pages' own selections (season.js loadForm and loadPractice):
+// season), with the pages' own selections (next/form.js):
 //   race[round][code]     each driver's race pace (Car performance's race analysis, `pace`) where it is a finite number;
 //   speed[round][code]    the driver's median race speed trap;
 //   practice[round][name][code]  the driver's best timed lap of that practice session (lap-rules.js timed);
-//   sprintQualifying[round]      the sprint qualifying classification with best laps overall and per part (season.js).
+//   sprintQualifying[round]      the sprint qualifying classification with best laps overall and per part.
 // The page uses a round from this file when it has it and still asks the Site for any round it lacks (a race run since
 // the file was built), so the file never hides newer results.
 //

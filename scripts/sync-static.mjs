@@ -1,7 +1,7 @@
 import { cp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import {createHash} from 'node:crypto';
-import {buildUiStyles,prepareStyle,UI_STYLES,LOCAL_STYLES} from '../lib/ui-style-build.mjs';
 import {copyPublishedAssets} from '../lib/published-assets.mjs';
 import {DATA_FOLDERS} from '../lib/data-store.mjs';
 import {sourceRevisionBytes} from '../lib/source-revision.mjs';
@@ -10,7 +10,7 @@ import {calculateRetirementRevision} from '../lib/retirement-revision.mjs';
 import {snapshotPolicy} from '../lib/snapshot-policy.mjs';
 
 const root = process.cwd();
-const calculationFiles=['verified_sources.py','verified-sources.json.gz','telemetry_sources.py','pace_models.py','tyre_history.py','tyre-review.json','lap_rules.py','lap-rules.js','chart-kit.js','performance.py','fia_energy_params.py','retirement_sources.py','performance_tracks.py','car_physics.py','server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','race-cornering.js','corner-geometry.js','corner-position.js','qualifying-telemetry.js','speed-domain.js','performance-format.js','performance-identity.js','alignment.js','car-performance.js','session-state.js','session-loader.js','session-laps.js','session-charts.js','session-hover.js','session-corners.js','session-map.js','session-init.js','session-tyres.js','analysis-core.js','lib/data-cache.mjs','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'];
+const calculationFiles=['verified_sources.py','verified-sources.json.gz','telemetry_sources.py','pace_models.py','tyre_history.py','tyre-review.json','lap_rules.py','lap-rules.js','chart-kit.js','performance.py','fia_energy_params.py','retirement_sources.py','performance_tracks.py','car_physics.py','server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','race-cornering.js','corner-geometry.js','corner-position.js','qualifying-telemetry.js','speed-domain.js','performance-format.js','performance-identity.js','analysis-core.js','lib/data-cache.mjs','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'];
 const revision=createHash('sha256');
 for(const file of calculationFiles)revision.update(file).update(calculationRevisionBytes(file,await readFile(resolve(root,file))));
 revision.update('api_security.py').update(calculationRevisionBytes('api_security.py',await readFile(resolve(root,'api_security.py'))));
@@ -54,67 +54,15 @@ const retirementRevision = calculateRetirementRevision(
 );
 await writeFile(resolve(root,'lib/cache-revision.mjs'),`// Generated: source, backend calculations, race measurements and retirement annotations have independent identities.\nexport const CACHE_REVISION = ${JSON.stringify(cacheRevision)};\nexport const SOURCE_REVISION = ${JSON.stringify(rawRevision)};\nexport const BACKEND_REVISION = ${JSON.stringify(backendRevision)};\nexport const RACE_REVISION = ${JSON.stringify(measurementRevision)};\nexport const RETIREMENT_REVISION = ${JSON.stringify(retirementRevision)};\n`);
 const destination = resolve(root, "public", "apex");
-const staticFiles = [
-  "index.html",
-  "lap-rules.js",
-  "chart-kit.js",
-  "session-state.js",
-  "session-loader.js",
-  "session-laps.js",
-  "session-charts.js",
-  "session-capture.js",
-  "session-hover.js",
-  "session-corners.js",
-  "session-map.js",
-  "track-pedals.js",
-  "session-init.js",
-  "session-tyres.js",
-  "session-overview.js",
-  "svg-scale.js",
-  "split-resize.js",
-  "analysis-core.js",
-  "url-state.js",
-  "motion.js",
-  "skin.js",
-  "team-colours.js",
-  "team-marks.js",
-  "linear-workspace.js",
-  "live.js",
-  "telemetry-frame.html",
-  "telemetry-frame.js",
-  "season.js",
-  "lap-sheet.js",
-  "alignment.js",
-  "car-performance.js",
-  "race-cornering.js",
-  "corner-geometry.js",
-  "corner-position.js",
-  "qualifying-telemetry.js",
-  "speed-domain.js",
-  "performance-format.js",
-  "performance-identity.js",
-  "ui-system.js",
-  "ui-catalog.html",
-  "dashboard-ui.js",
-  "local-compute.js",
-  "tyre-review.json",
-  "design/tokens.json",
-  "design/components.json",
-];
+// Files the pages read as they are; everything else is in the bundle.
+const staticFiles = ["team-colours.js", "tyre-review.json"];
 // Visual-only releases must refresh browser assets without invalidating raw
 // timing/telemetry caches. Include every stylesheet and presentation module.
 const browserHash=createHash('sha256').update(cacheRevision);
 for(const file of staticFiles)browserHash.update(file).update(await readFile(resolve(root,file)));
-for(const [file] of [...UI_STYLES,...LOCAL_STYLES])browserHash.update(file).update(await readFile(resolve(root,file)));
 browserHash.update(JSON.stringify(snapshotPolicy({sourceRevision:rawRevision,backendRevision,measurementRevision})));
-browserHash.update(await readFile(resolve(root,'lib/ui-style-build.mjs')));
-// React views (src/): one esbuild bundle next to the page.
 const {build,transform:esbuildTransform}=await import('esbuild');
 const transformStyles=async css=>process.env.APEX_NO_MINIFY?css:(await esbuildTransform(css,{loader:'css',minify:true,logLevel:'warning'})).code;
-const islands=await build({entryPoints:[resolve(root,'src/islands.tsx')],bundle:true,format:'esm',target:'es2022',
-  jsx:'automatic',minify:true,write:false,legalComments:'none',define:{'process.env.NODE_ENV':'"production"'},logLevel:'warning'});
-const islandsCode=islands.outputFiles[0].contents;
-browserHash.update(islandsCode);
 // The site itself (next/): one entry and a chunk per page. Its files are content-hashed, except the entry and stylesheet,
 // which carry the release revision.
 const site=await build({entryPoints:{next:resolve(root,'next/app.js')},bundle:true,format:'esm',splitting:true,target:'es2022',
@@ -133,68 +81,21 @@ const browserRevision=browserHash.digest('hex').slice(0,20);
 await rm(destination, { recursive: true, force: true });
 await mkdir(destination, { recursive: true });
 
-// The source stylesheets are inputs to the single compiled styles.css below; no page loads them, so they are not shipped.
-for (const file of staticFiles.filter(file => !file.endsWith('.css'))) {
+for (const file of staticFiles) {
   await mkdir(dirname(resolve(destination, file)), { recursive: true });
   await cp(resolve(root, file), resolve(destination, file));
 }
-await writeFile(resolve(destination,'react-islands.js'),islandsCode);
-// Version the actual browser assets independently of raw-data cache identity.
-// A release must not reuse an old module solely because its URL stayed fixed.
-for(const file of [...staticFiles.filter(file=>file.endsWith('.js')),'react-islands.js']){
-  const source=await readFile(resolve(destination,file),'utf8');
-  await writeFile(resolve(destination,file),source.replace(/((?:from\s+|import\s+)['"]\.\/[^'"?]+\.js)(?:\?[^'"]*)?(['"])/g,`$1?v=${browserRevision}$2`));
-}
-for(const filename of ['index.html','ui-catalog.html','telemetry-frame.html']){
-  const page=await readFile(resolve(destination,filename),'utf8');
-  await writeFile(resolve(destination,filename),page.replace(/((?:src|href)="[^"/:?]+\.(?:js|css))(?:\?[^" ]*)?("[^>]*>)/g,`$1?v=${browserRevision}$2`));
-}
-// The previous site stays available, unchanged, at /apex/classic/. Its files keep their places beside the new site's; only
-// its page moves, its own addresses gain /classic/, and a small link leads back to the main site.
-{
-  const versioned=await readFile(resolve(destination,'index.html'),'utf8');
-  const back='<a href="/apex/" title="New site" aria-label="New site" style="position:fixed;z-index:9999;right:14px;bottom:14px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#111;color:#fff;box-shadow:0 0 0 1px #ffffff2e,0 6px 18px #0006"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l3.500 3.500L10 10M13.500 6.500h-7a4 4 0 0 0 0 7.500H9"/></svg></a>';
-  const classic=versioned.replace(/<link rel="canonical"[^>]*>/,'<link rel="canonical" href="https://f1apexdata.eufrandota14.chatgpt.site/apex/">')
-    .replace('content="index, follow"','content="noindex"').replace('</body>',back+'</body>');
-  if(!classic.includes(back))throw new Error('The classic page has no </body> to place its link before');
-  await mkdir(resolve(destination,'classic'),{recursive:true});
-  await writeFile(resolve(destination,'classic/index.html'),classic);
-  const address=await readFile(resolve(destination,'url-state.js'),'utf8'),moved=address.replace("? '/apex/' : location.pathname","? '/apex/classic/' : location.pathname");
-  if(moved===address)throw new Error('url-state.js no longer states its root path the expected way');
-  await writeFile(resolve(destination,'url-state.js'),moved);
-  await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace('{/*chunks*/}',()=>JSON.stringify(siteChunks)).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
-  await writeFile(resolve(destination,'next.css'),siteStyles);
-  for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.next-site').length+1);await mkdir(dirname(resolve(destination,name)),{recursive:true});await writeFile(resolve(destination,name),file.contents);}
-}
-// One compiled sheet: explicit ownership replaces accidental specificity wars.
-const ui=await buildUiStyles(file=>readFile(resolve(root,file),'utf8'));
-await writeFile(resolve(destination,'styles.css'),ui.css);
-// Local-only sheets (the Live view): same preparation and layer, shipped as their own file.
-for(const [file,layer] of LOCAL_STYLES){
-  const prepared=prepareStyle(await readFile(resolve(root,file),'utf8'),file);
-  await writeFile(resolve(destination,file),`@layer ${layer} {
-${prepared.css}
-}
-`);
-}
+await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace('{/*chunks*/}',()=>JSON.stringify(siteChunks)).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
+await writeFile(resolve(destination,'next.css'),siteStyles);
+for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.next-site').length+1);await mkdir(dirname(resolve(destination,name)),{recursive:true});await writeFile(resolve(destination,name),file.contents);}
 // APEX_DATA=r2: the hosted build ships no data; the Site serves it from R2, where scripts/publish-data.mjs puts it
 // (lib/data-store.mjs). Track profiles keep a bundled history that R2 can update.
 // Without R2 mode the regular snapshot data is bundled for local previews and tests.
 await copyPublishedAssets(resolve(root,"assets"),resolve(destination,"assets"),{remoteFolders:process.env.APEX_DATA==='r2'?DATA_FOLDERS.filter(folder=>folder!=='track-profiles'):[]});
-// Shipped scripts and the stylesheet are minified (about a fifth less to download). Top-level names of the classic
-// scripts are kept: they share one global scope and the page's inline handlers call them by name.
-// APEX_NO_MINIFY=1 keeps them readable for debugging.
-if (!process.env.APEX_NO_MINIFY) {
-  const {transform} = await import('esbuild');
-  const shipped = [...staticFiles.filter(file => file.endsWith('.js') && !file.includes('/')), 'styles.css', ...LOCAL_STYLES.map(([file]) => file)];
-  for (const file of shipped) {
-    const path = resolve(destination, file);
-    const source = await readFile(path, 'utf8');
-    const out = await transform(source, {loader: file.endsWith('.css') ? 'css' : 'js', minify: true, legalComments: 'none', logLevel: 'warning'});
-    await writeFile(path, out.code);
-  }
+// A file the page names but the build does not ship would only show as a missing request in someone's browser.
+for(const [,file] of (await readFile(resolve(root,'next/index.html'),'utf8')).matchAll(/(?:src|href)="([^"/:?]+\.(?:js|css))"/g)){
+  if(file!=='config.js'&&!existsSync(resolve(destination,file)))throw new Error(`next/index.html loads ${file}, which the build does not ship`);
 }
-
 const apiOrigin = String(
   process.env.APEX_API_ORIGIN || "",
 ).replace(/\/$/, "");

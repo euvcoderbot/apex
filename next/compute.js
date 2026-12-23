@@ -1,4 +1,4 @@
-// Compute on this PC: the same service, choice and lease as the classic site. Nothing on the PC is contacted until the
+// Compute on this PC: Nothing on the PC is contacted until the
 // person has switched it on or opened Live, because the browser may ask for local network permission.
 const ORIGIN = String(window.APEX_LOCAL_COMPUTE_ORIGIN || 'http://127.0.0.1:54123').replace(/\/$/, ''), KEY = 'apex-compute';
 const saved = value => { try { if (value) localStorage.setItem(KEY, value); return localStorage.getItem(KEY); } catch { return null; } };

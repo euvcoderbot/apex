@@ -28,9 +28,7 @@
     "test:py": "node scripts/run-python-tests.mjs",
     "release:check": "node scripts/check-release.mjs",
     "source:check": "node scripts/check-source-tree.mjs",
-    "test:e2e": "playwright test --grep-invert @visual",
-    "test:visual": "playwright test --grep @visual --project=chromium",
-    "audit:coverage": "node scripts/audit-coverage.mjs --browser chromium",
+    "test:e2e": "playwright test",
     "check:quick": "node scripts/check.mjs --quick",
     "check:full": "node scripts/check.mjs --full"
   },

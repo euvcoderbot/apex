@@ -1,5 +1,5 @@
-// Lap alignment and timing gaps, extracted unchanged from alignment.js (the classic site's file) so both sites give the
-// same numbers. Only the page state it read from globals is supplied here: the compared laps and their samples.
+// Lap alignment and timing gaps, taken over unchanged from the site before this one. Only the page state it
+// read from globals is supplied here: the compared laps and their samples.
 import '../../analysis-core.js';
 import '../../corner-position.js';
 

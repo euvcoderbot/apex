@@ -1,4 +1,4 @@
-// Data access. Published files are read first (the same files and version checks as the classic site); anything that is not
+// Data access. Published files are read first; anything that is not
 // published is asked of this PC's compute service once the person has switched it on.
 const json = async response => {
   const bytes = new Uint8Array(await response.arrayBuffer());

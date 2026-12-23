@@ -1,4 +1,3 @@
-import {appSource} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -158,11 +157,6 @@ test('overlapping partial corner blocks cannot multiply the same physical lap-pa
 });
 
 
-test('source cache versions do not change on presentation edits and loader categories do not cancel session retrieval',()=>{
-  const app=appSource(),ui=readFileSync('car-performance.js','utf8');
-  assert.match(app,/window.APEX_SOURCE_VERSION/);assert.match(app,/response.headers.get\('x-data-ttl'\)/);
-  assert.match(ui,/done\+\+; (?:scheduleRender|render)\(\);loadActiveTelemetry\(\)/);
-});
 
 test('cold distinct requests obey the shared upstream concurrency budget while cache hits bypass the queue',async()=>{
   let active=0,peak=0,requests=0;
@@ -189,15 +183,6 @@ test('background native telemetry leaves foreground source slots available',asyn
   await Promise.all([...low,high]);
 });
 
-test('an empty automatic race queue never changes loading state or recursively restarts the loader',async()=>{
-  const source=readFileSync('car-performance.js','utf8');let renders=0,restarts=0;
-  const box={raceCornerRunning:false,context:{year:2026},generation:2,telemetrySubject:'team',events:[],raceCornerCache:new Map(),raceCornerAttempts:new Map(),
-    render(){renders++;},loadActiveTelemetry(){restarts++;},AbortController};
-  vm.createContext(box);vm.runInContext(source.slice(source.indexOf('async function loadRaceCorners('),source.indexOf('function renderRaceCorners()')),box);
-  await box.loadRaceCorners(true);assert.equal(renders,0);assert.equal(restarts,0);assert.equal(box.raceCornerRunning,false);
-  box.events=[{name:'Test',R:{}}];box.raceCornerAttempts.set('2026:Test:team',2);
-  await box.loadRaceCorners(true);assert.equal(renders,0);assert.equal(restarts,0);
-});
 
 test('race reliability weights the same weekends for both teams and all draws',()=>{
   const rows=values=>values.map((value,event)=>({event,value,weight:event===2 ? .05 : 1}));

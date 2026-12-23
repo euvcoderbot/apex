@@ -1,13 +1,11 @@
 // One command for checking the site, in two sizes.
 //
-//   npm run check:quick [-- e2e/season-layout.spec.mjs ...]
+//   npm run check:quick [-- e2e/next-site.spec.mjs ...]
 //     After each change (about a minute): build once, unit tests and lint (cached) together, then only the browser test
 //     files named, if any.
 //   npm run check:full
-//     Before a push (about 6-8 minutes instead of 12-14): build once; unit tests, lint and (only when a .py file changed)
-//     the Python tests together; the four audits two at a time (each serves the build on its own port); then every
-//     browser test. The audits run before the browser tests because Playwright rebuilds the site and clears
-//     test-results/ when it starts.
+//     Before a push: build once; unit tests, lint and (only when a .py file changed) the Python tests together; then every
+//     browser test.
 //
 // Workers: APEX_CHECK_WORKERS (default: cores - 1, at least 2). Exit code is non-zero when anything failed; a summary of
 // every step and how long it took is printed at the end.
@@ -52,7 +50,6 @@ const basics = [() => run('unit tests', 'node', ['--test']), () => run('lint', '
 if (mode === 'full' && pythonChanged()) basics.push(() => run('python tests', 'node', ['scripts/run-python-tests.mjs']));
 await pool(basics, basics.length);
 if (mode === 'full') {
-  await pool(['linear', 'charts', 'a11y', 'coverage'].map(a => () => run(`audit ${a}`, 'node', [`scripts/audit-${a}.mjs`, '--browser', 'chromium'])), 2);
   await run('browser tests', 'npx', ['playwright', 'test', '--project=chromium', '--retries=0', `--workers=${workers}`]);
 } else if (specs.length) {
   await run('browser tests (named)', 'npx', ['playwright', 'test', '--project=chromium', '--retries=0', `--workers=${workers}`, ...specs]);

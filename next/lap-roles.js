@@ -1,4 +1,4 @@
-// What each lap was: an out-lap, a push lap, a slow lap between attempts, and so on. The same rules as the classic site's lap chooser.
+// What each lap was: an out-lap, a push lap, a slow lap between attempts, and so on.
 // A run starts at a pit exit and ends with the lap into the pits. The feed's pit-entry flag can be a lap or two off, so runs are
 // built from pit exits; between them a qualifying lap is judged against the driver's own best in that part.
 import {rules} from './sessions.js';

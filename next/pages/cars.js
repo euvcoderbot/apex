@@ -1,4 +1,4 @@
-// Cars: how the cars compare, measure by measure. Every number comes from the same calculations as the classic site.
+// Cars: how the cars compare, measure by measure.
 import {$, card, segmented, picker, table, cell, heatColumn, heatStep, teamCell, driverCell, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, teamTag, nothing} from '../core.js';
 import {plot, scatter, lines, text, rect, tipTable} from '../charts.js';
 import {loadSeason} from '../season-model.js';
@@ -36,7 +36,7 @@ async function load(ctx, rounds, {speed = null, pits = false, sprint = false, la
   for (const e of items) if (e.S?.drivers && !e.R?.teams) for (const d of e.S.drivers) d.team = team.get(d.code) || d.team;
   return items.filter(e => e.Q || e.R || e.pits || e.pace);
 }
-/** The same choice of laps as the classic site: two laps per entrant where published, otherwise each entrant's fastest. */
+/** Two laps per entrant where published, otherwise each entrant's fastest. */
 async function loadSpeed({data, year}, e, subject) {
   const picked = driverPhaseSelections(e.Q.teams), repeat = repeatQualifyingTelemetrySelections(e.Q.teams, subject);
   if (subject === 'driver') e.qualifyingDrivers ||= (picked || []).map(p => ({team: p.driver, color: p.color, teamName: p.teamName, number: p.number}));
@@ -81,7 +81,7 @@ function measure(events, year, stat = 'median', track = 'all') {
   for (const row of rows.values()) { const t = row.team, sprint = E.sprintPointsForTeam(events, t.team); row.racePoints = t.pointsKnown ? t.points : null; row.sprintPoints = sprint.known ? sprint.points : null; row.points = t.pointsKnown && sprint.known ? t.points + sprint.points : null; row.perStart = t.starts && t.pointsKnown ? t.points / t.starts : null; row.finishes = t.finishes; row.starts = t.starts; }
   return {rows: [...rows.values()].sort((a, b) => (a.qualifying ?? 99) - (b.qualifying ?? 99)), pit, teams};
 }
-/** One telemetry measure as [entrant, deficit to the best]. Several GPs use the share of the lap, as the classic site does. */
+/** One telemetry measure as [entrant, deficit to the best]. Several GPs use the share of the lap. */
 function telemetry(events, subject, metric, several) {
   const key = several && /^(corner_|track_)/.test(metric) ? metric + '_lap' : metric, list = speedDomainSeason(events, subject, key).rows.filter(r => finite(r.value)), low = Math.min(...list.map(r => r.value));
   return list.map(r => [r.name, r.value - low]);

@@ -233,19 +233,6 @@ test('Sepang race snapshots compute once from validated source laps and persist 
   assert.equal(again.cache,'HIT');assert.equal(requests,count);assert.deepEqual(again.data.observations,first.data.observations);
 });
 
-test('race selection starts its loader and pace does not eagerly fetch qualifying telemetry',()=>{
-  const source=readFileSync('car-performance.js','utf8'),calls=[];
-  const box={running:false,context:{},activeMetric:'corners',cornerSession:'race',telemetrySubject:'team',
-    loadRaceCorners:()=>calls.push('race'),loadQualifyingMetrics:()=>calls.push('qualy'),
-    speedDomainActive:()=>false,loadSpeedDomainBoth:()=>calls.push('speed')};
-  vm.createContext(box);vm.runInContext(source.slice(source.indexOf('function loadActiveTelemetry()'),source.indexOf('async function loadPitData(')),box);
-  box.loadActiveTelemetry();assert.deepEqual(calls,['race']);
-  box.activeMetric='pace';box.loadActiveTelemetry();assert.equal(calls.length,1);
-  box.speedDomainActive=()=>true;box.activeMetric='straight';box.loadActiveTelemetry();assert.deepEqual(calls,['race','speed'],'speed-domain view loads its own trace batch');
-  assert.match(source,/cornerSession=cornerSessionButton.dataset.cornerSession;render\(\);loadActiveTelemetry\(\)/);
-  const loader=source.slice(source.indexOf('async function loadRaceCorners('),source.indexOf('function renderRaceCorners()'));
-  assert.doesNotMatch(loader,/fresh:'true'/);assert.match(loader,/snapshot \$\{index\+1\}/);
-});
 
 test('a displaced selected archive is recovered without relative timing boundaries and its corrected snapshot persists',async()=>{
   const fixture=JSON.parse(gunzipSync(readFileSync(new URL('./race-cornering-bahrain-2026-live.json.gz',import.meta.url))));

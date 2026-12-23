@@ -46,16 +46,6 @@ test('the published site may hold a lease while it uses this PC; other sites may
     assert.equal((await fetch(origin+'/api/local-tab')).status,405);
   }finally{await new Promise(r=>local.server.close(r));}
 });
-test('status messages have horizontal text clearance and the PC is only contacted once the person chooses it',async()=>{
-  const css=await readFile('ui-controls.css','utf8'),page=await readFile('index.html','utf8'),client=await readFile('local-compute.js','utf8');
-  assert.match(css,/performance-quality-status[^}]*padding: 8px 12px/);assert.match(css,/performance-quality-status[^}]*overflow-wrap: anywhere/);
-  assert.match(page,/id="computeSettings" popover/);assert.match(page,/data-compute-start href="apex-local:\/\/start"/);
-  // A lease stream keeps the service awake while the page is open; the launcher only starts through the browser's own prompt.
-  assert.match(client,/new EventSource/);assert.match(client,/\/api\/local-tab-stream/);
-  assert.doesNotMatch(client,/location\.(?:assign|href).*apex-local|iframe|window\.open/);
-  // Nothing on the PC is contacted unless the person chose it.
-  assert.match(client,/choice\(\) === 'local' \? connect\(\{quiet: true\}\) : Promise\.resolve\(false\)/);assert.match(await readFile('scripts/sync-static.mjs','utf8'),/"local-compute\.js"/);
-});
 test('a tab transport disconnect releases its lease even without unload or a beacon',async()=>{
   const local=createLocalDashboard({root:'.',cacheRoot:'.',onIdle:()=>{},tabOptions:{pollMs:0}});
   local.server.listen(0,'127.0.0.1');await once(local.server,'listening');const origin='http://127.0.0.1:'+local.server.address().port;

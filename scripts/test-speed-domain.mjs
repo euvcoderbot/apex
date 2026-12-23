@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {speedDomainValue,speedDomainEventValues,speedDomainSeason,speedDomainTradeOff,speedDomainPhases} from '../speed-domain.js';
-import {legacySource} from './legacy-css.mjs';
 
 const car=(grip,straight,braking)=>({cornering:{low:{index:1,time_vs_median_s:grip}},straight:{index:1,gap_to_median_s:straight},braking:{index:1,gap_pct:braking}});
 
@@ -71,60 +70,6 @@ test('sparse speed packets propagate provisional status to the chart, not other 
   assert.equal(speedDomainSeason(events,'driver','straight').rows.find(r=>r.name==='B').provisional,false);
 });
 
-test('the page defaults to speed-domain and keeps every trace-batch speed-domain block',async()=>{
-  const source=readFileSync('car-performance.js','utf8');
-  assert.match(source,/let speedDomainMethod='speed'/);
-  // One method on the page; straight line is three pills, one chart at a time.
-  assert.doesNotMatch(source,/data-speed-method/);
-  // The pills are drawn by src/views/SpeedView.tsx from STRAIGHT_PILLS.
-  assert.match(readFileSync('src/views/SpeedView.tsx','utf8'),/data-straight-pill=\{x\.key\}/);
-  assert.match(source,/pills:STRAIGHT_PILLS\.map/);
-  for(const key of ['track_straights','straight_top','energy'])assert.match(source,new RegExp(`key:'${key}'`));
-  // Straight line is measured on each track's own straights, not a simulated one.
-  assert.match(source,/let straightPill='track_straights'/);
-  assert.doesNotMatch(source,/key:'straight',label/);
-});
-
-function loader(result) {
-  const source=readFileSync('car-performance.js','utf8'),event={name:'Test GP',Q:{teams:[]}};
-  const box={context:{year:2026},events:[event],telemetrySubject:'team',generation:1,
-    speedDomainRunning:{team:false},speedDomainController:{},AbortController,URLSearchParams,
-    firstTelemetryAttempt:()=>true,fastestTeamTelemetrySelections:()=>[1,2,3],
-    speedDomainActive:()=>true,activeMetric:'straight',render(){},scheduleRender(){},updateStatus(){},loadActiveTelemetry(){},get:async()=>result};
-  vm.createContext(box);
-  vm.runInContext(source.slice(source.indexOf('async function loadSpeedDomain('),source.indexOf('function loadActiveTelemetry()')),box);
-  return {box,event};
-}
-
-for(const result of [{},{speed_domain:{cars:{}}},{error:'Upstream unavailable',speed_domain:{cars:{}}}]) {
-  test(`empty qualifying telemetry is retryable, not a completed blank (${JSON.stringify(result)})`,async()=>{
-    const {box,event}=loader(result);
-    await box.loadSpeedDomain();
-    assert.equal(box.speedDomainRunning.team,false);
-    assert.equal(event.speedDomain?.team,undefined);
-    assert.match(event.speedDomainError,/no measured entrants|Upstream unavailable/);
-  });
-}
-
-test('loading remains pending until telemetry arrives, then retains supported entrants',async()=>{
-  const result={speed_domain:{cars:{A:car(0,0,0),B:car(1,0,0),C:car(2,0,0)}}};
-  const {box,event}=loader(result);let finish;
-  box.get=()=>new Promise(resolve=>{finish=resolve;});
-  const pending=box.loadSpeedDomain();
-  assert.equal(box.speedDomainRunning.team,true);
-  finish(result);await pending;
-  assert.equal(box.speedDomainRunning.team,false);
-  assert.equal(event.speedDomain.team,result.speed_domain);
-  assert.equal(event.speedDomainError,undefined);
-});
-
-test('telemetry loading status remains visible with explanations disabled',()=>{
-  const css=legacySource('macos-window.css'),view=readFileSync('src/views/SpeedView.tsx','utf8');
-  assert.match(css,/p\.performance-quality-status:not\(\.is-loading\):not\(:has\(button\)\)/);
-  assert.match(view,/p\.status\.running \? ' is-loading'/);
-  assert.match(view,/Loading qualifying telemetry… <span className="explanation-only">/);
-});
-
 test('real straights and lap shares put corners and straights on the qualifying-gap scale',()=>{
   const c={field_lap_time_s:90,
     cornering:{low:{index:1,time_vs_median_s:.9,pct_vs_median:5,provisional:false}},
@@ -167,7 +112,6 @@ test('season comparisons use common GPs and decline a disconnected field',()=>{
   const disjoint=speedDomainSeason([event('one',{A:0,B:1,C:2}),event('two',{D:0,E:1,F:2})],'team','corner_low');
   assert.ok(disjoint.rows.every(r=>r.value===null && /overlap/.test(r.missingReason)));
 });
-
 
 test('the trade-off plot shares the measurement set across both axes',()=>{
   const complete=(straight,corner)=>({

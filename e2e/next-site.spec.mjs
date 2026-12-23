@@ -39,13 +39,12 @@ test('every car has a visible dot, and no name covers one', async ({page}) => {
     expect(hit).toEqual({dots: 11, tags: 11, covered: 0});
   }
 });
-test('the trace reads from the keyboard, and links go both ways to the classic site', async ({page}) => {
+test('the trace reads from the keyboard, and there is no way to the old site', async ({page}) => {
   await open(page, 'telemetry?round=18&laps=ANT,LEC');
   await page.locator('.trace-plot').focus(); await page.keyboard.press('End'); await expect(page.locator('#traces .tip')).toBeVisible();
   await page.keyboard.press('+'); await expect(page.locator('.trace-view')).toBeEnabled(); await page.keyboard.press('0'); await expect(page.locator('.trace-view')).toBeDisabled(); await page.keyboard.press('Home');
   await page.keyboard.press('Escape'); await expect(page.locator('#traces .tip')).toBeHidden();
-  await page.getByRole('link', {name: 'Classic site'}).click(); await expect(page).toHaveURL(/\/apex\/classic\/session/);
-  await page.getByRole('link', {name: 'New site'}).click(); await expect(page).toHaveURL(/\/apex\/$/);
+  await expect(page.locator('a[href*=classic]')).toHaveCount(0); await open(page, 'session?round=18&session=Qualifying'); await expect(page).toHaveURL(/\/apex\/telemetry/);
 });
 test('a lapped finisher reads as laps down, and standings can be read after an earlier round', async ({page}) => {
   await open(page, 'season/results?round=9');

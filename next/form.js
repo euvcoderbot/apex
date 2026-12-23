@@ -1,4 +1,4 @@
-// Driver pace through a season: the same method as the classic site's Form and Head-to-head pages.
+// Driver pace through a season: a rolling view of race and qualifying pace.
 import '../lap-rules.js';
 import {finite, sum} from './core.js';
 import {raceRound, pool} from './race-laps.js';

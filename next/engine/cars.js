@@ -1,5 +1,4 @@
-// Car performance calculations, extracted unchanged from car-performance.js (the classic site's file) so both sites give the
-// same numbers. The page state they read from globals (the loaded GPs and the selection) is set with useEvents().
+// Car performance calculations, taken over unchanged from the site before this one. The page state they read from globals (the loaded GPs and the selection) is set with useEvents().
 import {finite, avg, median, percentile, medianInterval, parseUtc, sharedPace} from '../../performance-format.js';
 import {verifiedDryGrade} from '../../performance-identity.js';
 

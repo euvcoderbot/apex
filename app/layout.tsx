@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "euV2 data — F1 Telemetry Analytics",
+  title: "Apex Data",
   description: "Compare Formula 1 lap telemetry, timing deltas, driver inputs and corner performance.",
   icons: {
-    icon: "/apex/assets/euv2-mark.png",
-    shortcut: "/apex/assets/euv2-mark.png",
-    apple: "/apex/assets/euv2-mark.png",
+    icon: "/apex/assets/f1apex-icon-64.png",
+    shortcut: "/apex/assets/f1apex-icon-64.png",
+    apple: "/apex/assets/f1apex-icon-64.png",
   },
 };
 

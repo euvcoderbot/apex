@@ -25,14 +25,3 @@ test('a phase lap without timing boundaries falls back to the session rule; sess
     phase:'Q2',compound:'MEDIUM',team:'AAA',team_name:'AAA',driver_number:'1',qualifying_best_time:90,qualifying_best_driver:'AAA',qualifying_best_lap:10}));
 });
 
-test('the page and the precompute script build driver windows from the one shared rule',()=>{
-  for(const file of ['car-performance.js','scripts/precompute-local.mjs']){
-    const source=readFileSync(file,'utf8');
-    assert.match(source,/driverPhaseSelections/);assert.match(source,/representativeWindows/);
-    assert.doesNotMatch(source,/qualifying_best_time:p\.time/,`${file} must not hand-build driver windows`);
-  }
-  // Straight line and Braking are measured once per GP and subject (loadSpeedDomain), never also by loadQualifyingMetrics.
-  const page=readFileSync('car-performance.js','utf8');
-  const qualifying=page.slice(page.indexOf('async function loadQualifyingMetrics('),page.indexOf('let raceCornerRunning='));
-  assert.doesNotMatch(qualifying,/trace-batch/);
-});

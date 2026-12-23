@@ -19,7 +19,7 @@ createServer((request, response) => {
   catch(error){response.writeHead(error.status||400).end('Invalid asset path');return;}
   if(!['GET','HEAD'].includes(request.method)){response.writeHead(405).end();return;}
   if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
-  if (!existsSync(file) && url.pathname.startsWith('/apex/') && !path.extname(url.pathname)) file = path.join(root, 'apex', ...(/^\/apex\/classic(\/|$)/.test(url.pathname) ? ['classic'] : []), 'index.html');
+  if (!existsSync(file) && url.pathname.startsWith('/apex/') && !path.extname(url.pathname)) file = path.join(root, 'apex', 'index.html');
   if (!existsSync(file) || !statSync(file).isFile()) { response.writeHead(404, {'Content-Type': 'text/plain'}).end('Not found'); return; }
   const ext = path.extname(file), headers = {'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache'};
   if(request.method==='HEAD'){response.writeHead(200,headers).end();return;}

@@ -25,8 +25,8 @@ test('Haas uses formula1.com\'s accessible colour on light backgrounds', () => {
 });
 
 test('the helper loads before the views that draw with it', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.indexOf('team-colours.js') > 0 && html.indexOf('team-colours.js') < html.indexOf('session-state.js'));
+  const html = readFileSync(new URL('../next/index.html', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('team-colours.js') > 0 && html.indexOf('team-colours.js') < html.indexOf('"next.js"'));
   assert.match(readFileSync(new URL('../scripts/sync-static.mjs', import.meta.url), 'utf8'), /"team-colours\.js"/);
   assert.match(readFileSync(new URL('../performance-format.js', import.meta.url), 'utf8'), /globalThis\.apexTeamColour\?\.\(value\)/);
 });

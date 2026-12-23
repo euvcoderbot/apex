@@ -1,4 +1,3 @@
-import {appSource} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -43,17 +42,6 @@ test('session alignment uses the same geometry in the registered spatial frame',
   const original=refineCornerPositions(samples,markers,total)[0];
   const shift=.01,result=refineCornerPositions(samples,[{...markers[0],fraction:markers[0].fraction+shift}],total,p=>p.Distance/total+shift)[0];
   assert.ok(Math.abs(result.apexFraction-original.apexFraction-shift)<1e-9);
-});
-test('session, race and qualifying share the geometry module and disclose fallbacks',()=>{
-  const html=readFileSync('index.html','utf8'),app=appSource(),race=readFileSync('race-cornering.js','utf8');
-  assert.ok(html.indexOf('src="corner-position.js')<html.indexOf('src="session-state.js'));
-  assert.match(readFileSync('corner-geometry.js','utf8'),/import '\.\/corner-position\.js'/);
-  assert.match(readFileSync('alignment.js','utf8'),/APEXCornerPosition\?\.refineCornerPositions/);
-  assert.match(race,/refineCornerPositions\(ref\.payload\.samples/);
-  assert.match(race,/refineCornerPositions\(geometryRef\.payload\.samples/);
-  // Speed labels use each lap's own measured extremes, matched across laps by GPS.
-  assert.match(app,/matched to the other laps by GPS position/);
-  assert.match(readFileSync('scripts/sync-static.mjs','utf8'),/corner-position\.js/);
 });
 test('race bend speeds use the registered named-corner frame, not raw GPS fractions',()=>{
   const corners=[.25,.5,.75].map((fraction,i)=>({number:String(i+1),fraction}));

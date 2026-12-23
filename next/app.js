@@ -22,7 +22,7 @@ const NOW = new Date().getFullYear(), FIRST = 2018;
 const YEARS = Array.from({length: NOW - FIRST + 1}, (_, i) => NOW - i);
 
 // ---------- address
-/** Classic links keep working: each goes to the page that shows the same thing now. */
+/** Addresses of the site before this one keep working: each goes to the page that shows the same thing now. */
 function fromClassic(segments, q) {
   const tab = segments[1] || '', p = Object.fromEntries(q);
   if (segments[0] === 'session' || (!segments.length && q.has('round'))) return ['telemetry', '', p];
@@ -66,7 +66,7 @@ async function frame(at) {
   const old = $('.rounds')?.scrollTop || 0;
   $('#side').innerHTML = `<div class="brand">Apex Data<button class="round-btn" data-do="search" aria-label="Search">${icon('find', 14)}</button></div><nav aria-label="Main">${NAV.map(link).join('')}</nav>
     <div class="year">${picker('year', YEARS.map(y => [y, y]), at.year, 'Season')}</div><div class="rounds" id="rounds"></div>
-    <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button><a href="${classicHref(at)}" data-native aria-label="Classic site" title="Classic site">${icon('back', 15)}</a></div>`;
+    <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button></div>`;
   $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${href(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
   const season = await data.season(at.year).catch(() => null); if (!season || !$('#rounds')) return;
   const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
@@ -77,14 +77,6 @@ async function frame(at) {
   $('#rounds').scrollTop = old;
   const on = $('#rounds .on'); if (on && (on.offsetTop < old || on.offsetTop > old + $('#rounds').clientHeight - 26)) $('#rounds').scrollTop = Math.round((on.offsetTop - 130) / 26) * 26;
 }
-/** The classic site, on the page nearest to this one. */
-function classicHref({page, view, params, year}) {
-  const q = keys => { const s = new URLSearchParams(Object.entries({year, ...Object.fromEntries(keys.filter(k => params[k]).map(k => [k, params[k]]))})); return '?' + s.toString().replace(/%2C/gi, ','); };
-  const to = {telemetry: 'session' + q(['round', 'session', 'laps']), laps: 'session' + q(['round', 'session', 'laps']), cars: 'cars' + ({corners: '/corners', tyres: '/tyres', starts: '/starts', reliability: '/results'}[view] || '') + q([]),
-    season: 'season/' + (view === 'results' ? 'results' : 'standings') + q([]), drivers: 'season/' + ({'head-to-head': 'h2h', teammates: 'h2h'}[view] || 'drivers') + q([]), tracks: 'season/tracks' + q([])}[page] || '';
-  return BASE + 'classic/' + to;
-}
-
 // ---------- pages
 export async function show({quiet = false, history: travelled = false} = {}) {
   const mine = ++visit, at = read(); remembered = at.year;
@@ -195,7 +187,7 @@ const ACTIONS = {
   },
   more: () => {
     const at = read();
-    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button><a href="${classicHref(at)}" data-native>${icon('back')}Classic site</a></nav>`);
+    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, yearParam(at.year))}">${icon(page)}${name}</a>`) : [`<a href="${href(page)}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button></nav>`);
   },
 };
 /** A table a little wider than its card is drawn smaller, so its last columns are not cut off; past that it scrolls. */
@@ -223,7 +215,7 @@ document.addEventListener('click', event => {
   if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || link.target || 'native' in link.dataset) return;
   const to = link.getAttribute('href');
   if (to === '#main') { event.preventDefault(); $('#main').focus(); return; }
-  if (!to.startsWith(BASE) || to.startsWith(BASE + 'classic')) return;
+  if (!to.startsWith(BASE)) return;
   event.preventDefault(); closeDialog();
   if (to !== location.pathname + location.search) history.pushState({}, '', to);
   void show();

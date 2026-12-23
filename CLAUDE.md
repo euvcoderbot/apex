@@ -1,16 +1,16 @@
 # Apex (Apex Data)
 
-The site is `next/`, served at `/apex/`. The previous site (every other page script and stylesheet at the root, and `src/`) is
-frozen: it stays available at `/apex/classic/` and gets no new features or restyling. Calculations it shares with the new site
-(`next/engine/`, `speed-domain.js`, `performance-format.js`, `lap-rules.js`) must keep giving both the same numbers.
-Race pace and tyre wear are the exception: `next/race-pace.js` replaced the old method on the new site only (`scripts/test-race-pace.mjs`).
+The site is `next/`, served at `/apex/`. The site before it was removed on 23 December 2026; its last version is commit `8c680ff`, and its
+addresses (`/apex/classic/…`) lead to the new pages. `next/engine/` holds the calculations taken over from it. At the root, `race-cornering.js`,
+`corner-geometry.js`, `corner-position.js` and `lap-rules.js` prepare the published data: editing one changes the data's version, and what is
+already published stops being used until it is made again.
 
 How the site, Live and deploying work, and where things are: `AGENTS.md`.
 
 ## UI work: the Apex design system
 
 Read `docs/apex-design/` before changing anything visible: `README.md` (rules), `01-layout.md` (where things go),
-`02-motion.md` (every animation), `tokens.json` (values). It replaces the Linear documents, which describe the classic site only.
+`02-motion.md` (every animation), `tokens.json` (values).
 
 - `next/app.css` has one token block per theme. Use its names; never type a colour, a radius or a duration by hand.
 - Corners: only `--r-pill`, `--r-cell`, `--r-control`, `--r-card`, `--r-panel` and `--r-full`. Never rounder than the scale.

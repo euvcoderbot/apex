@@ -140,9 +140,9 @@ for(const subject of ['team','driver']){
     console.log(JSON.stringify({subject,raceGroups:plan.groups?.length||0,completed,cacheHits:hits}));
   }
 }
-// The page's own parameters (car-performance.js loadPitData), so the exported file is the one it asks for.
+// The page's own parameters (next/data.js pits), so the exported file is the one it asks for.
 if(!args.includes('--qualifying-only'))try{const pits=await get('/api/performance/pits?'+new URLSearchParams({year,gp,source:year>=2027?'openf1':'dhl-fallback-v2',schema:3}));if(pits.stationary_status!=='complete')reportIncomplete('Pit stationary timing remains partial.');}catch(e){reportIncomplete('Pit data: '+e.message);}
-// Session analysis summaries, with the page's own session names (session-state.js
+// Session analysis summaries, with the page's own session names (next/data.js
 // currentQuery; the cache key ignores its data_schema field).
 // --practice adds the practice sessions (Head-to-head's practice pace reads them).
 if(!args.includes('--backend-only')) for(const name of [...(args.includes('--practice')?['Practice 1','Practice 2','Practice 3']:[]),'Qualifying','Sprint Qualifying','Sprint','Race']){
@@ -155,7 +155,7 @@ if(!args.includes('--backend-only')) for(const name of [...(args.includes('--pra
   if(!date||Date.parse(date)>Date.now())continue;
   try{await get('/api/session?'+new URLSearchParams({year,gp,round,session:name}));}catch(e){reportIncomplete(`Session ${name}: `+e.message);}
 }
-// The page's own parameters (car-performance.js), so the exported file is the one it asks for.
+// The page's own parameters (next/data.js), so the exported file is the one it asks for.
 if(event.session_dates?.Sprint)try{await get('/api/performance/sprint?'+new URLSearchParams({year,gp,session:'S',round}));}catch(e){reportIncomplete('Sprint classification: '+e.message);}
 }catch(error){console.warn(JSON.stringify({gp,skipped:error.message}));if(targets.length===1)throw error;}
 }

@@ -1,4 +1,3 @@
-import {appSource} from './app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm,readFile} from 'node:fs/promises';
@@ -45,35 +44,7 @@ test('local processing uses only loopback Python and disk hits survive a new ser
     response=await fetch(origin+query);assert.equal(response.status,200);assert.equal(response.headers.get('x-data-cache'),'HIT');await response.json();assert.equal(calls,1);
   }finally{await new Promise(resolve=>local.server.close(resolve));await rm(directory,{recursive:true,force:true});}
 });
-test('local compute refuses a public backend and the published page offers compute on this PC',async()=>{
-  assert.throws(()=>createLocalDashboard({cacheRoot:'.',sourceOrigin:'https://example.com'}),/loopback/);
-  const page=await readFile('index.html','utf8'),runner=await readFile('scripts/serve-local.mjs','utf8'),precompute=await readFile('scripts/precompute-local.mjs','utf8');
-  assert.match(page,/data-compute-use>Use this PC</);assert.match(page,/data-compute-start href="apex-local:\/\/start"/);assert.doesNotMatch(page,/127\.0\.0\.1:54123\/apex/);assert.match(runner,/'--host','127.0.0.1'/);assert.match(runner,/sourceOrigin/);assert.match(runner,/windowsHide:true/);
-  assert.doesNotMatch(precompute,/https:\/\/apex-telemetry/);assert.match(precompute,/fastestTeamTelemetrySelections\(q.teams\)/);
-});
-test('compact layout has normal-flow sidebars, no selected blue blocks and vector-only sorting',async()=>{
-  const css=await readFile('macos-ui.css','utf8'),app=await readFile('car-performance.js','utf8');
-  assert.match(css,/main #driverSidebar > \.dashboard-card \{[^}]*position: static/);
-  assert.match(css,/#performanceResults > \.performance-toolbar \{ position: static/);
-  assert.match(css,/\.sector-cards \.lap-summary-card \{ display: grid/);
-  const sort=app.slice(app.indexOf('function sortHeader('),app.indexOf('function sorted('));
-  assert.doesNotMatch(sort,/[⇅▲▼]/);assert.match(sort,/<svg class="sort-icon"/);assert.match(app,/aria-sort="ascending"/);
-  const controls=postcss.parse(await readFile('car-performance.css','utf8'));
-  controls.walkRules(rule=>{if(rule.selector==='.performance-controls')rule.walkDecls('grid-template-columns',decl=>assert.ok(!decl.important,'Responsive grid must not be locked by a legacy !important'));});
-});
 
-test('context actions belong to their headings and selectable laps expose their state',async()=>{
-  const page=await readFile('index.html','utf8'),app=appSource(),presentation=await readFile('dashboard-ui.js','utf8'),css=await readFile('macos-ui.css','utf8');
-  assert.match(page, /class="site-header window-toolbar">[\s\S]*?class="workspace-tools"[\s\S]*?<\/header>/);
-  assert.doesNotMatch(page, /id="sidebarToggle"|Hide drivers/);
-  // Display tools stay in the window toolbar for both views instead of moving between page intros.
-  assert.doesNotMatch(presentation,/append\(workspaceTools\)/);assert.match(presentation,/setWindowTitle\(button\.dataset\.analysisView\)/);
-  assert.match(page, /id="lapWorkspaceActions"/);
-  assert.match(app,/replaceUI\(actions, toolbar\)/);assert.doesNotMatch(app,/toolbar \+ cards/);
-  assert.match(page, /<h2 id="cornerAnalysisTitle"><button[^>]+aria-expanded="true"[^>]*><i[^>]*><\/i><span>Corner performance/);
-  assert.doesNotMatch(app,/collapsed \? 'Expand' : 'Collapse'/);
-  assert.match(app,/class="\$\{classes\}" aria-pressed="\$\{isLoaded\}"/);
-});
 
 test('startup pruning removes only unreadable revisions and long-expired entries',async()=>{
   const {diskStore,pruneDiskStore}=await import('../lib/local-server.mjs');

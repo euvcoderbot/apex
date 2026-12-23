@@ -3,23 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {ageAdjustedRaceCornerScores,raceCornerGroups} from '../race-cornering.js';
-const source=fs.readFileSync('car-performance.js','utf8');
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length,median=a=>{a=[...a].sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2;};
-function context(){const box={finite:Number.isFinite,avg,median};vm.createContext(box);vm.runInContext(source.slice(source.indexOf('function eventAdjustedScores('),source.indexOf('const STRAIGHT_PILLS=')),box);return box;}
-test('mean and median solve the exact long-chain comparison, not a stopped iteration',()=>{
-  const box=context(),reports=Array.from({length:20},(_,j)=>({event:{name:'GP'+j},summary:{rows:new Map(Array.from({length:3},(_,k)=>{const i=j+k;return ['D'+i,{team:'D'+i,value:j*.1+i*.01}];}))}}));
-  for(const mode of ['mean','median']){const result=box.eventAdjustedScores(reports,r=>r.value,mode,'inferred');
-    for(const [d,v]of result)assert.ok(Math.abs(v-Number(d.slice(1))*.01)<1e-8);
-    assert.equal(result.diagnostics.converged,true);assert.ok(result.diagnostics.leaveGPOut.D21.fits>=3);
-  }
-});
-test('estimated median resists skew while a disconnected component never shares a zero',()=>{
-  const box=context(),rows=[1,1,1,1,20].map((value,i)=>({event:{name:'GP'+i},summary:{rows:new Map([['A',{team:'A',v:0}],['B',{team:'B',v:value}],['C',{team:'C',v:value+1}]])}}));
-  const mean=box.eventAdjustedScores(rows,r=>r.v,'mean','inferred'),robust=box.eventAdjustedScores(rows,r=>r.v,'median','inferred');
-  assert.ok(mean.get('B')>4);assert.ok(Math.abs(robust.get('B')-1)<.01);
-  rows.push({event:{name:'disconnected'},summary:{rows:new Map(['XYZ'].flatMap(x=>[...x].map((t,i)=>[t,{team:t,v:i}])) )}});
-  const result=box.eventAdjustedScores(rows,r=>r.v,'mean','inferred');assert.equal(result.has('X'),false);assert.equal(result.diagnostics.components.length,2);
-});
 test('raw DRS codes preserve documented on/off/unknown semantics',()=>{
   const box={};vm.createContext(box);vm.runInContext(fs.readFileSync('analysis-core.js','utf8'),box);
   for(const code of [0,1,8])assert.equal(box.ApexAnalysis.observedDRS(code),0);

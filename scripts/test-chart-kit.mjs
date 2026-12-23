@@ -46,19 +46,6 @@ test('one tab stop per plot; arrows, Home and End move it', () => {
   assert.equal(K.stepMarks(key('Enter'), marks, marks[0]), false);
 });
 
-test('views use the kit instead of their own copies', () => {
-  const copies = [
-    [/m \* 60\)\.toFixed\(3\)\.padStart\(6, '0'\)|\(t % 60\)\.toFixed\(3\)/, 'lap-time formatter'],
-    [/SOFT: '#ff493e'|soft: '#ff493e'|soft:\['S','#ff493e'\]/, 'tyre colours'],
-    [/\[1, 2, 2\.5, 5, 10\]\.find/, 'tick steps'],
-  ];
-  for (const file of ['season.js', 'session-state.js', 'session-overview.js', 'live.js', 'car-performance.js', 'dashboard-ui.js'])
-    for (const [pattern, what] of copies) assert.doesNotMatch(readFileSync(file, 'utf8'), pattern, `${file} keeps its own ${what}`);
-  const page = readFileSync('index.html', 'utf8');
-  assert.ok(page.indexOf('chart-kit.js') < page.indexOf('dashboard-ui.js'));
-  // The session lap chart has one tab stop per plot, like every other chart (CLAUDE.md).
-  assert.match(readFileSync('session-overview.js', 'utf8'), /kit\.rovingTabStop\(points/);
-});
 
 test('timestamps without an offset are UTC, wherever the visitor is; offsets of either sign are kept', () => {
   assert.equal(K.parseUtc('2025-03-16 04:00:00'), Date.UTC(2025, 2, 16, 4));
@@ -68,15 +55,3 @@ test('timestamps without an offset are UTC, wherever the visitor is; offsets of 
   assert.ok(Number.isNaN(K.parseUtc('')) && Number.isNaN(K.parseUtc(null)));
 });
 
-test('one signed-number format and one HTML escape for every view', () => {
-  assert.equal(K.signed(-0.1234, 3, ' s'), '−0.123 s');
-  assert.equal(K.signed(0.1234, 3, '%'), '+0.123%');
-  assert.equal(K.signed(0.0004, 3), '0.000', 'rounds to zero: no sign either way');
-  assert.equal(K.signed(-0.0004, 3), '0.000');
-  assert.equal(K.signed(NaN), '—');
-  assert.equal(K.escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
-  for (const file of ['season.js', 'dashboard-ui.js', 'performance-format.js', 'session-state.js', 'session-overview.js'])
-    assert.doesNotMatch(readFileSync(file, 'utf8'), /replace\(\/\[&<>"'\]\/g/, `${file} has its own HTML escape`);
-  // The session overview never falls back to unescaped text.
-  assert.doesNotMatch(readFileSync('session-overview.js', 'utf8'), /String\(value \?\? ''\)\)/);
-});
