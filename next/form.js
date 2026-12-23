@@ -2,6 +2,7 @@
 import '../lap-rules.js';
 import {finite, sum} from './core.js';
 import {raceRound, pool} from './race-laps.js';
+import {qualifyingPace} from './estimates.js';
 
 export const median = v => { const k = v.filter(finite).sort((a, b) => a - b); return k.length ? (k[(k.length - 1) >> 1] + k[k.length >> 1]) / 2 : null; };
 const poleSeconds = r => { const v = (r.qualifying || []).flatMap(q => [q.q1, q.q2, q.q3]).filter(finite); return v.length ? Math.min(...v) : 90; };
@@ -17,16 +18,13 @@ export function rolling(points, weights, decay = .7) {
   points.forEach(([round, v], i) => { const w = (weights?.[round] ?? 1) * decay ** (points.length - 1 - i); top += w * v; under += w; });
   return under ? top / under : null;
 }
-/** Each driver's lap in the last part of qualifying they ran, as % off the quickest in that part; over 107% left out. */
+/** Each driver's qualifying pace by round, % off the fastest, the track's improvement taken out; over 107% left out. */
 export function qualifyingGaps(done) {
-  const out = {}, parts = ['q3', 'q2', 'q1'];
-  for (const r of done) {
-    const fastest = Object.fromEntries(parts.map(k => [k, Math.min(...(r.qualifying || []).map(q => q[k]).filter(finite))])), own = {};
-    for (const q of r.qualifying || []) { const k = parts.find(p => finite(q[p])), ratio = k && q[k] / fastest[k]; if (ratio && ratio <= 1.07) own[q.driver] = (ratio - 1) * 100; }
-    if (Object.keys(own).length) out[r.round] = own;
-  }
+  const out = {}; for (const r of done) { const own = qualifyingPace((r.qualifying || []).flatMap(q => ['q1', 'q2', 'q3'].filter(k => finite(q[k])).map(k => ({driver: q.driver, part: k, time: q[k]})))); if (own.size) out[r.round] = Object.fromEntries(own); }
   return out;
 }
+/** Two drivers in one qualifying: how much slower the second was, %, over every part both ran. Null when they shared none. */
+export const sharedGap = (x, y) => { const v = x && y ? ['q1', 'q2', 'q3'].filter(k => finite(x[k]) && finite(y[k])).map(k => (y[k] / x[k] - 1) * 100) : []; return v.length ? sum(v) / v.length : null; };
 const eventsOf = async (data, year) => new Map((await data.events(year).catch(() => [])).map(e => [e.round, e]));
 /** Race pace, % off the quickest, by round and driver id, from the race's own laps; a race whose laps are not published uses the season file. */
 export async function racePace(data, s) {

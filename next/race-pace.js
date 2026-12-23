@@ -47,7 +47,7 @@ function solve(A, b) {
   return {x: run(b), run};
 }
 
-/** Fits one race. Returns {drivers: {code: {team, pace, margin, laps, clear}}, stints: [{team, driver, compound, slope, weight, laps}], lapTime} or null. */
+/** Fits one race. Returns {drivers: {code: {team, pace, margin, laps, clear}}, lapTime} or null. */
 export function fitRace(rows, {minimum = MIN_LAPS} = {}) {
   const count = new Map(); for (const r of rows) count.set(r.driver, (count.get(r.driver) || 0) + 1);
   rows = rows.filter(r => count.get(r.driver) >= minimum);
@@ -74,13 +74,39 @@ export function fitRace(rows, {minimum = MIN_LAPS} = {}) {
   const lead = names.reduce((m, _, i) => (x[i] < x[m] ? i : m), 0), drivers = {};
   // Neighbouring laps still move together, which makes the error 1.5 times that of independent laps (measured on 2024 to 2026).
   names.forEach((code, i) => { const v = new Float64Array(P); v[i] += 1; if (i !== lead) v[lead] -= 1; const inv = run(v), own = rows.filter(r => r.driver === code); drivers[code] = {team: own[0].team, pace: (Math.exp((x[i] - x[lead]) / 100) - 1) * 100, margin: i === lead ? 0 : Math.sqrt(Math.max(0, inv[i] - inv[lead])) * scale * 1.5, laps: own.length, clear: own.filter(r => r.gap === null || r.gap >= CLEAR).length}; });
-  const runs = new Map(); rows.forEach((r, i) => { const k = r.driver + ':' + r.stint; if (!runs.has(k)) runs.set(k, []); runs.get(k).push([r, residual[i] + x[Q + own.get(r.driver + ':' + r.compound)] * (r.age - age0) / 10, w[i]]); });
-  const stints = [];
-  for (const list of runs.values()) {
-    if (list.length < 6) continue; const W = list.reduce((s, q) => s + q[2], 0), ma = list.reduce((s, q) => s + q[2] * q[0].age, 0) / W, mr = list.reduce((s, q) => s + q[2] * q[1], 0) / W, sxx = list.reduce((s, q) => s + q[2] * (q[0].age - ma) ** 2, 0);
-    if (sxx < 10) continue; stints.push({team: list[0][0].team, driver: list[0][0].driver, compound: list[0][0].compound, slope: list.reduce((s, q) => s + q[2] * (q[0].age - ma) * (q[1] - mr), 0) / sxx, weight: sxx, laps: list.length});
+  return {drivers, lapTime: median(rows.map(r => r.time)), scale, traffic: [x[Q - 2], x[Q - 1]]};
+}
+// Tyre degradation: seconds a lap lost for every lap on the set, by driver and compound.
+//
+// log(lap time) = driver + race lap (fuel, track, weather) + compound + the field's degradation on it + the driver's own + stint + car ahead.
+// The race lap term takes out fuel without assuming its size: at any lap, cars are on sets of different ages. The stint term is loose, so a set that was
+// nursed from the start does not pass for one that lasted. The last five laps are left out: cars coast home or push for the fastest lap.
+// Tried on 2019 to 2026 against clear-air degradation in races the figure had not seen: .51, where the mean slope of the stints gave .40. Corner times from
+// the race's speed traces gave nothing (two halves of a season agree at .08: a sample every quarter of a second is too coarse).
+const WEAR_TRAFFIC = .7, LAST = 5, WEAR_LAPS = 12;
+/** {lapTime, field: {compound: s per lap}, own: [{driver, team, compound, slope, margin, laps}]}, slope against the field on that compound; or null. */
+export function fitWear(rows, length) {
+  rows = rows.filter(r => r.kind === 'dry' && r.lap <= length - LAST); const count = new Map(); for (const r of rows) count.set(r.driver, (count.get(r.driver) || 0) + 1); rows = rows.filter(r => count.get(r.driver) >= WEAR_LAPS);
+  const index = f => { const keys = [...new Set(rows.map(f))]; return {keys, at: new Map(keys.map((k, i) => [k, i])), n: keys.length}; };
+  const drivers = index(r => r.driver), laps = index(r => r.lap), compounds = index(r => r.compound), sets = index(r => r.driver + ':' + r.compound), runs = index(r => r.driver + ':' + r.stint);
+  if (drivers.n < 6 || rows.length < 150) return null;
+  const L = drivers.n, C = L + laps.n, G = C + compounds.n, O = G + compounds.n, S = O + sets.n, T = S + runs.n, P = T + 2, age0 = rows.reduce((s, r) => s + r.age, 0) / rows.length, y = rows.map(r => Math.log(r.time) * 100), centre = median(y);
+  const X = rows.map(r => { const a = (r.age - age0) / 10, c = compounds.at.get(r.compound), near = r.gap === null ? 0 : Math.max(0, 1 - r.gap / CLEAR); return [[drivers.at.get(r.driver), 1], [L + laps.at.get(r.lap), 1], [C + c, 1], [G + c, a], [O + sets.at.get(r.driver + ':' + r.compound), a], [S + runs.at.get(r.driver + ':' + r.stint), 1], ...(near ? [[T, near], ...(r.gap < 1 ? [[T + 1, 1]] : [])] : [])]; });
+  const base = rows.map(r => (r.gap !== null && r.gap < CLEAR ? WEAR_TRAFFIC : 1)); let w = base.slice(), x, run, scale = .3;
+  for (let turn = 0; turn < 15; turn++) {
+    const A = Array.from({length: P}, () => new Float64Array(P)), b = new Float64Array(P);
+    X.forEach((terms, i) => { for (const [p, v] of terms) { b[p] += w[i] * v * (y[i] - centre); for (const [q, u] of terms) A[p][q] += w[i] * v * u; } });
+    for (let i = 0; i < P; i++) A[i][i] += i < L ? 1e-4 : i < C ? 2e-4 : i < G ? .05 : i < O ? .3 : i < S ? .02 : i < T ? 3 : 1;
+    ({x, run} = solve(A, b)); const residual = X.map((terms, i) => y[i] - centre - terms.reduce((s, [p, v]) => s + v * x[p], 0)), next = Math.max(.05, 1.4826 * median(residual.map(Math.abs))), settled = Math.abs(next - scale) < 1e-4;
+    scale = next; w = residual.map((r, i) => base[i] * Math.min(1, 1.5 * scale / Math.max(Math.abs(r), 1e-9))); if (settled && turn > 4) break;
   }
-  return {drivers, stints, lapTime: median(rows.map(r => r.time)), scale, traffic: [x[Q - 2], x[Q - 1]]};
+  const lapTime = median(rows.map(r => r.time)), unit = lapTime / 1000, field = {}, own = [];
+  compounds.keys.forEach((compound, c) => {
+    const list = sets.keys.map((k, i) => ({i, k})).filter(q => q.k.endsWith(':' + compound)).map(q => ({...q, laps: rows.filter(r => r.driver + ':' + r.compound === q.k).length})), all = list.reduce((s, q) => s + q.laps, 0), mean = list.reduce((s, q) => s + q.laps * x[O + q.i], 0) / all;
+    field[compound] = (x[G + c] + mean) * unit;
+    for (const q of list) { const v = new Float64Array(P); for (const o of list) v[O + o.i] = (o === q ? 1 : 0) - o.laps / all; const inv = run(v), r = rows.find(z => z.driver + ':' + z.compound === q.k); own.push({driver: r.driver, team: r.team, compound, slope: (x[O + q.i] - mean) * unit, margin: Math.sqrt(Math.max(1e-9, v.reduce((s, z, j) => s + z * inv[j], 0))) * scale * 1.5 * unit, laps: q.laps}); }
+  });
+  return {lapTime, field, own};
 }
 /**
  * Race time and strategy: {code: {time, stops, tyres}}. time is the average loss per lap, %, to the quickest car over the green laps, pit stops included and
@@ -106,10 +132,10 @@ export function raceTimes(session) {
 }
 /** One race: {drivers, teams, tyres}. A driver whose margin is wider than WIDEST is left out. A team is its quicker driver, as in qualifying. */
 export function racePaceOf(session, track = 'dry') {
-  const fit = fitRace(raceLaps(session, track)); if (!fit) return null;
+  const rows = raceLaps(session, track), fit = fitRace(rows); if (!fit) return null;
   const kept = Object.entries(fit.drivers).filter(([, d]) => d.margin <= WIDEST); if (kept.length < 4) return null;
   const low = Math.min(...kept.map(([, d]) => d.pace)), drivers = Object.fromEntries(kept.map(([code, d]) => [code, {...d, pace: ((100 + d.pace) / (100 + low) - 1) * 100}])), teams = {}, times = raceTimes(session); for (const [code, d] of Object.entries(drivers)) Object.assign(d, times[code]);
   for (const [code, d] of Object.entries(drivers)) { const most = Math.max(...Object.values(drivers).filter(q => q.team === d.team).map(q => q.laps)); if (d.laps >= most * .4 && !(teams[d.team]?.pace <= d.pace)) teams[d.team] = {...d, driver: code}; }
   const zero = Math.min(...Object.values(teams).map(t => t.pace)); for (const t of Object.values(teams)) t.pace = ((100 + t.pace) / (100 + zero) - 1) * 100;
-  return {drivers, teams, stints: fit.stints.map(s => ({...s, slope: s.slope * fit.lapTime / 100})), lapTime: fit.lapTime, traffic: fit.traffic};
+  return {drivers, teams, wear: track === 'wet' ? null : fitWear(rows, Math.max(...session.drivers.map(d => d.laps?.length || 0))), lapTime: fit.lapTime, traffic: fit.traffic};
 }

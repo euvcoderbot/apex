@@ -9,12 +9,12 @@ import {modelHash, packRound} from '../lib/race-pace-file.mjs';
 
 const TRUE = {AAA: 0, BBB: .4, CCC: .9, DDD: 1.5, EEE: 2.2, FFF: 3};
 /** Six cars, 50 laps, one stop each; `stuck` runs a second behind the car ahead and loses .5% a lap. */
-function race({stuck = '', wetFrom = 99, wear = {}} = {}) {
+function race({stuck = '', wetFrom = 99, wear = {}, used = 0} = {}) {
   let seed = 7; const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - .5) * .3; };
   const drivers = Object.entries(TRUE).map(([code, gap], k) => {
     let clock = 1000 + k * 4; const laps = [], stop = 20 + k * 2;
     for (let lap = 1; lap <= 50; lap++) {
-      const wet = lap >= wetFrom, first = lap <= stop, age = first ? lap : lap - stop, slow = code === stuck ? .5 : 0;
+      const wet = lap >= wetFrom, first = lap <= stop, age = first ? lap + (k % 2 ? used : 0) : lap - stop, slow = code === stuck ? .5 : 0;
       const time = 90 * (1 + (gap + slow + age * (.03 + (wear[code] || 0)) - lap * .03 + (first ? 0 : .5) + noise() + (wet ? 12 : 0)) / 100);
       laps.push({lap, time, compound: wet ? 'INTERMEDIATE' : first ? 'MEDIUM' : 'HARD', tyre_life: age, stint: first ? 1 : 2, in_lap: lap === stop, out_lap: lap === stop + 1, lap_start_seconds: clock, lap_end_seconds: clock + time}); clock += time;
     }
@@ -39,9 +39,10 @@ test('pit laps, safety car laps and the lap after are left out', () => {
   const r = race(); for (const d of r.drivers) d.laps[29].neutralised = 'SC'; const laps = raceLaps(r);
   assert.ok(!laps.some(l => l.lap === 30 || l.lap === 31 || l.lap < 3)); assert.ok(!laps.some(l => l.driver === 'AAA' && (l.lap === 20 || l.lap === 21)));
 });
-test('heavier tyre wear shows in the stints', () => {
-  const {stints} = racePaceOf(race({wear: {CCC: .05}})), of = team => stints.filter(s => s.team === team).reduce((a, s) => a + s.slope * s.weight, 0);
-  assert.ok(of('Team CCC') > of('Team AAA') && of('Team CCC') > 0);
+test('a car hard on its tyres shows it, by about as much as it loses', () => {
+  const {wear} = racePaceOf(race({wear: {CCC: .05}, used: 8})), of = driver => wear.own.filter(q => q.driver === driver).reduce((a, q) => a + q.slope, 0) / 2;
+  // .05% of a 90 s lap is .045 s for every lap on the set; the field, one car in six of it CCC, is measured against its own mean.
+  assert.ok(Math.abs(of('CCC') - of('AAA') - .045) < .012, String(of('CCC') - of('AAA'))); assert.ok(wear.field.MEDIUM > .015 && wear.field.MEDIUM < .06, String(wear.field.MEDIUM));
 });
 test('one car\'s tyre wear does not pass for pace', () => {
   // BBB wears its tyres much faster than the rest. At the race's average tyre age it is as far back as its wear puts it, and the others stay where they are.
@@ -60,7 +61,7 @@ test('a prepared round reads back as the pages use it', () => {
   for (const session of [race(), race({wetFrom: 40})]) {
     const view = track => racePaceOf(session, track), round = unpackRound(JSON.parse(JSON.stringify(packRound({...session, compounds: ['C1', 'C2', 'C3']}, 'x.json.gz', view))));
     assert.deepEqual(round.compounds, {HARD: 'C1', MEDIUM: 'C2', SOFT: 'C3'}); assert.equal(round.wetLaps, session.drivers.some(d => d.laps.some(l => /INTER|WET/.test(l.compound))));
-    for (const track of ['all', 'dry', 'wet']) { const own = view(track), got = round[track]; assert.equal(Boolean(got), Boolean(own), track); if (own) for (const [code, d] of Object.entries(own.drivers)) { assert.equal(got.drivers[code].pace.toFixed(3), d.pace.toFixed(3)); assert.equal(got.drivers[code].laps, d.laps); assert.equal(got.drivers[code].stops, d.stops); assert.equal(got.drivers[code].time?.toFixed(3), d.time?.toFixed(3)); assert.equal(got.drivers[code].team, d.team); } if (own) assert.equal(got.stints.length, own.stints.length); }
+    for (const track of ['all', 'dry', 'wet']) { const own = view(track), got = round[track]; assert.equal(Boolean(got), Boolean(own), track); if (own) for (const [code, d] of Object.entries(own.drivers)) { assert.equal(got.drivers[code].pace.toFixed(3), d.pace.toFixed(3)); assert.equal(got.drivers[code].laps, d.laps); assert.equal(got.drivers[code].stops, d.stops); assert.equal(got.drivers[code].time?.toFixed(3), d.time?.toFixed(3)); assert.equal(got.drivers[code].team, d.team); } if (own) assert.equal(got.wear?.own.length, own.wear?.own.length); }
   }
 });
 test('the prepared files were made with the model as it is now', () => {

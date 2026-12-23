@@ -276,7 +276,7 @@ test('a start counts from the moment the field launches, and signed figures are 
   await expect(page.locator('.starts tbody tr', {hasText: 'Bearman'}).locator('.none.said', {hasText: '+19s'})).toHaveAttribute('title', /after the field/);
   // Austria is whole, and cars that began in the pit lane say so.
   expect(await page.locator('.starts tbody tr td:nth-child(9) .q').count()).toBeGreaterThan(21); await expect(page.locator('.starts tbody tr', {hasText: 'Piastri'}).locator('.none.said', {hasText: 'PIT'})).toHaveCount(1);
-  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali gap change'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
+  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali change'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
 });
 
 test('no point of a lap time chart sits on its frame', async ({page}) => {
