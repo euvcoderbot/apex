@@ -80,7 +80,7 @@ export const place = event => { const name = event.locality || event.location ||
 export const TEAM_NAMES = {'Red Bull Racing': 'Red Bull', 'Haas F1 Team': 'Haas'};
 export const teamShort = name => TEAM_NAMES[name] || name;
 /** A team's short form as F1 people write it, the same everywhere a chart names one: three letters, or the team's own shorter or longer one. */
-const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'VCARB', RB: 'VCARB', 'Aston Martin': 'AMR', AlphaTauri: 'AT', 'Toro Rosso': 'STR', 'Alfa Romeo': 'ALF', 'Racing Point': 'RP', 'Force India': 'FI', 'Kick Sauber': 'SAU', McLaren: 'MCL'};
+const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'VCARB', RB: 'RB', 'Aston Martin': 'AMR', AlphaTauri: 'AT', 'Toro Rosso': 'STR', 'Alfa Romeo': 'ALF', 'Racing Point': 'RP', 'Force India': 'FI', 'Kick Sauber': 'SAU', McLaren: 'MCL'};
 export const teamTag = name => TEAM_TAGS[teamShort(name)] || teamShort(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
 export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
