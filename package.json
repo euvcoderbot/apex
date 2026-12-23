@@ -21,6 +21,7 @@
     "prebuild": "npm run sync:apex",
     "build": "vinext build",
     "start": "vinext start",
+    "data:pull": "node scripts/pull-data.mjs",
     "site:sync-prepared": "node scripts/sync-prepared-sessions.mjs",
     "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "lint": "eslint .",

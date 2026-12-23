@@ -43,6 +43,15 @@ Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `
   unencrypted.
 - `requirements-live.txt` holds the live client's packages. `pyproject.toml` leaves them out of the API's environment on purpose.
 
+## Data: one shared folder
+
+- Everyone works from one copy of the data: `C:\Users\eufra\Documents\Codex\apex\assets\data` on the owner's PC. Prepare and publish from that
+  checkout only, and do not keep a second copy of the data in another checkout, worktree or backup.
+- What is published lives on the Site. `npm run data:pull` in that checkout brings back everything the folder lacks; it only reads and adds.
+  Run it before preparing or publishing data, after publishing, and after a checkout or reset of that folder.
+- `scripts/publish-data.mjs` refuses to publish from a folder that is behind the Site. Never work around that; pull first.
+- The season, calendar and track files there are also in git. After a pull, leave them changed; the redesign branch commits them.
+
 ## Words
 
 Formula 1's own terms everywhere: DNF, DNS, DSQ, P2, fastest, degradation, upgrades, out lap, in lap, push lap, ideal lap.

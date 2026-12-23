@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DATA_FOLDERS, YEAR_DATA_FOLDERS, signedMessage} from '../lib/data-store.mjs';
+import {behind, yearBehind} from '../lib/shared-data.mjs';
 
 const {subtle} = webcrypto;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,6 +57,16 @@ for (const folder of DATA_FOLDERS) {
   for (const file of new Set(Object.values(index.entries || index).map(e => (typeof e === 'string' ? e : e?.file)).filter(Boolean))) immutable.push({folder, file});
   mutable.push({folder, file: 'index.json'});
 }
+
+// 0. Never put older data back: if the Site has anything this folder lacks, or has it newer, stop before the first upload.
+const old = [];
+for (const {folder, file} of mutable) {
+  const response = await fetch(`${site}/apex/assets/data/${folder}/${file}`, {cache: 'no-store', signal: AbortSignal.timeout(30000)});
+  if (response.status === 404) continue; if (!response.ok) throw new Error(`Could not compare ${folder}/${file} with the Site (${response.status}); nothing was published`);
+  const live = await response.json(), local = JSON.parse(await readFile(path.join(data, folder, file), 'utf8'));
+  if (file === 'index.json') { const keys = behind(live, local); if (keys.length) old.push(`${folder}: ${keys.length} (${keys[0]})`); } else if (yearBehind(live, local)) old.push(`${folder}/${file}`);
+}
+if (old.length) throw new Error(`The Site has newer data than this folder, so nothing was published. Run npm run data:pull first. Behind in ${old.join('; ')}`);
 
 const counts = {present: 0, uploaded: 0, unchanged: 0, failed: 0};
 const failures = [];
