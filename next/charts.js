@@ -114,6 +114,8 @@ function endTags(tags, x, top, bottom) {
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
   return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, tagWide(t.tag) + 6, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, tagWide(t.tag), 16, fill, 6) + text(x + tagWide(t.tag) / 2, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
+/** The scale of a chart of places: first at the top, the last place always marked, and half a place of room beyond both. */
+export const placeScale = last => ({invert: true, lo: .5, hi: last + .5, ticks: [...[1, 5, 10, 15, 20, 25].filter(n => n === 1 || n < last - 1), ...(last > 1 ? [last] : [])]});
 /** Lines over rounds or laps. Without lo and hi there is air above and below, so no point sits on the frame; a value beyond hi breaks its line. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value; bridge: dots lead over it, and the reader gives the reason in the series' `why`. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false, bridge = false} = {}) {
   return w => {
@@ -163,14 +165,15 @@ export function columns(values, labels, {height = 200, colour, format = v => fix
 export function scatter(points, {height = 250, xLabel, yLabel, format = v => fixed(v, 2), unit = '%'} = {}) {
   return w => {
     points = points.filter(p => finite(p.x) && finite(p.y)).map((p, i) => ({...p, series: i})); if (!points.length) return {svg: '', w, h: height};
-    const left = 34, right = 14, top = 22, bottom = height - 38, mx = Math.max(...points.map(p => p.x)) * 1.12 || 1, my = Math.max(...points.map(p => p.y)) * 1.12 || 1;
+    const left = 54, right = 14, top = 10, bottom = height - 42, mx = Math.max(...points.map(p => p.x)) * 1.12 || 1, my = Math.max(...points.map(p => p.y)) * 1.12 || 1;
     const X = v => left + 8 + v / mx * (w - left - right - 8), Y = v => bottom - 8 - v / my * (bottom - top - 8);
     let svg = ticksOf(0, my).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 7, Y(v) + 4, format(v), {anchor: 'end'})).join('') + ticksOf(0, mx, 5).map(v => text(X(v), height - 22, format(v), {anchor: 'middle'})).join('');
-    svg += text(w - right, height - 5, xLabel, {anchor: 'end', size: 11}) + text(left, 11, yLabel, {size: 11});
+    // Each axis is named along itself: upright on the left, centred underneath.
+    svg += text((left + w - right) / 2, height - 6, xLabel, {anchor: 'middle', size: 12}) + `<g transform="translate(12,${n1((top + bottom) / 2)}) rotate(-90)">${text(0, 0, yLabel, {anchor: 'middle', size: 12})}</g>`;
     const spots = points.map(p => ({...p, px: X(p.x), py: Y(p.y)})), placed = [];
     const tall = 17, dot = 5;
     // A tag's place is free when it covers no dot (its own included) and no tag, and stays inside the plot.
-    const free = (cx, cy, wide) => cx - wide / 2 > left - 2 && cx + wide / 2 < w - 2 && cy - tall / 2 > 14 && cy + tall / 2 < bottom + 4
+    const free = (cx, cy, wide) => cx - wide / 2 > left - 2 && cx + wide / 2 < w - 2 && cy - tall / 2 > 2 && cy + tall / 2 < bottom + 4
       && spots.every(s => Math.abs(s.px - cx) > wide / 2 + dot + 1 || Math.abs(s.py - cy) > tall / 2 + dot + 1) && placed.every(q => Math.abs(q[0] - cx) > (wide + q[3]) / 2 + 2 || Math.abs(q[1] - cy) > tall + 2);
     let tags = '', leaders = '';
     // The most crowded points choose first.

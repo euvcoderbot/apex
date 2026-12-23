@@ -1,6 +1,6 @@
 // Drivers: one driver, two drivers, every pair of teammates, and the whole field.
 import {$, card, segmented, picker, table, cell, heatColumn, heatStep, photo, pill, flag, place, drawn, esc, fixed, signed, finite, stats, emoji, roundCode, sum, tag} from '../core.js';
-import {plot, columns, lines} from '../charts.js';
+import {plot, columns, lines, placeScale} from '../charts.js';
 import {racePace, qualifyingGaps, series, rolling, practice, median} from '../form.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy} from '../season-model.js';
 import {press} from './telemetry.js';
@@ -29,7 +29,7 @@ async function profile(ctx) {
       const old = $('#own', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#own-title', root).textContent = {points: 'Points per race', finishes: 'Finishing positions', championship: 'Championship position'}[profileView];
       if (profileView === 'points') plot(box, 'Points per race', columns(points, labels, {colour, titles, name: 'Points', height: 230}));
       else if (profileView === 'finishes') plot(box, 'Finishing positions', columns(Array.from({length: last}, (_, i) => results.find(x => x[0] === i + 1)?.[1] ?? null), Array.from({length: last}, (_, i) => String(i + 1)), {colour, name: 'Races', height: 230, titles: Array.from({length: last}, (_, i) => 'P' + (i + 1))}));
-      else { const at = rounds.map(r => positions.get(r.round) ?? null), low = Math.max(5, ...at.filter(finite)); plot(box, 'Championship position by round', lines([{name: d.family, tag: d.code, colour: d.colour, values: at}], labels, {height: 230, invert: true, lo: 1, hi: low, ticks: [1, 5, 10, 15, 20].filter(n => n <= low), format: v => 'P' + fixed(v, 0), titles, dots: true})); }
+      else { const at = rounds.map(r => positions.get(r.round) ?? null), low = Math.max(5, ...at.filter(finite)); plot(box, 'Championship position by round', lines([{name: d.family, tag: d.code, colour: d.colour, values: at}], labels, {height: 230, ...placeScale(low), format: v => 'P' + fixed(v, 0), titles, dots: true})); }
     };
     chart(); root.addEventListener('choose', e => { if (e.detail.name === 'own') { profileView = e.detail.value; press(e); chart(); } });
   }};

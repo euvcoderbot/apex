@@ -306,3 +306,9 @@ test('a race lap left out of the lap times is bridged by dots, and the reader sa
   await expect(chart.locator('[data-bridge]').first()).toBeAttached(); await chart.scrollIntoViewIfNeeded(); await chart.focus(); await page.keyboard.press('End'); const seen = [];
   for (let i = 0; i < 40; i++) { seen.push(await chart.locator('.tip').innerText()); await page.keyboard.press('ArrowLeft'); } expect(seen.join(' ')).toMatch(/VSC, 2:\d\d\.\d{3}/); expect(seen.join(' ')).toMatch(/Pit out, /);
 });
+
+test('a chart of places marks the last place, with room beyond it', async ({page}) => {
+  await open(page, 'season'); await page.locator('[data-name="course"], .seg').getByRole('button', {name: 'Position', exact: true}).first().click();
+  const last = await page.locator('#points svg').first().evaluate(svg => { const lines = [...svg.querySelectorAll('.series:not(.tag) > path')].map(p => p.getBBox()).filter(b => b.width), ticks = [...svg.querySelectorAll('text')].filter(t => /^\d+$/.test(t.textContent)).map(t => Number(t.getAttribute('y')) - 4); return {low: Math.max(...lines.map(b => b.y + b.height)), tick: Math.max(...ticks), frame: svg.viewBox.baseVal.height - 28}; });
+  expect(Math.abs(last.low - last.tick)).toBeLessThan(2); expect(last.frame - last.low).toBeGreaterThan(5);
+});

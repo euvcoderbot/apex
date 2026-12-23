@@ -1,6 +1,6 @@
 // Season: standings and results.
 import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, teamTag, tag} from '../core.js';
-import {plot, lines, manyControl, setMany, few, roomFor} from '../charts.js';
+import {plot, lines, placeScale, manyControl, setMany, few, roomFor} from '../charts.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy, finishGap} from '../season-model.js';
 import {sprintQualifying} from '../form.js';
 import {press} from './telemetry.js';
@@ -53,7 +53,7 @@ async function standings(ctx) {
       const old = $('#points', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#course-title', root).textContent = {points: 'Championship points', position: 'Championship position', gap: 'Points behind the leader'}[course];
       const ids = few(ranked).map(d => d.id), value = {points: x => x.points, position: x => x.position, gap: (x, h) => x.points - h.table[0].points}[course], height = roomFor(ids.length, Math.max(300, race.length * 18 + 4));
       const series = ids.map((id, i) => { const d = who(id); return {name: d.family, tag: d.code, colour: d.colour, dash: !teams && ids.slice(0, i).some(o => s.driver(o).team === d.team), values: history.map(h => { const x = h.table.find(y => y.id === id); return x ? value(x, h) ?? null : null; })}; }), last = Math.max(...series.flatMap(x => x.values).filter(finite));
-      plot(box, $('#course-title', root).textContent + ' by round', lines(series, labels, {height, format: v => fixed(v, 0), titles, ...(course === 'position' ? {invert: true, lo: 1, hi: last, ticks: [1, 5, 10, 15, 20, 25].filter(n => n <= last)} : course === 'gap' ? {hi: 0} : {lo: 0})}));
+      plot(box, $('#course-title', root).textContent + ' by round', lines(series, labels, {height, format: v => fixed(v, 0), titles, ...(course === 'position' ? placeScale(last) : course === 'gap' ? {hi: 0} : {lo: 0})}));
     };
     chart(); root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'course') course = value; else if (name === 'many') setMany(value); else return; press(e); chart(); });
   }};
