@@ -22,7 +22,7 @@ const saved = (key, value) => { try { if (value !== undefined) localStorage.setI
 /** The recorder on this PC is not running: one press starts it, and the page goes on by itself when it answers. */
 function asleep() {
   let look = 0; const starting = compute.state === 'starting';
-  return {title: 'Live', heading: 'Live', noCredits: true, html: `<section class="card">${nothing(starting ? 'Starting' : 'Live timing is not running on this PC', starting ? 'Approve the browser’s prompt if one appears.' : 'After the first setup it starts with Windows and records every session.', starting ? '' : `<a class="btn main" href="apex-local://start" data-native data-do="pc-start">Start live timing</a>`)}</section>`,
+  return {title: 'Live', heading: 'Live', noCredits: true, html: `<section class="card">${nothing(starting ? 'Starting' : 'Live timing is not running on this PC', starting ? 'Approve the browser’s prompt if one appears.' : 'It starts by itself on session days. For a replay, start it here.', starting ? '' : `<a class="btn main" href="apex-local://start" data-native data-do="pc-start">Start live timing</a>`)}</section>`,
     mount() { look = setInterval(() => void findPC().then(at => { if (at && look) { clearInterval(look); look = 0; window.dispatchEvent(new CustomEvent('apex-compute-state', {detail: 'local'})); } }), 4000); }, leave() { clearInterval(look); look = 0; }};
 }
 export async function render({data}) {

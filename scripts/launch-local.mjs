@@ -4,10 +4,13 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {validLaunchArguments,ensureLocalCompute,localReady} from '../lib/local-launcher.mjs';
+import {sessions,sessionToday} from '../lib/session-days.mjs';
 
-if(!validLaunchArguments(process.argv.slice(2)))throw new Error('Only apex-local://start and --background are supported.');
+if(!validLaunchArguments(process.argv.slice(2)))throw new Error('Only apex-local://start and --session-day are supported.');
 if(process.platform!=='win32')throw new Error('The one-click launcher currently supports Windows.');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+// Asked by Windows: nothing to do when it is running already, or when there is no session today.
+if(process.argv[2]==='--session-day'&&(await localReady()||!sessionToday(await sessions(root))))process.exit(0);
 const logs=path.join(root,'.apex-cache/launcher'),lock=path.join(logs,'launch.lock'),token=randomUUID();
 await mkdir(logs,{recursive:true});
 let owned=false;
@@ -25,7 +28,7 @@ try{
       try{
         const child=spawn(process.execPath,[path.join(root,'scripts/start-local.mjs')],{
           cwd:root,detached:true,windowsHide:true,stdio:['ignore',output.fd,output.fd],
-          env:{...process.env,APEX_LOCAL_PORT:'54123',APEX_LOCAL_API_PORT:'8000',APEX_LOCAL_KEEP_ALIVE:'1'}});
+          env:{...process.env,APEX_LOCAL_PORT:'54123',APEX_LOCAL_API_PORT:'8000',APEX_LOCAL_KEEP_ALIVE:'1',APEX_LOCAL_SESSION_DAYS:'1'}});
         await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
         child.unref();
       }finally{await output.close();}

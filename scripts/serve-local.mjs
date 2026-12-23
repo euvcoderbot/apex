@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {stopOwnedBackend} from '../lib/local-process.mjs';
 import {upstreamAhead} from '../lib/local-update.mjs';
+import {closer,sessions} from '../lib/session-days.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 process.chdir(root);
 const python=process.env.APEX_PYTHON||path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
@@ -37,6 +38,16 @@ if(process.env.APEX_LOCAL_SUPERVISED==='1'&&process.env.APEX_LOCAL_NO_UPDATE!=='
     const {ahead,reason}=await upstreamAhead(root);
     if(ahead>0&&!closed&&tabs.state().activeTabs===0){console.log(`New deployed code (${ahead} commit${ahead===1?'':'s'}); restarting compute to update.`);clearInterval(timer);close(RESTART_FOR_UPDATE);}
     else if(reason&&!/already/.test(reason))console.log(`Update check: ${reason}.`);
+  },every);
+  timer.unref();
+}
+// Started by the launcher: closes by itself once nothing needs it (lib/session-days.mjs).
+if(process.env.APEX_LOCAL_SESSION_DAYS==='1'){
+  const end=closer({idle:Number(process.env.APEX_LOCAL_IDLE_AFTER||1800000)}),every=Number(process.env.APEX_LOCAL_IDLE_MS||300000);
+  const timer=setInterval(async()=>{
+    if(closed)return;
+    if(tabs.state().activeTabs>0){end.used();return;}
+    if(end.due(await sessions(root).catch(()=>[]))&&!closed&&tabs.state().activeTabs===0){console.log('No session today and no page open: closing.');clearInterval(timer);close();}
   },every);
   timer.unref();
 }

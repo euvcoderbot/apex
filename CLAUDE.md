@@ -5,6 +5,8 @@ frozen: it stays available at `/apex/classic/` and gets no new features or resty
 (`next/engine/`, `speed-domain.js`, `performance-format.js`, `lap-rules.js`) must keep giving both the same numbers.
 Race pace and tyre wear are the exception: `next/race-pace.js` replaced the old method on the new site only (`scripts/test-race-pace.mjs`).
 
+How the site, Live and deploying work, and where things are: `AGENTS.md`.
+
 ## UI work: the Apex design system
 
 Read `docs/apex-design/` before changing anything visible: `README.md` (rules), `01-layout.md` (where things go),

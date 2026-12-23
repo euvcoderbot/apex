@@ -28,7 +28,8 @@ test('only a healthy loopback compute service counts as ready',async()=>{
 test('manual launcher remains explicit in the handoff dialog and registration cannot change system policy',async()=>{
   const page=await readFile('index.html','utf8'),install=await readFile('scripts/install-local-launcher.mjs','utf8'),launch=await readFile('scripts/launch-local.mjs','utf8'),wrapper=await readFile('scripts/launch-local.py','utf8');
   assert.match(page,/href="apex-local:\/\/start"/);assert.doesNotMatch(page,/Start start-local.cmd/);
-  assert.match(install,/HKCU/);assert.doesNotMatch(install,/HKLM|ExecutionPolicy|schtasks/i);
+  assert.match(install,/HKCU/);assert.doesNotMatch(install,/HKLM|ExecutionPolicy|\/RU|\/RL/i);
+  assert.match(install,/--session-day/);assert.doesNotMatch(install+launch,/--background/);
   assert.match(launch,/windowsHide:true/);assert.match(launch,/open\(lock,'wx'\)/);assert.doesNotMatch(launch,/shell:true|exec\(/);
   assert.match(launch,/APEX_LOCAL_KEEP_ALIVE:'1'/);
   assert.match(install,/pythonw\.exe/);assert.match(wrapper,/CREATE_NO_WINDOW/);assert.doesNotMatch(wrapper,/shell=True|os\.system|exec\(/);

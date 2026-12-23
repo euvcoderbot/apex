@@ -3,7 +3,54 @@
 The site is `next/`, served at `/apex/`. The previous site (every other page script and stylesheet at the root, and `src/`) is
 frozen: it stays available at `/apex/classic/` and gets no new features or restyling. Calculations it shares with the new site
 (`next/engine/`, `speed-domain.js`, `performance-format.js`, `lap-rules.js`) must keep giving both the same numbers.
-Race pace and tyre wear are the exception: `next/race-pace.js` replaced the old method on the new site only (`scripts/test-race-pace.mjs`).
+Race pace and tyre degradation are the exception: `next/race-pace.js` replaced the old method on the new site only (`scripts/test-race-pace.mjs`).
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `next/app.js`, `next/index.html`, `next/app.css` | Shell: navigation, page loading, all styles |
+| `next/pages/*.js` | One file per page: home, telemetry, laps, live, cars, season, drivers, tracks |
+| `next/data.js` | All data access. Published files first; this PC's service only for what is not published |
+| `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
+| `next/live/` | Live's parts: `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html` |
+| `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
+| `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
+| `server.py`, `performance.py`, … | Calculations that prepare the published data |
+| `worker/index.ts`, `lib/data-store.mjs` | The hosted Site: serves the pages, and data from R2 |
+
+Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `public/apex/`.
+
+## Work on it
+
+- `npm ci`, `npm run -s sync:apex`, then `node scripts/serve-static.mjs 54140` and open `http://127.0.0.1:54140/apex/`.
+- Checks for a change to the site: `npx eslint .` and `npx playwright test next-site`. For Live: `python scripts/test-live-timing.py`.
+  Do not run the full suite or CI for each change.
+- The new site's branch is `feature/parallel-work`. Work in a checkout or worktree of your own; keep it clean when you finish.
+- `C:\Users\eufra\apex-live` is not for work: it runs Live for the owner and updates itself from that branch. Never edit files there;
+  one local edit stops its updates.
+
+## How Live works
+
+- F1 sends car data only over a connection signed in to F1 TV, and publishes a session's past laps only after it ends. So a service
+  on the owner's PC records each session from ten minutes before its start, and the page reads it at `http://127.0.0.1:54123`.
+- Windows asks every quarter of an hour whether there is a session today (`lib/session-days.mjs`). The service starts only on those
+  days, and closes when the day is over and no page is open. "Start live timing" on the page starts it for a replay.
+- The page finds the service by itself and opens a session that is on. There is no connect step; do not add one.
+- A replay never stops the recording (`LiveManager.beside`). Downloaded sessions are kept in `apex-data/live/replays`.
+- The F1 TV password is typed only into the page this PC serves (`/signin`). Never send it through the hosted site, log it or save it
+  unencrypted.
+- `requirements-live.txt` holds the live client's packages. `pyproject.toml` leaves them out of the API's environment on purpose.
+
+## Words
+
+Formula 1's own terms everywhere: DNF, DNS, DSQ, P2, fastest, degradation, upgrades, out lap, in lap, push lap, ideal lap.
+
+## Deploying
+
+Only when the owner asks, and only the commit they name: a clean checkout, `npm ci`, `APEX_DATA=r2 npm run build`, then package `dist`
+exactly as built to the existing Site in `.openai/hosting.json`. Do not edit, minify or re-encode any built file, push to GitHub, or
+upload or delete data as part of it. Data is published apart from the code (`scripts/publish-data.mjs`).
 
 ## UI work: the Apex design system
 

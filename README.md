@@ -4,16 +4,19 @@ F1 telemetry comparison dashboard, using FastF1 for historical real session data
 
 ## Run it
 
+On Windows, `install-local-launcher.cmd` does all of this and starts the service by itself on days with a session.
+
 ```cmd
 py -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-live.txt
 npm ci
 npm run local
 ```
 
 This starts the compute service on this PC (127.0.0.1:54123; Python on 127.0.0.1:8000). There is one site: open
-https://f1apexdata.eufrandota14.chatgpt.site/apex/ and choose **Use this PC** under Compute settings. Published and saved
+https://f1apexdata.eufrandota14.chatgpt.site/apex/. Live finds the service by itself; for other pages, switch on **This PC** at the foot of
+the menu. Published and saved
 data is shown first; anything not published yet is calculated on this PC and cached on disk. The service's own
 address only redirects to the site. Without it running, the site shows published data only.
 
