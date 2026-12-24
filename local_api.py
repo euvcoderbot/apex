@@ -513,7 +513,7 @@ def live_stop():
 
 @app.get('/api/live/stream')
 async def live_stream(request: Request, drivers: str = Query('', max_length=200)):
-    """Server-sent events: the timing snapshot at most twice a second, telemetry for chosen drivers, the outline when it changes."""
+    """Server-sent events: the timing snapshot at most twice a second (and after every jump), telemetry for chosen drivers, the outline when it changes."""
     numbers = [d for d in drivers.split(',') if d.isdigit()][:6]
 
     async def events():
@@ -541,7 +541,11 @@ async def live_stream(request: Request, drivers: str = Query('', max_length=200)
             elif now - beat > 10:
                 yield ': alive\n\n'
                 beat = now
-            await asyncio.sleep(.5)
+            jumps = status.get('jumps') if status else None
+            for _ in range(10):   # twice a second, and at once when a jump in a replay has landed
+                await asyncio.sleep(.05)
+                if jumps is not None and LIVE.source is source and source.detail.get('jumps') != jumps:
+                    break
 
     return StreamingResponse(events(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 

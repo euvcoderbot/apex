@@ -21,6 +21,7 @@ import base64
 import bisect
 import collections
 import copy
+import itertools
 import json
 import math
 import logging
@@ -202,11 +203,19 @@ def anchor_to_timing(trace: dict, marks: list[float] | None) -> dict:
     Against the published telemetry this brings the median error of a driver-to-driver gap from about 0.2 s to 0.02 s.
     Without all three sector times the lap is only scaled to its official lap time. `anchored` says which was done."""
     x, t, speed = trace.get('x') or [], trace.get('t') or [], trace.get('speed') or []
-    if len(x) < 20 or len(t) != len(x) or any(b < a for a, b in zip(x, x[1:])) or any(b < a for a, b in zip(t, t[1:])):
+    if len(x) < 20 or len(t) != len(x) or any(b < a for a, b in zip(t, t[1:])):
         return trace
+    # A rough position fix can put a slow car a few metres back; one such step is no reason to leave the lap untimed.
+    if any(b < a - 60 for a, b in zip(x, x[1:])):
+        return trace
+    x = list(itertools.accumulate(x, max))
     sectors = [s.get('seconds') if isinstance(s, dict) else None for s in (trace.get('sectors') or [])]
     total, length = trace.get('seconds'), x[-1]
-    out = dict(trace)
+    out = {**trace, 'x': x}
+    # The first metres can be missing from the feed: the lap still starts on the line, at nought.
+    late = x[0] > 0 and t[0] > 0
+    if late and speed:
+        x, t, speed = [0.0, *x], [0.0, *t], [speed[0], *speed]
     complete = len(sectors) == 3 and all(isinstance(v, (int, float)) and v > 0 for v in sectors)
     if complete and total and abs(sum(sectors) - total) > .05:
         complete = False   # the sectors do not add up to this lap: keep to the lap time
@@ -231,13 +240,13 @@ def anchor_to_timing(trace: dict, marks: list[float] | None) -> dict:
                     k = 0 if r <= at_edges[1] else 1 if r <= at_edges[2] else 2
                     f = (r - at_edges[k]) / (at_edges[k + 1] - at_edges[k])
                     new_x.append(edges[k] + f * (edges[k + 1] - edges[k]))
-                out['t'] = [round(v, 3) for v in new_t]
-                out['x'] = [round(min(max(v, 0.0), length), 1) for v in new_x]
+                out['t'] = [round(v, 3) for v in new_t[late:]]
+                out['x'] = [round(min(max(v, 0.0), length), 1) for v in new_x[late:]]
                 out['anchored'] = 'sectors'
                 return out
     if total and t[-1] > 0:
         scale = total / t[-1]
-        out['t'] = [round(v * scale, 3) for v in t]
+        out['t'] = [round(v * scale, 3) for v in trace['t']]
         out['anchored'] = 'lap'
     return out
 
@@ -462,7 +471,8 @@ class LiveState:
             for number, laps in self.laps.items():
                 whole = index.laps.get(number) or {}
                 for lap, record in laps.items():
-                    if not record.get('d') and (whole.get(lap) or {}).get('d'):
+                    # A lap already under way where the car data begins after a jump was cut from its second half only.
+                    if len((whole.get(lap) or {}).get('d') or ()) > len(record.get('d') or ()):
                         record.update({k: whole[lap][k] for k in self.TRACE_KEYS if k in whole[lap]})
             self.version += 1
 
@@ -506,6 +516,7 @@ class LiveState:
                         lap.update({'time': new_time, 'seconds': lap_seconds(new_time), 'sectors': self._sector_times(number)})
             count = change.get('NumberOfLaps')
             if not isinstance(count, int):
+                self._late_sector(number, sectors, moment)
                 continue
             previous = self.lap_counts.get(number)
             self.lap_counts[number] = count
@@ -539,6 +550,15 @@ class LiveState:
                 self._flush_laps()
             self.lap_marks[number] = mark
             self.lap_pit[number] = bool(line.get('InPit'))
+
+    def _late_sector(self, number: str, sectors: Any, moment: float | None) -> None:
+        """The last sector time can follow the lap count: the lap just completed then still holds the lap before's."""
+        if not sectors or moment is None or moment - self.lap_marks.get(number, 0) > 5 or not self.laps.get(number):
+            return
+        lap, times = self.laps[number][max(self.laps[number])], self._sector_times(number)
+        fits = lambda rows: all(r.get('seconds') for r in rows) and abs(sum(r['seconds'] for r in rows) - lap['seconds']) <= .05
+        if lap.get('seconds') and not fits(lap.get('sectors') or [{}]) and fits(times):
+            lap['sectors'] = times
 
     def _lap_offset(self) -> int:
         """Outside races F1's lap counter also counts the first exit from the pit lane, so its count runs one ahead of the
@@ -642,7 +662,11 @@ class LiveState:
         inside = [i for i, s in enumerate(history) if start <= s['t'] <= end]
         if not inside:
             return None
-        chosen = history[max(0, inside[0] - 1): inside[-1] + 2]
+        first, last = inside[0], inside[-1]
+        # A neighbour from the far side of a gap in the feed says nothing about when this car passed the line.
+        first -= first > 0 and history[first]['t'] - history[first - 1]['t'] <= 2
+        last += last + 1 < len(history) and history[last + 1]['t'] - history[last]['t'] <= 2
+        chosen = history[first: last + 1]
         measured = self._track_distances(number, [s['t'] for s in chosen], [s.get('speed') for s in chosen])
         if not measured:
             return None
@@ -662,7 +686,9 @@ class LiveState:
                 break
         if len(rows) < 20:
             return None
-        t0 = rows[0]['t']
+        t0, opening = rows[0]['t'], rows[0].get('speed') or 0
+        if 0 < rows[0]['x'] <= 200 and opening > 50:
+            t0 -= rows[0]['x'] / (opening / 3.6)   # its first metres are missing: the clock still starts on the line
         out = {'t': [round(r['t'] - t0, 3) for r in rows], 'd': [round(r['x'], 1) for r in rows],
                **{n: [r[n] for r in rows] for n in names}, 'distance': length, 'spatial': True}
         return out
@@ -1473,7 +1499,7 @@ class ReplaySource(Source):
         self.seek_to: float | None = self.start_at
         self.index, self.events = 0, []
         self.detail = {'path': path, 'speed': self.speed, 'position': self.start_at, 'duration': None, 'topics': [],
-                       'paused': False, 'seeking': True, 'ended': False}
+                       'paused': False, 'seeking': True, 'ended': False, 'jumps': 0}
 
     def _load(self, topics: tuple[str, ...] | None = None) -> list[tuple[float, str, Any]]:
         if self.recording:
@@ -1736,7 +1762,7 @@ class ReplaySource(Source):
                 return False
             self.seek_to = None
             self.anchor, self.anchor_wall = target, time.monotonic()
-            self.detail.update(seeking=False, ended=False)
+            self.detail.update(seeking=False, ended=False, jumps=self.detail['jumps'] + 1)
         return True
 
     def run(self) -> None:

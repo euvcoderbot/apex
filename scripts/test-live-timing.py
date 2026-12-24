@@ -809,6 +809,53 @@ class LiveProjection(unittest.TestCase):
         distances, _ = state._track_distances('1', times, [360] * 60)
         self.assertGreater(distances[-1], distances[51] + 70)     # carried on by speed, not frozen at the last packet
 
+    def test_a_lap_after_a_gap_in_the_feed_starts_on_the_line(self):
+        state = lt.LiveState()
+        # 180 km/h is 50 m/s: seen three minutes before, then from 40 m past the line.
+        history = [{'t': T0 - 180, 'speed': 60}] + [{'t': T0 + .8 + k * .25, 'speed': 180, 'throttle': 100, 'brake': 0, 'gear': 6, 'rpm': 11000, 'drs': 0} for k in range(100)]
+        place = {h['t']: x for h, x in zip(history, [-9000.0] + [40 + k * 12.5 for k in range(100)])}
+        state._track_distances = lambda number, times, speeds: ([place[t] for t in times], 1200.0)
+        lap = state._cut_on_track('1', history, T0, T0 + 25)
+        self.assertAlmostEqual(lap['t'][0], .8, places=3)
+        self.assertAlmostEqual(lap['t'][-1], 24.0, places=2)
+        self.assertLess(max(b - a for a, b in zip(lap['t'], lap['t'][1:])), .3)
+
+    def test_a_lap_with_its_first_metres_missing_is_not_pulled_back_to_the_line(self):
+        t = [1 + k * .25 for k in range(237)]   # 50 m/s, first seen 50 m past the line
+        lap = {'x': [50 * v for v in t], 't': t, 'speed': [180.0] * len(t), 'seconds': 60.0, 'sectors': [{'seconds': 20.0}] * 3}
+        out = lt.anchor_to_timing(lap, [1000.0, 2000.0])
+        self.assertEqual(out['anchored'], 'sectors')
+        self.assertEqual(len(out['x']), len(t))
+        self.assertAlmostEqual(out['x'][0], 50.0, delta=.2)
+        self.assertAlmostEqual(out['t'][0], 1.0, places=2)
+
+    def test_a_rough_position_fix_does_not_leave_the_lap_untimed(self):
+        t = [k * .25 for k in range(241)]
+        x = [50 * v for v in t]
+        x[60] = x[59] - 8
+        out = lt.anchor_to_timing({'x': x, 't': t, 'speed': [180.0] * len(t), 'seconds': 61.0, 'sectors': [{'seconds': 20.5}, {'seconds': 20.5}, {'seconds': 20.0}]}, [1000.0, 2000.0])
+        self.assertEqual(out['anchored'], 'sectors')
+        self.assertEqual(out['t'][-1], 61.0)
+        self.assertEqual(out['x'], sorted(out['x']))
+
+    def test_a_sector_time_after_the_lap_count_belongs_to_the_lap_just_completed(self):
+        state = lt.LiveState()
+        send = lambda at, **line: state.apply('TimingData', {'Lines': {'1': line}}, T0 + at)
+        send(0, NumberOfLaps=1, Sectors=[{'Value': '30.000'}, {'Value': '30.000'}, {'Value': '30.000'}])
+        send(20, Sectors={'0': {'Value': '20.000'}}); send(40, Sectors={'1': {'Value': '20.000'}})
+        send(60, NumberOfLaps=2, LastLapTime={'Value': '1:00.000'})
+        send(60.1, Sectors={'2': {'Value': '20.000'}})
+        self.assertEqual([x['seconds'] for x in state.laps['1'][2]['sectors']], [20.0, 20.0, 20.0])
+        send(80, Sectors={'0': {'Value': '21.000'}})
+        self.assertEqual(state.laps['1'][2]['sectors'][0]['seconds'], 20.0)
+
+    def test_a_jump_replaces_a_lap_cut_from_its_second_half(self):
+        state, index = lt.LiveState(), lt.ReplayIndex()
+        state.laps['1'] = {2: {'lap': 2, 't': [0, 1], 'd': [2000, 2100], 'speed': [1, 2]}}
+        index.laps = {'1': {2: {'lap': 2, 't': [0, 1, 2], 'd': [0, 50, 100], 'speed': [3, 4, 5]}}}
+        state.adopt(index)
+        self.assertEqual(state.laps['1'][2]['d'], [0, 50, 100])
+
     def test_mostly_unbracketed_lap_falls_back_to_integration(self):
         state = self.state([k * 1.0 for k in range(12)])          # 1 Hz positions: nothing is bracketed within 0.6 s
         self.assertIsNone(state._track_distances('1', [T0 + k * .25 + .1 for k in range(40)], [360] * 40))

@@ -375,6 +375,11 @@ test('Career adds every season up: profile, head to head, teammates, all drivers
   // The choice goes along between the Drivers pages, and not beyond them.
   await page.locator('#side a', {hasText: 'Teammates'}).click(); await expect(page).toHaveURL(/teammates\?.*year=career/); await expect(page.locator('#side a', {hasText: 'Cars'})).toHaveAttribute('href', /cars$/); await page.locator('[data-pick="year"]').selectOption('2024'); await expect(page).toHaveURL(/year=2024/);
 });
+test('drivers of different teams are set beside each other by career, teammates by season, and a chosen season holds', async ({page}) => {
+  await open(page, 'drivers/style?year=2026&a=leclerc&b=hamilton'); await page.locator('[data-pick="b"]').selectOption('norris'); await expect(page).toHaveURL(/year=career/); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Norris'); await page.locator('[data-pick="year"]').selectOption('2026'); await expect(page.locator('[data-pick="year"]')).toHaveValue('2026'); await expect(page.locator('.style-head h2').nth(1)).toHaveText('Norris');
+  // Only what is less sure than the season's others is faint, not the season.
+  const cells = page.locator('#everyone tbody td .q'), faint = page.locator('#everyone tbody td .loose'); await expect(faint.first()).toBeAttached(); expect(await faint.count()).toBeLessThan(await cells.count() * .35);
+});
 test('who drives like whom: one match each, and what is the same and different in words', async ({page}) => {
   await open(page, 'drivers/style?year=2026&a=hamilton&b=norris'); const card = page.locator('#relatives'), rows = card.locator('> div').first().locator('tbody tr'); await expect(rows).toHaveCount(8); await expect(card).toContainText('Unlike Hamilton');
   const match = async () => (await rows.locator('.match b').allTextContents()).map(Number), whole = await match(); expect(whole.slice(0, 6)).toEqual(whole.slice(0, 6).toSorted((x, y) => y - x)); expect(whole[6]).toBeLessThan(whole[5]);

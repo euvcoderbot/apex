@@ -113,7 +113,7 @@ the other side of it from the driver named in the heading, in words about the dr
 
 Ratings, 24 December 2026: a round's gap counts for 1% at most, and a race by how sure its own gap is (`pairings`). Unseen pairings .588 to .614 in race pace and .653 to .672 in qualifying; scores
 moved by 2 at most. Tried and not used: only races where both did 20 or 30 laps, wet races apart, gaps over 1.5% left out, the last shared part of qualifying (.61), best laps alone (.65), and a
-steadier or looser season (.56, .61). The band behind a mark is one margin either side, about two in three; a career score further than 14 points out, or from one teammate, is set faint in the table.
+steadier or looser season (.56, .61). The band behind a mark is one margin either side, about two in three; a career score further than 14 points out, or from one teammate, is set faint in the table. Within a season a score is faint only when its margin is over 1.25 times that season's usual one. Two drivers who were not teammates in the chosen season are set beside each other by career; choosing a season afterwards holds.
 
 Career, on the Drivers pages (`next/pages/career.js`): 2018 on from the season files, before that from `seasons-before.json`. Averages count every race once. Races between teammates before 2018 go by F1's own
 order of classification, as after it. "Of the champion's points" is free of the changes in the points system, so points themselves are not set beside each other between drivers of different times.

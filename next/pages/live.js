@@ -33,7 +33,7 @@ export async function render({data, href}) {
   if (origin === null) return asleep(data, href);
   const service = liveService(origin), {s} = service, ui = {origin: origin || location.origin, problem: '', signinError: ''};
 
-  let root = null, view = 'wait', controls = null, map = null, closed = false, drawnAt = 0, timer = null, clockTimer = null, toStart = false, opening = '', year = 0, profile = null, traces = new Map(), shownKey = '', newBest = null, seen = '', allowed;
+  let root = null, view = 'wait', controls = null, map = null, closed = false, drawnAt = 0, timer = null, clockTimer = null, toStart = false, opening = '', year = 0, profile = null, traces = new Map(), shownKey = '', newBest = null, seen = '', allowed, jumps;
   let mode = 'fastest', follow = saved('apex-live-follow-top') !== '0', picks = [], names = saved('apex-live-names') === '1', roster = new Map();
   const calendar = new Map(), ids = new Map(); let compared = null, mapView = 'gain', pedalLap = 0;
   // F1 sends names and colours once, in a stream of their own; without it the season's own entry list says who each number is.
@@ -42,7 +42,7 @@ export async function render({data, href}) {
   async function identify() {
     const info = s.timing?.session || {}, own = Number(info.year) || new Date().getFullYear(), path = s.session, season = await data.season(own).catch(() => null); if (closed || path !== s.session) return;
     roster = new Map(Object.values(season?.drivers || {}).map(d => [String(d.number), {code: d.code, name: d.name, team: d.team, colour: teamHex(own, d.team)}])); ids.clear(); Object.values(season?.drivers || {}).forEach(d => ids.set(d.code, d.id));
-    profile = info.meeting ? await data.trackProfile(own, info.meeting, info.circuit).catch(() => null) : null; if (!closed && path === s.session) { drawnAt = 0; draw(); }
+    profile = info.meeting ? await data.trackProfile(own, info.meeting, info.circuit).catch(() => null) : null; if (!closed && path === s.session) { drawnAt = 0; shownKey = ''; draw(); }
   }
   const field = () => [...(s.timing?.drivers || [])].sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
   const clean = number => { const l = (s.laps[number] || []).filter(x => x.seconds && !x.pit), low = Math.min(...l.map(x => x.seconds)); return l.filter(x => x.seconds <= low * 1.07); };
@@ -69,7 +69,9 @@ export async function render({data, href}) {
     if (!closed && view === 'timing') compare();
   }
   function samples(t, l, year) {
-    const s = cleanSamples({samples: t.x.map((x, i) => ({Distance: x, ElapsedSeconds: t.t[i], Speed: t.speed?.[i], Throttle: t.throttle?.[i], Brake: t.brake?.[i], nGear: t.gear?.[i], RPM: t.rpm?.[i], X: t.px?.[i], Y: t.py?.[i]}))}, {time: l.seconds}, year); return s;
+    const line = (x, at) => ({Distance: x, ElapsedSeconds: at, Speed: null, Throttle: null, Brake: null, nGear: null, RPM: null}), end = t.reference || t.distance;
+    // A lap whose first or last metres the feed missed still runs from line to line: the missing part is empty, not stretched over.
+    const s = cleanSamples({samples: [...(mode !== 'now' && t.x[0] > 5 ? [line(0, 0)] : []), ...t.x.map((x, i) => ({Distance: x, ElapsedSeconds: t.t[i], Speed: t.speed?.[i], Throttle: t.throttle?.[i], Brake: t.brake?.[i], nGear: t.gear?.[i], RPM: t.rpm?.[i], X: t.px?.[i], Y: t.py?.[i]})), ...(mode !== 'now' && l.seconds > t.t.at(-1) && end - t.x.at(-1) > 5 ? [line(end, l.seconds)] : [])]}, {time: l.seconds}, year); return s;
   }
   function compare() {
     const box = $('#compare', root); if (!box) return; const year = Number(s.timing?.session?.year) || new Date().getFullYear(), list = active();
@@ -121,7 +123,7 @@ export async function render({data, href}) {
     const time = x => (x?.time ? `<span class="${x.overall ? 'sb' : x.personal ? 'pb' : ''}">${esc(x.time)}</span>` : ''), sector = s => (s ? `<span class="sec"><span class="${s.overall ? 'sb' : s.personal ? 'pb' : s.time ? 'yb' : 'mu'}">${esc(s.time || s.previous_time || '')}</span>${minis(s)}</span>` : '');
     return table([{label: 'Pos', w: 34, cls: 'c'}, {label: 'Driver', w: 92, cls: 'l'}, {label: race ? 'Gap' : 'Gap to P1', w: 66}, ...(race ? [{label: 'Interval', w: 58, cls: 'mu'}] : []), {label: 'Last lap', w: 72}, {label: 'Best lap', w: 76, cls: 'b'}, ...[1, 2, 3].map(n => ({label: 'S' + n, w: 78})), {label: 'Tyre', w: 52, cls: 'c'}, {label: race ? 'Pit stops' : 'Laps', w: race ? 58 : 40, cls: 'mu'}, {label: 'Trap', w: 46}], rows.map((d, i) => {
       const out = d.retired || d.stopped, change = race && d.grid && d.position ? d.grid - d.position : 0;
-      return [d.position ?? '', `${driverCell(d.number, hex(d), d.code)}${change ? `<small class="${change > 0 ? 'up' : 'down'}" style="margin-left:5px">${change > 0 ? '↑' : '↓'}${Math.abs(change)}</small>` : ''}`, out ? `<span class="mu">${d.retired ? 'OUT' : 'STOPPED'}</span>` : d.in_pit ? '<span style="color:var(--yellow-text)">IN PIT</span>' : d.pit_out && !race ? '<span class="mu">OUT LAP</span>' : d.knocked_out ? '<span class="mu">KNOCKED OUT</span>' : race ? (d.position === 1 ? 'Leader' : esc(String(d.gap || '').toLowerCase())) : finite(times[i]) && times[i] > low ? signed(times[i] - low) : '', ...(race ? [esc(String(d.interval || '').toLowerCase())] : []), time(d.last), d.best && finite(times[i]) && times[i] === low ? `<span class="sb">${esc(d.best)}</span>` : esc(d.best || ''), ...[0, 1, 2].map(j => sector(d.sectors?.[j])), tyre(d.stint?.compound, d.stint?.laps), race ? d.pits || '' : d.laps ?? '', esc(d.top_speed || '')];
+      return [d.position ?? '', `${driverCell(d.number, hex(d), d.code)}${change ? `<small class="${change > 0 ? 'up' : 'down'}" style="margin-left:5px">${change > 0 ? '↑' : '↓'}${Math.abs(change)}</small>` : ''}`, out ? `<span class="mu">${d.retired ? 'OUT' : 'STOPPED'}</span>` : d.in_pit ? '<span style="color:var(--yellow-text)">IN PIT</span>' : d.pit_out && !race ? '<span class="mu">OUT LAP</span>' : d.knocked_out ? '<span class="mu">OUT</span>' : race ? (d.position === 1 ? 'Leader' : esc(String(d.gap || '').toLowerCase())) : finite(times[i]) && times[i] > low ? signed(times[i] - low) : '', ...(race ? [d.position === 1 ? '' : esc(String(d.interval || '').toLowerCase())] : []), time(d.last), d.best && finite(times[i]) && times[i] === low ? `<span class="sb">${esc(d.best)}</span>` : esc(d.best || ''), ...[0, 1, 2].map(j => sector(d.sectors?.[j])), tyre(d.stint?.compound, d.stint?.laps), race ? d.pits || '' : d.laps ?? '', esc(d.top_speed || '')];
     }), {row: 32, selected: rows.map((d, i) => (picks.some(p => p.driver === d.number) ? i : -1)).filter(i => i >= 0), attrs: rows.map(d => `data-key="${esc(d.number)}" data-pick-driver="${esc(d.number)}" tabindex="0" style="cursor:pointer" aria-label="Compare ${esc(d.code)}"`)});
   }
   function strategy() {
@@ -144,7 +146,7 @@ export async function render({data, href}) {
   function strip() {
     const t = s.timing, w = t.weather || {}, wet = Number(w.rain) > 0, race = kind() === 'race', f = FLAG[t.track_status?.code] || ['', t.track_status?.label || ''], battle = race ? field().map(d => ({d, v: gapOf(d.interval)})).filter(x => x.v > 0 && !x.d.retired).sort((a, b) => a.v - b.v)[0] : null, loss = pitLoss();
     const item = (label, value, more = '') => `<span><span class="mu">${label}</span><b>${value}</b>${more}</span>`;
-    return `<div class="line-of">${[f[1] && `<span>${trackFlag(f[0])}<b>${esc(f[1])}</b></span>`, race && t.lap?.current ? item('Lap', `${t.lap.current}/${t.lap.total}`) : t.clock?.remaining && item('Time left', esc(until(t.clock.remaining))), battle && item('Closest battle', fixed(battle.v) + ' s', tag(battle.d.code, hex(battle.d))), finite(loss) && item('Pit loss', fixed(loss, 1) + ' s'),
+    return `<div class="line-of">${[f[1] && `<span>${trackFlag(f[0])}<b>${esc(f[1])}</b></span>`, race && t.lap?.current ? item('Lap', `${t.lap.current}/${t.lap.total}`) : t.clock?.remaining && item('Time left', esc(until(t.clock.remaining))), battle && item('Closest battle', fixed(battle.v) + ' s', tag(battle.d.code, hex(battle.d))), race && finite(loss) && item('Pit loss', fixed(loss, 1) + ' s'),
       w.air && `<span class="sky">${[item(emoji('🌡️', 'Air'), fixed(Number(w.air), 1) + '°'), w.track && item(emoji('🛣️', 'Track'), fixed(Number(w.track), 1) + '°'), w.humidity && item(emoji('💧', 'Humidity'), fixed(Number(w.humidity), 0) + '%'), w.wind_speed && item(emoji('💨', 'Wind'), fixed(Number(w.wind_speed), 1) + ' m/s', `<span class="mu">${COMPASS[Math.round(Number(w.wind_direction) / 45) % 8]}</span>`), item(emoji(wet ? '🌧️' : '☀️', 'Rain'), wet ? 'Yes' : 'None')].filter(Boolean).join('')}</span>`].filter(Boolean).join('')}</div>`;
   }
   const page = () => root.parentElement;
@@ -180,7 +182,8 @@ export async function render({data, href}) {
     const size = {height: roomFor(few(rows).length, Math.max(250, field().length * 24 + 24)), titles: labels.map(l => 'Lap ' + l)}, low = Math.min(...rows.flatMap(d => clean(d.number).map(l => l.seconds)));
     if (race && course !== 'times') plot(fresh('gaps'), course === 'gap' ? 'Gap to the leader by lap' : 'Position by lap', lines(series(course === 'gap' ? l => (l.position === 1 ? 0 : gapOf(l.gap)) : l => l.position), labels, {...size, invert: true, ...(course === 'gap' ? {lo: 0, format: v => fixed(v, 1)} : {...placeScale(rows.length), format: v => 'P' + v})}), {memory: 'live'});
     else plot(fresh('gaps'), 'Lap times', lines(series(l => (!l.pit && l.seconds <= low * (race ? 1.12 : 1.07) ? l.seconds : null)).map((x, i) => { const m = new Map(s.laps[few(rows)[i].number].map(l => [l.lap, `${l.pit ? 'Pit' : 'Slow'}${l.seconds > 0 ? ', ' + clock(l.seconds) : ''}`])); return {...x, why: race ? labels.map(n => m.get(Number(n)) || '') : []}; }), labels, {...size, low: true, bridge: race, dots: !race, format: v => clock(v, 1)}), {memory: 'live'});
-    morph($('#stints', root), table([{label: 'Driver', w: 96, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 220, cls: 'l'}], rows.map(d => { const runs = []; for (const l of s.laps[d.number]) { const c = l.tyre?.compound || l.compound, s = l.tyre?.stint, r = runs.at(-1); if (r && r.s === s && r.c === c) r.n++; else runs.push({s, c, n: 1}); } return [driverCell(d.number, hex(d), d.code), `<span style="display:flex;gap:2px;width:${s.laps[d.number].length / last * 100}%">${runs.map(r => { const n = {SOFT: 'soft', MEDIUM: 'medium', HARD: 'hard', INTERMEDIATE: 'inter', WET: 'wet'}[r.c]; return `<span style="flex:${r.n};height:14px;border-radius:4px;background:var(--${n || 'track'});color:${n ? '#0c0e12' : 'var(--muted)'};font-size:10px;font-weight:600;line-height:14px;padding-left:5px;overflow:hidden">${r.n > 2 ? r.n : ''}</span>`; }).join('')}</span>`]; }), {row: 25, head: false}));
+    const most = Math.max(...rows.map(d => s.laps[d.number].length));
+    morph($('#stints', root), table([{label: 'Driver', w: 96, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 180, cls: 'l'}], rows.map(d => { const runs = []; for (const l of s.laps[d.number]) { const c = l.tyre?.compound || l.compound, s = l.tyre?.stint, r = runs.at(-1); if (r && r.s === s && r.c === c) r.n++; else runs.push({s, c, n: 1}); } return [driverCell(d.number, hex(d), d.code), `<span style="display:flex;gap:2px;width:${s.laps[d.number].length / most * 100}%">${runs.map(r => { const n = {SOFT: 'soft', MEDIUM: 'medium', HARD: 'hard', INTERMEDIATE: 'inter', WET: 'wet'}[r.c]; return `<span style="flex:${r.n};height:14px;border-radius:4px;background:var(--${n || 'track'});color:${n ? '#0c0e12' : 'var(--muted)'};font-size:10px;font-weight:600;line-height:14px;padding-left:5px;overflow:hidden">${r.n > 2 ? r.n : ''}</span>`; }).join('')}</span>`]; }), {row: 25, head: false}));
   }
   // ---------- which view: the session list, a session opening, or its timing
   async function choosing() {
@@ -194,6 +197,7 @@ export async function render({data, href}) {
     if (closed) return; const r = s.source;
     // Signed in during a session: what could not be shown before is asked for again.
     if (r && r.authenticated !== allowed) { allowed = r.authenticated; traces = new Map(); shownKey = ''; drawnAt = 0; }
+    if (r?.jumps !== jumps) { jumps = r?.jumps; drawnAt = 0; }
     if (what === 'session') { traces = new Map(); picks = []; shownKey = ''; seen = ''; newBest = null; profile = null; map?.clear(); void identify(); if (view === 'timing') shell(); }
     if (what === 'laps') { if (view === 'timing') { choose(); drawnAt = 0; draw(); } return; }
     // A replay that could not be opened says why, on the page it was chosen from.

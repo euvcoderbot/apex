@@ -66,7 +66,7 @@ Formula 1's own terms everywhere: DNF, DNS, DSQ, P2, fastest, degradation, upgra
 
 ## Deploying
 
-Only when the owner asks, and only the commit they name: a clean checkout, `npm ci`, `APEX_DATA=r2 npm run build`, then package `dist`
+Only when the owner asks, and only the commit they name: a clean checkout, `npm ci`, `node scripts/prepare-deploy.mjs --data <the shared data folder>` (the Cars files of 2018 to 2025, the `APEX_DATA=r2` build, and a check that it asks for the published data: the versions are listed in the script and change only when new data is published), then package `dist`
 exactly as built to the existing Site in `.openai/hosting.json`. Do not edit, minify or re-encode any built file, push to GitHub, or
 upload or delete data as part of it. Data is published apart from the code (`scripts/publish-data.mjs`).
 
