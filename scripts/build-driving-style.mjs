@@ -118,9 +118,12 @@ for (const [year, s] of seasons) {
 }
 const styled = Object.fromEntries(KEYS.map(k => [k, carFreeTrait([...seen.values()].flatMap(q => q.pairs[k]))]));
 
+/** 50, in every season and over a career, is the average driver since 2018 by his career level: so a score means the same whichever season it is from. */
+const zero = Object.fromEntries(Object.entries(rated).map(([k, r]) => { const here = new Set([...seen.values()].flatMap(q => [...q.count.keys()])), own = new Map(r.filter(x => here.has(x.driver)).map(x => [x.driver, x.career])); return [k, [...own.values()].reduce((t, v) => t + v, 0) / own.size]; }));
+
 for (const year of years) {
   const s = seasons.get(year); if (!s) throw Error('No season file for ' + year); const drivers = {}, own = id => (drivers[id] ||= {code: s.drivers[id]?.code, ratings: {}}), had = seen.get(year), digits = k => (k === 'revs' ? 1 : 4);
-  for (const [k, r] of Object.entries(rated)) for (const x of r) if (x.year === year) own(x.driver).ratings[k] = [cut(x.value, 4), cut(x.margin, 4)];
+  for (const [k, r] of Object.entries(rated)) for (const x of r) if (x.year === year) own(x.driver).ratings[k] = [cut(x.level - zero[k], 4), cut(x.margin, 4)];
   const more = {}, styles = (keys, into) => { for (const [i, k] of keys.entries()) for (const x of styled[k]) if (x.year === year) into(x.driver, keys)[i] = [cut(x.value, digits(k)), cut(x.margin, digits(k))]; };
   styles(MAIN, (id, keys) => (own(id).style ||= keys.map(() => null))); styles(BY_CORNER, (id, keys) => (more[id] ||= keys.map(() => null)));
   if (had) for (const [id, n] of had.count) if (drivers[id]) drivers[id].rounds = n;
@@ -131,8 +134,7 @@ for (const year of years) {
 // Every driver over all his seasons, for the page that shows them all: career.json. Rounds counts qualifyings read; teammates those behind his style.
 {
   const people = {}, digits = k => (k === 'revs' ? 1 : 4); for (const [year, s] of seasons) { const had = seen.get(year); for (const [id, n] of had?.count || []) { const d = (people[id] ||= {seasons: [], rounds: 0, mates: new Set(), ratings: {}, style: MAIN.map(() => null)}); Object.assign(d, {code: s.drivers[id]?.code, name: s.drivers[id]?.name || [s.drivers[id]?.given_name, s.drivers[id]?.family_name].filter(Boolean).join(' '), number: s.drivers[id]?.number, team: s.drivers[id]?.team}); d.seasons.push(year); d.rounds += n; } for (const p of had?.pairs.corner || []) { people[p.a]?.mates.add(p.b); people[p.b]?.mates.add(p.a); } }
-  // 50 is the average of the drivers on the page, not of everyone behind the pairings.
-  for (const [k, r] of Object.entries(rated)) { const own = new Map(r.filter(x => people[x.driver]).map(x => [x.driver, x])), zero = [...own.values()].reduce((t, x) => t + x.career, 0) / own.size; for (const [id, x] of own) people[id].ratings[k] = [cut(x.career - zero, 4), cut(x.sure, 4)]; } for (const [i, k] of MAIN.entries()) for (const x of styled[k]) if (people[x.driver]) people[x.driver].style[i] = [cut(x.career, digits(k)), cut(x.sure, digits(k))];
+  for (const [k, r] of Object.entries(rated)) { const own = new Map(r.filter(x => people[x.driver]).map(x => [x.driver, x])); for (const [id, x] of own) people[id].ratings[k] = [cut(x.career - zero[k], 4), cut(x.sure, 4)]; } for (const [i, k] of MAIN.entries()) for (const x of styled[k]) if (people[x.driver]) people[x.driver].style[i] = [cut(x.career, digits(k)), cut(x.sure, digits(k))];
   const slowFast = {}; for (const [i, k] of BY_CORNER.entries()) for (const x of styled[k]) if (people[x.driver]) (slowFast[x.driver] ||= BY_CORNER.map(() => null))[i] = [cut(x.career, 4), cut(x.sure, 4)]; fs.writeFileSync(path.join(own, 'driving-style', 'corners-career.json'), JSON.stringify({traits: BY_CORNER, drivers: slowFast}) + '\n');
   for (const d of Object.values(people)) { d.mates = d.mates.size; if (!d.mates) d.style = null; } const at = path.join(own, 'driving-style', 'career.json'); fs.writeFileSync(at, JSON.stringify({traits: MAIN, first: Math.min(...seen.keys()), last: Math.max(...seen.keys()), drivers: people}) + '\n'); console.log(`career: ${Object.keys(people).length} drivers, ${(fs.statSync(at).size / 1024).toFixed(0)} KB`);
 }

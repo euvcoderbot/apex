@@ -106,8 +106,8 @@ race pace the gap in % with fuel, compound and tyre wear taken out (before 2018,
 lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). The seasons from
 2007 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, qualifying went from .66 to .69, and from .76 to .84 between two who raced
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year and reading qualifying and race
-together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
-the average of those shown; a tenth of a percent of a lap is 7 points.
+together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the average driver since 2018 by career level, in every season
+and over a career, so seasons can be set beside each other (a season's own average runs from 50 in 2018 to 55 in 2026; a trait's 50 stays that season's average); a tenth of a percent of a lap is 7 points.
 "Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
 the other side of it from the driver named in the heading, in words about the driver of the row.
 
