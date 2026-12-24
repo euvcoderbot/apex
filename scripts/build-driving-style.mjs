@@ -3,7 +3,7 @@
 //
 // ratings: qualifying and race pace with the car taken out. Teammates share a car, so only their gaps are used: every pairing since 2007 is
 //   read together, each driver-season being a career level plus that season's own difference (method in lib/driving-style.mjs). On pairings it had not
-//   seen it was right to .15% in qualifying (.74 correlation), .16% in race pace (.72). Places gained,
+//   seen it was right to .17% in qualifying (.74 correlation), .19% in race pace (.66). His early seasons and the teams that chose him count too (careers, below). Places gained,
 //   lap-to-lap consistency and tyre care were tried and left out: .05, .13 and .16 between halves of a season.
 // style: how a driver takes a corner in qualifying, from the lap telemetry of his ten best laps within 3%, with the car taken out the same way: teammates' gaps in every
 //   trait since 2018 are read together. What was tested for each, kept and left out: docs/season-figures.md.
@@ -61,7 +61,29 @@ for (const [year, s] of seasons) {
 }
 fs.writeFileSync(sprintFile, JSON.stringify(sprints) + '\n');
 /** Teammates of 2007 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
-const before = attempt(path.join(own, 'driving-style', 'before.json')), paired = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, [...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))]])), rated = Object.fromEntries(Object.entries(paired).map(([k, list]) => [k, carFree(list)]));
+const before = attempt(path.join(own, 'driving-style', 'before.json')), paired = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, [...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))]])), {enough, known} = careers(), rated = Object.fromEntries(Object.entries(paired).map(([k, list]) => [k, carFree(list.filter(enough), {career: .3, known})]));
+/**
+ * What the ratings know of a driver besides his gaps to teammates. His first and second seasons, which cost about .15% and .08%; and how strong the teams were that chose him, as their share of the best
+ * team's points over his races, from 1991. known: [team, first season, second season], for his career without the last two. enough: a pairing of six race weekends, or of over half of those run so far.
+ */
+function careers() {
+  const past = attempt(path.join(own, 'seasons-before.json')) || {drivers: {}, constructors: {}}, strong = new Map(), raced = new Map(), together = new Map(), run = new Map(), START = 15, USUAL = .35;
+  const add = (id, year, team, starts) => (raced.get(id) || raced.set(id, []).get(id)).push({year, team, starts});
+  const share = (year, points) => { const most = Math.max(...Object.values(points)); for (const [t, v] of Object.entries(points)) strong.set(year + '|' + t, most > 0 ? v / most : 0); };
+  const old = {}; for (const v of Object.values(past.constructors)) for (const [y, x] of Object.entries(v)) (old[y] ||= {})[x[0]] = x[3]; for (const [y, points] of Object.entries(old)) share(Number(y), points);
+  for (const [id, d] of Object.entries(past.drivers)) for (const [y, x] of Object.entries(d.seasons)) add(id, Number(y), x[0], x[1]);
+  for (const [year, s] of seasons) {
+    const points = {}, starts = new Map(); let races = 0; for (const r of s.rounds) {
+      for (const x of [...(r.race || []), ...(r.sprint || [])]) points[x.team] = (points[x.team] || 0) + (x.points || 0); if (!r.race?.length) continue; races++; const cars = new Map();
+      for (const x of r.race) { const k = x.driver + '|' + x.team; starts.set(k, (starts.get(k) || 0) + 1); cars.set(x.team, [...(cars.get(x.team) || []), x.driver]); }
+      for (const v of cars.values()) if (v.length === 2) { const k = year + '|' + v.sort().join('|'); together.set(k, (together.get(k) || 0) + 1); }
+    } share(year, points); run.set(year, races); for (const [k, n] of starts) { const [id, team] = k.split('|'); add(id, year, team, n); }
+  }
+  const team = id => { let t = START * USUAL, n = START; for (const r of raced.get(id) || []) { t += r.starts * (strong.get(r.year + '|' + r.team) || 0); n += r.starts; } return t / n; };
+  const before = (id, year) => (raced.get(id) || []).reduce((t, r) => t + (r.year < year ? r.starts : 0), 0);
+  return {known: (id, year) => { const n = year ? before(id, year) : 99; return [team(id), Number(n < 3), Number(n >= 3 && n < 30)]; },
+    enough: p => { if (!seasons.has(p.year)) return true; const n = together.get(p.year + '|' + [p.a, p.b].sort().join('|')) || 0; return n >= 6 || n > run.get(p.year) / 2; }};
+}
 /** The same pairings for the page's table of a driver's teammates. */
 { const codes = {...before?.codes}; for (const s of seasons.values()) for (const [id, d] of Object.entries(s.drivers)) codes[id] = d.code; fs.writeFileSync(path.join(own, 'driving-style', 'mates.json'), JSON.stringify({codes, ...Object.fromEntries(['quali', 'race'].map(k => [k, paired[k].map(p => [p.year, p.a, p.b, cut(p.gap, 4), cut(p.margin, 4)]).sort((x, y) => x[0] - y[0])]))}) + '\n'); }
 

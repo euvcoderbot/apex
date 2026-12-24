@@ -34,3 +34,11 @@ test('likeness: the same habits are 1, the opposite -1, and two traits that alwa
   assert.ok(Math.abs(like('a', 'b') - 1) < 1e-9); assert.ok(Math.abs(like('a', 'c') + 1) < 1e-9); assert.ok(Math.abs(like('a', 'd')) < 1e-9);
   const plain = 1 / Math.sqrt(3); assert.ok(like('g', 'd') > plain, 'x and y are one habit, so z weighs half and not a third');
 });
+
+test('a first season and a strong team count beside the gaps, and a driver is judged by his settled level', () => {
+  // Two pairings alike in everything but what is known: b is new, c drives for a strong team.
+  const list = [{year: 2020, a: 'a', b: 'b', gap: .2, margin: .1}, {year: 2020, a: 'c', b: 'd', gap: .2, margin: .1}, ...[1, 2, 3, 4, 5, 6].map(i => ({year: 2020, a: 'old' + i, b: 'new' + i, gap: .3, margin: .1}))];
+  const known = (id, year) => [Number(id === 'c'), Number(/^new|^b$/.test(id) && year === 2020)], plain = new Map(carFree(list).map(x => [x.driver, x])), told = new Map(carFree(list, {known}).map(x => [x.driver, x]));
+  assert.ok(told.get('b').career > plain.get('b').career + .05); assert.ok(told.get('b').value < told.get('b').career);
+  assert.ok(told.get('a').career < plain.get('a').career); assert.ok(told.get('new1').sure > 0 && told.get('new1').margin > 0);
+});

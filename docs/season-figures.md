@@ -105,7 +105,7 @@ and Stroll .426 (.426), and Verstappen and Hadjar in sprints .383 (.383);
 race pace the gap in % with fuel, compound and tyre wear taken out (before 2018, the middle of the gaps lap by
 lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source TracingInsights/RaceData, CC BY-NC-SA 4.0). The seasons from
 2007 to 2017 are there to tie drivers together: on pairings since 2018 the method had not seen, qualifying went from .66 to .69, and from .76 to .84 between two who raced
-before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year, a rookie allowance and reading qualifying and race
+before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the season's average driver, or on the page of every driver
 the average of those shown; a tenth of a percent of a lap is 7 points.
 "Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
@@ -114,6 +114,14 @@ the other side of it from the driver named in the heading, in words about the dr
 Ratings, 24 December 2026: a round's gap counts for 1% at most, and a race by how sure its own gap is (`pairings`). Unseen pairings .588 to .614 in race pace and .653 to .672 in qualifying; scores
 moved by 2 at most. Tried and not used: only races where both did 20 or 30 laps, wet races apart, gaps over 1.5% left out, the last shared part of qualifying (.61), best laps alone (.65), and a
 steadier or looser season (.56, .61). The band behind a mark is one margin either side, about two in three; a career score further than 14 points out, or from one teammate, is set faint in the table. Within a season a score is faint only when its margin is over 1.25 times that season's usual one. Two drivers who were not teammates in the chosen season are set beside each other by career; choosing a season afterwards holds.
+
+Same day, later: gaps to teammates alone left out what winning drivers are chosen for, and held a first season against a driver for good (Piastri has only ever had Norris beside him, Antonelli only Russell).
+Three things were added (`careers` in `scripts/build-driving-style.mjs`, `known` in `carFree`), their worth found from the same gaps: a first season costs .15% in qualifying and .11% in races, a second about .08%;
+and drivers of strong teams (points as a share of the best team's, over a career from 1991) are better than their gaps say, .7% from the weakest to the strongest (2.6 margins). The career level is pulled harder
+to the average (.3 for .4), and a pairing needs six race weekends, or over half of those run so far: Bearman stood 4th in qualifying on two weekends beside Hülkenberg and four beside Câmara.
+Predicting the next season's gaps: .645 to .669 in qualifying, .636 to .678 in races; unseen pairings .747 to .744 and .639 to .659. The six-weekend rule by itself changes neither: it is there because a rank
+should not rest on so little. Wins and podiums instead of team strength pointed the same way, less surely. A good driver in a weak team loses a few points by it until a strong teammate shows otherwise.
+A season's score is how he drove that season, early ones included; a career score is his level once settled.
 
 Career, on the Drivers pages (`next/pages/career.js`): 2018 on from the season files, before that from `seasons-before.json`. Averages count every race once. Races between teammates before 2018 go by F1's own
 order of classification, as after it. "Of the champion's points" is free of the changes in the points system, so points themselves are not set beside each other between drivers of different times.
