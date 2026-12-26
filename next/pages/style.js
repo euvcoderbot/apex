@@ -126,7 +126,7 @@ export async function style(ctx) {
   };
   const unit = k => (RATINGS[k] ? RATINGS[k][1] : shown[k][3]), digits = k => (RATINGS[k] ? RATINGS[k][2] : shown[k][4]), name = k => (RATINGS[k] || shown[k])[0];
   const read = (k, id) => { if (RATINGS[k]) return ''; const d = value[k].get(id) - spread[k][0]; return `${fixed(Math.abs(d), digits(k))}${spaced(unit(k))}, ${(isTrait(k) ? ALL[k][d * ALL[k][5] < 0 ? 1 : 2] : d < 0 ? 'Slower' : 'Faster').toLowerCase()}`; };
-  // The right column holds ten rows to the left one's eleven: a tenth more air ends both level.
+  // The left column holds eight rows to the right one's nine: an eighth more air ends both level.
   /** How far a score may be off, in points. */
 const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : known[id]?.style?.[at[k]]; return r ? (RATINGS[k] ? r[1] * RATINGS[k][3] : r[1] / spread[k][1] * 17) : NaN; }, usual = new Map();
   const margin = (k, id) => { const by = rough(k, id); if (!finite(by)) return null; if (!usual.has(k)) { const v = ids.map(x => rough(k, x)).filter(finite).sort((x, y) => x - y); usual.set(k, v[v.length >> 1]); } return lifelong ? {by, few: known[id].mates < 2} : {by, few: false, most: usual.get(k) * 1.25}; };
@@ -214,8 +214,8 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
     root.addEventListener('choose', e => { const {name: n, value: v} = e.detail; if (n === 'until') return void go({until: v}); if (n === 'a') pick(v, v === second ? first : mateOf(first) === second && known[mateOf(v)] ? mateOf(v) : second); if (n === 'b') pick(v === first ? second : first, v); if (n === 'against') { against = v; press(e); $('#everyone', root).innerHTML = grid(); } if (n === 'layout') { layout = v; if (v === 'scale') against = 'field'; const old = $('#everyone', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#every-tools', root).innerHTML = tools(); if (scaled()) scoresOf(root); else box.innerHTML = grid(); } if (n === 'history') { historyOf = v; press(e); $('#history', root).innerHTML = history(); } if (n === 'corner') { corner = v; press(e); $('#relatives', root).innerHTML = pairOf.map(relatives).join(''); } if (n === 'followed') follow(v); if (n === 'part') { part = v; press(e); $('.pair-page', root).dataset.part = v; } }); if (styled.length) seasonal(root);
     // A row of the table brings that driver and his teammate up.
     root.addEventListener('click', e => { const trait = e.target.closest('[data-trait]')?.dataset.trait; if (trait) follow(trait); const id = e.target.closest('[data-driver]')?.dataset.driver; if (id && !e.target.closest('a,button')) void go({a: id, b: known[mateOf(id)] ? mateOf(id) : first === id ? second : first, driver: ''}); });
-    if (styled.length) for (const [id, keys, words] of [['braking', BRAKING, 'Braking'], ['throttle', THROTTLE, 'Throttle'], ['cornering', CORNERING, 'Cornering']]) plot($('#' + id, root), `${words} of ${a.family} and ${b.family} among every driver`, strips(Object.keys(keys), styled, id === 'cornering' ? 1.1 : 1));
+    if (styled.length) for (const [id, keys, words] of [['braking', BRAKING, 'Braking'], ['throttle', THROTTLE, 'Throttle'], ['cornering', CORNERING, 'Cornering']]) plot($('#' + id, root), `${words} of ${a.family} and ${b.family} among every driver`, strips(Object.keys(keys), styled, id === 'cornering' ? 1 : 9 / 8));
     if (scaled()) scoresOf(root);
-    plot($('#rating', root), `Ratings of ${a.family} and ${b.family}`, strips(styled.length ? [...all, ...Object.keys(BANDS)] : all, ids, styled.length ? 1.1 : 1.24));
+    plot($('#rating', root), `Ratings of ${a.family} and ${b.family}`, strips(styled.length ? [...all, ...Object.keys(BANDS)] : all, ids, styled.length ? 1 : 1.24));
   }};
 }
