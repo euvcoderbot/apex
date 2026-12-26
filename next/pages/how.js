@@ -15,12 +15,52 @@ const HEAD = [
   ['Tyre degradation', `<p>Seconds a lap lost for every lap on the set, with fuel, track and traffic taken out. .05 means the 20th lap of a stint is about a second slower than the first would be.</p>`],
   ['Corners and straights', `<p>Time lost to the best car, from the telemetry of two qualifying laps a car. Corners are sorted by their slowest speed: under 120 km/h is slow, up to 200 medium, above that fast. Over a season it is a share of the lap, so long and short circuits count alike.</p>
     <p>Braking is the distance a car needs from the same speed, against the middle of the field. Minus stops shorter.</p>`],
-  ['Driving style', `<p>How a driver takes a corner, from his best qualifying laps of each weekend, against his teammate in the same car. 50 is the season’s average. A high or low number is a habit, not a grade: only the ratings are better when higher.</p>
-    <p>Similarity is how close two drivers stand over all thirteen traits and minimum speed, from 0 to 100: 100 is identical, 50 is usual between two drivers. The same driver scores about 71 against himself in other seasons. What moves the most time through a corner counts most: minimum speed, entry against exit speed, the braking point and early full throttle.</p>
-    <p>Lap time by trait shows which habits come with a quicker lap, from teammates in the same car. They come together; one need not cause the other.</p>`],
   ['Comparing laps', `<p>Laps are lined up by their place on the track, corner by corner, and checked against the official sector times. The gap is where one car is ahead of the other at the same point.</p>
     <p>F1 publishes a car’s speed and pedals about four times a second. Between two readings the line is an estimate: about 10 m at speed. A difference of a few metres in a braking point is within that.</p>`],
   ['Where it comes from', `<p>Timing and telemetry: F1’s live timing feed, through <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>, <a href="https://github.com/theOehrly/Fast-F1" target="_blank" rel="noopener">FastF1</a> and <a href="https://github.com/TracingInsights" target="_blank" rel="noopener">TracingInsights</a>. Results: <a href="https://github.com/jolpica/jolpica-f1" target="_blank" rel="noopener">Jolpica</a>, and before 2018 <a href="https://github.com/f1db/f1db" target="_blank" rel="noopener">F1DB</a>. Upgrades and penalties: FIA documents. Flags: <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons</a>. Photos are credited where they are shown.</p>
     <p>Sessions appear once they have been processed. Unofficial: not associated with Formula 1, the FIA or any team.</p>`],
 ];
-export const render = () => ({title: 'How it works', heading: 'How it works', noYear: true, noCredits: true, html: `<div class="grid how">${HEAD.map(([title, text]) => card(title, text, {cls: 's6'})).join('')}</div>`});
+/** Driving style in full: what it is made from, then every figure on its pages and how it is worked out (lib/driving-style.mjs). */
+const DATA = [
+  ['The laps', 'Each driver’s best qualifying and sprint qualifying laps since 2018: up to ten a session, within 3% of his quickest.'],
+  ['The readings', 'Speed, throttle, brake, gear, revs and position from F1’s live timing, about four times a second. The brake is only on or off. There is no steering and no brake pressure.'],
+  ['The corners', 'Every corner that costs 35 km/h or more. Each driver is set against the field in that same corner.'],
+  ['Taking the car out', 'Only gaps between teammates count, all seasons read together. Most of the car drops out that way.'],
+  ['The score', '50 is the average driver and 17 points is a usual spread. High or low is a habit, not a grade: only pace is better when higher. Grey means not sure.'],
+];
+const TRAITS = [
+  ['Pace', [
+    ['Qualifying', 'The gap to teammates in the parts of qualifying both ran, every pairing since 2007.'],
+    ['Race pace', 'The same in the race, with fuel, tyres, track and traffic taken out.'],
+    ['Minimum speed', 'The lowest speed in each corner. Also split into slow (under 120 km/h), medium, and fast corners (over 200).'],
+  ]],
+  ['Braking', [
+    ['Late braking', 'Where the first 20 km/h are lost before the corner. Later scores higher.'],
+    ['Hard braking', 'How quickly the first half of the speed is lost, in corners that cost over 100 km/h.'],
+    ['Trail braking', 'Time on the brake where the car is already turning. There is no steering angle, so turning is worked out from the bend of the track and the field’s usual speed there: it counts once the sideways load passes 35% of that corner’s peak.'],
+    ['Late downshifts', 'Time from touching the brake to the first gear down.'],
+  ]],
+  ['Cornering', [
+    ['Exit over entry speed', 'Average speed over 50 m after the slowest point, against 50 m before it.'],
+    ['U/V-shaped corners', 'Metres driven within 10 km/h of the lowest speed. Many is a U, few is a V.'],
+    ['Coasting', 'Time between letting go of the brake and 10% throttle.'],
+  ]],
+  ['Throttle and gears', [
+    ['Maintenance throttle', 'Time on 5 to 60% throttle, from 60 m before the slowest point to 20 m after it.'],
+    ['Early throttle', 'Where the throttle first passes 10% and stays there for 25 m.'],
+    ['Early full throttle', 'Where the throttle first reaches 95%.'],
+    ['Part throttle', 'Share of the whole lap on 5 to 95% throttle.'],
+    ['Throttle under braking', 'Time with the brake on and 2% throttle or more in the same reading.'],
+    ['High-rev upshifts', 'Usual revs when changing up on full throttle, from third gear.'],
+  ]],
+  ['Comparing drivers', [
+    ['Similarity', 'The gap over all thirteen traits and minimum speed. 100 is identical, 50 is usual, and a driver scores about 71 against himself in other seasons. Traits that move more time in a corner count more.'],
+    ['Into and out of corners', 'The same score, from only the traits on the way in or on the way out.'],
+    ['Favours', 'Whose side of the trait goes with a quicker qualifying lap. Shown only where that is clear.'],
+    ['Lap time by trait', 'Seconds a 90 s lap that go with 17 points more of a trait, between teammates. They come together; one need not cause the other.'],
+    ['Distinct', 'How far a driver is from average over every trait. About 1 is usual.'],
+    ['Before 2026', 'The same scores without the 2026 season and its new cars.'],
+  ]],
+];
+const terms = list => `<dl>${list.map(([name, text]) => `<div><dt>${name}</dt><dd>${text}</dd></div>`).join('')}</dl>`;
+export const render = () => ({title: 'How it works', heading: 'How it works', noYear: true, noCredits: true, html: `<div class="grid how">${HEAD.map(([title, text]) => card(title, text, {cls: 's6'})).join('')}</div>${card('Driving style', `<div class="how-style">${[['How it is made', DATA], ...TRAITS].map(([title, list]) => `<section><h3>${title}</h3>${terms(list)}</section>`).join('')}</div>`)}`});

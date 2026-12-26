@@ -446,7 +446,7 @@ test('a race that moved does not take its old circuit’s name with it', async (
   await open(page, 'tracks?year=2027&round=1'); await expect(page.locator('main')).toContainText('5.366 km'); await expect(page.locator('main')).not.toContainText('5.477 km');
 });
 test('How it works explains the figures, on a page of its own', async ({page}) => {
-  await open(page, 'how-it-works'); await expect(page.getByRole('heading', {name: 'Ratings'})).toBeVisible(); await expect(page.locator('#side a[aria-current]')).toHaveText('How it works');
+  await open(page, 'how-it-works'); await expect(page.getByRole('heading', {name: 'Ratings'})).toBeVisible(); const style = page.locator('.how-style dt'); for (const name of ['Late braking', 'U/V-shaped corners', 'High-rev upshifts', 'Similarity']) await expect(style.filter({hasText: name}).first()).toBeVisible(); await expect(page.locator('#side a[aria-current]')).toHaveText('How it works');
 });
 test('every trait can be read on a scale with every driver named, and pressing one follows him down all of them', async ({page}) => {
   for (const [path, at] of [['drivers/style', '#traits'], ['drivers/style?a=antonelli&b=russell', '#everyone']]) {
