@@ -1,6 +1,6 @@
 // Driver pace through a season: a rolling view of race and qualifying pace.
 import {partsGap} from '../lib/driving-style.mjs';
-import '../lap-rules.js';
+import {rules} from './rules.js';
 import {finite, sum} from './core.js';
 import {raceRound, pool} from './race-laps.js';
 import {qualifyingPace} from './estimates.js';
@@ -45,7 +45,7 @@ export async function practice(data, s) {
   return Promise.all(jobs.map(async ({r, name, event}) => {
     const known = saved?.practice?.[r.round]?.[name]; if (known) return {r, name, best: known};
     const session = await data.publishedOnly('/api/session?' + new URLSearchParams({year: s.year, gp: event.name, session: name, round: r.round})), best = {};
-    for (const d of session?.drivers || []) { const t = (d.laps || []).filter(globalThis.ApexLapRules.timed).map(l => l.time); if (t.length) best[d.code] = Math.min(...t); }
+    for (const d of session?.drivers || []) { const t = (d.laps || []).filter(rules.timed).map(l => l.time); if (t.length) best[d.code] = Math.min(...t); }
     return {r, name, best};
   }));
 }
@@ -53,7 +53,7 @@ export async function practice(data, s) {
 export async function sprintQualifying(data, year, r) {
   const saved = (await data.seasonPace(year))?.sprintQualifying?.[r.round]; if (saved?.length) return saved;
   const event = (await eventsOf(data, year)).get(r.round); if (!event) return [];
-  return globalThis.ApexLapRules.partBests(await data.api('/api/session?' + new URLSearchParams({year, gp: event.name, session: 'Sprint Qualifying', round: r.round})).catch(() => null));
+  return rules.partBests(await data.api('/api/session?' + new URLSearchParams({year, gp: event.name, session: 'Sprint Qualifying', round: r.round})).catch(() => null));
 }
 const FIRST_YEAR = 2018;
 /** How races go at each circuit since 2018: won from pole and the front row, places changed per finisher, starters not classified. */
@@ -70,11 +70,11 @@ export async function circuitHistory(data, s, round) {
   return {races: [...here].reverse(), mine, rank};
 }
 let circuits;
-/** The circuit file's facts (length, altitude, opened, firstgp) for the circuit nearest the round, within 30 km. */
+/** What the circuit file says (altitude, opened, firstgp; cut from the outlines by scripts/sync-static.mjs) of the circuit nearest the round, within 30 km. */
 export async function circuitFacts(round) {
-  circuits ||= fetch('assets/circuits/f1-circuits.geojson').then(r => (r.ok ? r.json() : null)).then(g => g?.features || []).catch(() => []);
+  circuits ||= fetch('assets/circuits/facts.json').then(r => (r.ok ? r.json() : [])).catch(() => []);
   if (!finite(round.lat) || (!round.lat && !round.lon)) return null;
   let near = null, best = 30;
-  for (const f of await circuits) { const p = f.geometry?.coordinates || []; if (p.length < 3) continue; const lon = sum(p.map(x => x[0])) / p.length, lat = sum(p.map(x => x[1])) / p.length, km = Math.hypot((lat - round.lat) * 111, (lon - round.lon) * 111 * Math.cos(lat * Math.PI / 180)); if (km < best) { near = f; best = km; } }
-  return near?.properties || null;
+  for (const f of await circuits) { const km = Math.hypot((f.lat - round.lat) * 111, (f.lon - round.lon) * 111 * Math.cos(f.lat * Math.PI / 180)); if (km < best) { near = f; best = km; } }
+  return near;
 }

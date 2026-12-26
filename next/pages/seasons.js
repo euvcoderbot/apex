@@ -1,10 +1,9 @@
 // By season: a driver or a team in every season, one row a season, and beside another if wished. 2018 on comes from the season files, 1991 to 2017 from
 // seasons-before.json (scripts/build-seasons-before.mjs), where the figures are already worked out.
-import {$, card, table, cell, segmented, picker, heatStep, teamCell, teamHex, esc, fixed, finite, sum, thisSeason, mark, pairKey} from '../core.js';
+import {$, card, table, cell, segmented, picker, heatStep, teamCell, teamHex, esc, fixed, finite, sum, thisSeason, mark, pairKey, press} from '../core.js';
 import {plot, lines, placeScale} from '../charts.js';
 import {pointsBy, sprintOf} from '../season-model.js';
 import {setPair} from '../lap-colours.js';
-import {press} from './telemetry.js';
 
 /** One team under its names over the years. */
 const LINE = {toro_rosso: 'rb', alphatauri: 'rb', force_india: 'aston_martin', racing_point: 'aston_martin', renault: 'alpine', alfa: 'audi', sauber: 'audi'}, SINCE = 1991, MANY = 10, root = id => LINE[id] || id;

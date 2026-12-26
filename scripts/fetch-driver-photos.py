@@ -108,7 +108,9 @@ def main(pairs):
             raw = fetch(info['url'])
             (CACHE / f'{driver}.src').write_bytes(raw)
             img = Image.open(io.BytesIO(raw)).convert('RGB')
-            headshot(img, session).save(OUT / f'{driver}.webp', 'WEBP', quality=88, method=6)
+            face = headshot(img, session); face.save(OUT / f'{driver}.webp', 'WEBP', quality=88, method=6)
+            # The one lists show, up to 56 px wide: half the size of the file above.
+            (OUT / 'small').mkdir(exist_ok=True); face.resize((128, 128), Image.LANCZOS).save(OUT / 'small' / f'{driver}.webp', 'WEBP', quality=80, method=6)
             credits['photos'][driver] = {'name': title.split(' (')[0], 'file': info['file'], 'page': info['page'], 'author': info['author'] or 'Unknown',
                                          'licence': info['licence'], 'licence_url': info['licence_url'], 'changes': 'cropped, background removed'}
             done.append(driver)

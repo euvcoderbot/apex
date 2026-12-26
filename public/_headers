@@ -15,3 +15,6 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /apex/assets/drivers/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+# Season summaries, ratings and prepared tables that ship with the site: held for two minutes, then refreshed in the background for the next page.
+/apex/assets/data/*
+  Cache-Control: public, max-age=120, stale-while-revalidate=3600

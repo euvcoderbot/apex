@@ -4,8 +4,11 @@ import {fixed, finite, signed, pillColours, photoOf} from './core.js';
 const PAD = 20, GAP = 12;
 let face = null;
 /** The site's typeface as text, to travel inside the chart: a chart turned into an image cannot reach the page's fonts. */
-const typeface = () => (face ||= fetch('assets/fonts/inter/inter-latin-opsz-normal.woff2').then(r => r.blob()).then(b => new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(`@font-face{font-family:Inter;src:url(${f.result}) format("woff2");font-weight:100 900}`); f.onerror = fail; f.readAsDataURL(b); })).catch(() => { face = null; return ''; }));
+const typeface = () => (face ||= fetch('assets/fonts/inter/inter-apex.woff2').then(r => r.blob()).then(b => new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(`@font-face{font-family:Inter;src:url(${f.result}) format("woff2");font-weight:400 800}`); f.onerror = fail; f.readAsDataURL(b); })).catch(() => { face = null; return ''; }));
 const load = async source => { const image = new Image(); image.src = source; await image.decode(); return image; };
+
+/** Whose picture it is: the site's name, with its address once it has one of its own (the canonical link in index.html); a host's working address is left off. */
+const signature = () => { const host = new URL(document.querySelector('link[rel=canonical]')?.href || location.href).host; return /chatgpt\.site$|^localhost|^127\./.test(host) ? 'Apex Data' : `Apex Data, ${host.replace(/^www\./, '')}`; };
 
 /**
  * svg: the chart. laps: [{code, name, number, colour, own, photoName, tyre, meta, time, gap, sectors, weather}] (own: the lap's line colour).
@@ -36,8 +39,8 @@ export async function lapPicture(svg, laps, {heading, flag, note, cards}) {
 
   c.fillStyle = resolve('var(--ground)'); c.fillRect(0, 0, W, H);
   let x = PAD + 2; if (flagImage) { c.save(); c.beginPath(); c.roundRect(x, PAD + 4, 30, 22, 4); c.clip(); c.drawImage(flagImage, x, PAD + 4, 30, 22); c.restore(); x += 41; }
-  x += write(heading, x, PAD + 23, 21, 650, 'var(--ink)') + 14; if (note) write(note, x, PAD + 22, 13, 400, 'var(--muted)');
-  if (cards) write('Apex Data', W - PAD - 2, PAD + 22, 13, 600, 'var(--muted)', 'right');
+  x += write(heading, x, PAD + 23, 21, 650, 'var(--ink)') + 14; if (note) x += write(note, x, PAD + 22, 13, 400, 'var(--muted)') + 14; if (!cards) write(signature(), x, PAD + 22, 13, 600, 'var(--muted)');
+  if (cards) write(signature(), W - PAD - 2, PAD + 22, 13, 600, 'var(--muted)', 'right');
   else { let right = W - PAD - 2; for (const l of [...laps].reverse()) { font(12, 600); const gap = finite(l.gap) ? signed(l.gap) : ''; if (gap) right -= write(gap, right, PAD + 22, 12, 600, tone(l.gap), 'right') + 7; right -= write(l.time, right, PAD + 22, 14, 600, 'var(--ink)', 'right') + 8; font(10.5, 700); right -= Math.max(26, c.measureText(l.code).width + 10); tag(l.code, l.own || l.colour, right, PAD + 8); right -= 20; } }
 
   const wide = (W - PAD * 2 - (columns - 1) * GAP) / columns;

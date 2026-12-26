@@ -10,7 +10,7 @@ already published stops being used until it is made again.
 | Path | What it is |
 | --- | --- |
 | `next/app.js`, `next/index.html`, `next/app.css` | Shell: navigation, page loading, all styles |
-| `next/pages/*.js` | One file per page: home, telemetry, laps, live, cars, season, drivers, tracks |
+| `next/pages/*.js` | One file per page: home, telemetry, laps, live, cars, season, drivers, tracks. `how.js` is How it works, the only page of text: it says in words what `docs/season-figures.md` says in full, so change both |
 | `next/data.js` | All data access. Published files first; this PC's service only for what is not published |
 | `assets/data/driving-style/<year>.json`, `corners-<year>.json`, `career.json`, `before.json`, `mates.json`, `sprint.json` | Every driver's style traits and car-free ratings, made by `scripts/build-driving-style.mjs` (method in `lib/driving-style.mjs`); ships with the site. Make it again after a round's qualifying telemetry or race pace is published: `node scripts/build-driving-style.mjs --data <data folder> <year>`. Earlier seasons' telemetry is not in the data folder; their files are made with `--archive` (see the script) and need no remaking |
 | `assets/data/race-pace/<year>.json` | Race pace worked out once per race by `scripts/build-race-pace.mjs`; ships with the site. Make it again after a race is published, or after changing `next/race-pace.js`. A race it lacks is worked out in the browser |
@@ -19,12 +19,14 @@ already published stops being used until it is made again.
 | `assets/data/seasons-before.json` | Every driver's and team's season from 1991 to 2017, for Season, By season; made once by `scripts/build-seasons-before.mjs` from F1DB (CC BY 4.0) |
 | `next/pages/career.js` | Career on the Drivers pages (`?year=career`): every season since 1991 added up |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
-| `next/live/` | Live's parts: `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html` |
+| `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html`. Without the service `next/pages/live.js` shows the next race and the newest results. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
 | `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
 | `server.py`, `performance.py`, … | Calculations that prepare the published data |
 | `worker/index.ts`, `lib/data-store.mjs` | The hosted Site: serves the pages, and data from R2 |
-| `lib/index-slice.mjs`, `lib/lean-race.mjs`, `lib/one-lap.mjs` | What the Site leaves out when a page asks for a season's part of an index (`?year=`), a race's results (`?lean=`) or one lap of a driver's telemetry (`?lap=`, `?time=`). A page that needs a new kind of file or field: add it there. Kept under `derived/` in R2, made again by itself after a publish |
+| `lib/served.mjs`, `lib/columns.mjs`, `lib/lean-race.mjs`, `lib/one-lap.mjs` | The form the Worker hands published files out in (`?as=1`, one lap with `&lap=` or `&time=`): without fields no page reads, and in columns. A page that needs a field left out: take it off the list and raise `SERVED`. The files themselves never change. Kept under `derived/` in R2, made on first request; where nothing makes the form (local servers), the whole file answers |
+| `lib/index-slice.mjs`, `lib/track-slice.mjs` | A season's part of an index (`?year=`, a weekend's lap telemetry with `&gp=`), and track profiles as a list (`?part=list`) or one circuit (`?gp=`). `season/index.json?year=&as=1` answers with the season itself. Change what a slice holds: raise `SLICE` in `lib/data-store.mjs` |
+| `assets/flags/all.webp`, `next/flags.js`; `assets/fonts/inter/inter-apex.woff2`; `assets/drivers/small/` | Made by `scripts/build-flags.mjs` (every flag in one file), `scripts/build-font.py` (Inter with the weights and characters the site uses) and `scripts/fetch-driver-photos.py` |
 
 Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `public/apex/`.
 

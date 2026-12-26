@@ -1,11 +1,10 @@
 // Drivers: one driver, two drivers, every pair of teammates, and the whole field.
-import {$, card, segmented, picker, table, cell, heatColumn, heatStep, photo, pill, mark, pairKey, flag, place, drawn, esc, fixed, signed, finite, stats, emoji, roundCode, sum, tag} from '../core.js';
+import {$, card, segmented, picker, table, cell, heatColumn, heatStep, photo, pill, mark, pairKey, flag, place, drawn, esc, fixed, signed, finite, stats, emoji, roundCode, sum, tag, press} from '../core.js';
 import {plot, columns, lines, placeScale} from '../charts.js';
 import {racePace, qualifyingGaps, sharedGap, series, rolling, practice, median} from '../form.js';
 import {steady, placesOverUsual} from '../estimates.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy} from '../season-model.js';
 import {setPair} from '../lap-colours.js';
-import {press} from './telemetry.js';
 import {style, styleSummary} from './style.js';
 
 export const render = ctx => (ctx.career && ctx.view !== 'style' ? import('./career.js').then(m => m.render(ctx)) : view(ctx));

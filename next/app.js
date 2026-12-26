@@ -1,7 +1,7 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
 import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
 import * as data from './data.js';
-import {compute, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
+import {compute, knownPC, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
 const BASE = '/apex/';
 // One screen pixel in CSS pixels, for what must land on whole ones (see .pill). It changes with the browser's zoom.
@@ -10,7 +10,10 @@ measurePixel();
 const PAGES = {
   home: () => import('./pages/home.js'), telemetry: () => import('./pages/telemetry.js'), laps: () => import('./pages/laps.js'), live: () => import('./pages/live.js'),
   cars: () => import('./pages/cars.js'), season: () => import('./pages/season.js'), drivers: () => import('./pages/drivers.js'), tracks: () => import('./pages/tracks.js'),
+  'how-it-works': () => import('./pages/how.js'),
 };
+/** Pages that are not in the menu: reached from its foot, and from More on a phone. */
+const ASIDE = [['how-it-works', 'How it works', []]];
 export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
@@ -35,7 +38,7 @@ export function read() {
   const q = new URLSearchParams(location.search), segments = location.pathname.replace(BASE, '').split('/').filter(Boolean).map(decodeURIComponent);
   const moved = fromClassic(segments, q);
   let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)];
-  const entry = NAV.find(n => n[0] === page) || NAV[0]; page = entry[0];
+  const entry = [...NAV, ...ASIDE].find(n => n[0] === page) || NAV[0]; page = entry[0];
   if (!entry[2].some(([key]) => key === view)) view = '';
   const year = Number(params.year);
   return {page, view, params, year: YEARS.includes(year) ? year : NOW, career: page === 'drivers' && params.year === 'career', moved: Boolean(moved)};
@@ -64,7 +67,6 @@ let held = {year: 0, round: 0};
 const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/results', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
 const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round} : {});
 function frame(at) {
-  const open = NAV.find(n => n[0] === at.page);
   // On a circuit's page, Tracks leads to all of them.
   const to = (page, view = '') => href(page, view, {...seasonOf(at, page), ...(page === 'tracks' && at.page === 'tracks' && at.params.round ? {} : heldRound(at, page, view)), ...(page === 'drivers' && at.page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})});
   const link = ([page, label, views]) => {
@@ -72,8 +74,8 @@ function frame(at) {
     return `<a href="${href(page, '', {...seasonOf(at, page), ...(page === 'tracks' && at.page === 'tracks' ? {} : heldRound(at, page, ''))})}"${current && !views.length ? ' aria-current="page"' : current ? ' class="open"' : ''}>${icon(page)}${label}</a>${sub}`;
   };
   $('#side').innerHTML = `<div class="brand">Apex Data<button class="round-btn" data-do="search" aria-label="Search">${icon('find', 14)}</button></div><nav aria-label="Main">${NAV.map(link).join('')}</nav>
-    <div class="foot"><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button></div>`;
-  $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${to(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(open[0]) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
+    <div class="foot"><a href="${href('how-it-works')}"${at.page === 'how-it-works' ? ' aria-current="page"' : ''}>How it works</a><button data-do="compute" data-state="${compute.state}" aria-label="This PC: ${compute.state === 'local' ? 'on' : 'off'}" title="Use this PC">${icon('pc', 15)}</button></div>`;
+  $('#tabs').innerHTML = NAV.filter(n => ['home', 'telemetry', 'live', 'cars'].includes(n[0])).map(([page, label]) => `<a href="${to(page)}"${page === at.page ? ' aria-current="page"' : ''}>${icon(page, 19)}${label}</a>`).join('') + `<button data-do="more"${['home', 'telemetry', 'live', 'cars'].includes(at.page) ? '' : ' aria-current="page"'}>${icon('more', 19)}More</button>`;
 }
 
 // ---------- which race, which season
@@ -83,7 +85,7 @@ async function raceList(at, year, round) {
   const here = (await data.season(at.year).catch(() => null))?.rounds.find(r => r.round === round)?.circuit_id, to = n => href(at.page, at.view, {...yearParam(year), round: n, session: ['telemetry', 'laps'].includes(at.page) ? at.params.session : ''});
   const row = (n, mark, name, note, open, current) => { const inner = `<span class="num">${mark}</span>${name}${note ? `<time>${note}</time>` : ''}`; return open ? `<a href="${to(n)}"${current ? ' aria-current="true"' : ''}>${inner}</a>` : `<span class="later">${inner}</span>`; };
   const ahead = season.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > Date.now());
-  return `<div class="races">${season.rounds.map(r => row(r.round, r.round, `${flag(r)}<span class="name">${esc(place(r))}</span>`, r.status === 'done' ? '' : r === ahead ? 'Next' : date(r.date), at.page === 'tracks' || begun(r), year === at.year ? r.round === round : r.circuit_id && r.circuit_id === here)).join('')}</div>${tests.length ? `<div class="races tests">${tests.map(t => row(t.round, '', `${flag(t)}<span class="name">${esc(t.name)}</span>`, '', true, year === at.year && t.round === round)).join('')}</div>` : ''}`;
+  return `<div class="races">${season.rounds.map(r => row(r.round, r.round, `${flag(r)}<span class="name">${esc(place(r))}</span>`, r.status === 'done' ? '' : r === ahead ? 'Next' : date(r.date), at.page === 'tracks' || begun(r), year === at.year ? r.round === round : r.circuit_id && r.circuit_id === here)).join('')}</div>${tests.length ? `<div class="races tests">${tests.map(t => row(t.round, '', `${flag(t)}<span class="name">${esc(t.name.replace('Pre-season testing', 'Testing'))}</span>`, '', true, year === at.year && t.round === round)).join('')}</div>` : ''}`;
 }
 const begun = r => r.status === 'done' || Date.parse(r.sessions?.[0]?.start || r.start || r.date) < Date.now();
 /** The title of a page about one race is where the race is changed: arrows to its neighbours, and a panel with every season and race. */
@@ -129,7 +131,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
     if (!(error instanceof data.NotPublished)) console.error(error);
     const missing = error instanceof data.NotPublished;
-    main.innerHTML = `<header class="top">${await heading(at, {heading: NAV.find(n => n[0] === at.page)[1]})}</header><section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? `<button class="btn" data-do="compute">Use this PC</button>` : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
+    main.innerHTML = `<header class="top">${await heading(at, {heading: [...NAV, ...ASIDE].find(n => n[0] === at.page)[1]})}</header><section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? (knownPC() ? `<button class="btn" data-do="compute">Use this PC</button>` : '') : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
   }
 }
 // A link pointed at is a page about to be opened: its code and its session's laps are fetched meanwhile.
@@ -212,18 +214,27 @@ const ACTIONS = {
   },
   more: () => {
     const at = read();
-    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, {...seasonOf(at, page), ...heldRound(at, page, key)})}">${icon(page)}${name}</a>`) : [`<a href="${href(page, '', {...yearParam(at.year), ...heldRound(at, page, '')})}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button></nav>`);
+    openDialog(`<nav class="more-list" aria-label="More pages">${NAV.filter(n => ['laps', 'season', 'drivers', 'tracks'].includes(n[0])).flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => `<a href="${href(page, key, {...seasonOf(at, page), ...heldRound(at, page, key)})}">${icon(page)}${name}</a>`) : [`<a href="${href(page, '', {...yearParam(at.year), ...heldRound(at, page, '')})}">${icon(page)}${label}</a>`])).join('')}<button data-do="search">${icon('find')}Search</button><a href="${href('how-it-works')}">${icon('about')}How it works</a><button data-do="compute">${icon('pc')}This PC</button><button data-do="theme">${icon('theme')}${dark() ? 'Light' : 'Dark'} appearance</button></nav>`);
   },
 };
 /** A table a little wider than its card is drawn smaller, so its last columns are not cut off; past that it scrolls. */
 const SMALLEST = .84;
 let fitting = 0;
-const fit = () => { fitting = 0; for (const t of document.querySelectorAll('.scroll>.t')) { const room = t.parentElement.clientWidth - 8, need = parseFloat(t.style.getPropertyValue('--min')) * (innerWidth <= 900 ? 1.14 : 1), z = room > 0 && innerWidth > 900 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1, text = z < .995 ? z.toFixed(3) : ''; if (t.style.zoom === text) continue; t.style.zoom = text;
-  // Rows, headings and pills stay an even number of whole pixels at the smaller size, or their text sits off centre.
-  const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--px', `calc(1px / ${(devicePixelRatio || 1) * (Number(text) || 1)})`); } };
+const fit = () => {
+  fitting = 0; const wide = innerWidth > 900;
+  // Every width is read before any table is changed: one after the other, each change would lay the whole page out again.
+  const sizes = [...document.querySelectorAll('.scroll>.t')].map(t => { const need = parseFloat(t.style.getPropertyValue('--min')) * (wide ? 1 : 1.14), room = wide ? t.parentElement.clientWidth - 8 : 0, z = room > 0 ? Math.max(SMALLEST, Math.min(1, room / need)) : 1; return [t, z < .995 ? z.toFixed(3) : '']; });
+  for (const [t, text] of sizes) {
+    if (t.style.zoom === text) continue; t.style.zoom = text;
+    // Rows, headings and pills stay an even number of whole pixels at the smaller size, or their text sits off centre.
+    const row = t.dataset.row ||= parseFloat(t.style.getPropertyValue('--row')), whole = v => (text ? 2 * Math.round(v * text / 2) / text : v) + 'px'; t.style.setProperty('--row', whole(row)); t.style.setProperty('--head', whole(28)); t.style.setProperty('--px', `calc(1px / ${(devicePixelRatio || 1) * (Number(text) || 1)})`);
+  }
+};
 /** On a phone a table of rounds opens at the latest one; its names and totals stay in sight either side. */
 const toLatest = () => { if (innerWidth > 900) return; for (const box of document.querySelectorAll('.scroll:has(>.t thead .round), .race-of')) if (!box.dataset.placed && box.scrollWidth > box.clientWidth + 4) { box.dataset.placed = '1'; const latest = [...box.querySelectorAll('thead th:has(.round)')].at(-1), total = box.querySelector('thead th.b:last-child'); box.scrollLeft = latest ? latest.offsetLeft + latest.offsetWidth - box.clientWidth + (total?.offsetWidth || 0) + 4 : box.scrollWidth; } };
-const refit = () => { fitting ||= requestAnimationFrame(() => { fit(); toLatest(); }); };
+/** A table wider than its card can be scrolled with the keys too. */
+const reach = () => { if (innerWidth > 900) return; const wide = [...document.querySelectorAll('.scroll')].map(b => [b, b.scrollWidth > b.clientWidth + 1]); for (const [b, on] of wide) if (on) b.tabIndex = 0; else b.removeAttribute('tabindex'); };
+const refit = () => { fitting ||= requestAnimationFrame(() => { fit(); toLatest(); reach(); }); };
 new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
 function sortRows(th) {

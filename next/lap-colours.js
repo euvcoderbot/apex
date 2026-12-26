@@ -33,7 +33,7 @@ export function lapColours(teams, theme) {
 // ---------- on the page: --lap1, --lap2 and so on
 export const colourOf = i => `var(--lap${i + 1})`;
 /** The same colour for small words, strengthened towards the text colour. */
-export const wordOf = i => `color-mix(in oklab, ${colourOf(i)} 68%, var(--ink))`;
+export const wordOf = i => `color-mix(in oklab, ${colourOf(i)} 54%, var(--ink))`;
 /** Two drivers: each in his team's colour. A teammate, or a team too close to the first one's, is white on black and black on white, or grey beside a team that is itself nearly that. */
 export function pairColours([a, b], theme) {
   const first = onCard(a, theme), own = onCard(b, theme), ink = SPARE[theme][0]; return [first, apart(first, own) >= CLOSE ? own : apart(first, ink) >= .12 ? ink : theme === 'dark' ? '#7d828b' : '#a9adb4'];

@@ -1,15 +1,20 @@
 // Which session a page shows, and what every session page works out from its laps.
-import '../lap-rules.js';
-import {finite, place, dataHex, plain, range, lapTime} from './core.js';
+import {rules} from './rules.js';
+import {finite, place, dataHex, plain, range, lapTime, nothing} from './core.js';
 import {NotPublished} from './data.js';
+import {knownPC} from './compute.js';
 
-const rules = globalThis.ApexLapRules;
 export {rules};
 export const SHORT = {'Practice 1': 'FP1', 'Practice 2': 'FP2', 'Practice 3': 'FP3', Qualifying: 'Qualifying', Race: 'Race', Sprint: 'Sprint', 'Sprint Qualifying': 'Sprint quali', 'Sprint Shootout': 'Shootout'};
 const ALIAS = {q: 'Qualifying', r: 'Race', fp1: 'Practice 1', fp2: 'Practice 2', fp3: 'Practice 3', sq: 'Sprint Qualifying', s: 'Sprint'};
 const start = (event, name) => Date.parse(event.session_dates?.[name] || '') || 0;
 export const ordered = event => [...(event.sessions || [])].sort((a, b) => start(event, a) - start(event, b));
 const PREFERRED = ['Qualifying', 'Race', 'Sprint Qualifying', 'Sprint', 'Practice 3', 'Practice 2', 'Practice 1'];
+
+/** From the weekend's first session until three days after its last: when its laps are what everyone comes for. */
+export function raceWeek(event, now = Date.now()) {
+  const list = event.testing ? [] : ordered(event), first = start(event, list[0]), last = Date.parse(event.session_end_dates?.[list.at(-1)] || '') || start(event, list.at(-1)); return first > 0 && now >= first && now < last + 3 * 864e5;
+}
 
 /** The round and session asked for, or the latest round that can be opened: its qualifying, or with latest the last session that has run. */
 export async function pickSession({data, year, params}, {latest = false} = {}) {
@@ -33,9 +38,9 @@ export const sessionKey = (year, round, name) => `${year}-${round}-${CODE[name] 
 export function readKey(key) { const [year, round, code] = String(key).split('-'); return Number(year) >= 2018 && Number(round) > 0 && NAMED[code] ? {year: Number(year), round: Number(round), name: NAMED[code]} : null; }
 /** How a lap from another session is told apart: "FP3" in the same weekend, "2025 Q" in another year. */
 export const whereFrom = (year, name, home) => (year === home.year ? '' : year + ' ') + (BRIEF[name] || name);
-/** Every session at this circuit whose laps can be drawn, this weekend first and then year by year: [[heading, [[key, name], …]], …]. */
-export async function sameCircuit(data, year, event) {
-  if (event.testing) return []; const here = plain(place(event)), drawn = await data.drawnYears(year), years = range(year - 2018 + 1).map(i => year - i).filter(y => !drawn || drawn.has(y));
+/** Every session at this circuit whose laps can be drawn: this weekend's, or with `before` those of the years before it: [[heading, [[key, name], …]], …]. */
+export async function sameCircuit(data, year, event, before = false) {
+  if (event.testing) return []; const here = plain(place(event)), drawn = before && await data.drawnYears(year, event), years = before ? range(year - 2018).map(i => year - 1 - i).filter(y => !drawn || drawn.has(y)) : [year];
   const found = await Promise.all(years.map(async y => { const e = y === year ? event : (await data.events(y).catch(() => [])).find(x => plain(place(x)) === here); if (!e) return null; const [open, traced] = await Promise.all([data.availability(y, e), data.drawable(y, e)]); return [y === year ? 'This weekend' : String(y), ordered(e).filter(n => CODE[n] && open.has(n) && traced.has(n)).map(n => [sessionKey(y, e.round, n), n])]; }));
   return found.filter(g => g?.[1].length);
 }
@@ -78,3 +83,10 @@ export function lapTimeSeries(drivers, race, use = pushLaps) {
 export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
 export const title = (event, flag) => `${flag(event, 30)}${event.testing ? event.name : place(event)}`;
+/** A session that cannot be opened: the weekend's other sessions stay one press away. */
+export function failed({heading, bar, event, name, go, error, data}) {
+  const missing = error instanceof data.NotPublished, ahead = Date.parse(event.session_dates?.[name]) > Date.now();
+  if (!missing) console.error(error);
+  return {title: event.location || event.name, heading, round: event.round, bar, html: `<section class="card">${ahead ? nothing('Not run yet', new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(new Date(event.session_dates[name]))) : nothing(missing ? 'Not published yet' : 'This session did not load', missing ? (knownPC() ? 'This PC can work it out.' : '') : error.message, missing ? (knownPC() ? '<button class="btn main" data-do="compute">Use this PC</button>' : '') : '<button class="btn" data-do="retry">Try again</button>')}</section>`,
+    mount(root) { root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); }); }};
+}

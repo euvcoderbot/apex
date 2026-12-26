@@ -1,12 +1,15 @@
 // How the season figures are worked out from the races. Each method here was picked by the same two tests on whole seasons: how well random halves of a
 // season agree with each other, and how close the figure comes to a round it has not seen.
 const finite = Number.isFinite, sum = v => v.reduce((a, b) => a + b, 0);
-const middle = v => { const s = [...v].sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : NaN; };
+const middle = v => { const s = Float64Array.from(v).sort(), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : NaN; };
 
 /** A mean that gives values far from the rest less weight. */
 export function steady(values, limit = 1.3) {
-  let at = middle(values); const spread = 1.4826 * middle(values.map(v => Math.abs(v - at))); if (!(spread > 1e-9)) return at;
-  for (let i = 0; i < 30; i++) { const w = values.map(v => Math.min(1, limit * spread / Math.max(Math.abs(v - at), 1e-12))); at = sum(values.map((v, j) => v * w[j])) / sum(w); }
+  let at = middle(values); const spread = 1.4826 * middle(values.map(v => Math.abs(v - at))), reach = limit * spread; if (!(spread > 1e-9)) return at;
+  for (let i = 0; i < 30; i++) {
+    let top = 0, under = 0; for (const v of values) { const off = Math.abs(v - at), w = off > reach ? reach / off : 1; top += v * w; under += w; }
+    const next = top / under, moved = Math.abs(next - at); at = next; if (moved < 1e-12) break;
+  }
   return at;
 }
 /** Each entrant against the field over rounds that not everyone took part in. rounds: [Map(name → value)]; returns Map(name → value), field average 0. */
@@ -27,7 +30,10 @@ export function qualifyingPace(laps) {
   const best = new Map(); for (const l of laps) if (l.driver && l.time > 0) { const k = l.driver + '|' + l.part; if (!(best.get(k)?.time <= l.time)) best.set(k, l); }
   const low = Math.min(...[...best.values()].map(l => l.time)), list = [...best.values()].filter(l => l.time < low * 1.07).map(l => ({driver: l.driver, part: l.part, y: Math.log(l.time) * 100})); if (!list.length) return new Map();
   const by = key => { const m = new Map(); for (const l of list) m.set(l[key], [...(m.get(l[key]) || []), l]); return m; }, drivers = by('driver'), parts = by('part'), step = new Map([...parts.keys()].map(p => [p, 0])), pace = new Map([...drivers].map(([d, v]) => [d, sum(v.map(l => l.y)) / v.length]));
-  for (let turn = 0; turn < 60; turn++) { for (const [p, v] of parts) step.set(p, steady(v.map(l => l.y - pace.get(l.driver)))); for (const [d, v] of drivers) pace.set(d, sum(v.map(l => l.y - step.get(l.part))) / v.length); }
+  for (let turn = 0; turn < 60; turn++) {
+    let moved = 0; for (const [p, v] of parts) step.set(p, steady(v.map(l => l.y - pace.get(l.driver))));
+    for (const [d, v] of drivers) { const next = sum(v.map(l => l.y - step.get(l.part))) / v.length; moved = Math.max(moved, Math.abs(next - pace.get(d))); pace.set(d, next); } if (moved < 1e-10) break;
+  }
   const lead = Math.min(...pace.values()); return new Map([...pace].map(([d, v]) => [d, (Math.exp((v - lead) / 100) - 1) * 100]));
 }
 /**

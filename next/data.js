@@ -1,15 +1,16 @@
 // Data access. Published files are read first; anything that is not
 // published is asked of this PC's compute service once the person has switched it on.
-import {LEAN} from '../lib/lean-race.mjs';
+import {SERVED, opened} from '../lib/served.mjs';
 import {lapAt} from '../lib/one-lap.mjs';
-const json = async response => {
+const read = async response => {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   }
   return JSON.parse(new TextDecoder().decode(bytes));
 };
-const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?(lean=\d+|lap=\d+|time=[\d.]+))?$/;
+const json = async response => opened(await read(response));
+const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?as=\d+(&(lap|time)=[\d.]+)?)?$/;
 const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
@@ -17,14 +18,16 @@ function file(path, {index = false} = {}) {
   if (held && (!index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
   // The page's head may have asked already (index.html). A file named by its content never changes, so a held copy is used as it is.
   const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
-  const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'no-cache'})).then(r => (r.ok ? json(r) : null));
+  const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'default'})).then(r => (r.ok ? json(r) : null));
   promise.catch(() => files.delete(path));
   files.set(path, {promise, at: Date.now()});
   if (files.size > 160) files.delete(files.keys().next().value);
   return promise;
 }
-/** A folder's list of published files: with a year, that season's part of it where the server cuts it (lib/index-slice.mjs). */
-const index = (folder, year, part) => file(folder + '/index.json' + (year ? '?year=' + year + (part ? '&part=' + part : '') : ''), {index: true}).catch(() => null);
+/** A folder's list of published files: with a year, that season's part of it where the server cuts it (lib/index-slice.mjs); with an event's name, that event's lap telemetry. */
+const index = (folder, year, part, gp) => file(folder + '/index.json' + (year ? '?year=' + year + (part ? '&part=' + part : '') + (gp ? '&gp=' + encodeURIComponent(gp) : '') : ''), {index: true}).catch(() => null);
+/** A published file in the form the server makes for reading (lib/served.mjs), where it makes one; the whole file otherwise. */
+const form = (name, ask = '') => name + (GZIP_NAME.test(name.split('/').at(-1)) ? '?as=' + SERVED + ask : '');
 const compatible = (family, revision) => {
   const expected = {sourceRevision: window.APEX_SOURCE_VERSION, backendRevision: window.APEX_BACKEND_VERSION, measurementRevision: window.APEX_MEASUREMENT_VERSION}[family];
   return Boolean(revision) && (revision === expected || (window.APEX_SNAPSHOT_COMPATIBILITY?.[family] || []).includes(revision));
@@ -65,11 +68,9 @@ async function locate(path) {
   }
   return null;
 }
-// Race results are asked for without the diagnostics no page reads, where the server can leave them out (lib/lean-race.mjs).
 /** The same request's answer among the other published files, for when the one listed first cannot be had. */
-const elsewhere = async (path, at) => { const url = new URL(path, 'http://local'), year = Number(url.searchParams.get('year')); if (!at.startsWith('local-captures/') || !RENDERED.test(url.pathname)) return null; const rendered = await index('prerendered', year, url.pathname.endsWith('/trace-batch') ? 'speeds' : ''), name = rendered?.entries?.[keyOf(url)], session = url.pathname === '/api/session'; return name && compatible(session ? 'sourceRevision' : 'backendRevision', session ? rendered.sourceRevision : rendered.revision) ? file('prerendered/' + name) : null; };
-const RESULTS = /^\/api\/performance\?(.*&)?session=R(&|$)/;
-const published = async path => { const at = await locate(path); if (!at) return null; const own = await file(at + (RESULTS.test(path) && GZIP_NAME.test(at.split('/').at(-1)) ? '?lean=' + LEAN : '')).catch(() => null); return own || elsewhere(path, at); };
+const elsewhere = async (path, at) => { const url = new URL(path, 'http://local'), year = Number(url.searchParams.get('year')); if (!at.startsWith('local-captures/') || !RENDERED.test(url.pathname)) return null; const rendered = await index('prerendered', year, url.pathname.endsWith('/trace-batch') ? 'speeds' : ''), name = rendered?.entries?.[keyOf(url)], session = url.pathname === '/api/session'; return name && compatible(session ? 'sourceRevision' : 'backendRevision', session ? rendered.sourceRevision : rendered.revision) ? file(form('prerendered/' + name)) : null; };
+const published = async path => { const at = await locate(path); if (!at) return null; const own = await file(form(at)).catch(() => null); return own || elsewhere(path, at); };
 
 export class NotPublished extends Error {}
 const range = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i);
@@ -103,7 +104,9 @@ const preseason = async year => {
   const s = year > 2026 ? await file(`preseason/${year}.json`).catch(() => null) : null; if (s?.year !== Number(year)) return null; let next = null;
   const rounds = s.rounds.map(r => { const ahead = Date.parse(r.sessions.at(-1).end || r.sessions.at(-1).start) > Date.now(); return {...r, status: ahead && !next ? (next = 'next') : 'upcoming'}; }); return {...s, rounds, preseason: true};
 };
-export const season = async year => { const s = await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; }); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
+/** The season as it is published now, in one request where the server answers with it; elsewhere the index answers, and it is read the long way. */
+const current = year => file(`season/index.json?year=${year}&as=${SERVED}`, {index: true}).then(s => (Array.isArray(s?.rounds) ? s : null)).catch(() => null);
+export const season = async year => { const s = await current(year) || await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; }); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
 /** Whether a season has a calendar and no results yet. */
 export const notBegun = async year => year > 2026 && Boolean((await season(year).catch(() => null))?.preseason);
 /** The next race weekend still to come, this season's or the next one's: {year, round, session}, session the next one to start. */
@@ -118,13 +121,31 @@ export const upgrades = async year => {
 export const powerUnits = year => api('/api/season/power-units?year=' + year);
 /** The calendar. Every page starts from it, so where the published one does not arrive the copy that ships with the site stands in. */
 export const events = async year => (await api('/api/events?year=' + year).catch(async error => { const own = (year >= 2014 && await file(`events/${year}.json`).catch(() => null)) || (await preseason(year))?.rounds.map(r => ({round: r.round, name: r.name, location: r.locality, country: r.country, date: r.date, sessions: r.sessions.map(x => x.name), session_dates: Object.fromEntries(r.sessions.map(x => [x.name, x.start])), session_end_dates: Object.fromEntries(r.sessions.map(x => [x.name, x.end]))})); if (!own) throw error; return own; })).filter(event => !event.testing);
-export const trackProfiles = async year => (await file(`track-profiles/${year}.json`))?.tracks || {};
-/** One round's profile; a round not profiled yet borrows the last season's at the same circuit, marked with its year. */
-export async function trackProfile(year, name, place) {
+/** Where a circuit's profile and the calendars spell its place differently. */
+const PLACES = [['Sakhir', 'Bahrain'], ['Catalunya', 'Barcelona', 'Montmeló'], ['Interlagos', 'São Paulo'], ['Hungaroring', 'Budapest'], ['Paul Ricard', 'Le Castellet'], ['Yas Marina Circuit', 'Yas Marina', 'Yas Island', 'Abu Dhabi'], ['Losail', 'Lusail'], ['Monte Carlo', 'Monaco'], ['Singapore', 'Marina Bay'], ['Miami', 'Miami Gardens'], ['Montreal', 'Montréal'], ['Spa-Francorchamps', 'Spa'], ['Algarve International Circuit', 'Portimão'], ['Nürburgring', 'Nürburg']];
+const samePlace = (a, b) => a === b || PLACES.some(p => p.includes(a) && p.includes(b));
+const trackList = async year => (await file(`track-profiles/${year}.json?part=list`).catch(() => null))?.tracks || {};
+/** Where a round's profile is: {year, name}. A round not profiled yet borrows the last one made at the same circuit: a race can keep its name and move, so
+ *  from another season the place decides, not the name. */
+async function profileAt(year, name, place) {
   // The results call one round the Brazilian Grand Prix, the calendar the São Paulo Grand Prix.
   const other = {'Brazilian Grand Prix': 'São Paulo Grand Prix', 'São Paulo Grand Prix': 'Brazilian Grand Prix'}[name];
-  for (const y of [year, year - 1, year - 2]) { const all = await trackProfiles(y).catch(() => ({})), p = all[name] || all[other] || Object.values(all).find(x => place && x.circuit === place); if (p) return y === year ? p : {...p, borrowed: y}; }
+  // A season that has not begun has no profiles of its own.
+  for (let y = await notBegun(year) ? year - 1 : year; y >= 2018; y--) {
+    const all = await trackList(y), own = [name, other].find(n => n && all[n] && (y === year || !place || samePlace(all[n].circuit, place))), at = own || (place && Object.keys(all).find(n => samePlace(all[n].circuit, place)));
+    if (at) return {y, at, p: all[at]}; if (!place && y < year - 1) break;
+  }
   return null;
+}
+const marked = (p, y, year) => (y === year ? p : {...p, borrowed: y});
+/** One round's profile as the lists have it: its figures and its outline. From an earlier season it is marked with the year (borrowed). */
+export async function trackProfile(year, name, place) { const found = await profileAt(year, name, place); return found && marked(found.p, found.y, year); }
+/** The same with everything there is: every corner and straight, and the lap's speed and pedals along the outline. */
+export async function trackDetail(year, name, place) {
+  const one = (y, n) => file(`track-profiles/${y}.json?gp=${encodeURIComponent(n)}`).catch(() => null).then(f => f?.tracks?.[n] || null);
+  // Most rounds are under their own name in their own season: that one is asked for while the list says whether it is.
+  const guess = one(year, name), found = await profileAt(year, name, place); if (!found) return null;
+  const p = found.y === year && found.at === name ? await guess : await one(found.y, found.at); return p && marked(p, found.y, year);
 }
 /** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
 /** Teammates' qualifying and race pace gaps by season from 2007 on, {quali, race: [[year, a, b, gap %, margin]], codes}. */
@@ -249,31 +270,31 @@ async function archivedLap(year, name, sessionName, code, lap) {
   return t.time.map((v, i) => ({ElapsedSeconds: v, Distance: far = Math.max(far, t.distance[i] ?? far), Speed: t.speed[i], Throttle: t.throttle[i], Brake: t.brake[i] ? 100 : 0, RPM: t.rpm[i], nGear: t.gear[i], DRS: t.drs[i], X: t.x[i], Y: t.y[i]})).filter(p => Number.isFinite(p.ElapsedSeconds) && Number.isFinite(p.Speed));
 }
 /** The seasons with any lap telemetry published, as far as `year`'s own lists tell; null when this PC can work any of them out. */
-export async function drawnYears(year) {
+export async function drawnYears(year, event) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN) return null;
-  const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year)));
+  const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year, '', event?.name)));
   return new Set([...range(2018, 2025), ...lists.flatMap(list => list?.years || Object.keys(list?.entries || {}).map(key => Number(key.slice(0, 4))))]);
 }
 /** Asks for these laps' telemetry now ('ANT.14'), while the session itself is still on its way. */
 export function expectTelemetry(year, event, sessionName, laps) {
   if (event.testing || TEST.test(sessionName)) return; const asked = [...new Set(laps)].map(x => x.split('.')).filter(([code, lap]) => code && /^\d+$/.test(lap || ''));
   if (archived(year)) { for (const [code, lap] of asked) void archivedLap(year, event.name, sessionName, code, Number(lap)).catch(() => null); return; }
-  void index('local-telemetry', year).then(list => { for (const [code, lap] of asked) { const id = [year, event.name, sessionName, code].join(':'), name = list?.entries?.[id]; if (name && compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) file(`local-telemetry/${name}?lap=${lap}`).catch(() => null); } });
+  void index('local-telemetry', year, '', event.name).then(list => { for (const [code, lap] of asked) { const id = [year, event.name, sessionName, code].join(':'), name = list?.entries?.[id]; if (name && compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) file(form('local-telemetry/' + name, '&lap=' + lap)).catch(() => null); } });
 }
 /** The weekend's sessions whose laps can be drawn: published lap telemetry, or anything once this PC works it out. */
 export async function drawable(year, event) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN || archived(year)) return availability(year, event);
   const start = `${year}:${event.name}:`, open = new Set();
-  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder, year); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
+  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder, year, '', event.name); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
   return open;
 }
 
 /** A driver's published lap of this time: {lap, samples, corners}, or null. For a page that knows the lap by its time alone. */
 export async function lapOfTime({year, name, sessionName, code, time}) {
   for (const folder of ['local-telemetry', 'telemetry']) {
-    const list = await index(folder, year), identity = [year, name, sessionName, code].join(':'), at = list?.entries?.[identity];
+    const list = await index(folder, year, '', name), identity = [year, name, sessionName, code].join(':'), at = list?.entries?.[identity];
     if (!at || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
-    const pack = await file(`${folder}/${at}?time=${Number(time).toFixed(3)}`).catch(() => null), found = lapAt(pack, time); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
+    const pack = await file(form(`${folder}/${at}`, '&time=' + Number(time).toFixed(3))).catch(() => null), found = lapAt(pack, time); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
   }
   if (!archived(year)) return null;
   const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples};
@@ -292,9 +313,9 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
   }
   const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key;
   for (const folder of ['local-telemetry', 'telemetry']) {
-    const list = await index(folder, year), name = list?.entries?.[identity];
+    const list = await index(folder, year, '', event.name), name = list?.entries?.[identity];
     if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
-    const pack = await file(`${folder}/${name}?lap=${lap.lap}`).catch(() => null), found = pack?.laps?.[lap.lap];
+    const pack = await file(form(`${folder}/${name}`, '&lap=' + lap.lap)).catch(() => null), found = pack?.laps?.[lap.lap];
     if (!found?.samples?.length || (key && pack.sessionKey && String(pack.sessionKey) !== String(key))) continue;
     if (lap.time > 0 && Math.abs(found.samples.at(-1).ElapsedSeconds - lap.time) > .005) continue;
     return structuredClone(found);

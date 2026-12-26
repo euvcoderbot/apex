@@ -1,10 +1,9 @@
 // Cars: how the cars compare, measure by measure.
-import {$, card, segmented, picker, table, cell, heatColumn, signedColumn, delta, heatStep, teamCell, driverCell, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, teamTag, nothing} from '../core.js';
+import {$, card, segmented, picker, table, cell, heatColumn, signedColumn, delta, heatStep, teamCell, driverCell, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, teamTag, nothing, press} from '../core.js';
 import {plot, scatter, lines, manyControl, setMany, few, roomFor, text, rect, tipTable} from '../charts.js';
 import {loadSeason, whyNot, finishText} from '../season-model.js';
 import {readSession} from '../sessions.js';
 import {raceRound, pool} from '../race-laps.js';
-import {press} from './telemetry.js';
 import * as E from '../engine/cars.js';
 import {acrossRounds, qualifyingPace, movement, degradation, lapsCompleted, STINT_LAPS, STINT_SUM} from '../estimates.js';
 import {speedDomainSeason, speedDomainTradeOff} from '../../speed-domain.js';
@@ -91,10 +90,19 @@ function brakingOf(events, subject) {
 }
 /** A retirement that was the car's own doing. */
 const broke = x => x.is_mechanical ?? /^(PU|Chassis)/.test(x.category || '');
+/** Every team in the results loaded, in the order they are first met, with its points, starts and finishes. */
+function teamsOf(events) {
+  const found = new Map();
+  for (const e of [...events].sort((a, b) => a.round - b.round)) for (const kind of ['Q', 'R']) for (const t of e[kind]?.teams || []) {
+    if (!found.has(t.team)) found.set(t.team, {team: t.team, color: t.color, points: 0, pointsKnown: true, starts: 0, finishes: 0}); if (kind === 'Q') continue;
+    const own = found.get(t.team); own.points += t.points; own.pointsKnown &&= t.points_known; own.starts += t.starts; own.finishes += t.finishes;
+  }
+  return [...found.values()];
+}
 /** Every measure for the rounds loaded, one record per team (or driver, for the telemetry measures). */
-function measure(events, year, stat = 'median', track = 'all') {
+function measure(events, year, track = 'all') {
   E.useEvents(events, year);
-  const teams = E.summarisePaceTeams(E.calculateAggregate(), stat), several = events.length > 1, rows = new Map(teams.map(t => [t.team, {name: t.team, colour: dataHex(t.color), qualifying: t.qualy, race: t.race, team: t}])), of = name => rows.get(name);
+  const teams = teamsOf(events), several = events.length > 1, rows = new Map(teams.map(t => [t.team, {name: t.team, colour: dataHex(t.color), qualifying: null, race: null, team: t}])), of = name => rows.get(name);
   for (const [key, metric] of SPEED) for (const [name, v] of telemetry(events, 'team', metric, several)) if (key !== 'braking' && of(name)) of(name)[key] = v;
   for (const [name, v] of brakingOf(events, 'team')) if (of(name)) of(name).braking = v.value;
   const quali = new Map(); for (const e of events) for (const [t, v] of qualifyingAt(e).teams) quali.set(t, [...(quali.get(t) || []), v]);
@@ -176,7 +184,7 @@ async function pace(base) {
   if (!events.length) throw new data.NotPublished('');
   // Opened anew: the table, of the latest session there is. A change made on the page itself keeps what was chosen.
   if (!document.querySelector('#pace-tools') || paceOpen !== String(year)) { paceView = 'table'; paceKind = events.at(-1).R?.teams || events.at(-1).pace ? 'race' : 'qualifying'; } paceOpen = String(year);
-  const {rows} = measure(events, year, 'median', track), heads = events.map(e => ({...roundHead(e), w: 42})), race = paceByRound(events, track).drivers, drivers = new Map(), known = new Map();
+  const {rows} = measure(events, year, track), heads = events.map(e => ({...roundHead(e), w: 42})), race = paceByRound(events, track).drivers, drivers = new Map(), known = new Map();
   for (const e of events) for (const t of [...(e.Q?.teams || []), ...(e.R?.teams || [])]) for (const code of t.drivers || []) known.set(code, {colour: dataHex(t.color), team: t.team});
   const add = code => { if (!drivers.has(code)) drivers.set(code, {name: code, colour: known.get(code)?.colour || '#8b8b93', team: known.get(code)?.team, race: race.get(code) || new Map(), quali: new Map()}); return drivers.get(code); };
   for (const code of race.keys()) add(code);

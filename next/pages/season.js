@@ -1,9 +1,8 @@
 // Season: standings and results.
-import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, teamTag, tag, leaders} from '../core.js';
+import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, teamTag, tag, leaders, press} from '../core.js';
 import {plot, lines, placeScale, manyControl, setMany, few, roomFor} from '../charts.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy, finishGap} from '../season-model.js';
 import {sprintQualifying} from '../form.js';
-import {press} from './telemetry.js';
 
 let what = 'points', list = 'race', by = 'round', subject = 'drivers', course = 'points';
 export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'calendar' ? (await import('./preseason.js')).calendar(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));

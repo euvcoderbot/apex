@@ -8,6 +8,7 @@ import {sourceRevisionBytes} from '../lib/source-revision.mjs';
 import {calculationRevisionBytes} from '../lib/calculation-revision.mjs';
 import {calculateRetirementRevision} from '../lib/retirement-revision.mjs';
 import {snapshotPolicy} from '../lib/snapshot-policy.mjs';
+import {SERVED} from '../lib/served.mjs';
 
 const root = process.cwd();
 const calculationFiles=['verified_sources.py','verified-sources.json.gz','telemetry_sources.py','pace_models.py','tyre_history.py','tyre-review.json','lap_rules.py','lap-rules.js','chart-kit.js','performance.py','fia_energy_params.py','retirement_sources.py','performance_tracks.py','car_physics.py','server.py','session_loader.py','openf1_performance.py','openf1-performance.json.gz','race-cornering.js','corner-geometry.js','corner-position.js','qualifying-telemetry.js','speed-domain.js','performance-format.js','performance-identity.js','analysis-core.js','lib/data-cache.mjs','lib/race-corner-loader.mjs','lib/qualifying-corner-loader.mjs'];
@@ -85,13 +86,17 @@ for (const file of staticFiles) {
   await mkdir(dirname(resolve(destination, file)), { recursive: true });
   await cp(resolve(root, file), resolve(destination, file));
 }
-await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace('{/*chunks*/}',()=>JSON.stringify(siteChunks)).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
+await writeFile(resolve(destination,'index.html'),(await readFile(resolve(root,'next/index.html'),'utf8')).replace('{/*chunks*/}',()=>JSON.stringify(siteChunks)).replaceAll('/*served*/',String(SERVED)).replace(/((?:src|href)="[^"/:?]+\.(?:js|css))("[^>]*>)/g,`$1?v=${browserRevision}$2`));
 await writeFile(resolve(destination,'next.css'),siteStyles);
 for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.next-site').length+1);await mkdir(dirname(resolve(destination,name)),{recursive:true});await writeFile(resolve(destination,name),file.contents);}
 // APEX_DATA=r2: the hosted build ships no data; the Site serves it from R2, where scripts/publish-data.mjs puts it
 // (lib/data-store.mjs). Track profiles keep a bundled history that R2 can update.
 // Without R2 mode the regular snapshot data is bundled for local previews and tests.
 await copyPublishedAssets(resolve(root,"assets"),resolve(destination,"assets"),{remoteFolders:process.env.APEX_DATA==='r2'?DATA_FOLDERS.filter(folder=>folder!=='track-profiles'):[]});
+// Of the circuit outlines the pages read only when each opened, how high it lies and its first Grand Prix: 3 KB of the file's 134.
+const outlines=JSON.parse(await readFile(resolve(root,'assets/circuits/f1-circuits.geojson'),'utf8')).features.filter(f=>f.geometry?.coordinates?.length>2),middleOf=(f,i)=>Math.round(f.geometry.coordinates.reduce((sum,p)=>sum+p[i],0)/f.geometry.coordinates.length*1e4)/1e4;
+await writeFile(resolve(destination,'assets/circuits/facts.json'),JSON.stringify(outlines.map(f=>({lat:middleOf(f,1),lon:middleOf(f,0),altitude:f.properties.altitude,opened:f.properties.opened,firstgp:f.properties.firstgp}))));
+await rm(resolve(destination,'assets/circuits/f1-circuits.geojson'));
 // A file the page names but the build does not ship would only show as a missing request in someone's browser.
 for(const [,file] of (await readFile(resolve(root,'next/index.html'),'utf8')).matchAll(/(?:src|href)="([^"/:?]+\.(?:js|css))"/g)){
   if(file!=='config.js'&&!existsSync(resolve(destination,file)))throw new Error(`next/index.html loads ${file}, which the build does not ship`);

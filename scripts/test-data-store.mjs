@@ -8,6 +8,9 @@ import {gzipSync} from 'node:zlib';
 import {dataRead, dataWrite, serveData, acceptPublish, signedMessage, DATA_FOLDERS} from '../lib/data-store.mjs';
 import {copyPublishedAssets} from '../lib/published-assets.mjs';
 import {PUBLISH_PUBLIC_KEY} from '../lib/publish-key.mjs';
+import {expand, pack as inColumns} from '../lib/columns.mjs';
+import {opened} from '../lib/served.mjs';
+import {thin} from '../lib/track-slice.mjs';
 
 const {subtle} = webcrypto;
 const b64 = bytes => Buffer.from(bytes).toString('base64');
@@ -56,8 +59,8 @@ test('the real public key is configured, and only data paths are routed', () => 
 test('one lap of a session is cut out, by its number or its time', async () => {
   const lap = (n, seconds) => ({lap: n, samples: [{ElapsedSeconds: 0}, {ElapsedSeconds: seconds}]}), pack = {sessionKey: 7, local_export: {}, laps: {3: lap(3, 95.1), 14: lap(14, 94.035)}}, body = gzipSync(JSON.stringify(pack)), name = hashName(body), e = env(); await e.DATA_CACHE.put('data/local-telemetry/' + name, body, {});
   const ask = async search => (await serveData(new Request(`https://site.test/apex/assets/data/local-telemetry/${name}${search}`), e, dataRead('/apex/assets/data/local-telemetry/' + name)));
-  for (const search of ['?lap=14', '?time=94.035', '?lap=14']) { const got = await (await ask(search)).json(); assert.deepEqual(Object.keys(got.laps), ['14']); assert.equal(got.sessionKey, 7); }
-  assert.deepEqual((await (await ask('?lap=99')).json()).laps, {}); assert.ok(![...e.store.keys()].some(k => k.endsWith('-99.json')), 'a lap that is not there is not kept'); assert.equal((await (await ask('')).arrayBuffer()).byteLength, body.length);
+  for (const search of ['?as=1&lap=14', '?as=1&time=94.035', '?as=1&lap=14']) { const got = opened(await (await ask(search)).json()); assert.deepEqual(Object.keys(got.laps), ['14']); assert.equal(got.sessionKey, 7); }
+  assert.deepEqual(opened(await (await ask('?as=1&lap=99')).json()).laps, {}); assert.ok(![...e.store.keys()].some(k => k.endsWith('-99.json')), 'a lap that is not there is not kept'); assert.equal((await (await ask('')).arrayBuffer()).byteLength, body.length);
 });
 
 test('signed uploads are stored; unsigned, forged, stale or mismatched ones are refused', async () => {
@@ -96,7 +99,7 @@ test('changing files come from R2 first; content-addressed files from the packag
   e.store.set('data/prerendered/index.json', {bytes: enc('published index'), meta: {sha256: 'abc'}});
   const served = await serveData(new Request('https://site.test' + index), e, dataRead(index));
   assert.equal(await served.text(), 'published index');
-  assert.equal(served.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
+  assert.equal(served.headers.get('Cache-Control'), 'public, max-age=60, stale-while-revalidate=600');
   assert.equal((await serveData(new Request('https://site.test' + index, {headers: {'If-None-Match': '"abc"'}}), e, dataRead(index))).status, 304);
   assert.equal(await (await serveData(new Request('https://site.test' + packPath), e, dataRead(packPath))).text(), 'bundled pack');
   const remote = env(); remote.store.set('data/telemetry/0123456789abcdef01234567.json.gz', {bytes: enc('r2 pack'), meta: {sha256: 'def'}});
@@ -128,7 +131,7 @@ test('a season asks for its own part of a large index, cut once per publish, and
   await publish(await signedPut('local-captures', 'index.json', make('a'), {signedAt: at(-60e3)}), e);
   const first = await ask('?year=2026'), got = await first.json(), tag = first.headers.get('ETag');
   assert.deepEqual(got, {schema: 's', sourceRevision: 'S', backendRevision: 'B', entries: {'/api/session?gp=A&round=1&session=Race&year=2026': {file: file('a'), backendRevision: 'old'}, '/api/performance?gp=A&session=Q&year=2026': {file: file('f')}}});
-  assert.ok(e.store.has('derived/local-captures/2026.json')); assert.deepEqual(await (await ask('?year=2026')).json(), got);
+  assert.ok(e.store.has('derived/local-captures2/2026.json')); assert.deepEqual(await (await ask('?year=2026')).json(), got);
   assert.deepEqual(Object.keys((await (await ask('?year=2026&part=speeds')).json()).entries), ['/api/performance/trace-batch?gp=A&year=2026']); assert.equal(Object.keys((await (await ask('?year=2026&part=other')).json()).entries).length, 5);
   // Compressed on the way, the tag comes back weak.
   assert.equal((await ask('?year=2026', {'If-None-Match': 'W/' + tag})).status, 304); assert.equal((await ask('', {'If-None-Match': 'W/' + (await ask('')).headers.get('ETag')})).status, 304);
@@ -142,9 +145,34 @@ test('a season asks for its own part of a large index, cut once per publish, and
 test('race results are served without the diagnostics no page reads, and whole when they cannot be cut', async () => {
   const e = env(), gz = value => gzipSync(JSON.stringify(value)), doc = {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1], tyre_age_stints: [1, 2, 3], pace_views: {}}]}, body = gz(doc), name = hashName(body);
   await publish(await signedPut('local-captures', name, body), e); const url = `https://site.test/apex/assets/data/local-captures/${name}`, ask = q => serveData(new Request(url + q), e, dataRead(new URL(url).pathname));
-  const cut = await ask('?lean=1'); assert.match(cut.headers.get('Cache-Control'), /immutable/); assert.deepEqual(await cut.json(), {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1]}]});
-  assert.deepEqual(await (await ask('?lean=1')).json(), {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1]}]}); assert.ok([...e.store.keys()].some(k => k.startsWith('derived/lean1/local-captures/')));
-  assert.deepEqual(Buffer.from(await (await ask('')).arrayBuffer()), body); assert.deepEqual(Buffer.from(await (await ask('?lean=9')).arrayBuffer()), body);
+  const read = {year: 2026, teams: [{team: 'A', pace: 0, race_drivers: [1]}]}, cut = await ask('?as=1'); assert.match(cut.headers.get('Cache-Control'), /immutable/); assert.deepEqual(opened(await cut.json()), read);
+  assert.deepEqual(opened(await (await ask('?as=1')).json()), read); assert.ok([...e.store.keys()].some(k => k.startsWith('derived/as1/local-captures/')));
+  assert.deepEqual(Buffer.from(await (await ask('')).arrayBuffer()), body); assert.deepEqual(Buffer.from(await (await ask('?as=9')).arrayBuffer()), body);
   const odd = enc('not gzip'), oddName = hashName(odd); await publish(await signedPut('local-captures', oddName, odd), e);
-  assert.equal(await (await serveData(new Request(`https://site.test/apex/assets/data/local-captures/${oddName}?lean=1`), e, dataRead(`/apex/assets/data/local-captures/${oddName}`))).text(), 'not gzip');
+  assert.equal(await (await serveData(new Request(`https://site.test/apex/assets/data/local-captures/${oddName}?as=1`), e, dataRead(`/apex/assets/data/local-captures/${oddName}`))).text(), 'not gzip');
+});
+
+test('columns give back exactly what went in', () => {
+  const laps = Array.from({length: 5}, (_, i) => ({lap: i + 1, time: i === 2 ? null : 90 + i, compound: 'SOFT', ...(i === 3 ? {deleted: true} : {}), air: {t: 20 + i, rain: false}, minis: i % 2 ? [[1, 2], []] : []}));
+  const values = [{laps, name: 'A'}, {a: [], b: [{x: 1}, {x: 2}], c: [1, null, 'x'], d: null, e: {f: {}}}, [laps, laps], {same: [{v: 1}, {v: 1}, {v: 1}]}, {gone: [{}, {}, {}]}, {lists: [{v: [1]}, {v: [1]}, {v: [1]}]}];
+  for (const v of values) assert.deepEqual(expand(JSON.parse(JSON.stringify(inColumns(v)))), JSON.parse(JSON.stringify(v)));
+  assert.ok(JSON.stringify(inColumns({laps})).length < JSON.stringify({laps}).length);
+});
+
+test('a season is answered in one request, and by the index where it is not there', async () => {
+  const e = env(), season = {year: 2026, rounds: [{round: 1, race: [{driver: 'a', time_ms: 5, gap: '+1'}]}], driver_stats: {a: {wins: 1, by_round: [1]}}}, body = gzipSync(JSON.stringify(season)), name = hashName(body), index = enc(JSON.stringify({entries: {'/api/season?year=2026': {file: name}}}));
+  await publish(await signedPut('season', name, body), e); await publish(await signedPut('season', 'index.json', index), e); const path = '/apex/assets/data/season/index.json', ask = (q, headers = {}) => serveData(new Request('https://site.test' + path + q, {headers}), e, dataRead(path));
+  const got = await ask('?year=2026&as=1'); assert.deepEqual(opened(await got.json()), {year: 2026, rounds: [{round: 1, race: [{driver: 'a', gap: '+1'}]}], driver_stats: {a: {wins: 1}}});
+  assert.equal((await ask('?year=2026&as=1', {'If-None-Match': 'W/' + got.headers.get('ETag')})).status, 304); for (const q of ['?year=2027&as=1', '?year=2026&as=9', '']) assert.ok((await (await ask(q)).json()).entries, q);
+});
+
+test('track profiles come as a list or one circuit, published or shipped, and a weekend can ask for its own lap telemetry', async () => {
+  const outline = Array.from({length: 100}, (_, i) => [i * 10, 0, 300]).concat([[1000, 500, 90], [0, 500, 80]]), file = JSON.stringify({year: 2026, method: 'm', tracks: {'A GP': {length: 5000, circuit: 'A', corners: {total: 3, list: [1, 2, 3]}, straights: [1], map: {outline, pedals: 'ff', fia: [1]}}}}), path = '/apex/assets/data/track-profiles/2026.json';
+  const e = env({bundled: {[path]: file}}), ask = q => serveData(new Request('https://site.test' + path + q), e, dataRead(path)), list = (await (await ask('?part=list')).json()).tracks['A GP'];
+  assert.deepEqual(list.corners, {total: 3}); assert.equal(list.straights, undefined); assert.deepEqual(list.map.outline, [[0, 0], [990, 0], [1000, 500], [0, 500]]); assert.deepEqual(thin(outline), list.map.outline);
+  const one = (await (await ask('?gp=A%20GP')).json()).tracks['A GP']; assert.equal(one.map.outline.length, 102); assert.equal(one.map.fia, undefined); assert.equal(one.corners.list.length, 3);
+  assert.deepEqual((await (await ask('?gp=B')).json()).tracks, {}); assert.ok(![...e.store.keys()].some(k => k.endsWith('-B.json'))); assert.equal(await (await ask('')).text(), file);
+  await publish(await signedPut('track-profiles', '2026.json', enc(file.replace('5000', '5001'))), e); assert.equal((await (await ask('?part=list')).json()).tracks['A GP'].length, 5001, 'a published file is read before the one that ships');
+  const laps = '/apex/assets/data/local-telemetry/index.json'; await publish(await signedPut('local-telemetry', 'index.json', enc(JSON.stringify({entries: {'2026:A GP:Race:VER': 'x', '2026:B GP:Race:VER': 'y', '2025:A GP:Race:VER': 'z'}}))), e);
+  const own = await (await serveData(new Request(`https://site.test${laps}?year=2026&gp=A%20GP`), e, dataRead(laps))).json(); assert.deepEqual(own, {years: [2026, 2025], entries: {'2026:A GP:Race:VER': 'x'}});
 });

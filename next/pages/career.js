@@ -1,11 +1,10 @@
 // Drivers, Career: the same pages with every season added up. 2018 on comes from the season files, 1991 to 2017 from seasons-before.json; pace scores and style start with career.json.
-import {$, card, table, cell, segmented, picker, photo, pill, tag, mark, pairKey, esc, fixed, signed, finite, sum, stats, emoji, teamHex, teamCell, thisSeason, driverCell, heatColumn} from '../core.js';
+import {$, card, table, cell, segmented, picker, photo, pill, tag, mark, pairKey, esc, fixed, signed, finite, sum, stats, emoji, teamHex, teamCell, thisSeason, driverCell, heatColumn, press} from '../core.js';
 import {loadSeason, pointsBy, sprintOf} from '../season-model.js';
 import {sharedGap, median} from '../form.js';
 import {setPair} from '../lap-colours.js';
 import {driverYear, older, seasonSheet, drawCourse, COLS, F1DB} from './seasons.js';
 import {styleSummary} from './style.js';
-import {press} from './telemetry.js';
 
 const SINCE = 2018, STARTS = 10, score = r => (r ? Math.max(1, Math.min(99, 50 + 70 * r[0])) : null);
 let whole = null;

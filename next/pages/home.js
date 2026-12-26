@@ -1,13 +1,12 @@
 // Home: what is next, what just happened, and how the season stands.
-import {$, icon, card, esc, table, stats, flag, photo, pill, tag, place, date, dateTime, drawn, segmented, sum, leaders, teamTag, emoji, trackFlag, MEDALS, roundCode, teamHex, fixed, signed, clock, finite, roundHead, thisSeason} from '../core.js';
+import {$, icon, card, esc, table, stats, flag, photo, pill, tag, place, date, dateTime, drawn, segmented, sum, leaders, teamTag, emoji, trackFlag, MEDALS, roundCode, teamHex, fixed, signed, clock, finite, roundHead, thisSeason, press} from '../core.js';
 import {loadSeason, finishText, finishGap, placeCell, winner, pointsBy, sprintOf} from '../season-model.js';
 import {outline, plot, lines, manyControl, setMany, few, roomFor} from '../charts.js';
-import {press} from './telemetry.js';
 import {nextWeekend} from './preseason.js';
 
 const SKY = code => (code >= 95 ? '⛈️' : code >= 71 && code <= 77 ? '🌨️' : code >= 51 ? '🌧️' : code >= 45 ? '🌫️' : code >= 3 ? '☁️' : code >= 1 ? '⛅' : '☀️');
 export async function render(ctx) {
-  const {data, year, href, yearParam} = ctx, s = await loadSeason(ctx), profiles = await data.trackProfiles(year).catch(() => ({}));
+  const {data, year, href, yearParam} = ctx, s = await loadSeason(ctx);
   const now = Date.now(), next = s.rounds.find(r => r.status !== 'done' && Date.parse(r.start || r.date) > now - 3 * 3600e3), waiting = next ? null : s.rounds.find(r => r.status !== 'done'), last = s.done.at(-1), to = (page, view, params) => href(page, view, {...yearParam, ...params});
   const link = (text, url) => `<a class="link" href="${url}">${text}</a>`, leaderRow = s.table[0], leader = leaderRow && s.driver(leaderRow.id), rows = s.table.slice(0, 11), recent = s.done.slice(-5);
   let nextCard = '';
@@ -15,7 +14,7 @@ export async function render(ctx) {
   const coming = !next && !waiting && year === thisSeason() ? await data.comingUp(year) : null;
   const shown = next || waiting;
   if (shown) {
-    const profile = profiles[shown.name] || Object.values(profiles).find(p => p.circuit === shown.locality), forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
+    const profile = await data.trackProfile(year, shown.name, shown.locality).catch(() => null), forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
     const local = t => new Date(Date.parse(t) + (shown.utc_offset || 0) * 1000).toISOString().slice(0, 10);
     nextCard = `<div class="next-race"><div><h3>${flag(shown, 28)}${esc(place(shown))}</h3><p class="mu" style="margin:4px 0 8px">Round ${shown.round}, ${date(shown.sessions[0]?.start || shown.date)} to ${date(shown.date)}</p>${table([{label: 'Session', w: 104, cls: 'l b'}, {label: 'Your time', w: 100, cls: 'l'}, {label: next ? 'Rain' : '<span class="sr">Rain</span>', w: 48}], shown.sessions.map(x => { const w = forecast.get(local(x.start)); return [esc(x.name), dateTime(x.start), w ? `${SKY(w.code)} ${fixed(w.rain, 0)}%` : '']; }), {row: 24})}</div>
       <div>${profile?.map?.outline ? outline(profile.map.outline, 150, 130, {rotation: profile.rotation || 0}) : ''}${profile ? stats([['Lap', `${fixed(profile.length / 1000, 3)} km`], ['Top', `${fixed(profile.top_speed, 0)} km/h`]]) : ''}</div></div>`;

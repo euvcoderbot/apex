@@ -3,7 +3,6 @@
 import {$, $$, esc, fixed, signed, delta, finite, range, sum, icon} from './core.js';
 import {path, text, rect, line} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
-import {lapPicture} from './lap-picture.js';
 
 export const STEPS = 720, LAPS = 6;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 120], ['throttle', 'Throttle', '%', 73], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 73], ['rpm', 'RPM', '', 73]];
@@ -246,7 +245,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   async function picture(what, copy, pressed) {
     // A narrow screen still saves a picture wide enough to read.
     const own = width; width = Math.max(1000, own); only = what === 'all' ? has.map(([k]) => k) : ['speed', 'gap']; draw(); move(-1); const svg = $('svg', plot).cloneNode(true); only = null; width = own; draw(); $$('.cursor,.drag', svg).forEach(n => n.remove());
-    const list = laps(), made = lapPicture(svg, list.map(([s, j]) => ({...facts(s, j), own: colourOf(j)})), {heading, flag, note, cards: what !== 'speed'}).then(canvas => new Promise(done => { canvas.toBlob(done, 'image/png'); }));
+    const list = laps(), made = import('./lap-picture.js').then(m => m.lapPicture(svg, list.map(([s, j]) => ({...facts(s, j), own: colourOf(j)})), {heading, flag, note, cards: what !== 'speed'})).then(canvas => new Promise(done => { canvas.toBlob(done, 'image/png'); }));
     const menu = pressed.closest('details'), say = words => { const summary = $('summary', menu), was = summary.innerHTML; menu.open = false; summary.textContent = words; setTimeout(() => { summary.innerHTML = was; }, 1600); };
     try {
       if (copy) { await navigator.clipboard.write([new ClipboardItem({'image/png': made})]); return say('Copied'); }

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
-import {lean} from '../lib/lean-race.mjs';
+import {inColumns} from '../lib/served.mjs';
 import {enough, speedChoice} from '../lib/speed-choice.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), at = args.indexOf('--data'), data = at < 0 ? path.join(root, 'assets/data') : path.resolve(args.splice(at, 2)[1]);
@@ -22,21 +22,34 @@ function answer(request) {
   for (const {dir, index} of stores) { const e = index.entries[keyOf(request)]; if (!e) continue; const file = typeof e === 'string' ? e : e.file; return {file, revision: e.backendRevision || index.backendRevision || index.revision, data: JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))))}; }
   return null;
 }
-const without = (o, keys) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !keys.includes(k)));
-/** What no page reads of a result, and of the speeds: the measuring points behind each figure. */
-const result = d => ({...without(d, ['regulatory_energy_envelope', 'tyre_history']), ...(d.teams ? {teams: d.teams.map(t => without(t, ['telemetry_candidates']))} : {})});
-const speeds = d => ({...without(d, ['segments']), cars: Object.fromEntries(Object.entries(d.cars).map(([k, c]) => [k, without(c, ['corners', 'gates', 'brake_windows', 'exit_gates'])]))});
-const out = path.join(root, 'assets/data/cars-season'), write = (name, value) => { const file = path.join(out, name + '.json.gz'); fs.mkdirSync(out, {recursive: true}); fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(value), {level: 9})); return `${name} ${(fs.statSync(file).size / 1024).toFixed(0)} KB`; };
+/**
+ * What the Cars pages read, and nothing else: a tenth of what is published. true keeps a field whole; a list or a record keeps the fields named inside it;
+ * '*' stands for every name. A page that comes to need another field adds it here and the files are made again. APEX_CARS_WHOLE=1 keeps everything, to
+ * compare the pages with (they must look the same).
+ */
+const LAPS = {driver: true, number: true, phase: true, time: true}, CORNER = {index: true, provisional: true, time_vs_median_s: true, phases_s: {exit: true}};
+const KEEP = {
+  Q: {year: true, teams: {team: true, color: true, drivers: true, lap: {compound: true, rain: true}, phase_details: LAPS}},
+  R: {year: true, teams: {team: true, color: true, drivers: true, pace: true, points: true, points_known: true, starts: true, finishes: true, retirements: {driver: true, category: true, cause: true, is_mechanical: true, verified: true, source: true}, race_drivers: {driver: true, pace: true}, race_speed_drivers: {driver: true, race_speed_trap_max: true, race_speed_trap_median: true}, race_speed_trap_max: true, race_speed_trap_median: true}},
+  S: {drivers: {code: true, result: {points: true}}},
+  pits: {year: true, source: true, entrants: {driver: true, driver_number: true, team: true}, visits: {driver: true, driver_number: true, team: true, lap: true, lane_duration: true, stop_duration: true, visit_type: true}},
+  domain: {cars: {'*': {field_lap_time_s: true, braking: {distance_vs_median_pct: true, gap_pct: true}, cornering: {low: CORNER, medium: CORNER, high: CORNER}, energy: {fade_kmh: true}, straight_mid: {gap_to_median_s: true}, straight_top: {gap_to_median_s: true}, track_straights: {index: true, provisional: true, time_vs_median_s: true}}}},
+};
+/** A millionth of a second, a percent or a km/h: far finer than any of it is measured or shown. */
+const short = v => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e6) / 1e6 : v);
+const only = (v, spec) => (v === null || typeof v !== 'object' ? short(v) : spec === true ? v : Array.isArray(v) ? v.map(x => only(x, spec)) : Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const own = spec[k] ?? spec['*']; return own ? [[k, only(x, own)]] : []; })));
+const slim = kind => d => (process.env.APEX_CARS_WHOLE ? d : only(d, KEEP[kind]));
+const out = path.join(root, 'assets/data/cars-season'), write = (name, value) => { const file = path.join(out, name + '.json.gz'); fs.mkdirSync(out, {recursive: true}); fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(inColumns(value)), {level: 9})); return `${name} ${(fs.statSync(file).size / 1024).toFixed(0)} KB`; };
 
 // A season whose files are not all in the folder is left out, and its pages go on asking for them one by one.
 for (const year of args.map(Number).filter(Boolean)) try {
   const listed = answer('/api/events?' + q({year}))?.data || JSON.parse(fs.readFileSync(path.join(root, 'assets/data/events', year + '.json'), 'utf8')), results = {}, bySubject = {team: {}, driver: {}};
   for (const e of listed.filter(e => !e.testing)) {
-    const own = {}, keep = (k, request, trim) => { const a = answer(request); if (a) own[k] = {file: a.file, data: trim(a.data)}; return a; }, base = {year, gp: e.name}, full = keep('Q', '/api/performance?' + q({...base, session: 'Q'}), result);
-    keep('R', '/api/performance?' + q({...base, session: 'R'}), d => result(lean(d))); keep('S', '/api/performance/sprint?' + q({...base, session: 'S', round: e.round}), d => d);
-    keep('pits', '/api/performance/pits?' + q({...base, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3', d => d); if (Object.keys(own).length) results[e.round] = own;
+    const own = {}, keep = (k, request, trim) => { const a = answer(request); if (a) own[k] = {file: a.file, data: trim(a.data)}; return a; }, base = {year, gp: e.name}, full = keep('Q', '/api/performance?' + q({...base, session: 'Q'}), slim('Q'));
+    keep('R', '/api/performance?' + q({...base, session: 'R'}), slim('R')); keep('S', '/api/performance/sprint?' + q({...base, session: 'S', round: e.round}), slim('S'));
+    keep('pits', '/api/performance/pits?' + q({...base, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3', slim('pits')); if (Object.keys(own).length) results[e.round] = own;
     // The full, two-lap answer, or the lesser one marked as such where that is all there is. Made again, a round takes the full one once it is published.
-    if (full?.data.teams) for (const subject of ['team', 'driver']) { const choice = speedChoice(full.data.teams, year, e.name, subject), two = choice.repeat && answer(choice.repeat), whole = two && enough(two.data), a = whole ? two : choice.single && answer(choice.single); if (Object.keys(a?.data.speed_domain?.cars || {}).length) bySubject[subject][e.round] = {q: full.file, revision: a.revision, ...(whole ? {} : {single: true}), domain: speeds(a.data.speed_domain), ...(choice.drivers ? {drivers: choice.drivers} : {})}; }
+    if (full?.data.teams) for (const subject of ['team', 'driver']) { const choice = speedChoice(full.data.teams, year, e.name, subject), two = choice.repeat && answer(choice.repeat), whole = two && enough(two.data), a = whole ? two : choice.single && answer(choice.single); if (Object.keys(a?.data.speed_domain?.cars || {}).length) bySubject[subject][e.round] = {q: full.file, revision: a.revision, ...(whole ? {} : {single: true}), domain: slim('domain')(a.data.speed_domain), ...(choice.drivers ? {drivers: choice.drivers} : {})}; }
   }
   console.log(`${year}: ${Object.keys(results).length} rounds, speeds of ${Object.keys(bySubject.team).length} and ${Object.keys(bySubject.driver).length}; ` + [write(year, {year, rounds: results}), write(year + '-team', {year, rounds: bySubject.team}), write(year + '-driver', {year, rounds: bySubject.driver})].join(', '));
 } catch (error) { if (error.code !== 'ENOENT') throw error; console.warn(`${year}: left out, ${path.basename(error.path)} is not in the folder`); }

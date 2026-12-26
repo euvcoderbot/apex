@@ -28,7 +28,10 @@ export async function useThisPC() {
   if (data) connected(data); else change('offline');
   return Boolean(data);
 }
-/** Live is only ever on this PC, so it looks for it unasked. Its address, or null. */
+/** Whether this browser has anything to do with a PC that runs the service: it was switched on or off here before, or the site itself is open on that PC.
+ *  A visitor's own computer is never contacted: there is nothing on it to find, and the browser would ask him for access to his network. */
+export const knownPC = () => Boolean(window.APEX_LOCAL_MODE || window.APEX_COMPUTE_ORIGIN || saved() || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
+/** Live looks for the service unasked where there may be one. Its address, or null. */
 export async function findPC() {
   if (window.APEX_COMPUTE_ORIGIN) return window.APEX_COMPUTE_ORIGIN; const data = await status(); if (!data) return null;
   if (saved() === 'off') return ORIGIN; saved('local'); connected(data); return ORIGIN;

@@ -1,11 +1,11 @@
 // Telemetry: laps from one session, compared from line to line.
-import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName} from '../core.js';
+import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
 import {lowest, traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
-import {pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit} from '../sessions.js';
+import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit, raceWeek} from '../sessions.js';
 
 export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -186,7 +186,7 @@ export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
   // Opened without a session of its own: back to the one last looked at, with no laps chosen, unless another race was asked for.
   if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
-  const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackProfile(year, event.name, event.location).catch(() => null);
+  const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackDetail(year, event.name, event.location).catch(() => null);
   if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
   if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
@@ -195,9 +195,12 @@ export async function render(ctx) {
   const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1]));
   const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; }), profile = await profileP;
   // The other sessions are looked up when the chooser first asks for them.
-  let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
+  let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, ...(year > 2018 ? {more: () => sameCircuit(data, year, event, true)} : {}), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
   remember({year, round: event.round, session: name, laps: params.laps || ''});
   const open = laps => go({round: event.round, session: name, laps: laps.map(key).join(',')});
+  // In a race week everyone comes for the same two laps, so a visit that asks for nothing opens on them. The rest of the year the reader chooses.
+  const quickest = !params.round && !params.session && !params.laps && !before.session && year === thisSeason() && raceWeek(event) ? session.drivers.filter(d => d.fastest).sort((a, b) => a.fastest.time - b.fastest.time).slice(0, 2) : [];
+  if (quickest.length === 2) { void go({round: event.round, session: name, laps: quickest.map(d => key({driver: d, lap: d.fastest})).join(',')}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
   // Nothing chosen yet: the chooser itself is the page, over the session's classification.
   if (!picked.length) {
     setLaps([]); const add = d => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${d.fastest.lap}`});
@@ -255,12 +258,4 @@ export async function render(ctx) {
     const mine = [...new Set(picked.filter(p => !p.at).map(p => p.driver))], times = lapTimeSeries(mine, /^(Race|Sprint)$/.test(name));
     plot($('#times', root), 'Lap times', lines(mine.map((d, i) => ({name: d.code, tag: d.code, colour: d.colour, values: times.values[i], why: times.why[i], dash: mine.slice(0, i).some(o => o.team === d.team)})), times.numbers.map(String), {height: 220, low: true, bridge: /^(Race|Sprint)$/.test(name), format: v => lapTime(v, 1), detail: v => lapTime(v), titles: times.titles, dots: times.numbers.length < 20}));
   }};
-}
-export const press = event => { const group = event.target.closest('[data-seg]'); if (group) $$('button', group).forEach(b => b.setAttribute('aria-pressed', String(b === event.target))); };
-/** A session that cannot be opened: the weekend's other sessions stay one press away. */
-export function failed({heading, bar, event, name, go, error, data}) {
-  const missing = error instanceof data.NotPublished, ahead = Date.parse(event.session_dates?.[name]) > Date.now();
-  if (!missing) console.error(error);
-  return {title: event.location || event.name, heading, round: event.round, bar, html: `<section class="card">${ahead ? nothing('Not run yet', new Intl.DateTimeFormat('en-GB', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(new Date(event.session_dates[name]))) : nothing(missing ? 'Not published yet' : 'This session did not load', missing ? 'This PC can work it out.' : error.message, missing ? '<button class="btn main" data-do="compute">Use this PC</button>' : '<button class="btn" data-do="retry">Try again</button>')}</section>`,
-    mount(root) { root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); }); }};
 }

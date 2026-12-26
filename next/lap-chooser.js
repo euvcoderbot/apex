@@ -26,11 +26,11 @@ function quickLaps(d, group, roles, race) {
 }
 /**
  * Fills root with the chooser: every driver with his quick laps, each one press away, and all the others behind the arrow at the end of his row.
- * done(picked) runs when Compare is pressed. other: {key, groups: a promise of [[heading, [[key, name], …]], …], load(key), label(key)} lets laps come
- * from other sessions at the same circuit; a picked lap's `at` is its session's key, '' for the page's own.
+ * done(picked) runs when Compare is pressed. other: {key, groups: a promise of [[heading, [[key, name], …]], …], load(key), label(key), more()} lets laps come
+ * from other sessions at the same circuit, the weekend's own first and the other years' (more) once they are asked for; a picked lap's `at` is its session's key, '' for the page's own.
  */
 export function lapChooser(root, session, current, done, other = null) {
-  let picked = current.map(x => ({driver: x.driver, lap: x.lap, at: x.at || ''})), at = '', groups = [], waiting = '', problem = ''; const open = new Set(), held = new Map([['', session]]);
+  let picked = current.map(x => ({driver: x.driver, lap: x.lap, at: x.at || ''})), at = '', groups = [], more = other?.more, waiting = '', problem = ''; const open = new Set(), held = new Map([['', session]]);
   const on = (d, l) => picked.some(p => p.driver === d && p.lap === l), full = () => picked.length >= LAPS, off = (d, l) => (!usable(l) || (full() && !on(d, l)) ? ' disabled' : '');
   const said = l => { const state = String(l.track_status || ''); return state.includes('4') || l.neutralised === 'SC' ? 'SC' : /[67]/.test(state) || l.neutralised === 'VSC' ? 'VSC' : ''; };
   const detail = (l, role) => esc([`Lap ${l.lap}`, role?.reason, ...['s1', 's2', 's3'].map((k, i) => (finite(l[k]) ? `S${i + 1} ${l[k].toFixed(3)}` : '')), finite(l.speed_st) ? `Trap ${Math.round(l.speed_st)} km/h` : '', finite(l.tyre_life) ? `Tyres ${count(l.tyre_life, 'lap')} old` : ''].filter(Boolean).join('\n'));
@@ -46,7 +46,7 @@ export function lapChooser(root, session, current, done, other = null) {
       : `<div class="part whole">${wide ? own.map(g => line(g.label, g.laps)).join('') : own.map(g => ({g, list: main(g)})).filter(x => x.list.length).map(({g, list}) => `<span class="stint">${laps(list, false)}${race ? `<span class="mu">${count(g.laps.length, 'lap')}</span>` : ''}</span>`).join('')}</div>`;
     return `<div class="pick-row${picked.some(p => p.driver === d) ? ' has' : ''}${wide ? ' wide' : ''}" style="--across:${across}"><button class="who-best" data-lap="${d.code}.${d.fastest?.lap ?? ''}" data-best aria-pressed="${Boolean(d.fastest) && on(d, d.fastest)}" title="${d.fastest ? 'Fastest lap' : ''}"${d.fastest ? off(d, d.fastest) : ' disabled'}><span class="mu">${d.position ?? i + 1}</span>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><span class="mu">${gap}</span></button>${cells}<button class="more" data-open="${d.code}" aria-expanded="${wide}" aria-label="All ${d.laps.length} laps of ${esc(d.family)}" title="All laps">${count(d.laps.length, 'lap')}${icon('down', 13)}</button></div>`;
   };
-  const sources = () => (groups.length ? `<label class="select flat"><span class="sr">Session</span><select data-source>${groups.map(([title, list]) => `<optgroup label="${esc(title)}">${list.map(([key, name]) => `<option value="${esc(key)}"${key === (at || other.key) ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}</select>${icon('down', 14)}</label>` : '');
+  const sources = () => (groups.length ? `<label class="select flat"><span class="sr">Session</span><select data-source>${groups.map(([title, list]) => `<optgroup label="${esc(title)}">${list.map(([key, name]) => `<option value="${esc(key)}"${key === (at || other.key) ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}${more ? '<option value="+">Earlier years</option>' : ''}</select>${icon('down', 14)}</label>` : '');
   const draw = () => {
     const kinds = Object.entries(compoundNames(session)).filter(([, v]) => v), race = /^(race|sprint)$/i.test(session.session || ''), elsewhere = picked.some(p => p.at) || at, list = session.drivers.filter(d => d.laps.length);
     const parts = [...new Set(list.flatMap(d => d.laps.map(l => l.phase || '')).filter(p => /^S?Q[1-3]$/.test(p)))].sort(), kept = $('.pick-rows', root)?.scrollTop || 0;
@@ -58,7 +58,9 @@ export function lapChooser(root, session, current, done, other = null) {
   };
   draw(); other?.groups.then(g => { if (g.length && root.isConnected) { groups = g; draw(); } }).catch(() => {});
   root.onchange = async event => {
-    if (!event.target.matches('[data-source]')) return; const key = event.target.value === other.key ? '' : event.target.value, mine = waiting = event.target.value; problem = ''; draw();
+    if (!event.target.matches('[data-source]')) return;
+    if (event.target.value === '+') { const ask = more; more = null; waiting = '+'; draw(); groups = [...groups, ...await ask().catch(() => [])]; if (waiting !== '+' || !root.isConnected) return; waiting = ''; if (groups.length < 2) problem = 'No earlier years'; draw(); $('[data-source]', root)?.focus({preventScroll: true}); try { $('[data-source]', root)?.showPicker?.(); } catch { /* The browser opens it on the next press. */ } return; }
+    const key = event.target.value === other.key ? '' : event.target.value, mine = waiting = event.target.value; problem = ''; draw();
     if (!held.has(key)) { const made = await other.load(key).catch(() => null); if (made) held.set(key, made); }
     if (waiting !== mine) return; waiting = ''; if (!held.has(key)) problem = 'This session did not load'; else { at = key; session = held.get(key); open.clear();
       // Laps picked before this session was loaded here point at its own drivers from now on.

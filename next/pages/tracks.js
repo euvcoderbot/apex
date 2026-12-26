@@ -1,11 +1,8 @@
 // Tracks: every circuit of the season; pressing one opens it.
-import {$, card, segmented, table, cell, heatColumn, heatStep, flag, place, esc, fixed, finite, stats, clock, legend, dateTime, date, driverCell, trackFlag, range, sum, teamHex, picker, tag, icon, leaders, drawn} from '../core.js';
+import {$, card, segmented, table, cell, heatColumn, heatStep, flag, place, esc, fixed, finite, stats, clock, legend, dateTime, date, driverCell, trackFlag, range, sum, teamHex, picker, tag, icon, leaders, drawn, press} from '../core.js';
 import {readTrack, path, fitter, colouredTrack, cornerTags, outline, plot, text, rect, tipTable} from '../charts.js';
 import {loadSeason, winner, finishGap} from '../season-model.js';
 import {circuitHistory, circuitFacts} from '../form.js';
-import {press, loadTraces, placeCorners} from './telemetry.js';
-import {traceChart, STEPS} from '../traces.js';
-import {setLaps} from '../lap-colours.js';
 
 const SKY = code => (code >= 95 ? '⛈️' : code >= 71 && code <= 77 ? '🌨️' : code >= 51 ? '🌧️' : code >= 45 ? '🌫️' : code >= 3 ? '☁️' : code >= 1 ? '⛅' : '☀️');
 export const render = ctx => (Number(ctx.params.round) ? circuit(ctx) : all(ctx));
@@ -72,7 +69,7 @@ let colouring = 'speed';
 /** The map's drawing size: smaller on a phone, so its corner numbers stay readable. */
 const mapSize = () => (innerWidth < 900 ? [400, 320] : [760, 440]);
 async function circuit(ctx) {
-  const {data, year, params, href, yearParam, go} = ctx, s = await loadSeason(ctx), r = s.rounds.find(x => x.round === Number(params.round)) || s.rounds[0], p = await data.trackProfile(year, r.name, r.locality), next = r.status === 'next';
+  const {data, year, params, href, yearParam, go} = ctx, s = await loadSeason(ctx), r = s.rounds.find(x => x.round === Number(params.round)) || s.rounds[0], p = await data.trackDetail(year, r.name, r.locality), next = r.status === 'next';
   const at0 = p ? metres(p) : [], silent = p ? holes(p, at0).filter(h => h.to - h.from >= 60) : [], list = (p?.corners?.list || []).map(c => (silent.some(h => c.distance > h.from && c.distance < h.to && p.map.outline.slice(h.a + 1, h.b).some(q => q[2] === c.speed)) ? {...c, speed: null, gear: null, type: ''} : c)), old = p?.borrowed || 0, straights = [...(p?.straights || [])].sort((a, b) => b.length - a.length).slice(0, 6), history = next ? s.next_history : null, weather = next && Date.parse(r.start || r.date) > Date.now() ? s.next_weather : null;
   // The corners either side of a stretch, by distance.
   const between = z => { const before = [...list].reverse().find(c => c.distance <= z.from + 60), after = list.find(c => c.distance >= z.to - 60); return before && after ? `T${before.number} to T${after.number}` : before ? `T${before.number} to line` : `Line to T${after?.number ?? ''}`; };
@@ -102,9 +99,10 @@ async function circuit(ctx) {
     const listen = () => { const svg = $('#map svg', root), spot = $('#spot', root); if (speedy && spot) readTrack(svg, spot.dataset.at.split(' ').map(q => q.split(',').map(Number)), i => show(i)); }; listen();
     // The lap itself, on the chart the Telemetry page uses. Where its telemetry is not published, the speed kept with the map stands in.
     const own = async () => {
-      if (!speedy) return; const from = old || year, code = p.driver, driver = Object.values(s.drivers).find(d => d.code === code), [s1, s2, s3] = p.sectors?.map(z => z.time) || [];
+      if (!speedy) return; const engine = Promise.all([import('./telemetry.js'), import('../traces.js'), import('../lap-colours.js')]), from = old || year, code = p.driver, driver = Object.values(s.drivers).find(d => d.code === code), [s1, s2, s3] = p.sectors?.map(z => z.time) || [];
       const names = [r.name, ...(await data.events(from).catch(() => [])).filter(e => e.round === r.round && !old).map(e => e.name)]; let raw = null; for (const name of new Set(names)) raw ||= await data.lapOfTime({year: from, name, sessionName: 'Qualifying', code, time: p.lap_time}).catch(() => null);
-      const box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).textContent = 'Fastest lap';
+      // The lap chart's own code comes only here: the page is drawn without it.
+      const [{loadTraces, placeCorners}, {traceChart, STEPS}, {setLaps}] = await engine, box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).textContent = 'Fastest lap';
       const {ready, grid} = raw ? await loadTraces([{driver: {code}, lap: {lap: raw.lap, time: p.lap_time, s1, s2, s3}, year: from}], async () => raw) : {ready: []};
       if (!ready.length) { $('#lap-title', root).textContent = 'Lap, km/h'; const chart = plot(box, 'Speed through the lap by distance', lap(p, list, zoned, at), {onStop: stop => dot(stop ? stop.i : -1)}); show = i => chart.show(i); return; }
       setLaps([{key: code, colour: driver ? teamHex(from, driver.team) : '#8b8b93'}]);

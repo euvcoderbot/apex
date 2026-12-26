@@ -141,7 +141,7 @@ test('results show every name in full, a part-season driver is never marked best
   await open(page, 'tracks?round=23'); const near = await page.locator('svg[aria-label^="Speed around"]').evaluate(svg => { const inside = []; for (const t of svg.querySelectorAll('text')) { const b = t.getBBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; for (const p of svg.querySelectorAll('path')) { const n = p.getTotalLength(); for (let q = 0; q <= n; q += 4) { const s = p.getPointAtLength(q); if (Math.hypot(s.x - x, s.y - y) < 9) { inside.push(t.textContent); q = n + 1; } } } } return [...new Set(inside)]; });
   expect(near).toEqual([]);
 });
-test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/pages/live.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });
+test('Live has no section for where the time went', async () => { expect(readFileSync(new URL('../next/live/screen.js', import.meta.url), 'utf8')).not.toContain('Where the time went'); });
 test('the trap view is coloured by speed, qualifying marks the best lap, and table rows are whole pixels', async ({page}) => {
   await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'laps?round=19'); await expect(page.locator('.card', {hasText: 'Best sectors'})).toBeVisible(); await expect(page.locator('.card', {hasText: 'Push laps'})).toHaveCount(0);
   await page.locator('[data-seg=laps] [data-value=trap]').click(); const speeds = await page.locator('.every button.q').evaluateAll(list => list.map(b => [Number(b.textContent), b.classList.contains('p')])), top = Math.max(...speeds.map(s => s[0]));
@@ -263,7 +263,7 @@ test('no text in a table is cut off', async ({page}) => {
 test('laps of two sessions compare, named by session, and the biggest losses open on the chart', async ({page}) => {
   await page.setViewportSize({width: 2000, height: 1100}); await open(page, 'telemetry?round=18&laps=ANT,ANT@2026-18-FP1'); await expect(page.locator('.trace-laps button')).toHaveText(['ANT', 'ANT FP1']);
   const biggest = page.locator('.corner-speeds .q.r').first(); await expect(biggest).toBeVisible(); await expect(page.locator('.trace-over')).toBeHidden(); await biggest.click(); await expect(page.locator('.trace-over')).toBeVisible();
-  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying']); await expect(page.locator('.picked button')).toHaveCount(2);
+  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying', 'Earlier years']); await expect(page.locator('.picked button')).toHaveCount(2);
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
@@ -420,4 +420,19 @@ test('a season before 2026 draws its laps from the public archive', async ({page
   const asked = [], n = 600, tel = {time: [], distance: [], speed: [], throttle: [], brake: [], rpm: [], gear: [], drs: [], x: [], y: []}; for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI; tel.time.push(i / n * 79.327); tel.distance.push(i / n * 5760); tel.speed.push(260 + 40 * Math.sin(a * 6)); tel.throttle.push(100); tel.brake.push(0); tel.rpm.push(11000); tel.gear.push(8); tel.drs.push(0); tel.x.push(9000 * Math.cos(a)); tel.y.push(9000 * Math.sin(a)); }
   await page.route('https://raw.githubusercontent.com/**', r => { asked.push(decodeURIComponent(r.request().url())); const json = /laptimes/.test(r.request().url()) ? {lap: [1, 2], time: ['None', 79.327]} : {tel}; return r.fulfill({json, headers: {'access-control-allow-origin': '*'}}); });
   await open(page, 'tracks?year=2024&round=16'); await expect(page.locator('#lap-title')).toHaveText('Fastest lap'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
+});
+
+test('a visitor’s own computer is never contacted, and Live gives him the next race and the newest results', async ({page}) => {
+  const asked = []; page.on('request', r => { if (/:54123\//.test(r.url())) asked.push(r.url()); }); await page.route('http://apex.test/**', r => r.continue({url: r.request().url().replace('http://apex.test', new URL(process.env.APEX_SITE || 'http://127.0.0.1:54140').origin)}));
+  await page.goto('http://apex.test/apex/live'); await expect(page.locator('.weekend')).toBeVisible(); await expect(page.getByRole('link', {name: 'Telemetry'}).last()).toBeVisible(); await expect(page.getByText('Start live timing')).toHaveCount(0); expect(asked).toEqual([]);
+});
+test('telemetry opens on the two fastest laps in a race week, and leaves the choice open the rest of the year', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-10-26T10:00:00Z')); await open(page, 'telemetry'); await expect(page).toHaveURL(/round=18.*laps=[A-Z]{3}\.\d+,[A-Z]{3}\.\d+/);
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00Z')); await open(page, 'telemetry'); await expect(page.getByRole('heading', {name: 'Choose laps'})).toBeVisible(); expect(page.url()).not.toContain('laps=');
+});
+test('a race that moved does not take its old circuit’s name with it', async ({page}) => {
+  await open(page, 'tracks?year=2027&round=1'); await expect(page.locator('main')).toContainText('5.366 km'); await expect(page.locator('main')).not.toContainText('5.477 km');
+});
+test('How it works explains the figures, on a page of its own', async ({page}) => {
+  await open(page, 'how-it-works'); await expect(page.getByRole('heading', {name: 'Ratings'})).toBeVisible(); await expect(page.locator('#side a[aria-current]')).toHaveText('How it works');
 });

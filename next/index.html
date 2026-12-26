@@ -13,9 +13,13 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Apex Data">
   <meta property="og:title" content="Apex Data">
-  <meta property="og:description" content="Compare Formula 1 laps, live and after every session.">
+  <meta property="og:description" content="Formula 1 telemetry, race pace and driver ratings, for every race since 2018.">
   <meta property="og:url" content="https://f1apexdata.eufrandota14.chatgpt.site/apex/">
-  <meta property="og:image" content="https://f1apexdata.eufrandota14.chatgpt.site/apex/assets/f1apex-icon-180.png">
+  <meta property="og:image" content="https://f1apexdata.eufrandota14.chatgpt.site/apex/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Apex Data: the speed of two qualifying laps">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/f1apex-icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/f1apex-icon-180.png">
   <script>
@@ -33,15 +37,20 @@
       const chunks = {/*chunks*/}, [page = 'home', view = ''] = location.pathname.replace('/apex/', '').split('/').filter(Boolean), query = new URLSearchParams(location.search), career = page === 'drivers' && query.get('year') === 'career', whole = (career && view !== 'style') || (page === 'season' && view === 'history');
       const early = window.apexEarly = {}, ask = (path, cache) => (early[path] ||= fetch('assets/data/' + path, {cache}));
       const now = new Date().getFullYear() - (new Date().getMonth() < 2), year = Number(query.get('year')) || now, since = Array.from({length: Math.max(0, now - 2017)}, (_, i) => 2018 + i), styles = since.map(y => 'driving-style/' + y + '.json');
-      // First the list every page waits for, then the code, then what this page reads.
-      ask('season/index.json', 'no-cache').then(r => (r.ok ? r.clone().json() : null)).then(index => { for (const y of whole ? since : [year]) { const entry = index?.entries?.['/api/season?year=' + y], file = entry?.file || entry; if (/^[a-f0-9]{24}\.json\.gz$/.test(file)) ask('season/' + file, 'force-cache').catch(() => {}); } }).catch(() => {});
+      // First what every page waits for, then the code, then what this page reads.
+      for (const y of whole ? since : [year]) ask('season/index.json?year=' + y + '&as=/*served*/', 'default').catch(() => {});
       for (const file of [...new Set([...(chunks.all || []), ...(chunks[page] || []), ...(whole ? chunks[career ? 'career' : 'seasons'] || [] : [])])]) document.head.append(Object.assign(document.createElement('link'), {rel: 'modulepreload', href: file}));
       window.apexCredits = fetch('assets/drivers/credits.json');
-      if (['telemetry', 'laps', 'cars', 'tracks'].includes(page)) for (const path of ['prerendered/index.json?year=' + year, 'local-captures/index.json?year=' + year, 'sessions/index.json', 'events/' + year + '.json', ...(['telemetry', 'laps'].includes(page) ? ['testing/index.json'] : []), ...(page === 'telemetry' ? ['local-telemetry/index.json?year=' + year] : page === 'tracks' ? ['track-profiles/' + year + '.json', 'track-profiles/' + (year - 1) + '.json', 'local-telemetry/index.json?year=' + year] : page === 'cars' ? ['cars-season/' + year + '.json.gz', 'race-pace/' + year + '.json'] : [])]) ask(path, 'no-cache').catch(() => {});
-      for (const path of whole ? ['seasons-before.json', ...styles, ...(career ? ['driving-style/career.json', 'driving-style/mates.json'] : [])] : page !== 'drivers' ? [] : view === 'style' ? ['driving-style/career.json', ...(query.has('a') || query.has('driver') ? [...styles, 'driving-style/mates.json', 'driving-style/corners-' + (career ? 'career' : year) + '.json'] : [])] : view === 'head-to-head' ? ['season-pace/' + year + '.json', 'race-pace/' + year + '.json', 'local-captures/index.json?year=' + year, 'prerendered/index.json?year=' + year] : view ? [] : ['driving-style/career.json']) ask(path, 'no-cache').catch(() => {});
+      if (['telemetry', 'laps', 'cars', 'tracks'].includes(page)) for (const path of ['prerendered/index.json?year=' + year, 'local-captures/index.json?year=' + year, 'sessions/index.json', 'events/' + year + '.json', ...(['telemetry', 'laps'].includes(page) ? ['testing/index.json'] : []), ...(page === 'telemetry' ? ['track-profiles/' + year + '.json?part=list'] : page === 'tracks' ? ['track-profiles/' + year + '.json?part=list', 'track-profiles/' + (year - 1) + '.json?part=list'] : page === 'cars' ? ['cars-season/' + year + '.json.gz', 'race-pace/' + year + '.json'] : [])]) ask(path, 'default').catch(() => {});
+      // Home and Live show the next race: between seasons that is the new season's first, on a circuit profiled the year before.
+      const between = [10, 11, 0, 1].includes(new Date().getMonth()) && year === now;
+      if (['home', 'live'].includes(page)) for (const path of ['track-profiles/' + year + '.json?part=list', ...(between ? ['season/index.json?year=' + (year + 1) + '&as=/*served*/', 'preseason/' + (year + 1) + '.json', 'track-profiles/' + (year - 1) + '.json?part=list'] : [])]) ask(path, 'default').catch(() => {});
+      // The weekend asked for by its number: its own list of lap telemetry, as soon as the calendar says its name.
+      if (page === 'telemetry' && year > 2025 && query.has('round')) early['events/' + year + '.json'].then(r => r.clone().json()).then(list => { const e = list.find(x => x.round === Number(query.get('round'))); if (e) ask('local-telemetry/index.json?year=' + year + '&gp=' + encodeURIComponent(e.name), 'default').catch(() => {}); }).catch(() => {});
+      for (const path of whole ? ['seasons-before.json', ...styles, ...(career ? ['driving-style/career.json', 'driving-style/mates.json'] : [])] : page !== 'drivers' ? [] : view === 'style' ? ['driving-style/career.json', ...(query.has('a') || query.has('driver') ? [...styles, 'driving-style/mates.json', 'driving-style/corners-' + (career ? 'career' : year) + '.json'] : [])] : view === 'head-to-head' ? ['season-pace/' + year + '.json', 'race-pace/' + year + '.json', 'local-captures/index.json?year=' + year, 'prerendered/index.json?year=' + year] : view ? [] : ['driving-style/career.json']) ask(path, 'default').catch(() => {});
     })();
   </script>
-  <link rel="preload" href="assets/fonts/inter/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/inter/inter-apex.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="next.css">
 </head>
 <body>
