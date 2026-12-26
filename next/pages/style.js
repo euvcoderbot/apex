@@ -30,13 +30,13 @@ let against = 'field', historyOf = 'a', crowd = 'season', across = 'trail', upwa
 const LAYOUTS = [['table', 'Table'], ['scale', 'Scale']];
 /** Every trait to choose from, by part of the corner. */
 const CHOICES = keys => keys.map(k => [k, (RATINGS[k] || ALL[k])[0]]);
-const limit = v => Math.max(1, Math.min(99, v)), KEYS = Object.keys(TRAITS);
+const limit = v => Math.max(1, Math.min(99, v)), KEYS = Object.keys(TRAITS), COMPARED = [...KEYS, 'corner'];
 /** The words for what sets a driver apart, strongest first: [[trait, how far, firm]]. firm: further from the middle than 1.3 times its margin, nine in ten sure of the side. Up to `least`, the strongest of the others stand behind, set in grey. */
 const headline = (far, firm, most, least = 0) => { const v = KEYS.map(k => [k, far(k)]).filter(([, x]) => finite(x)).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).map(([k, x]) => [k, x, Math.abs(x) > .7 && firm(k)]).sort((x, y) => Number(y[2]) - Number(x[2])), sure = v.filter(q => q[2]).slice(0, most); return [...sure, ...v.filter(q => !q[2]).slice(0, Math.max(0, least - sure.length))]; };
 /** How alike two drivers are, against every two drivers: over all traits, into the corner, and out of it. In words from a fifth to a fifth; a match under 60, or an opposite over 40, is no more than usual and set in grey. */
 const ALIKE = '99: the two most alike. 50: a usual two. 1: the two most different', degree = v => (v >= 80 ? 'Very alike' : v >= 60 ? 'Alike' : v > 40 ? 'As usual' : v > 20 ? 'Different' : 'Very different'), weak = (v, unlike) => ((unlike ? v > 40 : v < 60) ? ' weak' : '');
 function kin(ids, far) {
-  const people = Object.fromEntries(ids.map(id => [id, Object.fromEntries(KEYS.map(k => [k, far(k, id)]))])), by = {all: similarityOf(people, KEYS, WEIGHTS), in: similarityOf(people, HALVES.in, WEIGHTS), out: similarityOf(people, HALVES.out, WEIGHTS)}, score = (a, b, half = 'all') => by[half](a, b);
+  const people = Object.fromEntries(ids.map(id => [id, Object.fromEntries(COMPARED.map(k => [k, far(k, id)]))])), by = {all: similarityOf(people, COMPARED, WEIGHTS), in: similarityOf(people, HALVES.in, WEIGHTS), out: similarityOf(people, HALVES.out, WEIGHTS)}, score = (a, b, half = 'all') => by[half](a, b);
   return {score, most: (id, among = ids, half = 'all') => among.filter(o => o !== id && people[o]).map(o => [o, score(id, o, half)]).filter(q => finite(q[1])).sort((x, y) => y[1] - x[1])};
 }
 /** The habits two drivers have in common, strongest first: both well to the same side of the average. */
@@ -149,9 +149,9 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
   const person = (d, cls) => { const row = s.table.find(x => x.id === d.id), like = styled.includes(d.id) ? season.most(d.id) : [], kin1 = un => ([id, v]) => `<span class="kin${weak(v, un)}" title="${esc(s.driver(id).name)}, ${degree(v).toLowerCase()}. ${ALIKE}">${tag(s.driver(id).code, s.driver(id).colour)}${fixed(v, 0)}</span>`; return `<div class="person ${cls}">${photo(d, 84)}<div><h2>${mark(cls ? 'b' : 'a')}${esc(d.family)}</h2><div class="who">${pill(d.number, d.colour)}<span>${lifelong ? esc(d.teamName) : `${esc(d.teamName)}, P${row.position}`}</span></div><div class="marks">${marks(d.id)}</div>${like.length ? [['Most alike', like.slice(0, 3)], ['Most unlike', like.slice(-3).reverse(), true]].map(([label, v, un]) => `<div class="who likes"><span class="mu">${label}</span>${v.map(kin1(un)).join('')}</div>`).join('') : ''}</div></div>`; };
   /** A gap to a teammate: + is more of what the column says. Pace is also better or worse, so it has a colour. */
   const gapCell = (k, v, sure) => { const t = (v >= 0 ? '+' : '') + fixed(v, digits(k)); return cell(sure ? `<b>${t}</b>` : t, !sure ? '' : isTrait(k) ? 'h4' : v > 0 ? 'g' : 'r'); };
-  /** How alike the two are, whole and by half of the corner; the traits they are closest on, and those furthest between them, the sure ones first. */
+  /** How alike the two are, whole and by half of the corner; the traits they are closest on, and those furthest between them, the sure ones first. What counts for more in the score comes sooner in both. */
   const between = () => {
-    if (!styled.includes(first) || !styled.includes(second)) return ''; const every = KEYS.map(k => ({k, wide: Math.abs(score(k, first) - score(k, second)), gap: apart(k, first, second)})).filter(x => finite(x.wide) && x.gap), far2 = [...every].sort((x, y) => Number(y.gap.sure) - Number(x.gap.sure) || y.wide - x.wide).slice(0, 6), near = [...every].sort((x, y) => x.wide - y.wide).filter(x => !far2.includes(x)).slice(0, 3);
+    if (!styled.includes(first) || !styled.includes(second)) return ''; const every = COMPARED.map(k => ({k, wide: Math.abs(score(k, first) - score(k, second)), counts: Math.sqrt(WEIGHTS[k]), gap: apart(k, first, second)})).filter(x => finite(x.wide) && x.gap), far2 = [...every].sort((x, y) => Number(y.gap.sure) - Number(x.gap.sure) || y.wide * y.counts - x.wide * x.counts).slice(0, 6), near = [...every].sort((x, y) => (x.wide + 2) / x.counts - (y.wide + 2) / y.counts).filter(x => !far2.includes(x)).slice(0, 3);
     const one = ({k, gap}) => [`<span title="${esc(TITLES[k])}">${name(k)}</span>`, [first, second].map(id => said(score(k, id))).join('<i>–</i>'), `${fixed(Math.abs(gap.gap), digits(k))}${spaced(unit(k))}`], all = season.score(first, second);
     return `<div class="likeness"><section><h3 title="${ALIKE}">Similarity</h3>${stats([['Overall', said(all), degree(all).toLowerCase()], ['Into corners', said(season.score(first, second, 'in'))], ['Out of corners', said(season.score(first, second, 'out'))]], 'alike')}</section><section><h3>Closest</h3>${stats(near.map(one), 'close')}</section><section><h3>Furthest apart</h3>${stats(far2.map(one), 'apart')}</section></div>`;
   };
@@ -185,7 +185,7 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
   };
   /** Whom each of the two drives like, over whole careers and among everyone since 2018: the closest eight, what they share, and the nearest by half of the corner. */
   const whole = careerOf(career), relatives = id => {
-    if (!whole.styled(id)) return ''; const keys = HALVES[corner] || KEYS, name = esc(s.driver(id).family), list = whole.alike.most(id, undefined, corner);
+    if (!whole.styled(id)) return ''; const keys = (HALVES[corner] || KEYS).filter(isTrait), name = esc(s.driver(id).family), list = whole.alike.most(id, undefined, corner);
     const face = o => { const d = whole.known[o], hex = s.table.some(x => x.id === o) ? s.driver(o).colour : teamHex(Math.max(...d.seasons), d.team); return `<span title="${esc(d.name)}">${tag(d.code, hex)}</span>`; };
     // Speed kept for the entry or the exit is said in the half it is about, a light throttle on the way in.
     const say = v => v.filter(([k, x]) => corner === 'all' || (k === 'balance' ? (corner === 'in') === (x < 0) : k !== 'hold' || corner === 'in')).slice(0, 2).map(q => `<span>${words(q)}</span>`).join(''), row = ([o, v]) => [`<span class="who">${face(o)}<b>${esc(whole.known[o].name.split(' ').slice(1).join(' ') || whole.known[o].name)}</b></span>`, `<span class="match">${gauge(v)}<b>${fixed(v, 0)}</b></span>`, `<span class="habits">${say(shared(whole.far, id, o, 4, keys))}</span>`, `<span class="habits mu">${say(unlike(whole.far, id, o, 4, keys))}</span>`];

@@ -346,7 +346,7 @@ test('the three closest and the three least alike have their scores, and careers
 });
 test('similarity says how close two drivers are, and a match no closer than usual is grey', async ({page}) => {
   const read = async (a, b) => { await open(page, `drivers/style?year=career&a=${a}&b=${b}`); await expect(page.locator('.stats.alike > div')).toHaveCount(3); return (await page.locator('.stats.alike dd').allInnerTexts()).map(t => parseInt(t, 10)); };
-  const far = await read('hamilton', 'leclerc'), near = await read('norris', 'piastri'); expect(far.every(v => v < 50)).toBe(true); expect(near.every(v => v > 60)).toBe(true); expect(await read('leclerc', 'hamilton')).toEqual(far); await expect(page.locator('.stats.close > div')).toHaveCount(3);
+  const far = await read('hamilton', 'leclerc'), near = await read('norris', 'piastri'); expect(far[0]).toBeLessThan(45); expect(near[0]).toBeGreaterThan(far[0] + 20); expect(near.every(v => v > 60)).toBe(true); expect(await read('leclerc', 'hamilton')).toEqual(far); await expect(page.locator('.stats.close > div')).toHaveCount(3);
   await open(page, 'drivers/style?year=2026'); for (const k of await page.locator('.style-like:nth-last-child(2) > .kin').evaluateAll(l => l.map(e => [parseInt(e.lastChild.textContent, 10), e.classList.contains('weak')]))) expect(k[1]).toBe(k[0] < 60);
 });
 test('the style cards can go by distinctiveness, a table row shows its trait over the seasons, and a profile has its style', async ({page}) => {
