@@ -1,7 +1,7 @@
 // Driving style and the car-free ratings (lib/driving-style.mjs) on made-up drivers with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carFree, carFreeTrait, pairings, similarityOf, partsGap, readLap, sentMarks, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
+import {carFree, carFreeTrait, goesWith, pairings, similarityOf, partsGap, readLap, sentMarks, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
 
 test('drivers who never shared a car are placed by the teammates between them', () => {
   const skill = {a: .4, b: .1, c: -.1, d: -.4}, gaps = [];
@@ -42,10 +42,15 @@ test('a trait follows a driver through his teammates, in its own unit', () => {
 test('one part of qualifying gone wrong does not decide the gap, and the last part shared counts a little more', () => {
   assert.ok(partsGap([.1, .2, .15]) > .1 && partsGap([.1, .2, .15]) < .2); assert.ok(partsGap([-.56, -.69, .04]) > -.56); assert.ok(Math.abs(partsGap([.12, .17, -3])) < .7); assert.ok(partsGap([0, 0, .4]) > partsGap([0, .4, 0])); assert.equal(partsGap([.3]), .3); assert.ok(Number.isNaN(partsGap([])));
 });
-test('similarity: against every two drivers, 99 the closest two and 1 the furthest apart, and how strong a habit is counts', () => {
-  const people = {a: {x: 0, y: 0}, b: {x: .1, y: 0}, c: {x: 1, y: 1}, d: {x: 3, y: 3}, e: {x: -3, y: -3}, f: {x: 1, y: NaN}}, like = similarityOf(people, ['x', 'y']);
-  assert.equal(like('a', 'b'), 99); assert.equal(like('d', 'e'), 1); assert.equal(like('a', 'c'), like('c', 'a')); assert.ok(like('a', 'c') > like('c', 'd'), 'c and d lean the same way, but d far more'); assert.ok(Number.isNaN(like('a', 'f'))); assert.ok(Number.isNaN(like('a', 'nobody')));
-  const two = {a: {x: 0, y: 0}, b: {x: 1, y: 0}, c: {x: 0, y: 1}, d: {x: 4, y: 4}}, heavy = similarityOf(two, ['x', 'y'], {x: 3}); assert.ok(heavy('a', 'c') > heavy('a', 'b'), 'a gap in what counts more sets two further apart');
+test('similarity: 100 is no gap at all, 50 the gap between a usual two, and what counts more sets two further apart', () => {
+  const people = {a: {x: 0, y: 0}, same: {x: 0, y: 0}, b: {x: .1, y: 0}, c: {x: 1, y: 1}, d: {x: 3, y: 3}, e: {x: -3, y: -3}, f: {x: 1, y: NaN}}, like = similarityOf(people, ['x', 'y']);
+  assert.equal(like('a', 'same'), 100); assert.ok(like('a', 'b') < 100 && like('a', 'b') > like('a', 'c')); assert.equal(like('d', 'e'), 0); assert.equal(like('a', 'c'), like('c', 'a')); assert.ok(Number.isNaN(like('a', 'f'))); assert.ok(Number.isNaN(like('a', 'nobody')));
+  const three = similarityOf({a: {x: 0}, b: {x: 1}, c: {x: 3}}, ['x']); assert.equal(three('a', 'b'), 75); assert.equal(three('b', 'c'), 50);
+  const heavy = similarityOf({a: {x: 0, y: 0}, b: {x: 1, y: 0}, c: {x: 0, y: 1}, d: {x: 4, y: 4}}, ['x', 'y'], {x: 3}); assert.ok(heavy('a', 'c') > heavy('a', 'b'));
+});
+test('what a trait goes with in pace: found where it is there, unsure where it is not', () => {
+  const list = Array.from({length: 60}, (_, i) => ({x: Math.sin(i * 7), y: .1 * Math.sin(i * 7) + .02 * Math.cos(i * 13)})), [slope, error] = goesWith(list); assert.ok(Math.abs(slope - .1) < .01 && error < .01);
+  const [none, off] = goesWith(list.map((p, i) => ({x: p.x, y: Math.cos(i * 11)}))); assert.ok(Math.abs(none) < 2 * off); assert.equal(goesWith(list.slice(0, 10)), null);
 });
 
 test('a first season and a strong team count beside the gaps, and a driver is judged by his settled level', () => {

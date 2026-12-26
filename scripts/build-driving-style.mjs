@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
-import {BANDS, BY_CORNER, carFree, carFreeTrait, pairings, partsGap, readLap, sessionStyle, TRAITS, traitPairs} from '../lib/driving-style.mjs';
+import {BANDS, BY_CORNER, carFree, carFreeTrait, pairings, partsGap, readLap, sessionStyle, TRAITS, traitPairs, goesWith} from '../lib/driving-style.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), paceOnly = args.includes('--pace-only'), option = name => { const i = args.indexOf(name); return i < 0 ? null : path.resolve(args.splice(i, 2)[1]); }, own = path.join(root, 'assets/data'), data = option('--data') || own, archive = option('--archive'), bases = [...new Set([data, own])];
 const read = file => JSON.parse(file.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8')), attempt = file => { try { return read(file); } catch { return null; } };
@@ -137,5 +137,12 @@ for (const last of [Infinity, 2025]) {
   const people = {}, digits = k => (k === 'revs' ? 1 : 4); for (const [year, s] of seasons) { if (year > last) break; const had = seen.get(year); for (const [id, n] of had?.count || []) { const d = (people[id] ||= {seasons: [], rounds: 0, mates: new Set(), ratings: {}, style: MAIN.map(() => null)}); Object.assign(d, {code: s.drivers[id]?.code, name: s.drivers[id]?.name || [s.drivers[id]?.given_name, s.drivers[id]?.family_name].filter(Boolean).join(' '), number: s.drivers[id]?.number, team: s.drivers[id]?.team}); d.seasons.push(year); d.rounds += n; } for (const p of had?.pairs.corner || []) { people[p.a]?.mates.add(p.b); people[p.b]?.mates.add(p.a); } }
   for (const [k, r] of Object.entries(rated_)) { const own = new Map(r.filter(x => people[x.driver]).map(x => [x.driver, x])); for (const [id, x] of own) people[id].ratings[k] = [cut(x.career - zero_[k], 4), cut(x.sure, 4)]; } for (const [i, k] of MAIN.entries()) for (const x of styled_[k]) if (people[x.driver]) people[x.driver].style[i] = [cut(x.career, digits(k)), cut(x.sure, digits(k))];
   const slowFast = {}; for (const [i, k] of BY_CORNER.entries()) for (const x of styled_[k]) if (people[x.driver]) (slowFast[x.driver] ||= BY_CORNER.map(() => null))[i] = [cut(x.career, 4), cut(x.sure, 4)]; fs.writeFileSync(path.join(own, 'driving-style', `corners-career${named}.json`), JSON.stringify({traits: BY_CORNER, drivers: slowFast}) + '\n');
-  for (const d of Object.values(people)) { d.mates = d.mates.size; if (!d.mates) d.style = null; } const at = path.join(own, 'driving-style', `career${named}.json`); fs.writeFileSync(at, JSON.stringify({traits: MAIN, first: Math.min(...seen.keys()), last: Math.min(last, Math.max(...seen.keys())), drivers: people}) + '\n'); console.log(`career${named}: ${Object.keys(people).length} drivers, ${(fs.statSync(at).size / 1024).toFixed(0)} KB`);
+  for (const d of Object.values(people)) { d.mates = d.mates.size; if (!d.mates) d.style = null; }
+  // What a standard deviation more of each trait (in its own unit's direction) goes with in qualifying and race pace, % of a lap, + is quicker: teammates of a season, six weekends together or more.
+  const pays = {}; for (const [i, k] of MAIN.entries()) {
+    const v = Object.values(people).filter(d => d.style?.[i] && d.rounds >= 5).map(d => d.style[i][0]), m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((t, x) => t + (x - m) ** 2, 0) / (v.length - 1));
+    const against = kind => goesWith([...seen].filter(([y]) => y <= last).flatMap(([, q]) => q.pairs[k].filter(p => p.rounds >= 6).map(p => { const g = paired[kind].find(x => x.year === p.year && ((x.a === p.a && x.b === p.b) || (x.a === p.b && x.b === p.a))); return {x: p.gap / sd, y: g ? (g.a === p.a ? g.gap : -g.gap) : NaN}; })))?.map(x => cut(x, 4)) || null;
+    pays[k] = [against('quali'), against('race')];
+  }
+  const at = path.join(own, 'driving-style', `career${named}.json`); fs.writeFileSync(at, JSON.stringify({traits: MAIN, pays, first: Math.min(...seen.keys()), last: Math.min(last, Math.max(...seen.keys())), drivers: people}) + '\n'); console.log(`career${named}: ${Object.keys(people).length} drivers, ${(fs.statSync(at).size / 1024).toFixed(0)} KB`);
 }

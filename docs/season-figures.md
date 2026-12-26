@@ -99,7 +99,8 @@ Shown on the site: every score runs from 1 to 99 with the average driver at 50 (
 says; that is not better (only early full throttle follows pace, -.47). Only the pace ratings are also better when higher. On the cards the words name his own side, with the number for that side.
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
 more than .7 of a standard deviation from the middle. Similarity (`similarityOf`) is how far apart two drivers stand over the thirteen
-traits and minimum speed together (root mean square, in standard deviations), given as a place among every two drivers: 99 the two most alike, 50 a usual two, 1 the two furthest apart. Into the corner and out of it apart, by `HALVES`.
+traits and minimum speed together (weighted root mean square, in standard deviations), from 100, no gap on any, over 50, the gap between a usual two, to 0, twice that. The same driver scores 71 on average against himself in other seasons, another driver 48.
+Until later on 26 December 2026 it was a place among every two drivers, where 99 read as identical. Into the corner and out of it apart, by `HALVES`.
 Until 26 December 2026 it was the cosine after the traits' own covariance: it asked whether two lean the same way and let a few strong habits in common outweigh the rest, so Hamilton and Leclerc came out at 71 into corners
 though four of eight traits stand on opposite sides. Measured by fitting every driver twice, on seasons that do not overlap: the score of the same two drivers agrees .49 between the halves (cosine .36; into corners .48 and .36, out
 of them .43 and .36); a driver's own other half comes first 61% of the time and in the first three 84% (cosine 68% and 88%). Teammates scored without their own pairing (35 of 15 rounds or more), against how far apart they then
@@ -110,6 +111,11 @@ braking point 144, full throttle 121, trail braking 102, corner shape 81, upshif
 come out higher, revs (25) and throttle under braking (15) lower. r: downshifts .87, full throttle .82, braking point .76, throttle under braking .71, trail braking .69, revs, coasting, first throttle and maintenance throttle .68, hard braking and corner shape .66, part throttle .63,
 minimum speed .60, entry against exit .58. Minimum speed is compared too, though it is no style trait of its own. On 36 splits, 28 drivers: own half first 57% (weights by steadiness alone 65%, all alike 61%), in the first three 78% (85%, 82%), the same two drivers' score .41 (.54, .48).
 The loss is accepted: downshifts tell drivers apart but change little of how a corner is taken. Also tried: the mean gap (.48, 58%), margins taken out (.53, 37%), distance after the covariance (.44, 61%).
+
+What goes with lap time (`goesWith`, `pays` in `career.json`), 26 December 2026: no trait is better by its name, so each is set against pace: the gap between teammates in the trait against theirs in qualifying and race pace, 97 pairings of a season,
+in ms of a 90 s lap for one standard deviation (17 points). Qualifying / race / the same two from round to round, against their own usual gap (2,113 rounds): high minimum speed 106 / 89 / 87, early full throttle 47 / 55 / 46, little part throttle 18 / 15 / 39,
+little trail braking 20 / 16 / 30, hardly coasting 13 / 21 / 21, late braking 11 / 21 / 22, hard braking 12 / 11 / 32, early throttle 14 / 21 / 9, exit over entry speed 27 / 10 / 8, high-rev upshifts 22 / 25 / -2, little maintenance throttle 15 / -2 / 35. Nothing to be seen for downshifts, corner
+shape and throttle under braking. Sure (outside 90%) in qualifying: the first two, exit over entry, revs and part throttle. The traits overlap, so the figures do not add up, and they say what comes together, not what causes what.
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
