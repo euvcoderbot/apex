@@ -1,7 +1,7 @@
 // Driving style and the car-free ratings (lib/driving-style.mjs) on made-up drivers with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carFree, carFreeTrait, pairings, likenessOf, partsGap, readLap, sentMarks, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
+import {carFree, carFreeTrait, pairings, similarityOf, partsGap, readLap, sentMarks, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
 
 test('drivers who never shared a car are placed by the teammates between them', () => {
   const skill = {a: .4, b: .1, c: -.1, d: -.4}, gaps = [];
@@ -42,10 +42,9 @@ test('a trait follows a driver through his teammates, in its own unit', () => {
 test('one part of qualifying gone wrong does not decide the gap, and the last part shared counts a little more', () => {
   assert.ok(partsGap([.1, .2, .15]) > .1 && partsGap([.1, .2, .15]) < .2); assert.ok(partsGap([-.56, -.69, .04]) > -.56); assert.ok(Math.abs(partsGap([.12, .17, -3])) < .7); assert.ok(partsGap([0, 0, .4]) > partsGap([0, .4, 0])); assert.equal(partsGap([.3]), .3); assert.ok(Number.isNaN(partsGap([])));
 });
-test('likeness: the same habits are 1, the opposite -1, and two traits that always go together count as one habit', () => {
-  const people = {a: {x: 1, y: 1, z: 0}, b: {x: 2, y: 2, z: 0}, c: {x: -1, y: -1, z: 0}, d: {x: 0, y: 0, z: 1}, e: {x: 0, y: 0, z: -1}, f: {x: -2, y: -2, z: 0}, g: {x: 1, y: 1, z: 1}, h: {x: 1, y: 1, z: -1}}, like = likenessOf(people, ['x', 'y', 'z']);
-  assert.ok(Math.abs(like('a', 'b') - 1) < 1e-9); assert.ok(Math.abs(like('a', 'c') + 1) < 1e-9); assert.ok(Math.abs(like('a', 'd')) < 1e-9);
-  const plain = 1 / Math.sqrt(3); assert.ok(like('g', 'd') > plain, 'x and y are one habit, so z weighs half and not a third');
+test('similarity: against every two drivers, 99 the closest two and 1 the furthest apart, and how strong a habit is counts', () => {
+  const people = {a: {x: 0, y: 0}, b: {x: .1, y: 0}, c: {x: 1, y: 1}, d: {x: 3, y: 3}, e: {x: -3, y: -3}, f: {x: 1, y: NaN}}, like = similarityOf(people, ['x', 'y']);
+  assert.equal(like('a', 'b'), 99); assert.equal(like('d', 'e'), 1); assert.equal(like('a', 'c'), like('c', 'a')); assert.ok(like('a', 'c') > like('c', 'd'), 'c and d lean the same way, but d far more'); assert.ok(Number.isNaN(like('a', 'f'))); assert.ok(Number.isNaN(like('a', 'nobody')));
 });
 
 test('a first season and a strong team count beside the gaps, and a driver is judged by his settled level', () => {

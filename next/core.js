@@ -68,7 +68,7 @@ const ICONS = {
 };
 export const pill = (number, colour) => { const [fill, text] = pillColours(colour); return `<span class="pill" style="background:${fill};color:${text}">${esc(number)}</span>`; };
 /** A driver where no name stands beside it: the three letters in the team's colour. A number is only used next to a name. */
-export const tag = (code, colour) => pill(code, colour).replace('"pill"', '"pill code"');
+export const tag = (code, colour) => pill(code, drawn(colour)).replace('"pill"', '"pill code"');
 // The 2026 Bahrain Grand Prix ran at Sepang: the flag follows the place, not the race's name.
 const flagCode = event => (typeof event === 'string' ? event : /Kuala Lumpur|Sepang/.test(event.location || event.locality || '') ? 'my' : grandPrixCountryCode(event) || '').toLowerCase();
 export const flagFile = event => { const code = flagCode(event); return /^[a-z]{2}$/.test(code) ? `assets/flags/${code}.svg` : ''; };
