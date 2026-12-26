@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {dataRead, serveData} from '../lib/data-store.mjs';
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), root = [path.join(here, 'site'), path.join(here, 'dist/client')].find(p => fs.existsSync(path.join(p, 'apex/index.html'))), port = Number(process.env.PORT || 54150);
-const shared = [process.argv[2], path.join(os.homedir(), 'Documents/Codex/apex/assets/data')].filter(Boolean).find(p => fs.existsSync(p)), LIVE = 'https://f1apexdata.eufrandota14.chatgpt.site';
+const shared = [process.argv[2], path.join(os.homedir(), 'Documents/Codex/apex/assets/data')].filter(Boolean).find(p => fs.existsSync(p)), LIVE = 'https://app.apexdata.chatgpt.site';
 if (!root) { console.error('The built site is not here.'); process.exit(1); }
 const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2'};
 const inside = (base, name) => { const file = path.resolve(base, name); return file.startsWith(path.resolve(base) + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : null; }, stream = file => Readable.toWeb(fs.createReadStream(file));

@@ -17,7 +17,7 @@ import {DATA_FOLDERS, YEAR_DATA_FOLDERS} from '../lib/data-store.mjs';
 import {behind, mergeIndex, yearBehind} from '../lib/shared-data.mjs';
 
 const args = process.argv.slice(2), value = name => (args.includes(name) ? args[args.indexOf(name) + 1] : null), dryRun = args.includes('--dry-run'), year = value('--year');
-const root = path.resolve(value('--to') || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')), site = (value('--site') || 'https://f1apexdata.eufrandota14.chatgpt.site').replace(/\/$/, '');
+const root = path.resolve(value('--to') || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')), site = (value('--site') || 'https://app.apexdata.chatgpt.site').replace(/\/$/, '');
 if (!/^https:\/\/|^http:\/\/127\.0\.0\.1(:\d+)?$/.test(site)) throw new Error('--site must be an https origin (or http://127.0.0.1 for a local test)');
 if (year && !/^\d{4}$/.test(year)) throw new Error('--year takes a year, such as 2026');
 

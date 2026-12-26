@@ -20,10 +20,10 @@ test('local processing uses only loopback Python and disk hits survive a new ser
     assert.equal((await fetch(origin+'/api/local-status').then(r=>r.json())).mode,'local');
     // No copy of the site here: its pages open the published site, which uses this PC for compute.
     const page=await fetch(origin+'/apex/cars/pace?year=2026',{redirect:'manual'});assert.equal(page.status,302);
-    assert.equal(page.headers.get('location'),'https://f1apexdata.eufrandota14.chatgpt.site/apex/cars/pace?year=2026');
+    assert.equal(page.headers.get('location'),'https://app.apexdata.chatgpt.site/apex/cars/pace?year=2026');
     assert.equal((await fetch(origin+'/server.py')).status,404);
     // The published site (and pages served from this PC) may read data, with the private-network preflight answered.
-    const hosted='https://f1apexdata.eufrandota14.chatgpt.site';
+    const hosted='https://app.apexdata.chatgpt.site';
     let r=await fetch(origin+query,{method:'OPTIONS',headers:{Origin:hosted,'Access-Control-Request-Method':'GET','Access-Control-Request-Private-Network':'true'}});
     assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),hosted);assert.equal(r.headers.get('access-control-allow-private-network'),'true');
     r=await fetch(origin+query,{headers:{Origin:hosted}});assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),hosted);assert.match(r.headers.get('access-control-expose-headers'),/X-Apex-Compute/);await r.json();

@@ -35,7 +35,7 @@ if (flag('--init-key')) {
   process.exit(0);
 }
 
-const site = (value('--site') || 'https://f1apexdata.eufrandota14.chatgpt.site').replace(/\/$/, '');
+const site = (value('--site') || 'https://app.apexdata.chatgpt.site').replace(/\/$/, '');
 if (!/^https:\/\/|^http:\/\/127\.0\.0\.1(:\d+)?$/.test(site)) throw new Error('--site must be an https origin (or http://127.0.0.1 for a local test)');
 const dryRun = flag('--dry-run');
 if (!flag('--skip-check')) {

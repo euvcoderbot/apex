@@ -12,7 +12,7 @@ import {decodeSnapshot, validateIndex, validatePayload, validateSeasonIndex, val
 import {SOURCE_REVISION, BACKEND_REVISION, RACE_REVISION, RETIREMENT_REVISION} from '../lib/cache-revision.mjs';
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const site = 'https://f1apexdata.eufrandota14.chatgpt.site';
+const site = 'https://app.apexdata.chatgpt.site';
 const dryRun = !process.argv.includes('--publish');
 import {snapshotCompatible} from '../lib/snapshot-policy.mjs';
 const seasonArg = process.argv.indexOf('--refresh-year');

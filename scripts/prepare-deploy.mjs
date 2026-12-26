@@ -33,5 +33,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   step('Build', 'npm', ['run', 'build'], {APEX_DATA: 'r2'});
   const found = versionsIn(path.join(root, 'dist')), missing = Object.keys(found).filter(k => !found[k]);
   if (missing.length) stop(`the build asks for ${missing.join(' and ')} data that is not published.`);
-  console.log('\nReady: package dist exactly as it is.');
+  const site = readFileSync(path.join(root, 'dist/client/apex/index.html'), 'utf8').match(/rel="canonical" href="([^"]+)"/)?.[1]; if (!site) stop('the build does not say which address it is for.');
+  console.log(`\nReady for ${site}: package dist exactly as it is.`);
 }

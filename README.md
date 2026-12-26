@@ -15,7 +15,7 @@ npm run local
 ```
 
 This starts the compute service on this PC (127.0.0.1:54123; Python on 127.0.0.1:8000). There is one site: open
-https://f1apexdata.eufrandota14.chatgpt.site/apex/. Live finds the service by itself; for other pages, switch on **This PC** at the foot of
+https://app.apexdata.chatgpt.site/apex/. Live finds the service by itself; for other pages, switch on **This PC** at the foot of
 the menu. Published and saved
 data is shown first; anything not published yet is calculated on this PC and cached on disk. The service's own
 address only redirects to the site. Without it running, the site shows published data only.

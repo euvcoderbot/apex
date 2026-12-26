@@ -35,11 +35,11 @@ test('the published site may hold a lease while it uses this PC; other sites may
   const body=JSON.stringify({id:a,action:'open'});
   try{
     let r=await fetch(origin+'/api/local-tab',{method:'POST',body,headers:{Origin:'https://evil.test'}});assert.equal(r.status,403);
-    r=await fetch(origin+'/api/local-status',{headers:{Origin:'https://f1apexdata.eufrandota14.chatgpt.site'}});assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),'https://f1apexdata.eufrandota14.chatgpt.site');
+    r=await fetch(origin+'/api/local-status',{headers:{Origin:'https://app.apexdata.chatgpt.site'}});assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),'https://app.apexdata.chatgpt.site');
     assert.equal((await r.json()).activeTabs,0);
-    r=await fetch(origin+'/api/local-tab',{method:'POST',body,headers:{Origin:'https://f1apexdata.eufrandota14.chatgpt.site'}});assert.equal(r.status,200);assert.equal((await r.json()).activeTabs,1);
-    r=await fetch(origin+'/api/local-tab',{method:'POST',body:JSON.stringify({id:a,action:'close'}),headers:{Origin:'https://f1apexdata.eufrandota14.chatgpt.site'}});assert.equal((await r.json()).activeTabs,0);
-    r=await fetch(origin+'/api/local-status',{method:'OPTIONS',headers:{Origin:'https://f1apexdata.eufrandota14.chatgpt.site','Access-Control-Request-Private-Network':'true'}});assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-private-network'),'true');
+    r=await fetch(origin+'/api/local-tab',{method:'POST',body,headers:{Origin:'https://app.apexdata.chatgpt.site'}});assert.equal(r.status,200);assert.equal((await r.json()).activeTabs,1);
+    r=await fetch(origin+'/api/local-tab',{method:'POST',body:JSON.stringify({id:a,action:'close'}),headers:{Origin:'https://app.apexdata.chatgpt.site'}});assert.equal((await r.json()).activeTabs,0);
+    r=await fetch(origin+'/api/local-status',{method:'OPTIONS',headers:{Origin:'https://app.apexdata.chatgpt.site','Access-Control-Request-Private-Network':'true'}});assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-private-network'),'true');
     r=await fetch(origin+'/api/local-status',{method:'OPTIONS',headers:{Origin:'https://evil.test','Access-Control-Request-Private-Network':'true'}});assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-private-network'),null);
     r=await fetch(origin+'/api/local-tab',{method:'POST',body});assert.equal(r.status,200);assert.equal((await r.json()).activeTabs,1);
     r=await fetch(origin+'/api/local-tab',{method:'POST',body:JSON.stringify({id:a,action:'close'})});assert.equal((await r.json()).activeTabs,0);assert.equal(stops,0);
@@ -65,7 +65,7 @@ test('persistent mode survives closed tabs and only an explicit same-origin POST
     local.tabs.touch(a);local.tabs.release(a);local.tabs.check();assert.equal(stops,0);
     assert.equal((await fetch(origin+'/api/local-stop')).status,405);
     assert.equal((await fetch(origin+'/api/local-stop',{method:'POST'})).status,403);
-    assert.equal((await fetch(origin+'/api/local-stop',{method:'POST',headers:{Origin:'https://f1apexdata.eufrandota14.chatgpt.site'}})).status,403);
+    assert.equal((await fetch(origin+'/api/local-stop',{method:'POST',headers:{Origin:'https://app.apexdata.chatgpt.site'}})).status,403);
     const response=await fetch(origin+'/api/local-stop',{method:'POST',headers:{Origin:origin}});assert.equal(response.status,200);await response.json();
     await new Promise(resolve=>setImmediate(resolve));assert.equal(stops,1);
   }finally{local.server.closeAllConnections();await new Promise(r=>local.server.close(r));}

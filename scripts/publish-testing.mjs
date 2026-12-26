@@ -7,7 +7,7 @@ import {signedMessage} from '../lib/data-store.mjs';
 const target=process.argv[2];
 if (!target || path.resolve(target)===process.cwd()) throw Error('Supply the separate Site checkout.');
 const root='assets/data/testing', folder='local-telemetry';
-const origin='https://f1apexdata.eufrandota14.chatgpt.site';
+const origin='https://app.apexdata.chatgpt.site';
 const index=JSON.parse(await readFile(root+'/index.json','utf8'));
 const files=(await readdir(root)).filter(name=>name.endsWith('.json.gz'));
 const digest=data=>createHash('sha256').update(data).digest('hex');

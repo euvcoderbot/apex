@@ -33,7 +33,7 @@ class CorsTests(unittest.TestCase):
     def test_only_the_published_site_and_local_dashboards_may_read_it(self):
         options = self.options()
         self.assertNotIn('*', options['allow_origins'])
-        self.assertIn('https://f1apexdata.eufrandota14.chatgpt.site', options['allow_origins'])
+        self.assertIn('https://app.apexdata.chatgpt.site', options['allow_origins'])
         import re
         regex = re.compile(options['allow_origin_regex'])
         for origin in ('http://127.0.0.1:54123', 'http://localhost:8000'):
@@ -46,7 +46,7 @@ class AssetTests(unittest.TestCase):
     def test_the_compute_api_serves_no_copy_of_the_site(self):
         self.assertFalse(hasattr(server, 'frontend_asset'))
         response = server.frontend_index()
-        self.assertEqual(response.headers['location'], 'https://f1apexdata.eufrandota14.chatgpt.site/apex/')
+        self.assertEqual(response.headers['location'], 'https://app.apexdata.chatgpt.site/apex/')
 
 
 class DevelopmentEndpointTests(unittest.TestCase):
@@ -99,7 +99,7 @@ class DevelopmentEndpointTests(unittest.TestCase):
         middleware=CORSMiddleware(server.app, **options)
         def preflight(origin):
             return middleware.preflight_response(Headers({'origin':origin,'access-control-request-method':'POST','access-control-request-headers':'content-type'}))
-        self.assertEqual(preflight('https://f1apexdata.eufrandota14.chatgpt.site').status_code,200)
+        self.assertEqual(preflight('https://app.apexdata.chatgpt.site').status_code,200)
         self.assertEqual(preflight('https://evil.example').status_code,400)
 
     def test_global_error_has_an_opaque_request_id(self):

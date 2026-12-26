@@ -31,7 +31,7 @@ def calendar_for(year, provider):
 
 
 def read_index(folder):
-    url = f'https://f1apexdata.eufrandota14.chatgpt.site/apex/assets/data/{folder}/index.json'
+    url = f'https://app.apexdata.chatgpt.site/apex/assets/data/{folder}/index.json'
     request = Request(url, headers={'User-Agent':'ApexArchive/1.0', 'Cache-Control':'no-cache'})
     with urlopen(request, timeout=30) as response:
         return json.load(response)['entries']

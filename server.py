@@ -64,7 +64,7 @@ app = FastAPI(title="euV2 data API")
 # Browsers may read this API from the published site and from a dashboard on this machine,
 # not from any page on the web. Set APEX_CORS_ORIGINS (comma separated) to add origins.
 CORS_ORIGINS = [origin.strip() for origin in os.environ.get(
-    "APEX_CORS_ORIGINS", "https://f1apexdata.eufrandota14.chatgpt.site").split(",") if origin.strip()]
+    "APEX_CORS_ORIGINS", "https://app.apexdata.chatgpt.site").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -3134,4 +3134,4 @@ def telemetry(
 @app.get("/")
 def frontend_index() -> RedirectResponse:
     """This is the compute API only; the site is the published one, which uses this PC for compute."""
-    return RedirectResponse('https://f1apexdata.eufrandota14.chatgpt.site/apex/')
+    return RedirectResponse('https://app.apexdata.chatgpt.site/apex/')
