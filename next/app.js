@@ -123,6 +123,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); const same = held.year === at.year && held.round === page.round, session = page.session || (same ? held.session : ''), laps = page.laps ?? (same && session === held.session ? held.laps : ''); if (r && begun(r) && !(same && session === held.session && laps === held.laps)) { held = {year: at.year, round: r.round, session, laps}; frame(at); } }
     clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
+    document.documentElement.dataset.tyres = at.year;
     main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
     page.mount?.(main.firstElementChild);
     // A page drawn from part of its data is drawn again, in place, when the rest has come.

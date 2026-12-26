@@ -80,7 +80,8 @@ export function lapTimeSeries(drivers, race, use = pushLaps) {
   const known = lists.flat().map(l => l.lap), numbers = race ? (known.length ? range(Math.max(...known) - Math.min(...known) + 1).map(i => i + Math.min(...known)) : []) : [...Array(Math.max(0, ...lists.map(l => l.length))).keys()].map(i => i + 1);
   return {numbers, titles: numbers.map(n => (race ? 'Lap ' : 'Attempt ') + n), values: lists.map(list => { const at = new Map(list.map((l, i) => [race ? l.lap : i + 1, l.time])); return numbers.map(n => at.get(n) ?? null); }), why: race ? drivers.map(d => { const at = new Map(d.laps.map(l => [l.lap, leftOut(l)])); return numbers.map(n => at.get(n) || ''); }) : []};
 }
-export const compoundNames = raw => { const c = raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
+/** Pirelli's own names, C1 to C5: from 2019 on. */
+export const compoundNames = raw => { const c = String(raw.date).startsWith('2018') ? [] : raw.compounds || []; return c.length === 3 ? {HARD: c[0], MEDIUM: c[1], SOFT: c[2]} : {}; };
 export const sessionBar = (picked, segmented) => segmented('session', picked.sessions.map(n => [n, SHORT[n] || n, !picked.event.testing && !picked.open.has(n)]), picked.name);
 export const title = (event, flag) => `${flag(event, 30)}${event.testing ? event.name : place(event)}`;
 /** A session that cannot be opened: the weekend's other sessions stay one press away. */

@@ -6,13 +6,15 @@
 --ground:#eff1f5;--card:#fff;--well:#f5f7fa;--chip:#f1f3f7;--seg:#e1e4ea;--seg-on:#fff;--track:#e8ebf0;--line:#e9ebf0;--ink:#0c0e12;--on-ink:#fff;--muted:#5f6571;--on:#e4f5f6;
 --a:#00a0a8;--a-text:#00767c;--a-tint:#d3f0f1;--s:#e2743a;--s-text:#a4480f;--s-tint:#fde5d6;--coast:#2a66f5;--b:#ea1f3d;--b-text:#c5102c;--b-tint:#fce0e4;--c3:#0e9f6e;--c4:#c26a00;--c5:#8b2cf0;--c6:#0891b2;
 --purple:#8b2cf0;--purple-tint:#f1e6ff;--green:#08763a;--green-tint:#dff6e8;--yellow:#e5a400;--yellow-text:#8a5f00;--yellow-tint:#fff3d1;--quicker:var(--a);--slower:var(--s);
---rubber:#17181b;--rubber-ink:#fff;--lap1:var(--a);--lap2:var(--s);--lap3:var(--c3);--lap4:var(--c4);--lap5:var(--c5);--lap6:var(--c6);--soft:#ea1f3d;--medium:#d99b00;--hard:#8d94a1;--inter:#08763a;--wet:#2a66f5;--shadow:0 1px 2px #0c0e120a,0 8px 24px -12px #0c0e121f;--float:0 1px 2px #0c0e1212,0 10px 30px -10px #0c0e1233;
+--rubber:#17181b;--rubber-ink:#fff;--lap1:var(--a);--lap2:var(--s);--lap3:var(--c3);--lap4:var(--c4);--lap5:var(--c5);--lap6:var(--c6);--soft:#ea1f3d;--medium:#d99b00;--hard:#8d94a1;--super:#ea1f3d;--ultra:#8b2cf0;--hyper:#e0569b;--white:#8d94a1;--ice:#1d93d2;--inter:#08763a;--wet:#2a66f5;--shadow:0 1px 2px #0c0e120a,0 8px 24px -12px #0c0e121f;--float:0 1px 2px #0c0e1212,0 10px 30px -10px #0c0e1233;
 --h1:#ebf7f8;--h2:#def2f3;--h3:#d1edef;--h4:#c4e8ea;--h5:#b7e4e6;--h6:#abdfe1;--h7:#9cd9dc;--h8:#8ed4d7;--h9:#7fced2}
 :root[data-theme=dark]{color-scheme:dark;--ground:#000;--card:#141414;--well:#1b1b1b;--chip:#212121;--seg:#181818;--seg-on:#3a3a3a;--track:#2a2a2a;--line:#242424;--ink:#f5f5f5;--on-ink:#0a0a0a;--muted:#a0a0a0;--on:#232323;
 --a:#14b4bc;--a-text:#5fd6dc;--a-tint:#0e3a3d;--s:#ffa978;--s-text:#ffc3a1;--s-tint:#4a2d1c;--coast:#5b9bff;--b:#ff5468;--b-text:#ff8f9c;--b-tint:#4a1f27;--c3:#3ddc97;--c4:#ffb155;--c5:#c78bff;--c6:#4cc9e8;
 --purple:#c78bff;--purple-tint:#36224f;--green:#45d483;--green-tint:#13341f;--yellow:#ffc53d;--yellow-text:#ffc53d;--yellow-tint:#372c0c;--quicker:var(--a);--slower:var(--s);
---rubber:#0a0a0a;--soft:#ff5468;--medium:#ffc53d;--hard:#c8c8c8;--inter:#45d483;--wet:#5b9bff;--shadow:inset 0 0 0 1px #ffffff0d;--float:inset 0 0 0 1px #ffffff14,0 12px 30px -12px #000;
+--rubber:#0a0a0a;--soft:#ff5468;--medium:#ffc53d;--hard:#c8c8c8;--super:#ff5468;--ultra:#c78bff;--hyper:#ff9bc8;--white:#c8c8c8;--ice:#6cc7f2;--inter:#45d483;--wet:#5b9bff;--shadow:inset 0 0 0 1px #ffffff0d;--float:inset 0 0 0 1px #ffffff14,0 12px 30px -12px #000;
 --h1:#202020;--h2:#262626;--h3:#2c2c2c;--h4:#333;--h5:#3a3a3a;--h6:#424242;--h7:#4a4a4a;--h8:#535353;--h9:#5c5c5c}
+/* 2018 had seven dry tyres: its soft was yellow, its medium white and its hard ice blue. */
+:root[data-tyres="2018"]{--soft:var(--yellow);--medium:var(--white);--hard:var(--ice)}
 *{box-sizing:border-box}html{background:var(--ground);-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 13px/17px var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 /* Every line of text is a whole number of pixels high, or the boxes under it land between pixels and their text looks off centre. */

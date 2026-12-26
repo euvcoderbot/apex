@@ -63,7 +63,8 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 ## Drop-downs
 
 - One list for the whole site: `picker()` in `next/core.js`, items `[value, words, mark]`. A driver always has his number pill, a race its flag, a team its colour. The mark is written after the words, so typing a name finds it.
-- A tyre is a whole ring in the compound's colour with its letter as a shape in the middle (`tyre()`), 20 px in lists. Never set the letter as text.
+- A tyre is a whole ring in the compound's colour with its letter as a shape in the middle (`tyre()`), 20 px in lists. Never set the letter as text. 2018 had seven dry tyres in other colours
+  (soft yellow, medium white, hard ice blue): `data-tyres` on the page's root carries the season, and `app.css` turns the colours for it.
 
 ## Flags and emoji
 

@@ -20,11 +20,14 @@ export function weatherAt(w, moment) {
 /** The archive's laps of one driver as the site keeps them. `t` is laptimes.json: a list a column. */
 export function lapsOf(t, session, weather = null) {
   const laps = (t?.lap || []).map((lap, i) => {
-    const at = k => num(t[k]?.[i]), out = at('pout'), end = at('sesT'), time = at('time'), estimate = out !== null && end !== null && end - out > 0 && end - out < 300 ? Number((end - out).toFixed(3)) : null;
+    const at = k => num(t[k]?.[i]), out = at('pout'), end = at('sesT'), parts = ['s1', 's2', 's3'].map(at), sum = parts.every(v => v !== null) ? Number(parts.reduce((a, b) => a + b, 0).toFixed(3)) : null;
+    // The three sectors are the lap. Now and then the feed gives a lap somebody else's time beside its own sectors.
+    const said = at('time'), time = said !== null && sum !== null && Math.abs(sum - said) > .01 ? sum : said, estimate = out !== null && end !== null && end - out > 0 && end - out < 300 ? Number((end - out).toFixed(3)) : null;
     return {lap: whole(lap), date_start: null, lap_start_seconds: out ?? at('lST'), lap_end_seconds: end, time, track_status: t.status?.[i] && t.status[i] !== 'None' ? String(t.status[i]) : '', deleted: t.del?.[i] === true, accurate: t.iacc?.[i] === true,
       display_time: estimate ?? time, display_time_estimated: estimate !== null, s1: at('s1'), s2: at('s2'), s3: at('s3'), compound: t.compound?.[i] && t.compound[i] !== 'None' ? String(t.compound[i]) : 'nan', tyre_life: at('life'), stint: whole(t.stint?.[i]) ?? 0,
       phase: QUALI.includes(session) && t.qs?.[i] && t.qs[i] !== 'None' ? String(t.qs[i]).replace(/^S/, '') : null, in_lap: at('pin') !== null, out_lap: out !== null, conditions: weatherAt(weather, end !== null && time !== null ? end - time / 2 : end)};
-  }).filter(l => l.lap !== null).sort((a, b) => a.lap - b.lap);
+  // A line without a start, an end or a sector is no lap: one of those stands behind a car that had long stopped.
+  }).filter(l => l.lap !== null && (l.lap_start_seconds !== null || l.lap_end_seconds !== null || l.s1 !== null || l.s2 !== null || l.s3 !== null)).sort((a, b) => a.lap - b.lap);
   // Opening laps without their tyres ran on the first ones known, unless he stopped in between.
   const first = laps.findIndex(l => l.compound !== 'nan'); if (first > 0 && !laps.slice(0, first).some(l => l.in_lap) && !laps.slice(1, first + 1).some(l => l.out_lap)) laps.slice(0, first).forEach((l, i) => { const {compound, stint, tyre_life: age} = laps[first]; Object.assign(l, {compound, stint, tyre_life: age > first - i ? age - first + i : null}); });
   return laps;
@@ -37,8 +40,8 @@ export function qualifyingOrder(drivers) {
 }
 const seasonFile = year => { const index = read(path.join(root, 'assets/data/season/index.json')).entries[`/api/season?year=${year}`]; return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'assets/data/season', index.file || index)))); }, seasons = new Map(), season = year => seasons.get(year) || seasons.set(year, seasonFile(year)).get(year);
 const utc = info => { const m = /^(-?)(\d+):(\d+)/.exec(info.GmtOffset || ''), at = Date.parse(info.StartDate + 'Z'); return m && at ? new Date(at - (m[1] ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 6e4).toISOString().slice(0, 19).replace('T', ' ') : null; };
-/** Pirelli's three compounds, as get_tire_nominations in server.py gives them to the weekend's other sessions. */
-const nominated = gp => (/spanish|qatar/i.test(gp) ? ['C1', 'C2', 'C3'] : /belgian|united states/i.test(gp) ? ['C2', 'C3', 'C4'] : ['C3', 'C4', 'C5']);
+/** Pirelli's three compounds, as get_tire_nominations in server.py gives them to the weekend's other sessions. The names C1 to C5 came in 2019. */
+const nominated = (year, gp) => (year < 2019 ? [] : /spanish|qatar/i.test(gp) ? ['C1', 'C2', 'C3'] : /belgian|united states/i.test(gp) ? ['C2', 'C3', 'C4'] : ['C3', 'C4', 'C5']);
 
 /** One session, from its folder in the archive. */
 export function sessionOf(folder, year, gp, session) {
@@ -58,7 +61,7 @@ export function sessionOf(folder, year, gp, session) {
   if (/^Practice/.test(session)) [...drivers].filter(d => Number.isFinite(best(d.laps))).sort((a, b) => best(a.laps) - best(b.laps)).forEach((d, i) => { d.position = i + 1; });
   drivers.sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || best(a.laps) - best(b.laps) || 0);
   return {event: gp, session, date: utc(info), drivers, corners: (turns?.CornerNumber || []).map((n, i) => ({number: String(n), letter: '', x: num(turns.X[i]), y: num(turns.Y[i]), angle: num(turns.Angle[i]), distance: num(turns.Distance[i]), fraction: null})),
-    circuit_rotation: num(turns?.Rotation) ?? 0, location: info.Meeting?.Location || round.locality, circuit_key: info.Meeting?.Circuit?.Key || null, compounds: nominated(gp), openf1_session_key: info.Key || null, lap_data_complete: true, source: 'TracingInsights'};
+    circuit_rotation: num(turns?.Rotation) ?? 0, location: info.Meeting?.Location || round.locality, circuit_key: info.Meeting?.Circuit?.Key || null, compounds: nominated(year, gp), openf1_session_key: info.Key || null, lap_data_complete: true, source: 'TracingInsights'};
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [archive, ...asked] = process.argv.slice(2), out = path.join(root, 'assets/data/past-sessions'), index = attempt(path.join(out, 'index.json')) || {}; fs.mkdirSync(out, {recursive: true});
