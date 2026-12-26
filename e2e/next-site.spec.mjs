@@ -80,13 +80,13 @@ test('laps take their team colours, a teammate a different one, and the full-lap
   await open(page, 'telemetry?round=18&laps=ANT,RUS'); expect(await lap(1)).toBe(first); expect([first, second]).not.toContain(await lap(2));
 });
 test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
-  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled();
-  await expect(page.locator('.pick-rows [aria-pressed=true]')).toHaveCount(0); await expect(page.locator('.pick-head > span').nth(1)).toHaveText('Q1'); await page.locator('[data-open=VER]').click();
-  await expect(page.locator('.wide .quick-lap', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.wide .quick-lap.is-deleted')).toHaveCount(1);
-  await page.locator('.quick-lap.is-push[data-lap^="VER."]').first().click(); await page.locator('.who-best[data-lap^="ANT."]').click(); await expect(page.locator('.picked button')).toHaveCount(2); await page.locator('[data-apply]').click();
+  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled(); await expect(page.locator('.lap-column')).toHaveCount(0);
+  const tiles = page.locator('.driver-tile'), widths = await tiles.evaluateAll(list => list.map(x => x.getBoundingClientRect().width)); expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+  await page.locator('.driver-tile[data-driver=VER]').click(); await expect(page.locator('.lap-column h3').first()).toHaveText('Q1'); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1); await page.locator('[data-open=VER]').click();
+  await expect(page.locator('.lap-row', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.lap-row.is-deleted')).toHaveCount(1); await page.locator('.driver-tile[data-driver=ANT]').click(); await expect(page.locator('[data-apply]')).toHaveText('Compare fastest laps'); await page.locator('[data-apply]').click();
   await expect(page.locator('.lap-chip')).toHaveCount(2); await expect(page.locator('.trace-plot svg')).toBeVisible();
   await page.getByRole('button', {name: /^Remove Verstappen/}).click(); await expect(page.locator('.lap-chip')).toHaveCount(1);
-  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.pick-rows')).toBeVisible();
+  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.driver-grid')).toBeVisible();
 });
 test('the quicker map has no grey unless asked, and three lap cards stay inside their columns', async ({page}) => {
   await page.setViewportSize({width: 1210, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT,RUS');
@@ -263,7 +263,7 @@ test('no text in a table is cut off', async ({page}) => {
 test('laps of two sessions compare, named by session, and the biggest losses open on the chart', async ({page}) => {
   await page.setViewportSize({width: 2000, height: 1100}); await open(page, 'telemetry?round=18&laps=ANT,ANT@2026-18-FP1'); await expect(page.locator('.trace-laps button')).toHaveText(['ANT', 'ANT FP1']);
   const biggest = page.locator('.corner-speeds .q.r').first(); await expect(biggest).toBeVisible(); await expect(page.locator('.trace-over')).toBeHidden(); await biggest.click(); await expect(page.locator('.trace-over')).toBeVisible();
-  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying', 'Earlier years']); await expect(page.locator('.picked button')).toHaveCount(2);
+  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying', 'Earlier years']); await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
@@ -409,7 +409,8 @@ test('the session goes along between Telemetry and Laps, and the compared laps a
   await open(page, 'telemetry?round=18&session=Qualifying&laps=ANT,LEC'); await expect(page.locator('#turn tbody tr')).toHaveCount(2); const nav = name => page.locator('#side nav > a', {hasText: name});
   await nav('Laps').click(); await expect(page).toHaveURL(/laps\?round=18&session=Qualifying$/); await nav('Season').click(); await nav('Telemetry').click(); await expect(page).toHaveURL(/session=Qualifying&laps=ANT,LEC/);
   for (let i = 0; i < 2; i++) { await page.locator('.lap-chip .x').first().click(); await expect(page.locator('.lap-chip')).toHaveCount(1 - i); } await nav('Laps').click(); await nav('Telemetry').click(); await expect(page.locator('#chooser')).toBeVisible();
-  await page.getByRole('button', {name: 'Fastest two'}).click(); await expect(page.locator('.lap-chip')).toHaveCount(2);
+  for (const code of ['VER', 'NOR', 'HAM']) await page.locator(`.driver-tile[data-driver=${code}]`).click(); await page.locator('.lap-row[aria-pressed=false]').first().click(); await expect(page.locator('[data-apply]')).toHaveText('Compare laps');
+  await page.getByRole('button', {name: 'Fastest laps', exact: true}).click(); await page.getByRole('button', {name: 'Compare fastest laps'}).click(); await expect(page.locator('.lap-chip')).toHaveCount(3);
 });
 test('a drop-down shows a driver\'s number and a race\'s flag, and is worked from the keyboard', async ({page}) => {
   await open(page, 'drivers/head-to-head'); const list = page.locator('[data-pick="a"]'); expect(await list.locator('option').count()).toBe(await list.locator('option .pill').count()); await list.focus(); await page.keyboard.press('Space'); await page.keyboard.type('Lew'); await page.keyboard.press('Enter'); await expect(page).toHaveURL(/a=hamilton/); await expect(page.locator('[data-pick="a"] selectedcontent .pill')).toHaveText('44');

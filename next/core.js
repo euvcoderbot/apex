@@ -60,6 +60,7 @@ export const dataHex = value => window.apexTeamColour?.(validHex(value)) || vali
 // ---------- parts
 export const icon = (name, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 const ICONS = {
+  check: 'M3 8.5l3.300 3.300L13 4.800',
   home: 'M2.5 7.5 8 2.8l5.5 4.7V13a.6.6 0 0 1-.6.6H9.8V10H6.2v3.6H3.1a.6.6 0 0 1-.6-.6z', telemetry: 'M1.5 10h2.2L6 4l3.4 9L11.600 8h2.900', laps: 'M3 3h10M3 6.500h10M3 10h6M3 13.500h4',
   live: 'M8 8h.01M4.600 11.400a4.800 4.800 0 0 1 0-6.800M11.400 4.600a4.800 4.800 0 0 1 0 6.800M2.500 13.500a7.800 7.800 0 0 1 0-11M13.500 2.500a7.800 7.800 0 0 1 0 11', cars: 'M3 13.500V8M8 13.500v-11M13 13.500V6',
   season: 'M5 2.500h6V7a3 3 0 0 1-6 0zM5 4H2.500c0 2.200 1 3.300 2.700 3.500M11 4h2.500c0 2.200-1 3.300-2.700 3.500M8 10v3.500M5.500 13.500h5', drivers: 'M8 8a2.800 2.800 0 1 0 0-5.600A2.800 2.800 0 0 0 8 8zM2.800 13.800c.5-2.700 2.500-4 5.200-4s4.700 1.300 5.200 4',

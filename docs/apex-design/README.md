@@ -73,6 +73,11 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - A table's text starts under the card's title and ends under its controls. A line chart keeps 12 px clear above and 28 px below, so no line or name tag touches an edge or a label. No line is cut off at the edge of its chart.
 - Live draws its laps with the Telemetry page's own parts (`traceChart`, `trackMap`, `cornerSpeeds`), at the same size. Never a smaller version.
 
+## Choosing laps
+
+- The drivers stand by team in tiles of one size, two rows on a computer. Pressing one fills it and opens his laps below, his fastest already chosen, so Compare sets the fastest laps of the drivers chosen side by side. Never laps for a driver nobody asked for, never a check box, and never a shortcut that picks drivers for the reader.
+- A chosen driver's laps are plain rows (lap, tyre, time, age) under Q1, Q2 and Q3 or his stints; All laps shows what each of the others was.
+
 ## Comparing two laps
 
 - Where the time went stands above the traces: totals, then the four sections that cost most and the four that gave most. Pressing one zooms to it.
