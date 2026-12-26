@@ -4,7 +4,7 @@ import {lines, plot, scatter, text, rect, marker, tipTable} from '../charts.js';
 import {loadSeason} from '../season-model.js';
 import {traitScales} from '../trait-scale.js';
 import {setPair} from '../lap-colours.js';
-import {HALVES, similarityOf} from '../../lib/driving-style.mjs';
+import {HALVES, similarityOf, WEIGHTS} from '../../lib/driving-style.mjs';
 
 /** Style traits by part of the corner: name, what the low and the high end mean, the unit of a difference, its decimals, which way the measured value runs, and the words for a driver far to one side. */
 const BRAKING = {
@@ -36,7 +36,7 @@ const headline = (far, firm, most, least = 0) => { const v = KEYS.map(k => [k, f
 /** How alike two drivers are, against every two drivers: over all traits, into the corner, and out of it. In words from a fifth to a fifth; a match under 60, or an opposite over 40, is no more than usual and set in grey. */
 const ALIKE = '99: the two most alike. 50: a usual two. 1: the two most different', degree = v => (v >= 80 ? 'Very alike' : v >= 60 ? 'Alike' : v > 40 ? 'As usual' : v > 20 ? 'Different' : 'Very different'), weak = (v, unlike) => ((unlike ? v > 40 : v < 60) ? ' weak' : '');
 function kin(ids, far) {
-  const people = Object.fromEntries(ids.map(id => [id, Object.fromEntries(KEYS.map(k => [k, far(k, id)]))])), by = {all: similarityOf(people, KEYS), in: similarityOf(people, HALVES.in), out: similarityOf(people, HALVES.out)}, score = (a, b, half = 'all') => by[half](a, b);
+  const people = Object.fromEntries(ids.map(id => [id, Object.fromEntries(KEYS.map(k => [k, far(k, id)]))])), by = {all: similarityOf(people, KEYS, WEIGHTS), in: similarityOf(people, HALVES.in, WEIGHTS), out: similarityOf(people, HALVES.out, WEIGHTS)}, score = (a, b, half = 'all') => by[half](a, b);
   return {score, most: (id, among = ids, half = 'all') => among.filter(o => o !== id && people[o]).map(o => [o, score(id, o, half)]).filter(q => finite(q[1])).sort((x, y) => y[1] - x[1])};
 }
 /** The habits two drivers have in common, strongest first: both well to the same side of the average. */

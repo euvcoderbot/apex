@@ -30,11 +30,10 @@ export function place(dots, left, right, below = false) {
  * Returns draw(width) for plot(): pointing at a driver shows him on every line, and pressing keeps him.
  */
 export const traitScales = (rows, people) => w => {
-  // The scale is the floor of its row and a stack's height says how many are alike. On a phone, or with every driver since 2018, stacks would
-  // reach ten high: there the names go below as well.
-  const narrow = w < 700, below = narrow || people.length > 30, left = narrow ? 0 : 156, ends = narrow ? 0 : 70, x0 = left + ends, x1 = w - ends, X = v => x0 + 8 + v / 100 * (x1 - x0 - 16), seen = new Set(), second = people.map(p => (c => (seen.has(c) ? true : (seen.add(c), false)))(drawn(p.colour))), stops = []; let svg = '', y0 = 0;
+  // The scale is the floor of its row and a stack's height says how many are alike. A phone's scale is too short for that: there the names go below as well.
+  const narrow = w < 700, left = narrow ? 0 : 156, ends = narrow ? 0 : 70, x0 = left + ends, x1 = w - ends, X = v => x0 + 8 + v / 100 * (x1 - x0 - 16), seen = new Set(), second = people.map(p => (c => (seen.has(c) ? true : (seen.add(c), false)))(drawn(p.colour))), stops = []; let svg = '', y0 = 0;
   rows.forEach((row, r) => {
-    const here = people.map((p, i) => ({p, i, v: row.of(p.id)})).filter(q => finite(q.v)).map(q => ({...q, x: X(q.v), wide: 30})), at = place(here, x0 - (narrow ? 0 : 20), x1 + (narrow ? 0 : 20), below), up = Math.max(1, ...at.map(a => a.level)), down = Math.max(0, ...at.map(a => -a.level));
+    const here = people.map((p, i) => ({p, i, v: row.of(p.id)})).filter(q => finite(q.v)).map(q => ({...q, x: X(q.v), wide: 30})), at = place(here, x0 - (narrow ? 0 : 20), x1 + (narrow ? 0 : 20), narrow), up = Math.max(1, ...at.map(a => a.level)), down = Math.max(0, ...at.map(a => -a.level));
     const head = narrow ? (row.about ? 40 : 24) : 0, top = y0 + head + 10, y = top + up * STEP + 2, tall = head + 10 + up * STEP + 2 + Math.max(narrow ? 20 : row.about ? 28 : 14, down * STEP + 12);
     if (r) svg += `<path d="M0,${n1(y0)}H${w}" stroke="var(--line)"/>`;
     svg += text(0, narrow ? y0 + 20 : y + 4, row.name, {size: 13, weight: 650, fill: 'var(--ink)'}) + rect(x0, y - 2, x1 - x0, 4, 'var(--track)', 2) + `<path d="M${n1(X(50))},${n1(y - 7)}V${n1(y + 7)}" stroke="var(--muted)" stroke-opacity=".6"/>`;

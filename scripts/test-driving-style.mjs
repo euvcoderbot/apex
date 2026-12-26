@@ -45,6 +45,7 @@ test('one part of qualifying gone wrong does not decide the gap, and the last pa
 test('similarity: against every two drivers, 99 the closest two and 1 the furthest apart, and how strong a habit is counts', () => {
   const people = {a: {x: 0, y: 0}, b: {x: .1, y: 0}, c: {x: 1, y: 1}, d: {x: 3, y: 3}, e: {x: -3, y: -3}, f: {x: 1, y: NaN}}, like = similarityOf(people, ['x', 'y']);
   assert.equal(like('a', 'b'), 99); assert.equal(like('d', 'e'), 1); assert.equal(like('a', 'c'), like('c', 'a')); assert.ok(like('a', 'c') > like('c', 'd'), 'c and d lean the same way, but d far more'); assert.ok(Number.isNaN(like('a', 'f'))); assert.ok(Number.isNaN(like('a', 'nobody')));
+  const two = {a: {x: 0, y: 0}, b: {x: 1, y: 0}, c: {x: 0, y: 1}, d: {x: 4, y: 4}}, heavy = similarityOf(two, ['x', 'y'], {x: 3}); assert.ok(heavy('a', 'c') > heavy('a', 'b'), 'a gap in what counts more sets two further apart');
 });
 
 test('a first season and a strong team count beside the gaps, and a driver is judged by his settled level', () => {
