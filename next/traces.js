@@ -1,7 +1,7 @@
 // The lap traces: one stack of channels on one distance axis. The plain view is the default; zoom, a full-lap strip,
 // channel and lap switches, speed labels, colours, a full-screen view and an image are one press away. Choices are remembered.
 import {$, $$, esc, fixed, signed, delta, finite, range, sum, icon} from './core.js';
-import {path, text, rect, line} from './charts.js';
+import {path, text, rect, line, placeTip} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
 
 export const STEPS = 720, LAPS = 6;
@@ -175,7 +175,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     if (at >= 0) move(at);
   };
   let near = null; // The panel under the pointer, for a tooltip about that channel alone.
-  function move(i) {
+  function move(i, pointerY) {
     at = i; const cursor = $('.cursor', plot), tip = $('.tip', plot); if (!cursor) return;
     if (i < 0) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; $$('[data-corner].on', plot).forEach(g => g.classList.remove('on')); onMove?.(-1); return; }
     const f = i / STEPS, x = geometry.X(f), corner = corners.length ? corners.reduce((a, c) => (Math.abs(c.fraction - f) < Math.abs(a.fraction - f) ? c : a)) : null, live = laps();
@@ -185,7 +185,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : delta(s.gap[i]));
     tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => prefs.hoverAll || k === (near || shown()[0][0])).map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
     tip.hidden = false; const scale = plot.clientWidth / geometry.w, sx = x * scale;
-    tip.style.left = (sx + 16 + tip.offsetWidth > plot.clientWidth ? sx - tip.offsetWidth - 16 : sx + 16) + 'px'; tip.style.top = geometry.top + 24 + 'px'; onMove?.(i);
+    placeTip(plot, tip, sx, pointerY ?? geometry.top + 24); onMove?.(i);
   }
   // The first change is drawn at once; more within the same frame, as from a wheel or a drag, are drawn together at the next.
   let framed = false, stale = false; const redraw = () => { if (framed) { stale = true; return; } framed = true; draw(); requestAnimationFrame(() => { framed = false; if (stale) { stale = false; redraw(); } }); };
@@ -196,7 +196,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   plot.addEventListener('pointermove', e => {
     if (!geometry) return; const f = under(e), box = plot.getBoundingClientRect(), py = (e.clientY - box.top) * geometry.w / box.width; near = geometry.bands.reduce((a, b) => { const far = q => Math.max(q.y0 - py, py - q.y1, 0); return far(b) < far(a) ? b : a; }).k;
     if (drag && (drag.on || Math.abs(e.clientX - drag.x) > 5)) { drag.on = true; drag.to = f; const r = $('.drag', plot), a = geometry.X(Math.min(drag.from, f)), b = geometry.X(Math.max(drag.from, f)); r.setAttribute('visibility', 'visible'); r.setAttribute('x', a); r.setAttribute('width', Math.max(1, b - a)); }
-    move(Math.round(f * STEPS));
+    move(Math.round(f * STEPS), e.clientY - box.top);
   });
   const drop = () => { const d = drag; drag = null; if (!d?.on) return; const a = Math.min(d.from, d.to), b = Math.max(d.from, d.to); setView(a, b); };
   plot.addEventListener('pointerup', drop); plot.addEventListener('pointercancel', () => { drag = null; draw(); });

@@ -59,8 +59,7 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     mark(stop, single, on); if (!stop) { say.textContent = ''; return; }
     tip.innerHTML = single ? tipTable(single[2], single[3]) : stop.html; if (!single) stop.ys?.forEach(([k], row) => { if (on.has(k)) tip.querySelectorAll('tr')[row]?.classList.add('on'); }); say.textContent = stop.label || tip.textContent;
     const scale = element.clientWidth / chart.w, px = (single ? single[0] : stop.x) * scale, py = (single ? single[1] : stop.y) * scale;
-    tip.style.left = Math.max(0, Math.min(element.clientWidth - tip.offsetWidth, px + 14 + tip.offsetWidth > element.clientWidth ? px - tip.offsetWidth - 14 : px + 14)) + 'px';
-    tip.style.top = Math.max(0, Math.min(Math.max(0, element.clientHeight - tip.offsetHeight), py - tip.offsetHeight / 2)) + 'px';
+    placeTip(element, tip, px, py, x * scale, y * scale);
   };
   const paint = () => {
     const next = Math.floor(element.clientWidth);
@@ -233,3 +232,23 @@ export function readTrack(svg, points, onPoint, reach = 34) {
 }
 export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };
 export {range};
+
+/** Keep both the selected mark and the pointer clear, including at the viewport edges. */
+export function placeTip(plot, tip, x, y, pointerX, pointerY) {
+  const box = plot.getBoundingClientRect();
+  const width = tip.offsetWidth, height = tip.offsetHeight;
+  const left = 8 - box.left, right = innerWidth - box.left - width - 8;
+  const top = 8 - box.top, bottom = innerHeight - box.top - height - 8;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const px = Number.isFinite(pointerX) ? pointerX : x;
+  const py = Number.isFinite(pointerY) ? pointerY : y;
+  const gap = 16;
+  const sides = [Math.max(px, x) + gap, Math.min(px, x) - gap - width];
+  if (x > box.width / 2) sides.reverse();
+  const side = sides.find(v => v >= left && v <= right);
+  const above = Math.min(py, y) - height - gap;
+  const below = Math.max(py, y) + gap;
+  const vertical = above >= top || below > bottom && py > innerHeight / 2 - box.top ? above : below;
+  tip.style.left = clamp(side ?? x - width / 2, left, right) + 'px';
+  tip.style.top = clamp(side == null ? vertical : py - height / 2, top, bottom) + 'px';
+}

@@ -30,7 +30,7 @@ function everyLap(session, link) {
     const caution = rules.neutralised(l) ? 'SC' : '';
     return `<button class="q ${state}" style="width:100%" ${url} title="Lap ${l.lap}${caution ? ', neutralised' : ''}">${label}</button>`;
   };
-  return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 120, cls: 'l'}, ...cols.map(c => ({...c, w: view === 'time' ? 66 : 52}))], drivers.map(d => [place(d), driverCell(d.number, d.colour, d.family), ...at.map(f => show(d, f(d)))]), {row: 26, min: 168 + cols.length * (view === 'time' ? 66 : 54), cls: 'every'});
+  return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 120, cls: 'l'}, ...cols.map(c => ({...c, w: view === 'time' ? 66 : 54}))], drivers.map(d => [place(d), driverCell(d.number, d.colour, d.family), ...at.map(f => show(d, f(d)))]), {row: 26, cls: 'every'});
 }
 /** A phone has no room for a race across: one driver at a time, his laps downwards. */
 const narrow = () => innerWidth <= 600;
@@ -40,7 +40,7 @@ function oneDriver(session, link) {
   return `<div class="one-driver">${picker('reading', session.drivers.map(x => [x.code, x.name || x.family, pill(x.number, x.colour)]), d.code, 'Driver')}</div>${table([{label: 'Lap', w: 40, cls: 'c'}, {label: 'Time', w: 80, cls: 'c'}, {label: race ? 'Behind' : 'To best', w: 62, cls: 'c'}, {label: 'Tyre', w: 62, cls: 'c'}, ...(trapped ? [{label: 'Trap', w: 46}] : [])], d.laps.map(l => {
     const timed = finite(l.time) && !l.in_lap && !l.out_lap, base = race ? quick.get(l.lap) : session.record, name = l.out_lap ? 'Out lap' : l.in_lap ? 'In lap' : 'No time', own = timed ? (l.deleted ? `<span class="q n" title="Deleted"><s>${lapTime(l.time)}</s></span>` : `<button class="q ${step(l)}" style="width:100%" data-go="${esc(link(d, l))}">${lapTime(l.time)}</button>`) : `<span class="q n">${name}</span>`;
     return [l.phase ? `${l.lap} <small class="mu">${l.phase}</small>` : l.lap, own, timed && finite(base) ? '+' + fixed(l.time - base) : '', l.compound && l.compound !== 'UNKNOWN' ? tyre(l.compound, l.tyre_life) : '', ...(trapped ? [finite(l.speed_st) ? fixed(l.speed_st, 0) : ''] : [])];
-  }), {row: 30, cls: 'every', sort: false})}`;
+  }), {row: 30, sort: false})}`;
 }
 const NAMES = {SOFT: 'Soft', MEDIUM: 'Medium', HARD: 'Hard', INTERMEDIATE: 'Inter', WET: 'Wet', HYPERSOFT: 'Hypersoft', ULTRASOFT: 'Ultrasoft', SUPERSOFT: 'Supersoft', SUPERHARD: 'Superhard'}, shade = c => `var(--${TYRES[c]?.[1] || 'muted'})`, quantile = (v, q) => { const i = (v.length - 1) * q, k = Math.floor(i); return v[k] + ((v[k + 1] ?? v[k]) - v[k]) * (i - k); };
 /** Every racing lap: not into or out of the pits, not lap 1, not behind a safety car, not deleted, and none over 10% off the driver's own median. */
