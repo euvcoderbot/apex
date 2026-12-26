@@ -63,6 +63,8 @@ export function movement(rounds) {
 export const placesOverUsual = finishes => sum(finishes.map(f => f.grid - f.position - (.083 + .521 * f.grid - .535 * f.usual + .992 * f.out * f.grid / f.cars - .1 * f.out)));
 /** Races differ by more than their measured margins: how much a car's degradation really varies from race to race, in s per lap per lap. */
 const VARIES = {team: .025, driver: .031};
+/** The only car on a compound has nobody to be compared with: its difference is 0 by definition, with no margin, and says nothing. */
+const ALONE = .0005;
 export const STINT_LAPS = 20, STINT_SUM = STINT_LAPS * (STINT_LAPS - 1) / 2;
 /**
  * Tyre degradation over the races given, from race-pace.js: seconds a lap lost for every lap on the set. races: [{wear, compounds, teamOf(driver, team)}].
@@ -71,7 +73,7 @@ export const STINT_LAPS = 20, STINT_SUM = STINT_LAPS * (STINT_LAPS - 1) / 2;
 export function degradation(races, {by = 'team', grade = ''} = {}) {
   const found = new Map(), teams = new Map(); let top = 0, under = 0;
   for (const {wear, compounds, teamOf} of races) {
-    const here = new Map(); for (const q of wear?.own || []) { if (grade && compounds?.[q.compound] !== grade) continue; const team = teamOf(q.driver, q.team), name = by === 'team' ? team : q.driver; teams.set(name, team); here.set(name, [...(here.get(name) || []), q]); top += wear.field[q.compound] * q.laps; under += q.laps; }
+    const here = new Map(); for (const q of wear?.own || []) { if (grade && compounds?.[q.compound] !== grade) continue; top += wear.field[q.compound] * q.laps; under += q.laps; if (q.margin < ALONE) continue; const team = teamOf(q.driver, q.team), name = by === 'team' ? team : q.driver; teams.set(name, team); here.set(name, [...(here.get(name) || []), q]); }
     for (const [name, list] of here) { const w = list.map(q => 1 / q.margin ** 2), W = sum(w); found.set(name, [...(found.get(name) || []), {v: sum(list.map((q, i) => q.slope * w[i])) / W, m2: 1 / W, laps: sum(list.map(q => q.laps))}]); }
   }
   const least = Math.ceil(races.filter(r => r.wear).length / 5), rows = [...found].filter(([, v]) => v.length >= least).map(([name, v]) => {

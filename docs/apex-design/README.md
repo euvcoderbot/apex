@@ -55,6 +55,11 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
 - With no photo, use the number at photo size on the team colour.
 
+## Drop-downs
+
+- One list for the whole site: `picker()` in `next/core.js`, items `[value, words, mark]`. A driver always has his number pill, a race its flag, a team its colour. The mark is written after the words, so typing a name finds it.
+- A tyre is a whole ring in the compound's colour with its letter as a shape in the middle (`tyre()`), 20 px in lists. Never set the letter as text.
+
 ## Flags and emoji
 
 - **Country flags** are the SVG files in the site's `assets/flags`. Never flag emoji: Chrome on Windows shows letters instead. 18 by 14 px in lists, 14 by 10 above a round code, 30 by 22 in a title.
@@ -108,7 +113,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 
 - Weather belongs to a lap. It sits in that lap's own panel, never in a row of comparison figures.
 - A page about two drivers shows only those two. All pairs of teammates have their own page.
-- Every driver on one scale after another (`traitScales` in `next/trait-scale.js`): a dot in the team's colour, a diamond for a team's second driver, and his three letters stacked above (on a phone above and below), on a line that always runs straight up or down. A few words under the name say what it measures (`ABOUT` in `next/pages/style.js`), five at most. Pressing one keeps him lit on every line.
+- Every driver on one scale after another (`traitScales` in `next/trait-scale.js`): a dot in the team's colour, a diamond for a team's second driver, and his three letters stacked above (on a phone above and below), on a line that always runs straight up or down. A few words under the name say what it measures (`ABOUT` in `next/pages/style.js`), five at most. Pressing one keeps him lit on every line. The top line says what the scale is: a score from 1 to 99 with the average driver at 50.
 - Every point on a scatter chart is always drawn, on top. Its name sits beside it and never covers a point.
 
 ## Whole pixels

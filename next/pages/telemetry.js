@@ -1,5 +1,5 @@
 // Telemetry: laps from one session, compared from line to line.
-import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
+import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, tag, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
 import {lowest, traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
@@ -9,7 +9,7 @@ import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, co
 
 export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-let tableView = 'best', mapView = 'gain', pedalLap = 0, against = 1;
+let offered = '', tableView = 'best', mapView = 'gain', pedalLap = 0, against = 1;
 const cleaned = new WeakMap();
 const LAST = 'apex-next-last', last = () => { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch { return {}; } }, remember = v => { try { localStorage.setItem(LAST, JSON.stringify(v)); } catch { /* private window */ } };
 
@@ -105,20 +105,22 @@ export function pedalFigures(samples) {
   for (let i = 1; i < samples.length; i++) { const p = samples[i], dt = p.ElapsedSeconds - samples[i - 1].ElapsedSeconds, th = p.Throttle, down = p.Brake > 0 && p.Brake <= 100 && !(th >= 30); if (!(dt > 0 && dt < 2) || !finite(th) || th > 100) continue; t.all += dt; if (down) t.brake += dt; else if (th >= 95) t.full += dt; else if (th > 5) t.part += dt; else t.coast += dt; if (th < 2) t.shut += dt; if (down && th >= 2) t.both += dt; }
   return t.all > 20 ? {full: t.full / t.all * 100, part: t.part / t.all * 100, brake: t.brake / t.all * 100, coast: t.coast / t.all * 100, shut: t.shut, both: t.both} : null;
 }
+/** A lap at the head of its row: the driver's letters in the lap's colour, and which lap where that is not clear. */
+const lapName = (s, i) => `<span class="who lap-name">${tag(s.code, `var(--lap${i + 1})`)}${s.label && s.label !== s.code ? `<span class="mu">${esc(s.label.slice(s.code.length + 1))}</span>` : ''}</span>`;
 function pedalTable(ready) {
   const cols = [['full', 'Full throttle<br>%', 1], ['part', 'Part throttle<br>%', 1], ['brake', 'Braking<br>%', 1], ['coast', 'Coasting<br>%', 1], ['shut', 'Throttle shut<br>s', 1, 'Throttle under 2%'], ['both', 'Both pedals<br>s', 1, 'On the brake with 2% throttle or more']], rows = ready.map(s => pedalFigures(s.samples || []));
-  if (!rows.some(Boolean)) return ''; return table([{label: 'Lap', w: 78, cls: 'l'}, ...cols.map(([, label, , title]) => ({label, w: 74, cls: 'c', title}))], rows.map((q, i) => [`<b style="color:${wordOf(i)}">${esc(ready[i].label || ready[i].code)}</b>`, ...cols.map(([k, , digits]) => { const v = rows.map(x => x?.[k]).filter(finite), top = Math.max(...v); return q ? cell(fixed(q[k], digits), v.length > 1 && fixed(q[k], digits) === fixed(top, digits) && fixed(top, digits) !== fixed(Math.min(...v), digits) ? 'h4' : '') : ''; })]), {row: 30, cls: 'wrap', sort: false});
+  if (!rows.some(Boolean)) return ''; return table([{label: 'Lap', w: 78, cls: 'l'}, ...cols.map(([, label, , title]) => ({label, w: 74, cls: 'c', title}))], rows.map((q, i) => [lapName(ready[i], i), ...cols.map(([k, , digits]) => { const v = rows.map(x => x?.[k]).filter(finite), top = Math.max(...v); return q ? cell(fixed(q[k], digits), v.length > 1 && fixed(q[k], digits) === fixed(top, digits) && fixed(top, digits) !== fixed(Math.min(...v), digits) ? 'h4' : '') : ''; })]), {row: 30, cls: 'wrap', sort: false});
 }
 function cornerDetail(ready, grid, z) {
   const rows = cornerActions(ready, grid, z), ref = rows[0], side = v => (!finite(v) ? '' : v ? signed(v, 0) : '0'), most = (key, high) => { const v = rows.map(q => q[key]).filter(finite); return v.length > 1 && Math.min(...v) !== Math.max(...v) ? (high ? Math.max : Math.min)(...v) : null; }, top = {brake: most('brake', false), low: most('low', true), press: most('press', false), full: most('full', false)};
   const mark = (key, v, shown) => (!finite(v) ? '' : cell(shown, v === top[key] ? 'g' : ''));
   return table([{label: 'Lap', w: 78, cls: 'l'}, {label: 'Brakes<br>m before', w: 70, cls: 'c'}, {label: 'Speed there<br>km/h', w: 78, cls: 'c'}, {label: 'Slowest<br>km/h', w: 66, cls: 'c'}, {label: 'Slowest at<br>m', w: 66, title: 'From the slowest point of the first lap: − before it, + after it', cls: 'c'}, {label: 'Gear', w: 46, cls: 'c'}, {label: 'Throttle at<br>m', w: 74, title: 'From the slowest point of the first lap: − before it, + after it', cls: 'c'}, {label: 'Full throttle<br>m', w: 78, title: 'From the slowest point of the first lap', cls: 'c'}, {label: 'Corner time<br>s', w: 76, cls: 'c'}, {label: 'Difference<br>s', w: 74, cls: 'c'}],
-    rows.map((q, i) => [`<b style="color:${wordOf(i)}">${esc(ready[i].label || ready[i].code)}</b>`, finite(q.brake) ? mark('brake', q.brake, String(q.brake)) : '<span class="mu">No brake</span>', mark('entry', q.entry, fixed(q.entry, 0)), mark('low', q.low, fixed(q.low, 0)), side(q.at), q.gear, finite(q.press) ? cell(side(q.press), q.press === top.press ? 'g' : '') : '', finite(q.full) ? cell(side(q.full), q.full === top.full ? 'g' : '') : '', fixed(q.time), i && finite(q.time) && finite(ref.time) ? delta(q.time - ref.time) : '']), {row: 30, cls: 'wrap', sort: false});
+    rows.map((q, i) => [lapName(ready[i], i), finite(q.brake) ? mark('brake', q.brake, String(q.brake)) : '<span class="mu">No brake</span>', mark('entry', q.entry, fixed(q.entry, 0)), mark('low', q.low, fixed(q.low, 0)), side(q.at), q.gear, finite(q.press) ? cell(side(q.press), q.press === top.press ? 'g' : '') : '', finite(q.full) ? cell(side(q.full), q.full === top.full ? 'g' : '') : '', fixed(q.time), i && finite(q.time) && finite(ref.time) ? delta(q.time - ref.time) : '']), {row: 30, cls: 'wrap', sort: false});
 }
 export function cornerSpeeds(ready, grid, sections, against = ready.length === 2 ? 1 : 0) {
   const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => lowest(grid, s, z)?.value ?? null));
   // The difference is between the whole numbers shown, so that it always adds up.
-  const rows = ready.map((s, j) => [`<b style="color:${wordOf(j)}">${esc(s.label || s.code)}</b>`, ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
+  const rows = ready.map((s, j) => [lapName(s, j), ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
   const columns = [{label: 'Turn', w: against ? 88 : 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))];
   if (against) {
     // The links follow the corners in `sections`: one before each turn, and the last one runs to the line.
@@ -184,8 +186,8 @@ function openSession(data, key) {
 }
 export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
-  // Opened without a session of its own: back to the one last looked at, with no laps chosen, unless another race was asked for.
-  if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
+  // Opened without a session of its own: back to the one last looked at and the laps compared there, unless another race was asked for.
+  if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session, laps: before.laps || ''}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
   const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackDetail(year, event.name, event.location).catch(() => null);
   if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
@@ -196,15 +198,16 @@ export async function render(ctx) {
   const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; }), profile = await profileP;
   // The other sessions are looked up when the chooser first asks for them.
   let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, ...(year > 2018 ? {more: () => sameCircuit(data, year, event, true)} : {}), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
-  remember({year, round: event.round, session: name, laps: params.laps || ''});
+  // Laps the page opened by itself in a race week are not the reader's choice.
+  remember({year, round: event.round, session: name, laps: params.laps && params.laps !== offered ? params.laps : ''});
   const open = laps => go({round: event.round, session: name, laps: laps.map(key).join(',')});
   // In a race week everyone comes for the same two laps, so a visit that asks for nothing opens on them. The rest of the year the reader chooses.
   const quickest = !params.round && !params.session && !params.laps && !before.session && year === thisSeason() && raceWeek(event) ? session.drivers.filter(d => d.fastest).sort((a, b) => a.fastest.time - b.fastest.time).slice(0, 2) : [];
-  if (quickest.length === 2) { void go({round: event.round, session: name, laps: quickest.map(d => key({driver: d, lap: d.fastest})).join(',')}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
+  if (quickest.length === 2) { offered = quickest.map(d => key({driver: d, lap: d.fastest})).join(','); void go({round: event.round, session: name, laps: offered}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
   // Nothing chosen yet: the chooser itself is the page, over the session's classification.
   if (!picked.length) {
     setLaps([]); const add = d => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${d.fastest.lap}`});
-    return {title: `${event.testing ? event.name : event.location} telemetry`, heading, round: event.round, bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
+    return {title: `${event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
       lapChooser($('#chooser', root), session, [], open, more);
       root.addEventListener('choose', e => { const {name: what, value} = e.detail; if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
     }};
@@ -231,7 +234,7 @@ export async function render(ctx) {
     ${n ? (html => (html ? card('Pedals over the lap', html, {cls: 'pedal-lap'}) : ''))(pedalTable(ready)) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
     ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
-  return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, bar, right: chips, html, mount(root) {
+  return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, right: chips, html, mount(root) {
     root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open, more); });
     const marks = corners; let dot = () => {}, pedalDot = () => {};
     const roomy = () => beside() && WIDE.matches; // Beside the chart, and wide enough for full-size maps.

@@ -7,6 +7,7 @@ of laps 1 and 2, and such a race's figures here stand alone ("whole"). A car tha
 after a stall, is listed under "late" and has no figures. A car already moving at the first sample has no launch to measure, and a
 speed that stays frozen on throttle ends the run.
 Where the packs have no launch, scripts/data/start-packets-YEAR.json has the timing feed's own packets, and names the cars in the pit lane ("pit").
+--fill only finishes the launches whose figures end before 100 m, from the same packs and the packets under "runs" in that file: see finish().
 --check prints the difference from start-execution.json for cars in both, and writes nothing.
 """
 import gzip
@@ -97,7 +98,70 @@ def measure(run, rest):
     return {str(k): dict(seconds=v['seconds'], kmh=v['kmh']) for k, v in marks.items() if str(k) in MARKS}
 
 
+def finish(rows):
+    """The whole run off the line from (seconds, km/h, throttle %, brake %), the first row at rest. A brake reading ends a launch only when the car is
+    really braking: not with the throttle still half open and the speed holding, which is a foot resting on the pedal. The car was still on the throttle
+    for about half of the time to that reading, so the run goes that far."""
+    run, same, last = [], 0, rows[0]
+    for row in rows[1:]:
+        t, speed, throttle, brake = row
+        dead = throttle > 100  # The feed's own mark for a channel it has lost.
+        if run and not dead and brake and (throttle < 50 or speed < last[1]):
+            run.append((last[0] + (t - last[0]) / 2, last[1], False))
+            break
+        same = same + 1 if run and speed == last[1] else 0
+        if same >= FROZEN or dead:
+            run = run[:-same + 1] if same > 1 else run
+            break
+        run.append((t, speed, False))
+        last = row
+    return measure(run, rows[0][0])
+
+
+def fill(packs, year):
+    data = ROOT / 'assets/data'
+    target = data / 'start-lap1.json'
+    out, main_file = json.loads(target.read_text(encoding='utf-8')), json.loads((data / 'start-execution.json').read_text(encoding='utf-8'))
+    extra = json.loads((ROOT / f'scripts/data/start-packets-{year}.json').read_text(encoding='utf-8'))
+    runs, said = extra.get('runs', {}), extra.get('said', {})  # said: launches the race reports call a stall or a slow getaway.
+    entries = json.loads((packs / 'index.json').read_text(encoding='utf-8'))['entries']
+    known = {'Brazilian Grand Prix': 'São Paulo Grand Prix'}
+    for race in [r for r in out['races'] if r['year'] == year and r['session'] == 'Race' and not r.get('whole')]:
+        event = race['event']
+        own = {s['driver']: s for r in main_file['races'] if r['year'] == year and r['event'] == event and (r.get('session') or 'Race') == 'Race' for s in r['standing']}
+        here = {s['driver']: s for s in race['standing']}
+        for driver in sorted({*own, *here}):
+            have = {**here.get(driver, {}).get('marks', {}), **own.get(driver, {}).get('marks', {})}
+            if '100' in have or not have or have.get('10', {}).get('seconds', 9) < TOO_QUICK:
+                continue
+            rows = [(t / 1000, *more) for t, *more in runs.get(event, {}).get(driver, [])]
+            name = packs / (entries.get(f'{year}:{known.get(event, event)}:Race:{driver}') or '-')
+            if not rows and name.exists():
+                samples = [(s['ElapsedSeconds'], s['Speed'], s['Throttle'], s.get('Brake') or 0) for s in (json.loads(gzip.decompress(name.read_bytes()))['laps'].get('1') or {}).get('samples', [])]
+                first = next((i for i, s in enumerate(samples) if s[1] > 0), 0)
+                rows = samples[first - 1:] if first else []
+            made = finish(rows) if rows else {}
+            end = max(have, key=int)
+            more = {m: v for m, v in made.items() if int(m) > int(end)}
+            # Only a run that agrees with the figures already there carries on from them.
+            if not more or end not in made or abs(made[end]['seconds'] - have[end]['seconds']) > .05:
+                print(event, driver, 'ends at', end, 'm', '' if not more else f"does not agree: {made.get(end)} {have[end]}")
+                continue
+            print(event, driver, end, 'm to', max(more, key=int), 'm', {m: v['seconds'] for m, v in more.items()})
+            if driver in here:
+                here[driver]['marks'].update(more)
+            else:
+                race['standing'].append(dict(driver=driver, grid=own[driver]['grid'], marks=more))
+        for row in race['standing']:
+            if row['driver'] in said.get(event, {}):
+                row['said'] = said[event][row['driver']]
+        race['standing'].sort(key=lambda r: r['grid'])
+    target.write_text(json.dumps(out, allow_nan=False, separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')
+
+
 def main():
+    if '--fill' in sys.argv:
+        return fill(Path(sys.argv[1]), next((int(a) for a in sys.argv[2:] if a.isdigit()), 2026))
     packs, year = Path(sys.argv[1]), next((int(a) for a in sys.argv[2:] if a.isdigit()), 2026)
     data = ROOT / 'assets/data'
     entry = json.loads((data / 'season/index.json').read_text())['entries'][f'/api/season?year={year}']

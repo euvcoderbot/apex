@@ -29,3 +29,10 @@ test('places over the usual do not reward starting further back', () => {
   const at = (grid, position) => ({grid, position, usual: grid, out: 2, cars: 20}), back = placesOverUsual([at(18, 16), at(18, 16)]), front = placesOverUsual([at(2, 2), at(2, 2)]);
   assert.ok(Math.abs(back - front) < 1.5, `${back} and ${front}`); assert.ok(placesOverUsual([at(18, 12)]) - placesOverUsual([at(18, 16)]) === 4);
 });
+test('every published season has a degradation for every team: a car alone on its compound does not blank the rest', async () => {
+  const {readdirSync, readFileSync} = await import('node:fs'), {unpackRound} = await import('../next/race-laps.js'), folder = new URL('../assets/data/race-pace/', import.meta.url);
+  for (const name of readdirSync(folder).filter(n => /^\d{4}\.json$/.test(n))) for (const by of ['team', 'driver']) {
+    const rounds = Object.values(JSON.parse(readFileSync(new URL(name, folder), 'utf8')).rounds).map(unpackRound), rows = degradation(rounds.map(r => ({wear: (r.dry || r.all)?.wear, compounds: r.compounds, teamOf: (driver, team) => team})), {by});
+    assert.ok(rows.length > 5, name); for (const r of rows) assert.ok([r.rate, r.off, r.margin].every(Number.isFinite), `${name} ${r.name}`);
+  }
+});

@@ -123,7 +123,11 @@ export const credits = () => (shown.size ? `<p class="credits">Photos: ${[...sho
 export const card = (title, body, {right = '', cls = '', style = '', id = '', of = ''} = {}) => `<section class="card ${cls}"${style ? ` style="${style}"` : ''}${id ? ` id="${id}"` : ''}${of ? ` data-of="${of}"` : ''}>${title || right ? `<header><h2>${title}</h2>${right}</header>` : ''}<div class="body">${body}</div></section>`;
 /** items: [[value, label], …]. A change fires a bubbling 'choose' event with {name, value}. */
 export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" data-label="${esc(label)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
-export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${items.map(([value, text]) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('down', 14)}</label>`;
+/** What stands inside a drop-down list: items [value, words, mark]. The mark (a driver's number, a flag, a team's colour) is written after the words and set before them, so typing a name still finds it. */
+export const options = (items, current) => items.map(([value, text, own = '']) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}><span>${esc(text)}</span>${own ? ' ' + own : ''}</option>`).join('');
+/** The closed drop-down shows its choice with the mark, where the browser can (CSS appearance: base-select); others show their own list with the same words. */
+export const FACE = '<button type="button"><selectedcontent></selectedcontent></button>';
+export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${FACE}${options(items, current)}</select>${icon('down', 14)}</label>`;
 /** The two drivers of a comparison: the first is a circle, the second a diamond, on every chart, in every heading and in the key. */
 export const mark = side => `<i class="mk ${side}" aria-hidden="true"></i>`;
 export const pairKey = (a, b) => `<span class="pair-key"><span>${mark('a')}${esc(a)}</span><span>${mark('b')}${esc(b)}</span></span>`;
@@ -164,10 +168,18 @@ export const bar = (share, colour, {from = 0} = {}) => `<span class="bar"><i sty
 /** Bars either side of a centre line. */
 export const split = (value, widest, up, down) => bar(Math.abs(value) / widest / 2, value >= 0 ? up : down, {from: value >= 0 ? .5 : .5 - Math.abs(value) / widest / 2});
 export const TYRES = {SOFT: ['S', 'soft'], MEDIUM: ['M', 'medium'], HARD: ['H', 'hard'], INTERMEDIATE: ['I', 'inter'], WET: ['W', 'wet'], HYPERSOFT: ['HS', 'soft'], ULTRASOFT: ['US', 'soft'], SUPERSOFT: ['SS', 'soft'], SUPERHARD: ['SH', 'hard']};
-/** A tyre seen from the side: black rubber, the compound's colour in two arcs, its letter in the middle. */
-export const tyre = (compound, age, size = 19) => {
+/** The letters of the tyres as shapes, from the site's own font, each centred on its own ink: a letter set as text sits where its line box rounds to. */
+const LETTERS = {
+  S: 'M12.1 17.1Q10.8 17.1 9.9 16.8Q9 16.4 8.5 15.6Q8 14.8 8 13.7H10.2Q10.2 14.2 10.5 14.5Q10.7 14.8 11.1 15Q11.5 15.2 12.1 15.2Q12.6 15.2 12.9 15Q13.3 14.9 13.5 14.7Q13.7 14.4 13.7 14.1Q13.7 13.8 13.5 13.6Q13.3 13.4 12.9 13.2Q12.6 13.1 12 13L11 12.7Q9.7 12.4 8.9 11.8Q8.2 11.1 8.2 10Q8.2 9 8.7 8.3Q9.2 7.6 10.1 7.2Q11 6.9 12.1 6.9Q13.3 6.9 14.1 7.3Q15 7.7 15.4 8.3Q15.9 9.1 15.9 10H13.6Q13.6 9.4 13.2 9.1Q12.8 8.8 12.1 8.8Q11.6 8.8 11.3 8.9Q11 9.1 10.8 9.3Q10.7 9.5 10.7 9.8Q10.7 10.1 10.8 10.3Q11 10.5 11.4 10.7Q11.7 10.8 12.1 10.9L13 11.1Q13.7 11.3 14.3 11.5Q14.9 11.8 15.2 12.2Q15.7 12.5 15.8 13Q16.1 13.5 16.1 14.1Q16.1 15.1 15.6 15.7Q15.1 16.4 14.2 16.8Q13.3 17.1 12.1 17.1Z',
+  M: 'M6.6 16.7V7.3H10.1L11.3 11Q11.4 11.3 11.5 11.8Q11.7 12.4 11.8 13Q11.9 13.7 12 14.2Q12.2 14.8 12.2 15.2H11.8Q11.9 14.8 12 14.2Q12.1 13.7 12.2 13Q12.3 12.4 12.5 11.8Q12.6 11.3 12.7 11L13.9 7.3H17.4V16.7H15.1V12.7Q15.1 12.3 15.1 11.8Q15.2 11.3 15.2 10.8Q15.2 10.2 15.2 9.6Q15.2 9 15.2 8.5H15.3Q15.2 9.1 15.1 9.7Q14.9 10.2 14.8 10.8Q14.6 11.4 14.5 11.9Q14.4 12.3 14.3 12.7L12.9 16.7H11.1L9.7 12.7Q9.6 12.3 9.5 11.9Q9.3 11.4 9.2 10.8Q9 10.3 8.9 9.7Q8.7 9.1 8.6 8.5H8.8Q8.8 9 8.8 9.6Q8.8 10.2 8.8 10.8Q8.8 11.3 8.9 11.8Q8.9 12.3 8.9 12.7V16.7Z',
+  H: 'M7.8 16.8V7.2H10.1V11H13.9V7.2H16.2V16.8H13.9V12.8H10.1V16.8Z',
+  I: 'M13.2 7V17H10.8V7Z',
+  W: 'M8.3 16.3 6 7.7H8.3L9.1 11.5Q9.2 12.1 9.3 12.8Q9.4 13.4 9.6 14.1Q9.7 14.8 9.7 15.4H9.4Q9.5 14.8 9.6 14.1Q9.7 13.4 9.8 12.8Q9.9 12.1 10.1 11.5L11 7.7H13L13.9 11.5Q14.1 12.1 14.2 12.8Q14.3 13.4 14.4 14.1Q14.5 14.8 14.6 15.4H14.2Q14.3 14.8 14.4 14.1Q14.5 13.4 14.7 12.8Q14.8 12.1 14.9 11.5L15.7 7.7H18L15.7 16.3H13.4L12.4 12.3Q12.2 11.5 12 10.6Q11.9 9.6 11.7 8.7H12.3Q12.1 9.6 11.9 10.6Q11.8 11.5 11.6 12.3L10.6 16.3Z',
+};
+/** A tyre from the side: the compound's colour in a whole ring, its letter in the middle. */
+export const tyre = (compound, age, size = 20) => {
   const [letter, name] = TYRES[String(compound || '').toUpperCase()] || []; if (!letter) return '';
-  return `<span class="tyre" title="${esc(compound[0] + compound.slice(1).toLowerCase())}"><svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(compound.toLowerCase())}"><circle cx="12" cy="12" r="11.4" fill="var(--rubber)" stroke="var(--rubber-edge)" stroke-width=".8"/><path d="M4.6,7.4A8.7,8.7 0 0 1 19.4,7.4M19.4,16.6A8.7,8.7 0 0 1 4.6,16.6" fill="none" stroke="var(--${name})" stroke-width="2.7" stroke-linecap="round"/><text x="12" y="${letter.length > 1 ? 15.2 : 16}" text-anchor="middle" font-size="${letter.length > 1 ? 8.6 : 11.2}" font-weight="800" fill="var(--rubber-ink)">${letter}</text></svg>${finite(age) ? `<span class="age">${age}</span>` : ''}</span>`;
+  return `<span class="tyre" title="${esc(compound[0] + compound.slice(1).toLowerCase())}"><svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(compound.toLowerCase())}"><circle cx="12" cy="12" r="12" fill="var(--rubber)"/><circle cx="12" cy="12" r="10.4" fill="none" stroke="var(--${name})" stroke-width="2.8"/>${LETTERS[letter] ? `<path d="${LETTERS[letter]}" fill="var(--rubber-ink)"/>` : `<text x="12" y="15" text-anchor="middle" font-size="8.4" font-weight="800" fill="var(--rubber-ink)">${letter}</text>`}</svg>${finite(age) ? `<span class="age">${age}</span>` : ''}</span>`;
 };
 const FLAG_FILL = {green: '#17b45b', yellow: '#ffc400', red: '#e8112d', blue: '#1f6bff', white: '#ffffff', black: '#0c0e12'};
 export function trackFlag(kind, size = 18) {

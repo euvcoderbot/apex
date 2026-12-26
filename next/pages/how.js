@@ -26,7 +26,7 @@ const DATA = [
   ['The readings', 'Speed, throttle, brake, gear and position from F1’s live timing, about four times a second. The brake is only on or off. There is no steering and no brake pressure.'],
   ['The corners', 'Every corner that costs 35 km/h or more. Each driver is set against the field in that same corner.'],
   ['Taking the car out', 'Only gaps between teammates count, all seasons read together. Most of the car drops out that way.'],
-  ['The score', '50 is the average driver and 17 points is a usual spread. High or low is a habit, not a grade: only pace is better when higher. A career score is good to about 12 points either way, one season to less. Grey means not sure.'],
+  ['The score', 'From 1 to 99. 50 is the average driver, and two in three drivers are within 17 points of it. It is not a percentile. High or low is a habit, not a grade: only pace is better when higher. A career score is good to about 12 points either way, one season to less. Grey means not sure.'],
 ];
 const TRAITS = [
   ['Pace', [
@@ -42,7 +42,7 @@ const TRAITS = [
   ]],
   ['Cornering', [
     ['Exit over entry speed', 'Average speed over 50 m after the slowest point, against 50 m before it.'],
-    ['U/V speed shape', 'Metres driven within 10 km/h of the lowest speed. Many is a U, few is a V. It is the shape of his speed, not of his line.'],
+    ['U/V-shaped corners', 'Metres driven within 10 km/h of the lowest speed. Many is a U, few is a V. It is the shape of his speed, not of his line.'],
     ['Coasting', 'Share of the whole lap on neither pedal: brake off and under 5% throttle.'],
   ]],
   ['Throttle', [
@@ -53,7 +53,7 @@ const TRAITS = [
     ['Throttle under braking', 'Time with the brake on and 2% throttle or more in the same reading.'],
   ]],
   ['Comparing drivers', [
-    ['Similarity', 'The gap over all twelve traits and minimum speed, from very alike to very different. Usual is a normal gap between two drivers; very alike is about as close as a driver is to himself in other seasons. Traits that move more time in a corner count more. In words, because it is too rough for a number.'],
+    ['Similarity', 'The gap over all twelve traits and minimum speed, against the usual gap between two drivers: closer than that is alike, wider is unlike. Traits that move more time in a corner count more. In words, because it is too rough for a number.'],
     ['Into and out of corners', 'The same score, from only the traits on the way in or on the way out.'],
     ['Favours', 'Whose side of the trait goes with a quicker qualifying lap. Shown only where that is clear.'],
     ['Lap time by trait', 'Seconds a 90 s lap that go with 17 points more of a trait, between teammates. They come together; one need not cause the other.'],

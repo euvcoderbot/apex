@@ -10,7 +10,7 @@ import {style, styleSummary} from './style.js';
 export const render = ctx => (ctx.career && ctx.view !== 'style' ? import('./career.js').then(m => m.render(ctx)) : view(ctx));
 const view = ctx => ({'head-to-head': headToHead, style, teammates, all: field})[ctx.view]?.(ctx) || profile(ctx);
 const NATIONS = {British: 'gb', Italian: 'it', Monegasque: 'mc', Dutch: 'nl', Brazilian: 'br', French: 'fr', Spanish: 'es', Mexican: 'mx', Canadian: 'ca', Australian: 'au', German: 'de', Japanese: 'jp', Chinese: 'cn', American: 'us', Austrian: 'at', Belgian: 'be', Russian: 'ru', Portuguese: 'pt'};
-const choices = s => s.table.map(d => [d.id, s.driver(d.id).name]);
+const choices = s => s.table.map(d => (x => [d.id, x.name, pill(x.number, x.colour)])(s.driver(d.id)));
 
 /** One score between two drivers, as bars out from the middle. */
 const tallyRow = (label, [x, y] = [0, 0], colour) => { if (!(x + y) && label !== 'Points') return ''; const side = (v, w, cls) => `<span class="bar ${cls}"><i style="${cls ? 'left:auto;right:0;' : 'left:0;'}width:${v / (x + y || 1) * 100}%;background:${v >= w ? colour : 'var(--muted)'};opacity:${v >= w ? 1 : .5}"></i></span>`; return `<div><b class="${x >= y ? '' : 'mu'}">${x}</b>${side(x, y, 'left')}<span class="mu">${label}</span>${side(y, x, '')}<b class="${y >= x ? '' : 'mu'}">${y}</b></div>`; };

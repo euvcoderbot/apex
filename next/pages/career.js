@@ -42,7 +42,7 @@ const added = v => ({weekends: sum(v.map(p => p.weekends)), ...Object.fromEntrie
 /** Every teammate of a driver, the latest first: [[id, seasons together]]. */
 const matesOf = (pairs, id) => { const got = new Map(); for (const p of pairs) if (p.a === id || p.b === id) { const o = p.a === id ? p.b : p.a; if (!got.has(o)) got.set(o, sharing(pairs, id, o)); } return [...got].sort((x, y) => Math.max(...y[1].map(p => p.year)) - Math.max(...x[1].map(p => p.year)) || sum(y[1].map(p => p.weekends)) - sum(x[1].map(p => p.weekends))); };
 const points = v => fixed(v, Number.isInteger(v) ? 0 : 1), two = ([x, y] = [0, 0], f = String) => (x + y ? `<span class="${x > y ? 'b' : 'mu'}">${f(x)}</span> to <span class="${y > x ? 'b' : 'mu'}">${f(y)}</span>` : ''), ahead = (v, a, b) => (finite(v) ? `<span class="who">${fixed(Math.abs(v), 2)}${tag((v >= 0 ? a : b).code, (v >= 0 ? a : b).colour)}</span>` : '');
-const face = d => driverCell(d.number || d.code, d.colour, d.family), names = c => c.order.map(d => [d.id, d.name]), older1991 = d => d.rows[0]?.year < SINCE, credit = (...who) => (who.some(older1991) ? F1DB : '');
+const face = d => driverCell(d.number || d.code, d.colour, d.family), names = c => c.order.map(d => [d.id, d.name, pill(d.number || d.code, d.colour)]), older1991 = d => d.rows[0]?.year < SINCE, credit = (...who) => (who.some(older1991) ? F1DB : '');
 /** Career pace scores with their range, faint where they rest on one teammate. */
 const paces = d => ['quali', 'race'].filter(k => d.pace[k]).map(k => [k === 'quali' ? 'Quali rating' : 'Race rating', fixed(score(d.pace[k]), 0), `± ${fixed(70 * d.pace[k][1], 0)}${d.sole ? ', one teammate' : ''}`]);
 

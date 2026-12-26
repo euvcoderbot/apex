@@ -167,7 +167,7 @@ export const startRecords = async () => {
   for (const extra of lap1?.races || []) {
     const own = races.find(r => r.year === extra.year && r.event === extra.event && (r.session || 'Race') === extra.session); if (!own) { races.push({...extra}); continue; }
     if (extra.whole) { Object.assign(own, {standing: extra.standing, late: extra.late, pit: extra.pit, lap: extra.lap}); continue; } Object.assign(own, {late: extra.late, pit: extra.pit});
-    const have = new Map((own.standing || []).map(x => [x.driver, x])); own.standing = [...new Set([...have.keys(), ...extra.standing.map(x => x.driver)])].map(code => { const a = have.get(code), b = extra.standing.find(x => x.driver === code); return a && b ? tooQuick(a) ? b : {...a, marks: {...b.marks, ...a.marks}} : a || b; }).filter(x => !own.late?.some(y => y.driver === x.driver));
+    const have = new Map((own.standing || []).map(x => [x.driver, x])); own.standing = [...new Set([...have.keys(), ...extra.standing.map(x => x.driver)])].map(code => { const a = have.get(code), b = extra.standing.find(x => x.driver === code); return a && b ? tooQuick(a) ? b : {...a, ...(b.said ? {said: b.said} : {}), marks: {...b.marks, ...a.marks}} : a || b; }).filter(x => !own.late?.some(y => y.driver === x.driver));
   }
   for (const r of races) { const quick = (r.standing || []).filter(tooQuick); if (quick.length) Object.assign(r, {unsure: quick.map(x => x.driver), standing: r.standing.filter(x => !quick.includes(x))}); }
   return races;

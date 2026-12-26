@@ -24,14 +24,14 @@ Tried and dropped for degradation: corner times from race telemetry (.08 halves;
 
 ## Driving style and ratings
 
-On the page since later on 26 December 2026: high-rev upshifts are left out (unseen .42, steady with a team more than with a driver; the figure is still in the data files). Hard braking is called deceleration and U/V-shaped corners U/V speed shape.
+On the page since later on 26 December 2026: high-rev upshifts are left out (unseen .42, steady with a team more than with a driver; the figure is still in the data files). Hard braking is called deceleration.
 Trail braking and coasting are now shares of the whole lap, on the brake and on neither pedal (`pedalShares`), added up from the car's own readings with nothing worked out:
 - Time on the brake: unseen .74, 12+ rounds .81, against .75 and .81 for time on the brake where the corner loads the car, which it goes with (.92). Where turning was taken to start hardly mattered (.97 to .99 with the limit at 20, 50 or 70% of the peak load, or the point moved 15 m), but
   there is no steering in the feed to check it with, so the plainer figure is kept.
 - Coasting: unseen .76 against .65 from brake to throttle corner by corner, better in 97% of resamples.
 - Share of the lap on full throttle: not used. It goes with early full throttle (.87) and is weaker on unseen pairings (.72 against .86). Average throttle: .25.
 Weights since then: minimum speed 5.2, entry against exit 4.35, braking point 3.4, full throttle 3.1, corner shape 1.9, time on the brake 1.85, coasting 1.75, maintenance throttle 1.5, part throttle 1.45, first throttle 1.25, deceleration 1.05, downshifts 1, both pedals .8.
-Similarity is given in words (70 and over of 100 very alike, 60 alike, over 40 usual, over 25 different), as the same two repeat only .41 between separate seasons. The names below are the older ones.
+Similarity is given as alike (50 of 100 and over, nearer than a usual two) or unlike, as the same two repeat only .41 between separate seasons. The names below are the older ones.
 
 Drivers' style comes from the lap telemetry of qualifying and sprint qualifying, 2018 to 2026: each driver's best ten laps within 3% (six within 1.5% scored a little lower on both tests; leaving out wet sessions gained nothing). Every lap is laid on one line of
 the circuit, made from everybody's positions, so the same metre is the same place for all; that alone took downshifts, brake release and throttle from about .7 to .8 to .95.
@@ -168,3 +168,13 @@ known totals of Schumacher, Hamilton, Alonso, Vettel, Räikkönen and Häkkinen:
 
 The quali and race ratings start in 2018. Tried on earlier seasons, they picked the faster of two teammates they had not seen together 60% of
 the time in qualifying and 63% in races (2007 to 2017), against 80% and 83% from 2018, so the older ones are left blank.
+
+## Two faults found on 26 December 2026
+
+Tyre degradation was blank on the live site. A driver who is the only one on a compound in a race (Colapinto, hard tyre, Abu Dhabi) has nobody to be compared with, so his margin is 0; written to five decimals in the
+prepared file it became exactly 0 and his weight endless, which took the whole season with it. 2019 to 2024 had such sets too. They now count for the field's rate and not for the driver. A local copy worked the races out
+itself and got 0.00003 instead, so it never showed.
+
+Launches that ended at 50 or 75 m: the run was cut at the first brake reading and lost the stretch before it. It now goes half the way to that reading, and a foot resting on the brake at half throttle or more with the speed
+holding no longer ends it (`finish()` in `scripts/export-start-lap1.py`). Verstappen and Sainz at Zandvoort, and Sainz in Canada, Monaco and Austin, reach 100 m. Runs still short had their speed frozen by the feed (China and Japan most of
+all); the position feed froze with it, so there is nothing to time. Verstappen stalled in Monaco and got away badly in China, and those cells say so.

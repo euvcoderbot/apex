@@ -42,7 +42,7 @@ let laps = [], two = null; const chosen = new Map();
 function apply() {
   const root = document.documentElement, theme = root.dataset.theme === 'dark' ? 'dark' : 'light', list = lapColours(laps.map(l => l.colour), theme);
   if (two) pairColours(two, theme).forEach((c, i) => { root.style.setProperty(`--pair${i + 1}`, c); root.style.setProperty(`--pair${i + 1}-ink`, contrast('#ffffff', c) >= 3 ? '#ffffff' : '#0b0d10'); });
-  list.forEach((c, i) => root.style.setProperty(`--lap${i + 1}`, chosen.get(laps[i].key) || c));
+  list.forEach((own, i) => { const c = chosen.get(laps[i].key) || own; root.style.setProperty(`--lap${i + 1}`, c); root.style.setProperty(`--lap${i + 1}-ink`, contrast('#ffffff', c) >= 3 ? '#ffffff' : '#0b0d10'); });
 }
 /** laps: [{key, colour}] in the order they are drawn. */
 export function setLaps(list) { laps = list; apply(); }

@@ -1,11 +1,11 @@
 // Season: standings and results.
-import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, teamTag, tag, leaders, press} from '../core.js';
+import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pill, place, date, drawn, esc, fixed, signed, finite, stats, MEDALS, emoji, trackFlag, roundCode, clock, teamHex, teamTag, tag, leaders, nothing, press} from '../core.js';
 import {plot, lines, placeScale, manyControl, setMany, few, roomFor} from '../charts.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy, finishGap} from '../season-model.js';
 import {sprintQualifying} from '../form.js';
 
 let what = 'points', list = 'race', by = 'round', subject = 'drivers', course = 'points';
-export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'calendar' ? (await import('./preseason.js')).calendar(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
+export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
 
 function matrix(s, kind, to) {
   const rows = s.table;
@@ -53,7 +53,7 @@ async function standings(ctx) {
   const html = `<div class="grid">${card(teams ? 'Constructors' : 'Drivers', draw(), {right: segmented('what', [['points', 'Points'], ['qualifying', 'Qualifying'], ['grid', 'Grid'], ['finish', 'Finish']], what), id: 'drivers'})}
     ${card('<span id="course-title"></span>', '<div id="points"></div>', {cls: 's9 full', right: `<div class="tools">${segmented('course', [['points', 'Points'], ['position', 'Position'], ['gap', 'Gap to leader']], course)}${manyControl(ranked.length)}</div>`})}
     ${history.length ? card(decided ? 'How the title was won' : 'Title race', decided ? settled() : contention, {cls: 's3 full title-race', right: left ? `<span class="mu">${left} points left</span>` : ''}) : ''}</div>`;
-  return {title: `Standings ${year}`, heading: 'Standings', bar: `${s.constructors.length ? segmented('subject', [['drivers', 'Drivers'], ['teams', 'Constructors']], teams ? 'teams' : 'drivers') : ''}${full.done.length ? picker('after', [...full.done].reverse().map(r => [r.round, `After ${place(r)}`]), s.done.at(-1).round, 'Standings after') : ''}`, html, mount(root) {
+  return {title: `Standings ${year}`, heading: 'Standings', bar: `${s.constructors.length ? segmented('subject', [['drivers', 'Drivers'], ['teams', 'Constructors']], teams ? 'teams' : 'drivers') : ''}${full.done.length ? picker('after', [...full.done].reverse().map(r => [r.round, `After ${place(r)}`, flag(r)]), s.done.at(-1).round, 'Standings after') : ''}`, html, mount(root) {
     root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'after') void go({after: Number(value) === full.done.at(-1).round ? '' : value}); if (name === 'subject') { subject = value; void go({}, {replace: true}); } if (name === 'what') { what = value; press(e); $('.matrix', root).closest('.scroll').outerHTML = draw(); } });
     const labels = history.map(h => roundCode(s.rounds.find(r => r.round === h.round) || {name: ''})), titles = history.map(h => s.rounds.find(r => r.round === h.round)?.name || '');
     const chart = () => {
@@ -77,8 +77,9 @@ function sessionTable(s, r, kind, to) {
   return rows?.length ? table([{label: '', w: 34, cls: 'c'}, {label: 'Driver', w: 124, cls: 'l'}, {label: 'Grid', w: 38}, {label: 'Gained', w: 48}, {label: 'Laps', w: 40, cls: 'mu'}, {label: 'Time', w: 92}, {label: 'Points', w: 46, cls: 'b'}], rows.map(x => { const text = finishText(x), gained = x.grid && x.position ? x.grid - x.position : 0; return [text, s.cell(x.driver), x.grid || 'Pit', gained ? `<span class="${gained > 0 ? 'up' : 'down'}">${signed(gained, 0)}</span>` : '', x.laps, /^\d+$/.test(text) ? esc(finishGap(rows, x)) : `<span class="mu">${esc({DNF: 'Did not finish', DNS: 'Did not start', DSQ: 'Disqualified', WD: 'Withdrew'}[text] || x.status)}</span>`, x.points || '']; }), {row: 26, attrs: rows.map(x => `data-go="${to('drivers', '', {driver: x.driver})}"`)}) : '';
 }
 async function results(ctx) {
+  if (await ctx.data.notBegun(ctx.year)) return (await import('./preseason.js')).calendar(ctx);
   const {data, params, href, yearParam, year, go} = ctx, s = await loadSeason(ctx), to = (p, v, q) => href(p, v, {...yearParam, ...q});
-  const r = s.done.find(x => x.round === Number(params.round)) || s.done.at(-1); if (!r) return {title: 'Results', html: '<section class="card"><div class="wait"><p><b>No results yet</b></p></div></section>'};
+  const calendar = () => import('./preseason.js').then(m => m.calendarParts(ctx)); if (params.show === 'calendar') by = 'calendar'; const r = s.done.find(x => x.round === Number(params.round)) || s.done.at(-1); if (!r) return {title: 'Results', html: '<section class="card"><div class="wait"><p><b>No results yet</b></p></div></section>'};
   const kinds = [...(r.sprint?.length ? [['sprint-qualifying', 'Sprint qualifying'], ['sprint', 'Sprint']] : []), ['qualifying', 'Qualifying'], ['race', 'Race']]; if (!kinds.some(k => k[0] === list)) list = 'race';
   const code = id => (id ? tag(s.driver(id).code, s.driver(id).colour) : ''), at = (x, n) => x.race.find(y => y.position === n)?.driver, w = new Map(s.winners.map(x => [x.round, x])), wins = s.winners.filter(x => x.race_winner), cards = s.cards || {}, names = ids => ({html: (ids || []).map(id => tag(s.driver(id).code, s.driver(id).colour)).join(' ')}), dnf = Object.values(cards.retirements?.by_team || {}).reduce((a, b) => a + b, 0);
   const podium = [1, 2, 3].map(n => r.race.find(x => x.position === n)).filter(Boolean).map((x, i) => { const d = s.driver(x.driver), colour = teamHex(year, x.team); return `<div><span class="medal">${photo({...d, colour}, 92)}<span aria-hidden="true">${MEDALS[i]}</span></span><div style="min-width:0"><strong>${esc(d.family)}</strong><div class="who">${pill(d.number, colour)}<span class="mu">${esc(s.team(x.team).name)}</span></div><b>${esc(x.gap || '')}</b></div></div>`; }).join('');
@@ -93,10 +94,15 @@ async function results(ctx) {
   };
   const html = `<div class="grid">${card(`${flag(r, 20)}${esc(place(r))} ${trackFlag('chequered')}`, `<div class="podium">${podium}</div>`, {cls: 's7', right: `<div class="note"><a class="link" href="${to('laps', '', {round: r.round, session: 'Race'})}">Laps</a><a class="link" href="${to('telemetry', '', {round: r.round, session: 'Race'})}">Telemetry</a></div>`})}
     ${card('Records', stats([['Largest margin', fixed(cards.largest_margin?.value) + ' s', names(cards.largest_margin?.ids)], ['Closest margin', fixed(cards.closest_margin?.value) + ' s', names(cards.closest_margin?.ids)], cards.comeback && ['Most places gained', '+' + cards.comeback.gain, names([cards.comeback.driver])], ['Won from pole', Math.round(wins.filter(x => x.race_winner === x.pole).length / wins.length * 100) + '%', `${wins.filter(x => x.race_winner === x.pole).length} of ${wins.length}`], ['Winners', String(new Set(wins.map(x => x.race_winner)).size), new Set(wins.map(x => x.race_team)).size + ' teams'], ['DNFs', String(dnf)]], 'three'), {cls: 's5'})}
-    ${card('All rounds', `<div id="rounds-table">${rounds()}</div>`, {cls: 's7 full', right: segmented('by', [['round', 'By round'], ['driver', 'By driver'], ['team', 'By team']], by)})}
-    ${card(esc(place(r)), `<div id="one">${sessionTable(s, r, list, to)}</div>`, {cls: 's5 full', right: segmented('list', kinds, list)})}</div>`;
+    ${card('All rounds', `<div id="rounds-table">${by === 'calendar' ? '' : rounds()}</div>`, {id: 'all-rounds', cls: 's7 full', right: segmented('by', [['round', 'By round'], ['calendar', 'Calendar'], ['driver', 'By driver'], ['team', 'By team']], by)})}
+    ${card(esc(place(r)), `<div id="one">${sessionTable(s, r, list, to)}</div>`, {id: 'one-race', cls: 's5 full', right: segmented('list', kinds, list)})}<div class="full" id="changes"></div></div>`;
   return {title: `${place(r)} results`, heading: `${flag(r, 30)}${esc(place(r))}`, round: r.round, html, mount(root) {
+    // The calendar is as wide as the page: it has every weekend's times and last year's pole and winner beside this year's.
+    const all = async () => { const wide = by === 'calendar', p = wide && await calendar().catch(() => null); if (!root.isConnected || wide !== (by === 'calendar')) return; $('#all-rounds', root).classList.toggle('s7', !wide); $('#one-race', root).hidden = wide; $('#rounds-table', root).innerHTML = wide ? p?.table || nothing('The calendar did not load') : rounds(); $('#changes', root).innerHTML = p?.below || ''; };
+    if (by === 'calendar') void all();
+    // A round pressed on the calendar opens its results.
+    $('#all-rounds', root).addEventListener('click', e => { if (by === 'calendar' && e.target.closest('[data-go]')) by = 'round'; }, true);
     if (r.sprint?.length && !r.sprintGrid) void sprintQualifying(data, year, r).then(rows => { r.sprintGrid = rows.map(x => ({...x, driver: Object.keys(s.drivers).find(id => s.drivers[id].code === x.code) || x.code})); if (list === 'sprint-qualifying' && root.isConnected) $('#one', root).innerHTML = sessionTable(s, r, list, to); });
-    root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'list') { list = value; press(e); $('#one', root).innerHTML = sessionTable(s, r, list, to); } if (name === 'by') { by = value; press(e); $('#rounds-table', root).innerHTML = rounds(); } });
+    root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'list') { list = value; press(e); $('#one', root).innerHTML = sessionTable(s, r, list, to); } if (name === 'by') { by = value; press(e); if (params.show) history.replaceState({}, '', to('season', 'results', {round: params.round})); void all(); } });
   }};
 }

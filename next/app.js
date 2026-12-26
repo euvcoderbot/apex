@@ -17,7 +17,7 @@ const ASIDE = [['how-it-works', 'How it works', []]];
 export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
-  ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['calendar', 'Calendar'], ['history', 'By season']]],
+  ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['history', 'By season']]],
   ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
@@ -30,18 +30,20 @@ const YEARS = Array.from({length: LAST - FIRST + 1}, (_, i) => LAST - i);
 function fromClassic(segments, q) {
   const tab = segments[1] || '', p = Object.fromEntries(q);
   if (segments[0] === 'session' || (!segments.length && q.has('round'))) return ['telemetry', '', p];
-  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'results', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', '', p]})[tab] || null;
+  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'calendar', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', '', p]})[tab] || null;
   if (segments[0] === 'cars') { const to = {straight: 'corners', braking: 'corners', pits: 'tyres', trend: 'pace', results: 'reliability'}[tab]; return to ? ['cars', to, p] : null; }
   return null;
 }
 export function read() {
   const q = new URLSearchParams(location.search), segments = location.pathname.replace(BASE, '').split('/').filter(Boolean).map(decodeURIComponent);
   const moved = fromClassic(segments, q);
-  let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)];
+  let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)], elsewhere = Boolean(moved);
+  // The calendar stands in Results since 26 December 2026.
+  if (page === 'season' && view === 'calendar') { view = 'results'; params = {...params, show: 'calendar'}; elsewhere = true; }
   const entry = [...NAV, ...ASIDE].find(n => n[0] === page) || NAV[0]; page = entry[0];
   if (!entry[2].some(([key]) => key === view)) view = '';
   const year = Number(params.year);
-  return {page, view, params, year: YEARS.includes(year) ? year : NOW, career: page === 'drivers' && params.year === 'career', moved: Boolean(moved)};
+  return {page, view, params, year: YEARS.includes(year) ? year : NOW, career: page === 'drivers' && params.year === 'career', moved: elsewhere};
 }
 export function href(page, view = '', params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false));
@@ -62,10 +64,10 @@ export function go(change = {}, {replace = false, page, view, keep = true} = {})
 const yearParam = year => (year === NOW ? {} : {year});
 /** Every season together is a choice on the Drivers pages only; elsewhere the latest season takes its place. */
 const seasonOf = (at, page) => (at.career && page === 'drivers' ? {year: 'career'} : yearParam(at.year));
-/** The race last looked at goes along from page to page, until another is chosen or the season is changed. */
-let held = {year: 0, round: 0};
+/** The race last looked at goes along from page to page, until another is chosen or the season is changed. Between Telemetry and Laps its session goes too, and Telemetry gets back the laps that were compared there. */
+let held = {year: 0, round: 0, session: '', laps: ''};
 const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/results', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
-const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round} : {});
+const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round, ...(['telemetry', 'laps'].includes(page) ? {session: held.session} : {}), ...(page === 'telemetry' ? {laps: held.laps} : {})} : {});
 function frame(at) {
   // On a circuit's page, Tracks leads to all of them.
   const to = (page, view = '') => href(page, view, {...seasonOf(at, page), ...(page === 'tracks' && at.page === 'tracks' && at.params.round ? {} : heldRound(at, page, view)), ...(page === 'drivers' && at.page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})});
@@ -114,11 +116,11 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   try {
     const [module] = await Promise.all([PAGES[at.page](), photosReady]);
     resetCredits();
-    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && !['history', 'calendar'].includes(at.view) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
+    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && !['history', 'results'].includes(at.view) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
     const page = await (ahead || module).render({...at, go, href, data, yearParam: seasonOf(at, at.page), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     const top = mine === visit && !page.moved ? await heading(at, page) : '';
     if (mine !== visit) { page?.leave?.(); return; }
-    if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); if (r && begun(r) && (held.year !== at.year || held.round !== r.round)) { held = {year: at.year, round: r.round}; frame(at); } }
+    if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); const same = held.year === at.year && held.round === page.round, session = page.session || (same ? held.session : ''), laps = page.laps ?? (same && session === held.session ? held.laps : ''); if (r && begun(r) && !(same && session === held.session && laps === held.laps)) { held = {year: at.year, round: r.round, session, laps}; frame(at); } }
     clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
     main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
