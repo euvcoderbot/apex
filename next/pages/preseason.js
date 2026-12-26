@@ -34,7 +34,7 @@ const testing = s => { const t = s.testing?.[0]; return t ? card(`Testing, ${esc
 /** Circuits that joined and left the calendar since the season before. */
 function changes({s, before, raced}, year) {
   const now = new Set(s.rounds.map(r => r.circuit_id)), list = v => v.map(r => `<span class="who">${flag(r)}${esc(place(r))}</span>`).join('') || '<span class="mu">None</span>', joined = s.rounds.filter(r => before && !raced.has(r.circuit_id)), gone = [...raced.values()].filter(r => !now.has(r.circuit_id));
-  return joined.length || gone.length ? card(`Changes from ${year - 1}`, `<div class="swaps"><div><span class="mu">On the calendar</span>${list(joined)}</div><div><span class="mu">Off the calendar</span>${list(gone)}</div></div>`, {cls: `${s.testing?.length ? 's7' : ''} full`}) : '';
+  return joined.length || gone.length ? card(`Changes from ${year - 1}`, `<div class="swaps"><div><h3>On the calendar</h3>${list(joined)}</div><div><h3>Off the calendar</h3>${list(gone)}</div></div>`, {cls: `${s.testing?.length ? 's7' : ''} full`}) : '';
 }
 /** Season, Calendar: every round of a season with its times, who won it and who won there the year before. */
 /** The weekends of a season with their times, and what joined or left the calendar: {top (before a season starts), table, below}. */

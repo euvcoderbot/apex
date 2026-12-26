@@ -55,6 +55,11 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
 - With no photo, use the number at photo size on the team colour.
 
+## Groups inside a card
+
+- A card with several groups in it gives each a heading of 13 px, bold, in full ink, with a 1 px line in `track` running from it to the end of its column. One rule in `next/app.css` draws it everywhere (Q1 to Q3 in Choose laps, Season leaders, a circuit's facts, a driver's style, How it works, search).
+- The line replaces a rule between the groups: never both. Not on a table's column headings, not in or over a chart, not on a card's own title.
+
 ## Drop-downs
 
 - One list for the whole site: `picker()` in `next/core.js`, items `[value, words, mark]`. A driver always has his number pill, a race its flag, a team its colour. The mark is written after the words, so typing a name finds it.

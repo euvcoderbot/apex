@@ -190,7 +190,7 @@ async function search() {
       const ps = pages.filter(p => !words.length || hit(p.label)).slice(0, words.length ? 5 : 8);
       if (ps.length) groups.push(['Pages', ps]);
       let i = 0;
-      list.innerHTML = groups.map(([name, items]) => `<h3>${name}</h3>${items.map(x => `<a role="option" id="hit${i}" href="${x.href}" aria-selected="${i++ === at}">${x.icon}<b>${esc(x.label)}</b><span class="mu">${esc(x.note || '')}</span></a>`).join('')}`).join('') || '<h3>No results</h3>';
+      list.innerHTML = groups.map(([name, items]) => `<h3>${name}</h3>${items.map(x => `<a role="option" id="hit${i}" href="${x.href}" aria-selected="${i++ === at}">${x.icon}<b>${esc(x.label)}</b><span class="mu">${esc(x.note || '')}</span></a>`).join('')}`).join('') || '<p class="mu" style="padding:12px">No results</p>';
       input.setAttribute('aria-activedescendant', 'hit' + at);
     };
     const d_ = d => `${d.name} ${d.code}`;
