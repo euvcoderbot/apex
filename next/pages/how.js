@@ -46,14 +46,13 @@ const TRAITS = [
     ['Coasting', 'Share of the whole lap on neither pedal: brake off and under 5% throttle.'],
   ]],
   ['Throttle', [
-    ['Maintenance throttle', 'Time on 5 to 60% throttle, from 60 m before the slowest point to 20 m after it.'],
     ['Early throttle', 'Where the throttle first passes 10% and stays there for 25 m.'],
     ['Early full throttle', 'Where the throttle first reaches 95%.'],
     ['Part throttle', 'Share of the whole lap on 5 to 95% throttle.'],
     ['Throttle under braking', 'Time with the brake on and 2% throttle or more in the same reading.'],
   ]],
   ['Comparing drivers', [
-    ['Similarity', 'The gap over all twelve traits and minimum speed, against the usual gap between two drivers: closer than that is alike, wider is unlike. Traits that move more time in a corner count more. In words, because it is too rough for a number.'],
+    ['Similarity', 'The gap over all eleven traits and minimum speed, against the usual gap between two drivers: closer than that is alike, wider is unlike. Traits that move more time in a corner count more. In words, because it is too rough for a number.'],
     ['Into and out of corners', 'The same score, from only the traits on the way in or on the way out.'],
     ['Favours', 'Whose side of the trait goes with a quicker qualifying lap. Shown only where that is clear.'],
     ['Lap time by trait', 'Seconds a 90 s lap that go with 17 points more of a trait, between teammates. They come together; one need not cause the other.'],

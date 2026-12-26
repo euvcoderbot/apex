@@ -353,7 +353,7 @@ test('similarity says how close two drivers are in words, the same whichever com
 });
 test('the style cards can go by distinctiveness, a table row shows its trait over the seasons, and a profile has its style', async ({page}) => {
   await open(page, 'drivers/style?year=2026'); const names = () => page.locator('.style-card h2').allTextContents(), had = await names(); await page.locator('[data-pick="order"]').selectOption('distinct'); const now = await names(); expect(now).not.toEqual(had); expect([...now].sort()).toEqual([...had].sort());
-  await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('.stats.apart > div')).toHaveCount(6); await page.locator('tr[data-trait="hold"]').click(); await expect(page.locator('[data-pick="followed"]')).toHaveValue('hold'); await expect(page.locator('tr[data-trait="hold"]')).toHaveClass(/on/); await page.locator('#throttle g[data-trait="part"]').click({position: {x: 20, y: 12}}); await expect(page.locator('[data-pick="followed"]')).toHaveValue('part');
+  await open(page, 'drivers/style?year=2026&a=hamilton&b=leclerc'); await expect(page.locator('.stats.apart > div')).toHaveCount(6); await page.locator('tr[data-trait="coast"]').click(); await expect(page.locator('[data-pick="followed"]')).toHaveValue('coast'); await expect(page.locator('tr[data-trait="coast"]')).toHaveClass(/on/); await page.locator('#throttle g[data-trait="part"]').click({position: {x: 20, y: 12}}); await expect(page.locator('[data-pick="followed"]')).toHaveValue('part');
   await open(page, 'drivers?driver=hamilton'); await expect(page.locator('.style-parts section')).toHaveCount(4);
 });
 test('every style score is out of 99, and a card gives the number for the side its words name', async ({page}) => {

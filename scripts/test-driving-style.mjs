@@ -16,7 +16,7 @@ test('every lap is read on one line: a later braker, a quicker corner and an ear
   const laps = new Map(Array.from({length: 11}, (_, i) => ['d' + i, [readLap(drive({brake: 100 + 4 * i, low: 100 + i, full: 20 + 2 * i}))]])), got = sessionStyle(laps); assert.equal(got.corners.length, 4); assert.ok(Math.abs(got.length - around) < 40, String(got.length));
   const between = k => got.drivers.get('d8')[k] - got.drivers.get('d2')[k]; assert.ok(between('brake') > 15 && between('brake') < 33, String(between('brake'))); assert.ok(between('corner') > 4 && between('corner') < 8, String(between('corner'))); assert.ok(between('full') > 6, String(between('full'))); assert.ok(Math.abs(got.drivers.get('d5').brake) < 3);
   // Every corner of the square is a slow one, so the slow half is the whole and the fast half is empty.
-  assert.ok(Math.abs(got.drivers.get('d8')['brake.s'] - got.drivers.get('d8').brake) < .01); assert.ok(!Number.isFinite(got.drivers.get('d8')['brake.f'])); assert.ok(Number.isFinite(got.drivers.get('d8').hold));
+  assert.ok(Math.abs(got.drivers.get('d8')['brake.s'] - got.drivers.get('d8').brake) < .01); assert.ok(!Number.isFinite(got.drivers.get('d8')['brake.f']));
 });
 test('pedal figures count only what the car sent: both pedals at once, and the shares of a lap', () => {
   // A reading every .25 s and 15 m: [throttle, brake].

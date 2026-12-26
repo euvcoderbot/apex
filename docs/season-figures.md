@@ -30,7 +30,7 @@ Trail braking and coasting are now shares of the whole lap, on the brake and on 
   there is no steering in the feed to check it with, so the plainer figure is kept.
 - Coasting: unseen .76 against .65 from brake to throttle corner by corner, better in 97% of resamples.
 - Share of the lap on full throttle: not used. It goes with early full throttle (.87) and is weaker on unseen pairings (.72 against .86). Average throttle: .25.
-Weights since then: minimum speed 5.2, entry against exit 4.35, braking point 3.4, full throttle 3.1, corner shape 1.9, time on the brake 1.85, coasting 1.75, maintenance throttle 1.5, part throttle 1.45, first throttle 1.25, deceleration 1.05, downshifts 1, both pedals .8.
+Weights since then: minimum speed 5.2, entry against exit 4.35, braking point 3.4, full throttle 3.1, corner shape 1.9, time on the brake 1.85, coasting 1.75, part throttle 1.45, first throttle 1.25, deceleration 1.05, downshifts 1, both pedals .8.
 Similarity is given as alike (50 of 100 and over, nearer than a usual two) or unlike, as the same two repeat only .41 between separate seasons. The names below are the older ones.
 
 Drivers' style comes from the lap telemetry of qualifying and sprint qualifying, 2018 to 2026: each driver's best ten laps within 3% (six within 1.5% scored a little lower on both tests; leaving out wet sessions gained nothing). Every lap is laid on one line of
@@ -53,7 +53,7 @@ pairings). Unseen: the gap of a pairing against what the drivers' other teammate
 | Exit over entry speed | 60 m before against 60 m after the slowest point | .71 | .56 | .65 | -.23 | kept |
 | U-shaped corners | metres within 10 km/h of the slowest point | .77 | .60 | .56 | -.08 | was seconds: .77, .46 |
 | Coasting | from brake to throttle | .89 | .65 | .69 | -.10 | kept |
-| Maintenance throttle | time on 5 to 60% throttle in the 60 m up to the slowest point | .86 | .55 | .55 | -.10 | was 60 m either side: .87, .45, .48 |
+| Maintenance throttle | time on 5 to 60% throttle in the 60 m up to the slowest point | .86 | .55 | .55 | -.10 | taken out on 26 December 2026, see below |
 | Early throttle | first throttle, from his slowest point | .72 | .68 | .77 | -.14 | kept |
 | Early full throttle | full throttle, from the corner's slowest point | .81 | .86 | .86 | -.47 | was from his own slowest point: .80, .73, .73 |
 | Part throttle | share of the lap on 5 to 95% | .87 | .71 | .70 | -.18 | kept |
@@ -71,6 +71,11 @@ On 26 December 2026 three measures were read again (an audit by Codex asked for 
 - Early throttle: a first throttle must stay on for 25 m, so a dab does not count. Unseen .74 against .68, better in 87%.
 Tried the same day and not used: revs at an upshift from the last reading (.32 against .42), corner shape between grid points or at 5 and 15 km/h (.56, .52, .51 against .60), full throttle that must
 hold (.83 against .86), teammates only over corners both have (no difference on any trait), downshifts halfway between readings (.77 against .79), coasting from the readings (.67 against .65, no clear gain).
+
+Maintenance throttle was taken out later that day: it goes with early throttle at .67 between teammates. Its limits were tested on all nine seasons (unseen pairings .59 as it was). The lower
+one hardly matters (2, 10 and 15%: .56, .58, .59), nor do the metres before the slowest point (20 to 80 m: .58 to .59). Under 60% it is worse (30, 40, 50%: .46, .48, .49); above, better (70, 80, 95%: .68, .73,
+.74), but only by turning into early throttle (.78, .85, .88). About half of what it counted lay in the 20 m after the slowest point; ending at the slowest point goes with early throttle at .87.
+The other weights were left as they were: they were measured with it in.
 
 Careers can be read without 2026 (`career-2025.json`; "Before 2026" on the page), the first season of the new cars. Leaving it out moves a score by 2.7 on average for drivers with 30 rounds or more
 before it, against about 2 for any other season left out, and changes the closest match on the grid for 12 of 22 drivers against 4 to 7.
@@ -107,7 +112,7 @@ and Tracks pages read the same archive in the browser for laps of those seasons 
 Shown on the site: every score runs from 1 to 99 with the average driver at 50 (17 points a standard deviation). A trait is named after its high end, so more is more of what the name
 says; that is not better (only early full throttle follows pace, -.47). Only the pace ratings are also better when higher. On the cards the words name his own side, with the number for that side.
 The page of every driver (`career.json`) uses the career level alone: every season and teammate since 2018 together, from five qualifyings on. Its words are the traits
-more than .7 of a standard deviation from the middle. Similarity (`similarityOf`) is how far apart two drivers stand over the thirteen
+more than .7 of a standard deviation from the middle. Similarity (`similarityOf`) is how far apart two drivers stand over the eleven
 traits and minimum speed together (weighted root mean square, in standard deviations), from 100, no gap on any, over 50, the gap between a usual two, to 0, twice that. The same driver scores 71 on average against himself in other seasons, another driver 48.
 Until later on 26 December 2026 it was a place among every two drivers, where 99 read as identical. Into the corner and out of it apart, by `HALVES`.
 Until 26 December 2026 it was the cosine after the traits' own covariance: it asked whether two lean the same way and let a few strong habits in common outweigh the rest, so Hamilton and Leclerc came out at 71 into corners
