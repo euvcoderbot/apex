@@ -19,7 +19,7 @@ already published stops being used until it is made again.
 | `assets/data/seasons-before.json` | Every driver's and team's season from 1991 to 2017, for Season, By season; made once by `scripts/build-seasons-before.mjs` from F1DB (CC BY 4.0) |
 | `next/pages/career.js` | Career on the Drivers pages (`?year=career`): every season since 1991 added up |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
-| `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html`. Without the service `next/pages/live.js` shows the next race and the newest results. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
+| `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html`. Without the service `next/pages/live.js` shows the next race. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
 | `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
 | `server.py`, `performance.py`, … | Calculations that prepare the published data |

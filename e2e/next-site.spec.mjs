@@ -422,9 +422,9 @@ test('a season before 2026 draws its laps from the public archive', async ({page
   await open(page, 'tracks?year=2024&round=16'); await expect(page.locator('#lap-title')).toHaveText('Fastest lap'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
 });
 
-test('a visitor’s own computer is never contacted, and Live gives him the next race and the newest results', async ({page}) => {
+test('a visitor’s own computer is never contacted, and Live gives him the next race', async ({page}) => {
   const asked = []; page.on('request', r => { if (/:54123\//.test(r.url())) asked.push(r.url()); }); await page.route('http://apex.test/**', r => r.continue({url: r.request().url().replace('http://apex.test', new URL(process.env.APEX_SITE || 'http://127.0.0.1:54140').origin)}));
-  await page.goto('http://apex.test/apex/live'); await expect(page.locator('.weekend')).toBeVisible(); await expect(page.getByRole('link', {name: 'Telemetry'}).last()).toBeVisible(); await expect(page.getByText('Start live timing')).toHaveCount(0); expect(asked).toEqual([]);
+  await page.goto('http://apex.test/apex/live'); await expect(page.locator('.weekend')).toBeVisible(); await expect(page.getByText('Start live timing')).toHaveCount(0); expect(asked).toEqual([]);
 });
 test('telemetry opens on the two fastest laps in a race week, and leaves the choice open the rest of the year', async ({page}) => {
   await page.clock.setFixedTime(new Date('2026-10-26T10:00:00Z')); await open(page, 'telemetry'); await expect(page).toHaveURL(/round=18.*laps=[A-Z]{3}\.\d+,[A-Z]{3}\.\d+/);
@@ -435,4 +435,11 @@ test('a race that moved does not take its old circuit’s name with it', async (
 });
 test('How it works explains the figures, on a page of its own', async ({page}) => {
   await open(page, 'how-it-works'); await expect(page.getByRole('heading', {name: 'Ratings'})).toBeVisible(); await expect(page.locator('#side a[aria-current]')).toHaveText('How it works');
+});
+test('every trait can be read on a scale with every driver named, and pressing one follows him down all of them', async ({page}) => {
+  for (const [path, at] of [['drivers/style', '#traits'], ['drivers/style?a=antonelli&b=russell', '#everyone']]) {
+    await open(page, path); const table = page.locator(at), drivers = await table.locator('tbody tr').count(); await page.locator('[data-seg=layout] [data-value=scale]').click();
+    const lines = await table.locator('g.tag').evaluateAll(tags => { const rows = new Map(); for (const t of tags) { const k = t.dataset.series; rows.set(k, (rows.get(k) || 0) + 1); } return [rows.size, tags.filter((t, i) => tags.slice(i + 1).some(o => { const a = t.firstElementChild.getBoundingClientRect(), b = o.firstElementChild.getBoundingClientRect(); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; })).length]; });
+    expect(lines).toEqual([drivers, 0]); await table.locator('g.tag', {hasText: 'LEC'}).first().click(); expect(await table.locator('g.tag.on').count()).toBeGreaterThan(10);
+  }
 });
