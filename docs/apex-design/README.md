@@ -75,7 +75,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 
 ## Choosing laps
 
-- The drivers stand by team in tiles of one size, two rows on a computer. Pressing one fills it and opens his laps below, his fastest already chosen, so Compare sets the fastest laps of the drivers chosen side by side. Never laps for a driver nobody asked for, never a check box, and never a shortcut that picks drivers for the reader.
+- The drivers stand by team in tiles of one size, teammates one over the other: number, name and gap on one line, never the number on a line of its own. Pressing one fills it and opens his laps below, his fastest already chosen, so Compare sets the fastest laps of the drivers chosen side by side. Never laps for a driver nobody asked for, never a check box, and never a shortcut that picks drivers for the reader.
 - The session is chosen once, in the bar over the page. A list of other sessions appears only when a lap is chosen, and is called Add from another session.
 - A chosen driver's laps are plain rows (lap, tyre, time, age) under Q1, Q2 and Q3 or his stints; All laps shows what each of the others was.
 
