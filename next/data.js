@@ -152,7 +152,8 @@ export async function trackDetail(year, name, place) {
 export const teammatesBefore = () => file('driving-style/mates.json').catch(() => null);
 /** Drivers' and teams' seasons of 1991 to 2017 (scripts/build-seasons-before.mjs). */
 export const seasonsBefore = () => file('seasons-before.json').catch(() => null);
-export const careers = () => file('driving-style/career.json').catch(() => null);
+/** Every driver's career scores: over all seasons, or as they stood after the season `last`. */
+export const careers = last => file(`driving-style/career${last ? '-' + last : ''}.json`).catch(() => null);
 export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
 /** The same traits in slow and in fast corners apart. */
 export const cornerStyle = year => file(`driving-style/corners-${year}.json`).catch(() => null);

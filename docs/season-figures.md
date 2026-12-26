@@ -39,7 +39,7 @@ pairings). Unseen: the gap of a pairing against what the drivers' other teammate
 | --- | --- | --- | --- | --- | --- | --- |
 | Late braking | where the first 20 km/h are lost | .60 | .60 | .77 | -.14 | was where the brake came on: .69, .31, .66 |
 | Hard braking | deceleration over the first half of the speed lost, corners costing 100 km/h | .61 | .60 | .62 | .04 | kept |
-| Trail braking | time on the brake while the corner loads the car | .85 | .73 | .77 | -.19 | kept |
+| Trail braking | time on the brake while the corner loads the car, from the car's own readings | .86 | .74 | .79 | -.19 | was from the first to the last braking, letting go between them counted too: .70, .75 |
 | Late downshifts | from the brake to the first gear down | .95 | .75 | .78 | -.12 | was metres before the slowest point: .93, .47, .62 |
 | Exit over entry speed | 60 m before against 60 m after the slowest point | .71 | .56 | .65 | -.23 | kept |
 | U-shaped corners | metres within 10 km/h of the slowest point | .77 | .60 | .56 | -.08 | was seconds: .77, .46 |
@@ -54,6 +54,17 @@ pairings). Unseen: the gap of a pairing against what the drivers' other teammate
 Late braking, late downshifts and maintenance throttle leave out corners over 200 km/h, where there is hardly any of them: unseen pairings .60 to .65, .75 to .79 and .55 to .59, better in 97% of
 resamples or more, halves unchanged. The same was tried for every other corner trait, at 200, 160 and 130 km/h, and gained nothing. Corner shape was the one expected to gain, being hard to see in a
 nearly flat corner (halves .41 there, .75 under 120 km/h), but it lost (.60 to .56), so it keeps them.
+
+On 26 December 2026 three measures were read again (an audit by Codex asked for it), on 20,225 laps of all nine seasons, new against old on the same laps:
+- Throttle under braking. The feed gives the brake as on or off some four times a second; laid out every 5 m, a reading with the brake on beside one with the throttle open made a moment of both. Six in ten corners
+  with any had no reading of both. Now only the car's own readings count (`sentMarks`). The order of drivers is the same (.95 with the old one, unseen .68 against .69): the false time was much the same for everyone.
+- Trail braking: about one corner in ten had time off the brake counted. Unseen .74 against .70, better in 87% of resamples.
+- Early throttle: a first throttle must stay on for 25 m, so a dab does not count. Unseen .74 against .68, better in 87%.
+Tried the same day and not used: revs at an upshift from the last reading (.32 against .42), corner shape between grid points or at 5 and 15 km/h (.56, .52, .51 against .60), full throttle that must
+hold (.83 against .86), teammates only over corners both have (no difference on any trait), downshifts halfway between readings (.77 against .79), coasting from the readings (.67 against .65, no clear gain).
+
+Careers can be read without 2026 (`career-2025.json`; "Before 2026" on the page), the first season of the new cars. Leaving it out moves a score by 2.7 on average for drivers with 30 rounds or more
+before it, against about 2 for any other season left out, and changes the closest match on the grid for 12 of 22 drivers against 4 to 7.
 
 Dropped: brake release (-.84 with trail braking and .85 with coasting, which is all their halves allow: one habit three times over) and quick throttle build (.91 with full throttle).
 Early full throttle goes with pace (-.47 between teammates): the quicker car is flat sooner, so read it beside the qualifying rating.
@@ -108,7 +119,7 @@ lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the average driver since 2018 by career level, in every season
 and over a career, so seasons can be set beside each other (a season's own average runs from 50 in 2018 to 55 in 2026; a trait's 50 stays that season's average); a tenth of a percent of a lap is 7 points.
-"Drives like" gives one match per driver, for the whole corner or either half. Like: both well to the same side of the average. Unlike: on
+"Drives like" gives the closest matches, for the whole corner or either half; a card and the head of a comparison give the closest three, and the closest for each half, all with their score (leaving one trait out keeps the closest in the first three 97% of the time). Like: both well to the same side of the average. Unlike: on
 the other side of it from the driver named in the heading, in words about the driver of the row.
 
 Ratings, 24 December 2026: a round's gap counts for 1% at most, and a race by how sure its own gap is (`pairings`). Unseen pairings .588 to .614 in race pace and .653 to .672 in qualifying; scores

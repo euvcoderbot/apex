@@ -1,7 +1,7 @@
 // Driving style and the car-free ratings (lib/driving-style.mjs) on made-up drivers with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carFree, carFreeTrait, pairings, likenessOf, partsGap, readLap, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
+import {carFree, carFreeTrait, pairings, likenessOf, partsGap, readLap, sentMarks, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
 
 test('drivers who never shared a car are placed by the teammates between them', () => {
   const skill = {a: .4, b: .1, c: -.1, d: -.4}, gaps = [];
@@ -17,6 +17,19 @@ test('every lap is read on one line: a later braker, a quicker corner and an ear
   const between = k => got.drivers.get('d8')[k] - got.drivers.get('d2')[k]; assert.ok(between('brake') > 15 && between('brake') < 33, String(between('brake'))); assert.ok(between('corner') > 4 && between('corner') < 8, String(between('corner'))); assert.ok(between('full') > 6, String(between('full'))); assert.ok(Math.abs(got.drivers.get('d5').brake) < 3);
   // Every corner of the square is a slow one, so the slow half is the whole and the fast half is empty.
   assert.ok(Math.abs(got.drivers.get('d8')['brake.s'] - got.drivers.get('d8').brake) < .01); assert.ok(!Number.isFinite(got.drivers.get('d8')['brake.f'])); assert.ok(Number.isFinite(got.drivers.get('d8').hold));
+});
+test('throttle under braking and trail braking count only what the car sent', () => {
+  // A reading every .25 s and 15 m: [throttle, brake].
+  const sent = list => list.map(([throttle, brake], i) => ({s: i * 15, t: i * .25, throttle, brake})), marks = (list, turning = () => true) => sentMarks(sent(list), 0, 1000, turning), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} for ${b}`);
+  // Brake on beside throttle open, never in one reading: no time of both. In two readings together: both of theirs.
+  near(marks([[100, 0], [0, 1], [0, 1], [100, 0], [100, 0]]).both, 0); near(marks([[100, 0], [20, 1], [20, 1], [0, 1], [100, 0]]).both, .5);
+  // Off the brake and on it again: the time between is not trail braking, nor is braking in a straight line.
+  near(marks([[0, 1], [0, 1], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]]).trail, .125 + .25 + .25); near(marks([[0, 0], [0, 1], [0, 1], [0, 1], [0, 0]], s => s >= 30).trail, .5);
+  assert.equal(marks([[0, 1], [0, 1]]), null);
+});
+test('a dab of throttle is not the first throttle', () => {
+  const lap = dab => readLap(drive({brake: 160, trail: 10}).map(p => { const to = p.Distance % (side + arc) - side - arc / 2; return to > -40 && to < 40 ? {...p, Throttle: dab && to > 10 && to < 20 ? 40 : 0} : p; })), of = dab => sessionStyle(new Map(Array.from({length: 11}, (_, i) => ['d' + i, [i ? readLap(drive({brake: 160, trail: 10 + i, full: 20 + 2 * i})) : lap(dab)]]))).drivers.get('d0').throttle;
+  assert.ok(of(false) > 10, String(of(false))); assert.ok(Math.abs(of(true) - of(false)) < 1e-9, `${of(true)} for ${of(false)}`);
 });
 test('a lap that runs backwards or is cut short is not read, and a corner with a hole in the feed is left out', () => {
   const good = drive(); assert.equal(readLap(good.slice(0, 300)), null); assert.equal(readLap(good.map((p, i) => (i === 400 ? {...p, Distance: 0} : p))), null);
