@@ -5,15 +5,15 @@ import {marker, rect, text, tipTable} from './charts.js';
 
 const TALL = 16, STEP = 19, n1 = v => Math.round(v * 10) / 10;
 /**
- * Names for dots on a line, stacked above it and below. The line from a dot to its name always runs straight up or down, so a name may stand a little to
+ * Names for dots on a line, stacked above it, and with below on both sides of it. The line from a dot to its name always runs straight up or down, so a name may stand a little to
  * the side as long as it is still over its dot. dots: [{x, wide}], left and right the ends of the room. Returns [{cx, level}], level 1 the first row above
  * the line, -1 the first below.
  */
-export function place(dots, left, right) {
+export function place(dots, left, right, below = false) {
   const spots = new Array(dots.length).fill(null), near = dots.map(d => dots.filter(o => Math.abs(o.x - d.x) < 34).length), order = dots.map((_, i) => i).sort((a, b) => near[b] - near[a] || dots[a].x - dots[b].x);
   const settle = i => {
     const {x, wide} = dots[i], others = spots.filter((q, j) => q && j !== i); let best = null, low = Infinity;
-    for (let row = 1; row <= 12; row++) for (const side of [1, -1]) for (const shift of [0, -3, 3, -6, 6, -9, 9, -11, 11]) {
+    for (let row = 1; row <= 12; row++) for (const side of below ? [1, -1] : [1]) for (const shift of [0, -3, 3, -6, 6, -9, 9, -11, 11]) {
       const cx = Math.max(left + wide / 2, Math.min(right - wide / 2, x + shift)), own = row * 12 + row * row + Math.abs(cx - x) * .9 + (side < 0 ? 1 : 0); if (own >= low) continue;
       const here = others.filter(o => Math.sign(o.level) === side); if (here.some(o => Math.abs(o.level) === row && Math.abs(o.cx - cx) < (o.wide + wide) / 2 + 2)) continue;
       // A line that passes behind a name nearer the scale could be taken for that name's.
@@ -30,9 +30,11 @@ export function place(dots, left, right) {
  * Returns draw(width) for plot(): pointing at a driver shows him on every line, and pressing keeps him.
  */
 export const traitScales = (rows, people) => w => {
-  const narrow = w < 700, left = narrow ? 0 : 156, ends = narrow ? 0 : 70, x0 = left + ends, x1 = w - ends, X = v => x0 + 8 + v / 100 * (x1 - x0 - 16), seen = new Set(), second = people.map(p => (c => (seen.has(c) ? true : (seen.add(c), false)))(drawn(p.colour))), stops = []; let svg = '', y0 = 0;
+  // The scale is the floor of its row and a stack's height says how many are alike. On a phone, or with every driver since 2018, stacks would
+  // reach ten high: there the names go below as well.
+  const narrow = w < 700, below = narrow || people.length > 30, left = narrow ? 0 : 156, ends = narrow ? 0 : 70, x0 = left + ends, x1 = w - ends, X = v => x0 + 8 + v / 100 * (x1 - x0 - 16), seen = new Set(), second = people.map(p => (c => (seen.has(c) ? true : (seen.add(c), false)))(drawn(p.colour))), stops = []; let svg = '', y0 = 0;
   rows.forEach((row, r) => {
-    const here = people.map((p, i) => ({p, i, v: row.of(p.id)})).filter(q => finite(q.v)).map(q => ({...q, x: X(q.v), wide: 30})), at = place(here, x0 - (narrow ? 0 : 20), x1 + (narrow ? 0 : 20)), up = Math.max(1, ...at.map(a => a.level)), down = Math.max(0, ...at.map(a => -a.level));
+    const here = people.map((p, i) => ({p, i, v: row.of(p.id)})).filter(q => finite(q.v)).map(q => ({...q, x: X(q.v), wide: 30})), at = place(here, x0 - (narrow ? 0 : 20), x1 + (narrow ? 0 : 20), below), up = Math.max(1, ...at.map(a => a.level)), down = Math.max(0, ...at.map(a => -a.level));
     const head = narrow ? 40 : 0, top = y0 + head + 10, y = top + up * STEP + 2, tall = head + 10 + up * STEP + 2 + Math.max(narrow ? 20 : 28, down * STEP + 12);
     if (r) svg += `<path d="M0,${n1(y0)}H${w}" stroke="var(--line)"/>`;
     svg += text(0, narrow ? y0 + 20 : y + 4, row.name, {size: 13, weight: 650, fill: 'var(--ink)'}) + rect(x0, y - 2, x1 - x0, 4, 'var(--track)', 2) + `<path d="M${n1(X(50))},${n1(y - 7)}V${n1(y + 7)}" stroke="var(--muted)" stroke-opacity=".6"/>`;
@@ -40,7 +42,7 @@ export const traitScales = (rows, people) => w => {
     svg += narrow ? text(w, y0 + 20, `${row.low} to ${row.high.replace(/^[A-Z](?!-)/, m => m.toLowerCase())}`, {size: 11.5, anchor: 'end'}) : text(x0 - 10, y + 4, row.low, {size: 11.5, anchor: 'end'}) + text(x1 + 10, y + 4, row.high, {size: 11.5});
     let lines = '', dots = '', names = '';
     here.forEach((q, k) => {
-      const {cx, level} = at[k], cy = y - Math.sign(level) * (Math.abs(level) * STEP - 1), [fill, ink] = pillColours(q.p.colour), edge = cy + Math.sign(level) * TALL / 2;
+      const {cx, level} = at[k], cy = y - Math.sign(level) * (Math.abs(level) * STEP - 1), [fill, ink] = pillColours(drawn(q.p.colour)), edge = cy + Math.sign(level) * TALL / 2;
       lines += `<path class="series" data-series="${q.i}" d="M${n1(q.x)},${n1(y)}V${n1(edge)}" stroke="var(--muted)" stroke-opacity=".6"/>`;
       dots += `<g class="series" data-series="${q.i}">${marker(q.x, y, second[q.i] ? 4.6 : 5, drawn(q.p.colour), second[q.i] ? 'diamond' : '', 1.5)}</g>`;
       names += `<g class="series tag" data-series="${q.i}">${rect(cx - 15, cy - TALL / 2, 30, TALL, fill, 5)}${text(cx, cy + 3.8, q.p.code, {anchor: 'middle', size: 10.5, weight: 700, fill: ink})}</g>`;

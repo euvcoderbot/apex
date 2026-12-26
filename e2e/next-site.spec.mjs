@@ -440,6 +440,6 @@ test('every trait can be read on a scale with every driver named, and pressing o
   for (const [path, at] of [['drivers/style', '#traits'], ['drivers/style?a=antonelli&b=russell', '#everyone']]) {
     await open(page, path); const table = page.locator(at), drivers = await table.locator('tbody tr').count(); await page.locator('[data-seg=layout] [data-value=scale]').click();
     const lines = await table.locator('g.tag').evaluateAll(tags => { const rows = new Map(); for (const t of tags) { const k = t.dataset.series; rows.set(k, (rows.get(k) || 0) + 1); } return [rows.size, tags.filter((t, i) => tags.slice(i + 1).some(o => { const a = t.firstElementChild.getBoundingClientRect(), b = o.firstElementChild.getBoundingClientRect(); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; })).length]; });
-    expect(lines).toEqual([drivers, 0]); await table.locator('g.tag', {hasText: 'LEC'}).first().click(); expect(await table.locator('g.tag.on').count()).toBeGreaterThan(10);
+    expect(lines).toEqual([drivers, 0]); expect(await table.locator('svg').first().evaluate(svg => { const floor = [...svg.querySelectorAll('rect[height="4"]')].map(r => Number(r.getAttribute('y'))); return [...svg.querySelectorAll('g.tag rect')].filter(r => { const y = Number(r.getAttribute('y')); return !floor.some(f => f > y && f - y < 260); }).length; })).toBe(0); await table.locator('g.tag', {hasText: 'LEC'}).first().click(); expect(await table.locator('g.tag.on').count()).toBeGreaterThan(10);
   }
 });
