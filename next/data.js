@@ -65,6 +65,9 @@ async function locate(path) {
   if (url.pathname === '/api/session') {
     const name = (await index('sessions'))?.[`${year}:${url.searchParams.get('gp')}:${url.searchParams.get('session')}`];
     if (name) return 'sessions/' + name;
+    // Weekends never captured, from the public archive (scripts/build-past-sessions.mjs): these ship with the site, so anything published goes first.
+    const asked = url.searchParams.get('session'), past = (await index('past-sessions'))?.[`${year}:${url.searchParams.get('gp')}:${{Q: 'Qualifying', R: 'Race'}[asked] || asked}`];
+    if (past) return 'past-sessions/' + past;
   }
   return null;
 }
@@ -246,9 +249,9 @@ const reviewedTyres = (drivers, review) => drivers.map(driver => {
 });
 /** Which of a weekend's sessions are published (so a menu can mark the ones that need this PC). */
 export async function availability(year, event) {
-  const lists = await Promise.all([index('local-captures', year), index('prerendered', year), index('sessions')]);
+  const lists = await Promise.all([index('local-captures', year), index('prerendered', year), index('sessions'), index('past-sessions')]);
   const keys = [...Object.keys(lists[0]?.entries || {}), ...Object.keys(lists[1]?.entries || {})];
-  const open = new Set(Object.keys(lists[2] || {}).filter(k => k.startsWith(`${year}:${event.name}:`)).map(k => k.split(':')[2]));
+  const open = new Set([...Object.keys(lists[2] || {}), ...Object.keys(lists[3] || {})].filter(k => k.startsWith(`${year}:${event.name}:`)).map(k => k.split(':')[2]));
   for (const key of keys) {
     if (!key.startsWith('/api/session?')) continue;
     const q = new URLSearchParams(key.slice(13));

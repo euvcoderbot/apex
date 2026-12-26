@@ -518,3 +518,9 @@ test('telemetry readouts stay in view and clear of the pointer', async ({page}) 
     }
   }
 });
+test('a weekend nobody captured is read from the files made of the public archive, in the tyre colours of its season', async ({page}) => {
+  await open(page, 'laps?year=2018&round=14&session=Race'); await expect(page.locator('#main')).toContainText('1:22.497'); await expect(page.locator('#main')).not.toContainText(/Not published|undefined|NaN|−/); await expect(page.locator('html')).toHaveAttribute('data-tyres', '2018');
+  await open(page, 'laps?year=2023&round=4&session=Sprint%20Shootout'); await expect(page.locator('#main')).toContainText('1:41.697');
+  // Las Vegas, first practice of 2026: a wet track and not one timed lap.
+  await open(page, 'laps?year=2026&round=21&session=Practice%201'); await expect(page.locator('#main')).toContainText('Verstappen'); await expect(page.locator('#main .card')).toHaveCount(1);
+});
