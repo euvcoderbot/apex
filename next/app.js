@@ -238,7 +238,10 @@ const toLatest = () => { if (innerWidth > 900) return; for (const box of documen
 /** A table wider than its card can be scrolled with the keys too. */
 const reach = () => { if (innerWidth > 900) return; const wide = [...document.querySelectorAll('.scroll')].map(b => [b, b.scrollWidth > b.clientWidth + 1]); for (const [b, on] of wide) if (on) b.tabIndex = 0; else b.removeAttribute('tabindex'); };
 const refit = () => { fitting ||= requestAnimationFrame(() => { fit(); toLatest(); reach(); }); };
-new MutationObserver(refit).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
+// Hover cursors, readouts and map markers cannot change table widths.
+new MutationObserver(records => {
+  if (!fitting && records.some(({target}) => !target.closest('svg,.plot,.trace-over,.sr'))) refit();
+}).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
 function sortRows(th) {
   const body = th.closest('table').tBodies[0], i = [...th.parentElement.children].indexOf(th), up = th.getAttribute('aria-sort') !== 'ascending';

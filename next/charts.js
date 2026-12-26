@@ -77,7 +77,7 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     const box = element.getBoundingClientRect(), k = chart.w / box.width, x = (event.clientX - box.left) * k, y = (event.clientY - box.top) * k, tag = event.target.closest?.('.tag[data-series]');
     let near = -1, distance = Infinity, hit = tag ? Number(tag.dataset.series) : null;
     chart.stops.forEach((s, i) => { const d = chart.columns ? Math.abs(s.x - x) : chart.rows ? Math.abs(s.y - y) : Math.hypot(s.x - x, s.y - y); if (d < distance) { distance = d; near = i; } });
-    if (hit === null && chart.paths) { const line = chart.paths.map((p, i) => [away(p, x, y), i]).sort((a, b) => a[0] - b[0])[0]; if (line && line[0] <= REACH) hit = line[1]; }
+    if (hit === null && chart.paths) { let best = Infinity; chart.paths.forEach((path, i) => { const distance = away(path, x, y); if (distance <= REACH && distance < best) { best = distance; hit = i; } }); }
     if (!chart.columns && !chart.rows) { if (hit !== null) near = chart.stops.findIndex(s => s.pick === hit); else if (distance > 24) near = -1; else hit = chart.stops[near].pick ?? null; }
     return {i: near, y, x, hit};
   };
@@ -98,8 +98,9 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     if (event.key === 'Escape') { chosen.clear(); store(); show(-1); }
     else if (event.key === 'Enter') { const all = [...new Set([...element.querySelectorAll('[data-series]')].map(g => Number(g.dataset.series)))].sort((a, b) => a - b), next = all[all.indexOf([...chosen].at(-1)) + 1]; chosen.clear(); if (next !== undefined) chosen.add(next); over = null; store(); show(at); } else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
   });
+  readers.get(element)?.disconnect();
   paint();
-  const watcher = new ResizeObserver(paint); watcher.observe(element); readers.set(element, watcher);
+  const watcher = new ResizeObserver(() => { if (element.clientWidth !== width) requestAnimationFrame(() => { if (readers.get(element) === watcher) paint(); }); }); watcher.observe(element); readers.set(element, watcher);
   return {show};
 }
 const tipRows = rows => `<table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
@@ -227,7 +228,7 @@ export function cornerTags(points, corners, centre) {
 }
 /** Reads a drawn track: the outline point nearest the pointer, or -1 when the pointer is off it. points: in the drawing's own units. */
 export function readTrack(svg, points, onPoint, reach = 34) {
-  svg.addEventListener('pointermove', e => { const m = svg.getScreenCTM(); if (!m) return; const x = (e.clientX - m.e) / m.a, y = (e.clientY - m.f) / m.d; let best = -1, far = reach; points.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < far) { far = d; best = i; } }); onPoint(best); });
+  svg.addEventListener('pointermove', e => { const m = svg.getScreenCTM(); if (!m) return; const x = (e.clientX - m.e) / m.a, y = (e.clientY - m.f) / m.d; let best = -1, far = reach * reach; points.forEach((p, i) => { const dx = p[0] - x, dy = p[1] - y, d = dx * dx + dy * dy; if (d < far) { far = d; best = i; } }); onPoint(best); });
   svg.addEventListener('pointerleave', () => onPoint(-1));
 }
 export const outline = (points, w, h, {rotation = 0, width = 3, stroke = 'var(--ink)', pad = 8} = {}) => { const f = fitter(points, w, h, pad, rotation), q = points.map(f); return `<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%;height:${h}px" aria-hidden="true">${path(q.concat([q[0]]), stroke, width)}</svg>`; };

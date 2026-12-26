@@ -143,7 +143,7 @@ const COLUMNS = {
 };
 function measures(rows, keys, {titles = {}, row = 31, first = 120, name = who, label = 'Team', after = [], cls = '', waiting = [], rank = null} = {}) {
   const kept = keys.filter(k => waiting.includes(k) || rows.some(r => finite(r[k]))), made = kept.map(k => rank ? heatColumn(rank(k), v => v, String) : COLUMNS[k][1].signed ? signedColumn(rows, r => r[k], COLUMNS[k][1].signed, {even: COLUMNS[k][1].even}) : heatColumn(rows, r => r[k], COLUMNS[k][1], {high: Boolean(COLUMNS[k][2])}));
-  return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: COLUMNS[k][0], title: titles[k], w: 53, cls: 'c'})), ...after.map(a => ({label: a[0], w: a[2] || 52, cls: a[2] ? 'l mu' : 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls});
+  return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: COLUMNS[k][0], title: titles[k], w: k === 'reliability' ? 68 : 53, cls: 'c'})), ...after.map(a => ({label: a[0], w: a[2] || (a[0] === 'Finishes' ? 64 : 52), cls: a[2] ? 'l mu' : 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls});
 }
 const points = (rows, x, y) => rows.map(r => ({name: teamShort(r.name), tag: tag(r.name), colour: r.colour, x: r[x], y: r[y]}));
 const missing = (at, events) => { const n = at.rounds.length - events.length; return n > 0 ? `<span class="mu">${events.length} of ${at.rounds.length} rounds published</span>` : ''; };

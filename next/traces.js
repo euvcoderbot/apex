@@ -59,7 +59,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       ${group('Layout', (onDisplay ? tick('beside', 'Maps beside the chart') : '') + (many ? `<div class="scale"><span>Gap height</span>${button('gap-out', 'Flatter gap', '−')}${button('gap-fit', 'Fit the gap', 'Fit')}${button('gap-in', 'Taller gap', '+')}</div>` : '') + (onEstimate && many ? tick('', '<span title="Each lap\'s own speed over time sets its distance inside the official sectors. Values are not changed.">Estimated alignment</span>', `data-estimate${alignment.estimate ? ' checked' : ''}`) : ''))}
       <button class="usual" data-act="usual" hidden>Reset display</button></div></details>
     <button class="tool" data-act="full" aria-pressed="false">Expand<span class="extra"> charts</span></button>
-    <details class="menu"><summary class="tool">Screenshot ${icon('down', 11)}</summary><div class="pop narrow">${many ? shot('speed', 'Speed and gap') : ''}${shot('cards', 'Lap cards, speed and gap')}${shot('all', 'Lap cards, every channel')}</div></details></div></div>
+    <details class="menu"><summary class="tool capture-tool" title="Screenshot">${icon('camera', 16)}<span>Screenshot</span> ${icon('down', 11)}</summary><div class="pop narrow">${many ? shot('speed', 'Speed and gap') : ''}${shot('cards', 'Lap cards, speed and gap')}${shot('all', 'Lap cards, every channel')}</div></details></div></div>
     <div class="plot trace-plot" tabindex="0" role="application" aria-label="${esc(label)}. Arrow keys move along the lap, Home and End jump to its ends, plus and minus zoom, 0 shows the whole lap."></div><div class="trace-over" aria-hidden="true" hidden></div><span class="sr" aria-live="polite"></span>`;
   const plot = $('.trace-plot', element), over = $('.trace-over', element), say = $('.sr[aria-live]', element);
 
@@ -172,18 +172,31 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     over.hidden = f1 - f0 > .999; // Only a zoomed chart needs the strip that shows where it is.
     over.innerHTML = `<svg viewBox="0 0 ${w} 30">${rect(left, 1, W, 28, 'var(--chip)', 6)}${path(small1, 'var(--muted)', 1.3)}${f1 - f0 < .999 ? `<rect x="${OX(f0).toFixed(1)}" y="1" width="${((f1 - f0) * W).toFixed(1)}" height="28" rx="5" fill="var(--ink)" fill-opacity=".14" stroke="var(--ink)" stroke-width="1.5"/>` : ''}</svg>`;
     for (const [act, stop] of [['out', f1 - f0 > .999], ['reset', f1 - f0 > .999], ['in', f1 - f0 <= NARROWEST]]) $(`[data-act=${act}]`, element).disabled = stop;
+    readout = null; activeCorner = -1;
     if (at >= 0) move(at);
   };
+  let readout, activeCorner;
   let near = null; // The panel under the pointer, for a tooltip about that channel alone.
   function move(i, pointerY) {
     at = i; const cursor = $('.cursor', plot), tip = $('.tip', plot); if (!cursor) return;
-    if (i < 0) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; $$('[data-corner].on', plot).forEach(g => g.classList.remove('on')); onMove?.(-1); return; }
+    if (i < 0) { activeCorner = -1; cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; $$('[data-corner].on', plot).forEach(g => g.classList.remove('on')); onMove?.(-1); return; }
     const f = i / STEPS, x = geometry.X(f), corner = corners.length ? corners.reduce((a, c) => (Math.abs(c.fraction - f) < Math.abs(a.fraction - f) ? c : a)) : null, live = laps();
     cursor.setAttribute('visibility', 'visible'); cursor.setAttribute('transform', `translate(${x.toFixed(1)},0)`);
     $$('circle', cursor).forEach((c, j) => { const [s, , Y, k, [y0, y1]] = geometry.dots[j], v = k === 'gear' ? Math.round(s.gear[i]) : s[k][i], cy = finite(v) ? Y(v) : NaN; const on = cy >= y0 - 1 && cy <= y1 + 1; c.setAttribute('visibility', on ? 'inherit' : 'hidden'); if (on) c.setAttribute('cy', cy.toFixed(1)); });
-    const nearest = corner && Math.abs(corner.fraction - f) * km < .09 ? corners.indexOf(corner) : -1; $$('[data-corner]', plot).forEach(g => g.classList.toggle('on', Number(g.dataset.corner) === nearest));
+    const nearest = corner && Math.abs(corner.fraction - f) * km < .09 ? corners.indexOf(corner) : -1;
+    if (nearest !== activeCorner) {
+      activeCorner = nearest;
+      $$('[data-corner]', plot).forEach(g => g.classList.toggle('on', Number(g.dataset.corner) === nearest));
+    }
     const value = (k, s) => (k === 'speed' || k === 'throttle' ? fixed(s[k][i], 0) : k === 'gear' ? fixed(Math.round(s.gear[i]), 0) : k === 'brake' || k === 'drs' ? (s[k][i] > 0 ? 'On' : 'Off') : k === 'rpm' ? fixed(s.rpm[i], 0) : s === series[0] ? '' : delta(s.gap[i]));
-    tip.innerHTML = `<table><tr><td class="mu">${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}</td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => prefs.hoverAll || k === (near || shown()[0][0])).map(([k, name]) => `<tr><td>${name}</td>${live.map(([s]) => `<td>${value(k, s)}</td>`).join('')}</tr>`).join('')}</table>`;
+    const channel = prefs.hoverAll ? null : near || shown()[0][0];
+    if (!readout || readout.channel !== channel) {
+      tip.innerHTML = `<table><tr><td class="mu"></td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => !channel || channel === k).map(([, name]) => `<tr><td>${name}</td>${'<td></td>'.repeat(live.length)}</tr>`).join('')}</table>`;
+      readout = {channel, rows: $('table', tip).rows, keys: has.filter(([k]) => !channel || channel === k).map(([k]) => k)};
+    }
+    const update = (cell, text, formatted = false) => { const key = formatted ? 'innerHTML' : 'textContent'; if (cell[key] !== text) cell[key] = text; };
+    update(readout.rows[0].cells[0], `${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}`);
+    readout.keys.forEach((k, row) => live.forEach(([s], col) => update(readout.rows[row + 1].cells[col + 1], value(k, s), k === 'gap')));
     tip.hidden = false; const scale = plot.clientWidth / geometry.w, sx = x * scale;
     placeTip(plot, tip, sx, pointerY ?? geometry.top + 24); onMove?.(i);
   }
@@ -254,6 +267,8 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   }
   sync();
   $$('[data-colour]', element).forEach(input => { const c = getComputedStyle(input.parentElement.firstElementChild).backgroundColor.match(/\d+/g); if (c) input.value = '#' + c.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join(''); });
-  new ResizeObserver(() => { const w = Math.floor(plot.clientWidth); if (w && w !== width) { width = w; draw(); } }).observe(plot);
+  const resize = () => { const w = plot.clientWidth; if (w && w !== width) { width = w; draw(); } };
+  resize();
+  new ResizeObserver(() => { if (plot.clientWidth !== width) requestAnimationFrame(resize); }).observe(plot);
   return {focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
 }

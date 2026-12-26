@@ -15,12 +15,16 @@ const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
   const held = files.get(path);
-  if (held && (!index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
+  if (held && (held.retryAt ? Date.now() < held.retryAt : !index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
   // The page's head may have asked already (index.html). A file named by its content never changes, so a held copy is used as it is.
   const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
   const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'default'})).then(r => (r.ok ? json(r) : null));
-  promise.catch(() => files.delete(path));
-  files.set(path, {promise, at: Date.now()});
+  // Share a miss across the rounds of a season, then let a later visit retry.
+  const entry = {promise, at: Date.now()};
+  promise.then(result => { if (result == null) entry.retryAt = Date.now() + 15000; }, () => {
+    if (files.get(path) === entry) files.delete(path);
+  });
+  files.set(path, entry);
   if (files.size > 160) files.delete(files.keys().next().value);
   return promise;
 }
@@ -130,25 +134,29 @@ const samePlace = (a, b) => a === b || PLACES.some(p => p.includes(a) && p.inclu
 const trackList = async year => (await file(`track-profiles/${year}.json?part=list`).catch(() => null))?.tracks || {};
 /** Where a round's profile is: {year, name}. A round not profiled yet borrows the last one made at the same circuit: a race can keep its name and move, so
  *  from another season the place decides, not the name. */
-async function profileAt(year, name, place) {
+async function profileAt(year, name, place, list = trackList) {
   // The results call one round the Brazilian Grand Prix, the calendar the São Paulo Grand Prix.
   const other = {'Brazilian Grand Prix': 'São Paulo Grand Prix', 'São Paulo Grand Prix': 'Brazilian Grand Prix'}[name];
   // A season that has not begun has no profiles of its own.
   for (let y = await notBegun(year) ? year - 1 : year; y >= 2018; y--) {
-    const all = await trackList(y), own = [name, other].find(n => n && all[n] && (y === year || !place || samePlace(all[n].circuit, place))), at = own || (place && Object.keys(all).find(n => samePlace(all[n].circuit, place)));
+    const all = await list(y), own = [name, other].find(n => n && all[n] && (y === year || !place || samePlace(all[n].circuit, place))), at = own || (place && Object.keys(all).find(n => samePlace(all[n].circuit, place)));
     if (at) return {y, at, p: all[at]}; if (!place && y < year - 1) break;
   }
   return null;
 }
 const marked = (p, y, year) => (y === year ? p : {...p, borrowed: y});
 /** One round's profile as the lists have it: its figures and its outline. From an earlier season it is marked with the year (borrowed). */
-export async function trackProfile(year, name, place) { const found = await profileAt(year, name, place); return found && marked(found.p, found.y, year); }
+const previews = async y => (await file('circuit-previews/' + y + '.json').catch(() => null))?.tracks || trackList(y);
+export async function trackProfile(year, name, place, preview = false) { const found = await profileAt(year, name, place, preview ? previews : trackList); return found && marked(found.p, found.y, year); }
 /** The same with everything there is: every corner and straight, and the lap's speed and pedals along the outline. */
+// The year's static profile already includes the full map, corners and pedal traces.
 export async function trackDetail(year, name, place) {
-  const one = (y, n) => file(`track-profiles/${y}.json?gp=${encodeURIComponent(n)}`).catch(() => null).then(f => f?.tracks?.[n] || null);
-  // Most rounds are under their own name in their own season: that one is asked for while the list says whether it is.
-  const guess = one(year, name), found = await profileAt(year, name, place); if (!found) return null;
-  const p = found.y === year && found.at === name ? await guess : await one(found.y, found.at); return p && marked(p, found.y, year);
+  const found = await profileAt(year, name, place);
+  if (!found) return null;
+  const {p, y, at} = found;
+  if (p.map?.pedals || p.corners?.list) return marked(p, y, year);
+  const one = await file(`track-profiles/${y}.json?gp=${encodeURIComponent(at)}`).catch(() => null);
+  return one?.tracks?.[at] ? marked(one.tracks[at], y, year) : null;
 }
 /** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
 /** Teammates' qualifying and race pace gaps by season from 2007 on, {quali, race: [[year, a, b, gap %, margin]], codes}. */

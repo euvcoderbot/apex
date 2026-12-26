@@ -10,10 +10,11 @@ const median = v => { const s = [...v].sort((a, b) => a - b); return s.length ? 
 /** One row per driver, one column per lap. Qualifying is laid out by part, so runs line up; everything else by lap number. */
 function everyLap(session, link) {
   const {drivers} = session, parts = session.phases.length ? session.phases : null, cols = [], at = [];
-  if (parts) for (const p of parts) { const n = Math.max(...drivers.map(d => d.laps.filter(l => l.phase === p).length)); range(n).forEach(i => { cols.push({label: i ? String(i + 1) : p, w: 52, cls: 'c'}); at.push(d => d.laps.filter(l => l.phase === p)[i]); }); }
+  if (parts) for (const p of parts) { const phase = new Map(drivers.map(d => [d, d.laps.filter(l => l.phase === p)])), n = Math.max(...drivers.map(d => phase.get(d).length)); range(n).forEach(i => { cols.push({label: i ? String(i + 1) : p, w: 52, cls: 'c'}); at.push(d => phase.get(d)[i]); }); }
   else { const first = Math.min(...drivers.flatMap(d => d.laps.map(l => l.lap))), last = Math.max(...drivers.flatMap(d => d.laps.map(l => l.lap))); range(last - first + 1).forEach(i => { const n = first + i; cols.push({label: String(n), w: 52, cls: 'c'}); at.push(d => (d.at ||= new Map(d.laps.map(l => [l.lap, l]))).get(n)); }); }
   const quick = session.record, slow = quick * 1.035, race = /^(Race|Sprint)$/.test(session.session), leads = new Map();
   // The trap view is shaded by speed, not by the lap's time: the session's highest is purple, each driver's own highest green.
+  const bestTrap = view === 'trap' ? new Map(drivers.map(d => [d, Math.max(...d.laps.map(l => l.speed_st).filter(finite))])) : null;
   const traps = view === 'trap' ? drivers.flatMap(d => d.laps.map(l => l.speed_st)).filter(finite) : [], topTrap = Math.max(...traps), lowTrap = [...traps].sort((a, b) => a - b)[Math.floor(traps.length / 4)];
   // A race lap is shaded against that lap's quickest, since fuel makes every later lap quicker.
   if (race) for (const d of drivers) for (const l of d.laps) if (l.time > 0 && !l.in_lap && !l.out_lap) leads.set(l.lap, Math.min(leads.get(l.lap) ?? Infinity, l.time));
@@ -21,7 +22,7 @@ function everyLap(session, link) {
     if (!l) return '';
     const url = `data-go="${esc(link(d, l))}"`;
     if (view === 'tyre' && l.compound && l.compound !== 'UNKNOWN') return cell(tyre(l.compound, l.tyre_life), l.in_lap || l.out_lap ? 'n mu' : 'n').replace('<span', `<span title="Lap ${l.lap}${l.out_lap ? ', out lap' : l.in_lap ? ', in lap' : ''}"`);
-    if (view === 'trap' && finite(l.speed_st)) { const s = l.speed_st, step = heatStep(s, lowTrap, topTrap, true); return `<button class="q ${s === topTrap ? 'p' : s === Math.max(...d.laps.map(x => x.speed_st).filter(finite)) ? 'g' : step ? 'h' + step : ''}" style="width:100%" ${url} title="Lap ${l.lap}">${fixed(s, 0)}</button>`; }
+    if (view === 'trap' && finite(l.speed_st)) { const s = l.speed_st, step = heatStep(s, lowTrap, topTrap, true); return `<button class="q ${s === topTrap ? 'p' : s === bestTrap.get(d) ? 'g' : step ? 'h' + step : ''}" style="width:100%" ${url} title="Lap ${l.lap}">${fixed(s, 0)}</button>`; }
     if (l.in_lap || l.out_lap) return `<span class="q n" title="Lap ${l.lap}">${l.out_lap && l.in_lap ? 'Out, in' : l.out_lap ? 'Out lap' : 'In lap'}</span>`;
     if (!finite(l.time)) return '<span class="q n">No time</span>';
     const label = view === 'gap' ? fixed(l.time - quick) : view === 'trap' ? '' : lapTime(l.time); if (!label) return '';

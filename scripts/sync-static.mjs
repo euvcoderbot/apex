@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
+import { readdir, cp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import {createHash} from 'node:crypto';
@@ -92,6 +92,15 @@ for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.ne
 // APEX_DATA=r2: the hosted build ships no data; the Site serves it from R2, where scripts/publish-data.mjs puts it
 // (lib/data-store.mjs). Track profiles keep a bundled history that R2 can update.
 // Without R2 mode the regular snapshot data is bundled for local previews and tests.
+// Home and Live only draw an outline and two statistics. Keep its original coordinates.
+const profiles = resolve(root, 'assets/data/track-profiles'), previews = resolve(destination, 'assets/data/circuit-previews');
+await mkdir(previews, {recursive:true});
+for (const file of (await readdir(profiles)).filter(name => /^\d{4}\.json$/.test(name))) {
+  const {tracks} = JSON.parse(await readFile(resolve(profiles, file), 'utf8'));
+  const entries = Object.entries(tracks).map(([name, {circuit, length, top_speed, rotation, map}]) =>
+    [name, {circuit, length, top_speed, rotation, map: {outline: map?.outline}}]);
+  await writeFile(resolve(previews, file), JSON.stringify({tracks:Object.fromEntries(entries)}));
+}
 await copyPublishedAssets(resolve(root,"assets"),resolve(destination,"assets"),{remoteFolders:process.env.APEX_DATA==='r2'?DATA_FOLDERS.filter(folder=>folder!=='track-profiles'):[]});
 // Of the circuit outlines the pages read only when each opened, how high it lies and its first Grand Prix: 3 KB of the file's 134.
 const outlines=JSON.parse(await readFile(resolve(root,'assets/circuits/f1-circuits.geojson'),'utf8')).features.filter(f=>f.geometry?.coordinates?.length>2),middleOf=(f,i)=>Math.round(f.geometry.coordinates.reduce((sum,p)=>sum+p[i],0)/f.geometry.coordinates.length*1e4)/1e4;

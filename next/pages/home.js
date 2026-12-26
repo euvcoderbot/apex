@@ -14,7 +14,7 @@ export async function render(ctx) {
   const coming = !next && !waiting && year === thisSeason() ? await data.comingUp(year) : null;
   const shown = next || waiting;
   if (shown) {
-    const profile = await data.trackProfile(year, shown.name, shown.locality).catch(() => null), forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
+    const profile = await data.trackProfile(year, shown.name, shown.locality, true).catch(() => null), forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
     const local = t => new Date(Date.parse(t) + (shown.utc_offset || 0) * 1000).toISOString().slice(0, 10);
     nextCard = `<div class="next-race"><div><h3>${flag(shown, 28)}${esc(place(shown))}</h3><p class="mu" style="margin:4px 0 8px">Round ${shown.round}, ${date(shown.sessions[0]?.start || shown.date)} to ${date(shown.date)}</p>${table([{label: 'Session', w: 104, cls: 'l b'}, {label: 'Your time', w: 100, cls: 'l'}, {label: next ? 'Rain' : '<span class="sr">Rain</span>', w: 48}], shown.sessions.map(x => { const w = forecast.get(local(x.start)); return [esc(x.name), dateTime(x.start), w ? `${SKY(w.code)} ${fixed(w.rain, 0)}%` : '']; }), {row: 24})}</div>
       <div>${profile?.map?.outline ? outline(profile.map.outline, 150, 130, {rotation: profile.rotation || 0}) : ''}${profile ? stats([['Lap', `${fixed(profile.length / 1000, 3)} km`], ['Top', `${fixed(profile.top_speed, 0)} km/h`]]) : ''}</div></div>`;
