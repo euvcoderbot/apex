@@ -26,7 +26,7 @@ export function place(dots, left, right, below = false) {
   return spots;
 }
 /**
- * rows: [{name, about (a few words under the name), low, high, title, of(id) → score from 1 to 99, by(id) → how far it may be off or null}]; people: [{id, name, code, colour}] in their order.
+ * rows: [{name, about (a few words under the name, or none), low, high, title, of(id) → score from 1 to 99, by(id) → how far it may be off or null}]; people: [{id, name, code, colour}] in their order.
  * Returns draw(width) for plot(): pointing at a driver shows him on every line, and pressing keeps him.
  */
 export const traitScales = (rows, people) => w => {
@@ -35,10 +35,10 @@ export const traitScales = (rows, people) => w => {
   const narrow = w < 700, below = narrow || people.length > 30, left = narrow ? 0 : 156, ends = narrow ? 0 : 70, x0 = left + ends, x1 = w - ends, X = v => x0 + 8 + v / 100 * (x1 - x0 - 16), seen = new Set(), second = people.map(p => (c => (seen.has(c) ? true : (seen.add(c), false)))(drawn(p.colour))), stops = []; let svg = '', y0 = 0;
   rows.forEach((row, r) => {
     const here = people.map((p, i) => ({p, i, v: row.of(p.id)})).filter(q => finite(q.v)).map(q => ({...q, x: X(q.v), wide: 30})), at = place(here, x0 - (narrow ? 0 : 20), x1 + (narrow ? 0 : 20), below), up = Math.max(1, ...at.map(a => a.level)), down = Math.max(0, ...at.map(a => -a.level));
-    const head = narrow ? 40 : 0, top = y0 + head + 10, y = top + up * STEP + 2, tall = head + 10 + up * STEP + 2 + Math.max(narrow ? 20 : 28, down * STEP + 12);
+    const head = narrow ? (row.about ? 40 : 24) : 0, top = y0 + head + 10, y = top + up * STEP + 2, tall = head + 10 + up * STEP + 2 + Math.max(narrow ? 20 : row.about ? 28 : 14, down * STEP + 12);
     if (r) svg += `<path d="M0,${n1(y0)}H${w}" stroke="var(--line)"/>`;
     svg += text(0, narrow ? y0 + 20 : y + 4, row.name, {size: 13, weight: 650, fill: 'var(--ink)'}) + rect(x0, y - 2, x1 - x0, 4, 'var(--track)', 2) + `<path d="M${n1(X(50))},${n1(y - 7)}V${n1(y + 7)}" stroke="var(--muted)" stroke-opacity=".6"/>`;
-    svg += text(0, narrow ? y0 + 36 : y + 20, row.about || '', {size: 11.5});
+    if (row.about) svg += text(0, narrow ? y0 + 36 : y + 20, row.about, {size: 11.5});
     svg += narrow ? text(w, y0 + 20, `${row.low} to ${row.high.replace(/^[A-Z](?!-)/, m => m.toLowerCase())}`, {size: 11.5, anchor: 'end'}) : text(x0 - 10, y + 4, row.low, {size: 11.5, anchor: 'end'}) + text(x1 + 10, y + 4, row.high, {size: 11.5});
     let lines = '', dots = '', names = '';
     here.forEach((q, k) => {
