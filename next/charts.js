@@ -14,6 +14,8 @@ export const roomFor = (count, height) => Math.max(height, count * 18 + 44);
 
 const n1 = v => Number(v.toFixed(1));
 export const text = (x, y, value, {anchor = 'start', size = 10.5, weight = 400, fill = 'var(--muted)'} = {}) => `<text x="${n1(x)}" y="${n1(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(value)}</text>`;
+/** A white pill's edge, drawn: without it the pill is lost on a white card. */
+export const rim = white => (white ? 'stroke="var(--muted)"' : '');
 export const rect = (x, y, w, h, fill, r = h / 2, extra = '') => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(Math.max(.1, w))}" height="${n1(Math.max(.1, h))}" rx="${n1(Math.max(0, Math.min(r, w / 2, h / 2)))}" fill="${fill}" ${extra}/>`;
 export const path = (points, stroke, width = 2, extra = '') => `<path d="${line(points)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
 /** Points to a path; a null breaks the line. */
@@ -114,7 +116,7 @@ function endTags(tags, x, top, bottom) {
   const gap = 18, sorted = tags.filter(t => finite(t.y)).sort((a, b) => a.y - b.y), spots = [];
   for (const t of sorted) spots.push(Math.max(t.y, spots.length ? spots.at(-1) + gap : top + 8));
   for (let i = spots.length - 1, limit = bottom - 8; i >= 0; i--, limit -= gap) spots[i] = Math.min(spots[i], limit);
-  return sorted.map((t, i) => { const [fill, ink] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, tagWide(t.tag) + 6, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, tagWide(t.tag), 16, fill, 6) + text(x + tagWide(t.tag) / 2, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
+  return sorted.map((t, i) => { const [fill, ink, white] = pillColours(t.colour); spots[i] = snap(spots[i] - 8) + 8; return `<g class="series tag" data-series="${t.series}">${rect(x - 3, spots[i] - 9, tagWide(t.tag) + 6, 18, 'transparent', 0)}<path d="M${n1(x - 9)},${n1(t.y)}L${n1(x - 2)},${n1(spots[i])}" stroke="var(--track)"/>${t.from < x - 18 ? `<path d="M${n1(t.from + 6)},${n1(t.y)}H${n1(x - 9)}" stroke="${drawn(t.colour)}" stroke-opacity=".45" stroke-dasharray="1 5" stroke-linecap="round"/>` : ''}` + rect(x, spots[i] - 8, tagWide(t.tag), 16, fill, 6, rim(white)) + text(x + tagWide(t.tag) / 2, snap(spots[i] - 8) + snap(11.8), t.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>'; }).join('');
 }
 /** The scale of a chart of places: first at the top, the last place always marked, and half a place of room beyond both. */
 export const placeScale = last => ({invert: true, lo: .5, hi: last + .5, ticks: [...[1, 5, 10, 15, 20, 25].filter(n => n === 1 || n < last - 1), ...(last > 1 ? [last] : [])]});
@@ -188,9 +190,9 @@ export function scatter(points, {height = 250, xLabel, yLabel, format = v => fix
       }
       if (!at) continue;
       placed.push(at);
-      const [fill, ink] = pillColours(s.colour);
+      const [fill, ink, white] = pillColours(s.colour);
       if (at[2] > 5) leaders += `<path class="series" data-series="${s.series}" d="M${n1(s.px)},${n1(s.py)}L${n1(at[0])},${n1(at[1])}" stroke="var(--muted)" stroke-opacity=".7"/>`;
-      tags += `<g class="series tag" data-series="${s.series}">` + rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>';
+      tags += `<g class="series tag" data-series="${s.series}">` + rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6, rim(white)) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>';
     }
     const dots = spots.map(s => `<circle class="series" data-series="${s.series}" cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
     return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), sayX(s.x) + unit], [yLabel.replace(/, .*/, ''), sayY(s.y) + unit]])}))};

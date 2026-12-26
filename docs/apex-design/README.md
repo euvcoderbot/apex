@@ -47,6 +47,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 ## Drivers
 
 - **Number pill** only where the driver's name or code stands beside it: team colour, car number, 26 by 18 px.
+- A white team colour stays white in a pill and takes a 1 px edge in `--muted` (`rim`), never a grey fill.
 - **Name box** where no name stands beside it (season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
 - Both: White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
 - **Photo** only where a driver is the subject: Home podium and leader, the comparison header on Telemetry and Live, Profile, Head to head, the latest result, search. Never in a table row.

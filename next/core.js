@@ -42,7 +42,7 @@ export function pillColours(hex) {
   if (!pillMemo.has(hex)) {
     let fill = hex;
     while (contrast('#ffffff', fill) > 3.2 && contrast('#ffffff', fill) < 4.55 && contrast('#0b0d10', fill) < 6) fill = mix(fill, '#000000', .02);
-    pillMemo.set(hex, [fill, contrast('#ffffff', fill) >= 4.5 ? '#ffffff' : '#0b0d10']);
+    pillMemo.set(hex, [fill, contrast('#ffffff', fill) >= 4.5 ? '#ffffff' : '#0b0d10', [1, 3, 5].every(i => parseInt(fill.slice(i, i + 2), 16) > 200)]);
   }
   return pillMemo.get(hex);
 }
@@ -66,9 +66,9 @@ const ICONS = {
   tracks: 'M4.500 13.500C1 13.500 2 9 4.500 9H11c3.500 0 3-6 0-6-2.500 0-2 3-4.500 3S4 3 6 2.500', find: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.400-3.400', theme: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 2v12M8 5.500l4.600-1M8 9l6-1M8 12.500l4-1.200',
   about: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 7.300v3.700M8 5h.01', plus: 'M8 3v10M3 8h10', copy: 'M5.500 5.500h8v8h-8zM10.500 5.500v-3h-8v8h3', save: 'M8 2.500v7.500M4.800 7 8 10.200 11.200 7M3 13.500h10', expand: 'M9.500 2.500h4v4M6.500 13.500h-4v-4M13.500 2.500 9 7M2.500 13.500 7 9', close: 'M4 4l8 8M12 4l-8 8', down: 'M4.500 6.500 8 10l3.500-3.500', pause: 'M5.500 3.500v9M10.500 3.500v9', play: 'M5 3.200v9.600l7.500-4.800z', back: 'M6 3 2.500 6.500 6 10M2.500 6.500h7a4 4 0 0 1 0 7.500H7', pc: 'M2.500 3h11v7.500h-11zM6 13.500h4M8 10.500v3', more: 'M3.500 8h.01M8 8h.01M12.500 8h.01', swap: 'M3 5.500h9M9.500 3 12 5.500 9.500 8M13 10.500H4M6.500 8 4 10.500 6.500 13',
 };
-export const pill = (number, colour) => { const [fill, text] = pillColours(colour); return `<span class="pill" style="background:${fill};color:${text}">${esc(number)}</span>`; };
+export const pill = (number, colour) => { const [fill, text, white] = pillColours(colour); return `<span class="pill${white ? ' rim' : ''}" style="background:${fill};color:${text}">${esc(number)}</span>`; };
 /** A driver where no name stands beside it: the three letters in the team's colour. A number is only used next to a name. */
-export const tag = (code, colour) => pill(code, drawn(colour)).replace('"pill"', '"pill code"');
+export const tag = (code, colour) => pill(code, colour).replace('"pill', '"pill code');
 // The 2026 Bahrain Grand Prix ran at Sepang: the flag follows the place, not the race's name.
 const flagCode = event => (typeof event === 'string' ? event : /Kuala Lumpur|Sepang/.test(event.location || event.locality || '') ? 'my' : grandPrixCountryCode(event) || '').toLowerCase();
 export const flagFile = event => { const code = flagCode(event); return /^[a-z]{2}$/.test(code) ? `assets/flags/${code}.svg` : ''; };

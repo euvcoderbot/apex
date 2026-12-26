@@ -1,7 +1,7 @@
 // Every driver on the same scale for one trait after another, each named where he stands: a dot in his team's colour, a diamond for the second driver of a
 // team, and his three letters beside it.
 import {drawn, esc, finite, fixed, pillColours} from './core.js';
-import {marker, rect, text, tipTable} from './charts.js';
+import {marker, rect, rim, text, tipTable} from './charts.js';
 
 const TALL = 16, STEP = 19, n1 = v => Math.round(v * 10) / 10;
 /**
@@ -42,10 +42,10 @@ export const traitScales = (rows, people) => w => {
     svg += narrow ? text(w, y0 + 20, `${row.low} to ${row.high.replace(/^[A-Z](?!-)/, m => m.toLowerCase())}`, {size: 11.5, anchor: 'end'}) : text(x0 - 10, y + 4, row.low, {size: 11.5, anchor: 'end'}) + text(x1 + 10, y + 4, row.high, {size: 11.5});
     let lines = '', dots = '', names = '';
     here.forEach((q, k) => {
-      const {cx, level} = at[k], cy = y - Math.sign(level) * (Math.abs(level) * STEP - 1), [fill, ink] = pillColours(drawn(q.p.colour)), edge = cy + Math.sign(level) * TALL / 2;
+      const {cx, level} = at[k], cy = y - Math.sign(level) * (Math.abs(level) * STEP - 1), [fill, ink, white] = pillColours(q.p.colour), edge = cy + Math.sign(level) * TALL / 2;
       lines += `<path class="series" data-series="${q.i}" d="M${n1(q.x)},${n1(y)}V${n1(edge)}" stroke="var(--muted)" stroke-opacity=".6"/>`;
       dots += `<g class="series" data-series="${q.i}">${marker(q.x, y, second[q.i] ? 4.6 : 5, drawn(q.p.colour), second[q.i] ? 'diamond' : '', 1.5)}</g>`;
-      names += `<g class="series tag" data-series="${q.i}">${rect(cx - 15, cy - TALL / 2, 30, TALL, fill, 5)}${text(cx, cy + 3.8, q.p.code, {anchor: 'middle', size: 10.5, weight: 700, fill: ink})}</g>`;
+      names += `<g class="series tag" data-series="${q.i}">${rect(cx - 15, cy - TALL / 2, 30, TALL, fill, 5, rim(white))}${text(cx, cy + 3.8, q.p.code, {anchor: 'middle', size: 10.5, weight: 700, fill: ink})}</g>`;
     });
     svg += lines + dots + names; const order = [...here].sort((a, b) => b.v - a.v), said = q => [q.p.name, `${fixed(q.v, 0)}${(by => (finite(by) ? ` ± ${fixed(by, 0)}` : ''))(row.by?.(q.p.id))}`];
     stops.push({x: X(50), y, band: [0, y0 + 1, w, tall - 2], near: here.map(q => [q.x, y, q.p.name, [[row.name, said(q)[1]]], drawn(q.p.colour)]), dots: here.map(q => [q.x, y, drawn(q.p.colour), q.i, second[q.i] ? 'diamond' : '']), label: `${row.name}. ${order.map(q => said(q).join(' ')).join(', ')}`, html: tipTable(row.title || row.name, order.map(q => [...said(q), drawn(q.p.colour)])), ys: order.map(q => [q.i])});

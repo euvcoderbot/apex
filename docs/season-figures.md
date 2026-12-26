@@ -102,7 +102,8 @@ more than .7 of a standard deviation from the middle. Similarity (`similarityOf`
 traits together (root mean square, in standard deviations), given as a place among every two drivers: 99 the two most alike, 50 a usual two, 1 the two furthest apart. Into the corner and out of it apart, by `HALVES`.
 Until 26 December 2026 it was the cosine after the traits' own covariance: it asked whether two lean the same way and let a few strong habits in common outweigh the rest, so Hamilton and Leclerc came out at 71 into corners
 though four of eight traits stand on opposite sides. Measured by fitting every driver twice, on seasons that do not overlap: the score of the same two drivers agrees .49 between the halves (cosine .36; into corners .48 and .36, out
-of them .43 and .36); a driver's own other half comes first 61% of the time and in the first three 84% (cosine 68% and 88%). Also tried: the mean gap (.48, 58%), margins taken out (.53, 37%), distance after the covariance (.44, 61%).
+of them .43 and .36); a driver's own other half comes first 61% of the time and in the first three 84% (cosine 68% and 88%). Teammates scored without their own pairing (35 of 15 rounds or more), against how far apart they then
+were in the same car: .69 (cosine .52); adding each driver's margin to the distance, since drivers with few rounds are drawn to the middle, .70. Norris and Piastri, 94, are the closest of all 45 pairings of teammates measured directly. Also tried: the mean gap (.48, 58%), margins taken out (.53, 37%), distance after the covariance (.44, 61%).
 
 Places over usual (All drivers): places gained follow the grid slot, 6 up from P20 and 1.1 down from P1. What the slot, the driver's usual slot and the retirements give on
 average is taken away (`placesOverUsual`): halves .44 against .30, and no link left with the grid (.42 before). Launch times were checked against the slot and need nothing:
@@ -120,7 +121,7 @@ lap over clean laps, `scripts/build-teammate-history.mjs`, `before.json`; source
 before; race pace stayed level (.58, .57). From 2010 it was .67 and .87, from 1994 .64 and .72. `mates.json` holds every pairing for the table of a driver's teammates. Letting a driver's level drift from year to year and reading qualifying and race
 together did no better. Left out: places gained on the first lap (.30), steadiness from lap to lap (.35). 50 is the average driver since 2018 by career level, in every season
 and over a career, so seasons can be set beside each other (a season's own average runs from 50 in 2018 to 55 in 2026; a trait's 50 stays that season's average); a tenth of a percent of a lap is 7 points.
-"Drives like" gives the closest matches, for the whole corner or either half; a card and the head of a comparison give the closest three, and the closest for each half, all with their score (`similarityOf`). Like: both well to the same side of the average. Unlike: on
+"Drives like" gives the closest matches, for the whole corner or either half; a card and the head of a comparison give the closest three and the three least alike, with their scores (`similarityOf`). Like: both well to the same side of the average. Unlike: on
 the other side of it from the driver named in the heading, in words about the driver of the row.
 
 Ratings, 24 December 2026: a round's gap counts for 1% at most, and a race by how sure its own gap is (`pairings`). Unseen pairings .588 to .614 in race pace and .653 to .672 in qualifying; scores
