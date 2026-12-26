@@ -80,7 +80,7 @@ test('laps take their team colours, a teammate a different one, and the full-lap
   await open(page, 'telemetry?round=18&laps=ANT,RUS'); expect(await lap(1)).toBe(first); expect([first, second]).not.toContain(await lap(2));
 });
 test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
-  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled(); await expect(page.locator('.lap-column')).toHaveCount(0);
+  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled(); await expect(page.locator('.lap-column')).toHaveCount(0); await expect(page.locator('[data-source]')).toHaveCount(0);
   const tiles = page.locator('.driver-tile'), widths = await tiles.evaluateAll(list => list.map(x => x.getBoundingClientRect().width)); expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
   await page.locator('.driver-tile[data-driver=VER]').click(); await expect(page.locator('.lap-column h3').first()).toHaveText('Q1'); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1); await page.locator('[data-open=VER]').click();
   await expect(page.locator('.lap-row', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.lap-row.is-deleted')).toHaveCount(1); await page.locator('.driver-tile[data-driver=ANT]').click(); await expect(page.locator('[data-apply]')).toHaveText('Compare fastest laps'); await page.locator('[data-apply]').click();
@@ -263,7 +263,7 @@ test('no text in a table is cut off', async ({page}) => {
 test('laps of two sessions compare, named by session, and the biggest losses open on the chart', async ({page}) => {
   await page.setViewportSize({width: 2000, height: 1100}); await open(page, 'telemetry?round=18&laps=ANT,ANT@2026-18-FP1'); await expect(page.locator('.trace-laps button')).toHaveText(['ANT', 'ANT FP1']);
   const biggest = page.locator('.corner-speeds .q.r').first(); await expect(biggest).toBeVisible(); await expect(page.locator('.trace-over')).toBeHidden(); await biggest.click(); await expect(page.locator('.trace-over')).toBeVisible();
-  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Practice 1', 'Qualifying', 'Earlier years']); await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
+  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Add from another session', 'Practice 1', 'Earlier years']); await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
