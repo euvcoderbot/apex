@@ -347,6 +347,7 @@ test('the three closest and the three least alike have their scores, and careers
 test('similarity says how close two drivers are in words, the same whichever comes first', async ({page}) => {
   const read = async (a, b) => { await open(page, `drivers/style?year=career&a=${a}&b=${b}`); await expect(page.locator('.stats.alike > div')).toHaveCount(3); return page.locator('.stats.alike dd').allInnerTexts(); }, WORDS = ['Very alike', 'Alike', 'Usual', 'Different', 'Very different'];
   const far = await read('hamilton', 'russell'), near = await read('norris', 'hadjar'); expect([...far, ...near].every(w => WORDS.includes(w.trim()))).toBe(true); expect(WORDS.indexOf(far[0].trim())).toBeGreaterThan(WORDS.indexOf(near[0].trim())); expect(await read('russell', 'hamilton')).toEqual(far); await expect(page.locator('.stats.close > div')).toHaveCount(3); await expect(page.locator('.stats.apart')).toContainText('Favours');
+  await open(page, 'drivers/style?year=career&a=antonelli&b=russell'); await expect(page.locator('.style-head h2').first()).toHaveText('Antonelli');
   await open(page, 'drivers/style?year=2026'); const pays = page.locator('.card', {hasText: 'Lap time by trait'}).locator('tbody tr'); await expect(pays).toHaveCount(13); await expect(pays.first()).toContainText('High minimum speed'); await expect(page.locator('#main')).not.toContainText('High-rev');
   expect((await page.locator('.style-like .word').allInnerTexts()).every(w => WORDS.includes(w.trim()))).toBe(true);
 });
