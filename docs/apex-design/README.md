@@ -107,7 +107,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 
 - Weather belongs to a lap. It sits in that lap's own panel, never in a row of comparison figures.
 - A page about two drivers shows only those two. All pairs of teammates have their own page.
-- Every driver on one scale after another (`traitScales` in `next/trait-scale.js`): a dot in the team's colour, a diamond for a team's second driver, and his three letters above or below it. Pressing one keeps him lit on every line.
+- Every driver on one scale after another (`traitScales` in `next/trait-scale.js`): a dot in the team's colour, a diamond for a team's second driver, and his three letters stacked above or below, on a line that always runs straight up or down. Pressing one keeps him lit on every line.
 - Every point on a scatter chart is always drawn, on top. Its name sits beside it and never covers a point.
 
 ## Whole pixels
