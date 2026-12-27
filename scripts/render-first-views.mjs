@@ -17,7 +17,7 @@ function reveal() {
   const root = document.querySelector('[data-first]');
   const now = Date.now();
   if (root.dataset.first === '/apex/telemetry') {
-    try { if (localStorage.getItem('apex-next-last')) { root.remove(); return; } }
+    try { if (sessionStorage.getItem('apex-next-last')) { root.remove(); return; } }
     catch { root.remove(); return; }
   }
   if (location.search || now >= Number(root.dataset.until) || location.pathname.replace(/\/$/, '') !== root.dataset.first) {

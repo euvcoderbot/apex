@@ -614,3 +614,8 @@ test('a weekend nobody captured is read from the files made of the public archiv
   // Las Vegas, first practice of 2026: a wet track and not one timed lap.
   await open(page, 'laps?year=2026&round=21&session=Practice%201'); await expect(page.locator('#main')).toContainText('Verstappen'); await expect(page.locator('#main .card')).toHaveCount(1);
 });
+test('a new visit to Telemetry starts with nothing chosen, whatever was compared before', async ({page}) => {
+  await page.addInitScript(() => { if (!sessionStorage.length) localStorage.setItem('apex-next-last', JSON.stringify({year: 2026, round: 23, session: 'Qualifying', laps: 'ANT.20,VER.15'})); });
+  await open(page, 'telemetry'); await expect(page.locator('#chooser')).toBeVisible(); await expect(page.locator('.lap-chip')).toHaveCount(0); expect(new URL(page.url()).searchParams.get('laps')).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('apex-next-last'))).toBeNull();
+});

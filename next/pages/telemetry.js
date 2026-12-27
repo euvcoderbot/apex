@@ -11,7 +11,10 @@ export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 let offered = '', tableView = 'best', mapView = 'gain', pedalLap = 0, against = 1;
 const cleaned = new WeakMap();
-const LAST = 'apex-next-last', last = () => { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch { return {}; } }, remember = v => { try { localStorage.setItem(LAST, JSON.stringify(v)); } catch { /* private window */ } };
+// What was last compared, for this visit only: a new visit starts with the latest race and nothing chosen. (Until December 2026 it was kept for good, and
+// the laps the page itself picked in a race week came back every time.)
+const LAST = 'apex-next-last', last = () => { try { return JSON.parse(sessionStorage.getItem(LAST)) || {}; } catch { return {}; } }, remember = v => { try { sessionStorage.setItem(LAST, JSON.stringify(v)); } catch { /* private window */ } };
+try { localStorage.removeItem(LAST); } catch { /* private window */ }
 
 /** The laps named in the address: "ANT.14,LEC.8", "ANT" for a driver's fastest, "VER.12@2025-18-Q" from another session. Nothing is chosen for the reader. */
 export function parseLaps(value, session, others = new Map()) {

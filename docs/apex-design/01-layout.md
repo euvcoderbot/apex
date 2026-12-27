@@ -64,7 +64,7 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 
 ## Choosing laps
 
-- Telemetry opens with nothing chosen: `next/lap-chooser.js` is the page until laps are picked. Never choose laps for the reader. The reader's own last choice comes back for the same session.
+- Telemetry opens with nothing chosen: `next/lap-chooser.js` is the page until laps are picked. Never choose laps for the reader. The reader's own last choice comes back during the same visit, never on a later one.
 - The chooser shows every run and lap with what the lap was (out, push, in, deleted), its run, time and tyre.
 - Every lap in the bar has its own remove button.
 - The Quicker map gives every stretch to the quickest lap. Grey for level stretches is an option in Display.
