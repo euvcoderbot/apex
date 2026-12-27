@@ -19,9 +19,9 @@ function groupsOf(d) {
 }
 const usable = l => finite(l.time) || l.in_lap || l.out_lap, shownTime = l => (finite(l.display_time) ? l.display_time : l.time);
 /** The laps worth comparing in one group: every attempt in qualifying, the best of each stint in a race, a stint's three quickest in practice. */
-function quickLaps(d, group, roles, race) {
+function quickLaps(group, roles, race, pushes) {
   if (group.part) return group.laps.filter(l => finite(l.time) && ['push', 'abort', 'deleted'].includes(roles.get(l.lap)?.kind));
-  const timed = (race ? group.laps.filter(rules.timed) : group.laps.filter(l => pushLaps(d).includes(l))).sort((a, b) => a.time - b.time).slice(0, race ? 1 : 3);
+  const timed = (race ? group.laps.filter(rules.timed) : group.laps.filter(l => pushes.has(l))).sort((a, b) => a.time - b.time).slice(0, race ? 1 : 3);
   return timed.sort((a, b) => a.lap - b.lap);
 }
 /**
@@ -38,9 +38,18 @@ export function lapChooser(root, session, current, done, other = null) {
   const tone = (d, l, role) => (role?.kind === 'deleted' ? ' is-deleted' : ['in', 'out', 'inOut', 'warm', 'prep', 'cool', 'abort'].includes(role?.kind) ? ' is-slow' : l === d.fastest ? (l.time === session.record ? ' is-record' : ' is-best') : '');
   const lapRow = (d, l, role, all) => { const time = all ? shownTime(l) : l.time; return `<button class="lap-row${tone(d, l, role)}" data-lap="${d.code}.${l.lap}" aria-pressed="${on(d, l)}" title="${detail(l, role)}"${off(d, l)}><span class="mu">L${l.lap}</span>${tyre(l.compound, null, 18) || '<span></span>'}<b>${finite(time) ? (all && l.display_time_estimated ? '~' : '') + lapTime(time) : 'No time'}</b><span class="mu">${[all && role?.kind !== 'push' ? role?.label : '', said(l)].filter(Boolean).join(', ') || (finite(l.tyre_life) ? `age ${l.tyre_life}` : '')}</span></button>`; };
   /** One driver chosen: his quick laps by part of qualifying or stint, or all of them. */
+  const prepared = new WeakMap();
   const column = (d, race) => {
-    const roles = lapRoles(d.laps, session.session), none = !groupsOf(d).some(g => quickLaps(d, g, roles, race).length), all = none || open.has(d.code), of = g => { if (all) return g.laps; const list = quickLaps(d, g, roles, race); return [...list, ...g.laps.filter(l => on(d, l) && !list.includes(l))].sort((a, b) => a.lap - b.lap); };
-    return `<section class="lap-column"><header>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><button data-driver="${d.code}" aria-label="Remove ${esc(d.family)}">${icon('close', 11)}</button></header><div class="lap-rows">${groupsOf(d).map(g => [g, of(g)]).filter(([, list]) => list.length).map(([g, list]) => `<h3><span>${g.label}</span>${g.part ? '' : `<span>${count(g.laps.length, 'lap')}</span>`}</h3>${list.map(l => lapRow(d, l, roles.get(l.lap), all)).join('')}`).join('')}</div>${none ? '' : `<button class="every" data-open="${d.code}" aria-expanded="${all}">${all ? 'Quick laps' : `All ${count(d.laps.length, 'lap')}`}</button>`}</section>`;
+    // Only the selection changes while this session is open.
+    if (!prepared.has(d)) {
+      const roles = lapRoles(d.laps, session.session), groups = groupsOf(d);
+      const pushes = !race && groups.some(g => !g.part) ? new Set(pushLaps(d)) : null;
+      const quick = new Map(groups.map(g => [g, quickLaps(g, roles, race, pushes)]));
+      prepared.set(d, {roles, groups, quick});
+    }
+    const {roles, groups, quick} = prepared.get(d);
+    const none = !groups.some(g => quick.get(g).length), all = none || open.has(d.code), of = g => { if (all) return g.laps; const list = quick.get(g); return [...list, ...g.laps.filter(l => on(d, l) && !list.includes(l))].sort((a, b) => a.lap - b.lap); };
+    return `<section class="lap-column"><header>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><button data-driver="${d.code}" aria-label="Remove ${esc(d.family)}">${icon('close', 11)}</button></header><div class="lap-rows">${groups.map(g => [g, of(g)]).filter(([, list]) => list.length).map(([g, list]) => `<h3><span>${g.label}</span>${g.part ? '' : `<span>${count(g.laps.length, 'lap')}</span>`}</h3>${list.map(l => lapRow(d, l, roles.get(l.lap), all)).join('')}`).join('')}</div>${none ? '' : `<button class="every" data-open="${d.code}" aria-expanded="${all}">${all ? 'Quick laps' : `All ${count(d.laps.length, 'lap')}`}</button>`}</section>`;
   };
   /** Laps of another session, to set beside those already chosen. The page's own session is chosen in the bar over it, so this is no second place for that: it comes with the first lap, and says what it adds. */
   const sources = () => { const lists = groups.map(([title, list]) => [title, at ? list : list.filter(([key]) => key !== other.key)]).filter(([, list]) => list.length); return (picked.length || at) && (lists.length || more) && groups.length ? `<label class="select flat"><span class="sr">Add laps from another session</span><select data-source>${FACE}${at ? '' : '<option value="" hidden selected>Add from another session</option>'}${lists.map(([title, list]) => `<optgroup label="${esc(title)}"><legend>${esc(title)}</legend>${list.map(([key, name]) => `<option value="${esc(key)}"${at && key === at ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}${more ? '<option value="+">Earlier years</option>' : ''}</select>${icon('down', 14)}</label>` : ''; };

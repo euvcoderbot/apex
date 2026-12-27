@@ -67,5 +67,6 @@
   const thumb = name => { const i = id(name); return i ? `assets/driver-thumbs/${encodeURIComponent(i)}.webp` : null; };
   const img = name => { const s = thumb(name); return s ? `<img class="driver-face-img" src="${s}" alt="" loading="lazy" decoding="async">` : ''; };
   window.apexDriverFaces = {id, src, srcByCode, img, load};
-  if (typeof fetch === 'function' && typeof document !== 'undefined') load();   // small list, read once at start so every view has it when it first draws
+  // The app bundles the credit list with its photo renderer. Legacy callers
+  // of this standalone helper still load the list lazily on first use.
 })();

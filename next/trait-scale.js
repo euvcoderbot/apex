@@ -11,18 +11,35 @@ const TALL = 16, STEP = 19, n1 = v => Math.round(v * 10) / 10;
  */
 export function place(dots, left, right, below = false) {
   const spots = new Array(dots.length).fill(null), near = dots.map(d => dots.filter(o => Math.abs(o.x - d.x) < 34).length), order = dots.map((_, i) => i).sort((a, b) => near[b] - near[a] || dots[a].x - dots[b].x);
+  const sides = below ? [1, -1] : [1];
   const settle = i => {
     const {x, wide} = dots[i], others = spots.filter((q, j) => q && j !== i); let best = null, low = Infinity;
-    for (let row = 1; row <= 12; row++) for (const side of below ? [1, -1] : [1]) for (const shift of [0, -3, 3, -6, 6, -9, 9, -11, 11]) {
+    for (let row = 1; row <= 12 && row * 12 + row * row < low; row++) for (const side of sides) for (const shift of [0, -3, 3, -6, 6, -9, 9, -11, 11]) {
       const cx = Math.max(left + wide / 2, Math.min(right - wide / 2, x + shift)), own = row * 12 + row * row + Math.abs(cx - x) * .9 + (side < 0 ? 1 : 0); if (own >= low) continue;
-      const here = others.filter(o => Math.sign(o.level) === side); if (here.some(o => Math.abs(o.level) === row && Math.abs(o.cx - cx) < (o.wide + wide) / 2 + 2)) continue;
-      // A line that passes behind a name nearer the scale could be taken for that name's.
-      const cost = own + here.filter(o => (Math.abs(o.level) < row ? Math.abs(o.cx - x) < o.wide / 2 + 1 : Math.abs(o.level) > row && Math.abs(o.x - cx) < wide / 2 + 1)).length * 9; if (cost < low) { low = cost; best = {cx, x, wide, level: row * side}; }
+      // Check collisions and leader crossings together, without allocating a list per candidate.
+      let crossings = 0;
+      for (const o of others) {
+        if (Math.sign(o.level) !== side) continue;
+        const level = Math.abs(o.level);
+        if (level === row) {
+          if (Math.abs(o.cx - cx) < (o.wide + wide) / 2 + 2) { crossings = Infinity; break; }
+        } else if (level < row ? Math.abs(o.cx - x) < o.wide / 2 + 1 : Math.abs(o.x - cx) < wide / 2 + 1) crossings++;
+      }
+      const cost = own + crossings * 9;
+      if (cost < low) { low = cost; best = {cx, x, wide, level: row * side}; }
     }
     return best || {cx: x, x, wide, level: 13};
   };
   // Once everyone has a place, each looks again with all the others standing: who came late and went far finds a nearer one.
-  for (let pass = 0; pass < 6; pass++) for (const i of order) spots[i] = settle(i);
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    for (const i of order) {
+      const next = settle(i);
+      if (spots[i]?.cx !== next.cx || spots[i]?.level !== next.level) moved = true;
+      spots[i] = next;
+    }
+    if (!moved) break;
+  }
   return spots;
 }
 /**

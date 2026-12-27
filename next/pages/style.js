@@ -59,13 +59,17 @@ const words = ([k, v]) => TRAITS[k][v < 0 ? 6 : 7];
 const OLD_CARS = 2025, SPANS = [['', 'All seasons'], [String(OLD_CARS), `Before ${OLD_CARS + 1}`]], untilOf = params => (Number(params.until) === OLD_CARS ? OLD_CARS : 0), spanParam = until => (until ? {until} : {});
 const SEASONS = Array.from({length: thisSeason() - 2017}, (_, i) => 2018 + i);
 /** Every driver since 2018 by his whole career: scores from 1 to 99, 50 the average of those with five qualifyings or more. */
+const careerModels = new WeakMap();
 function careerOf(file) {
+  if (careerModels.has(file)) return careerModels.get(file);
   const known = file?.drivers || {}, at = Object.fromEntries((file?.traits || []).map((k, i) => [k, i])), styled = id => Boolean(known[id]?.style && known[id].rounds >= 5), all = Object.keys(known).filter(styled);
   const value = (k, id) => (styled(id) ? known[id].style[at[k]]?.[0] : null) ?? NaN, spread = Object.fromEntries([...KEYS, 'corner'].map(k => { const v = all.map(id => value(k, id)).filter(finite), mid = sum(v) / (v.length || 1); return [k, [mid, Math.sqrt(sum(v.map(x => (x - mid) ** 2)) / Math.max(1, v.length - 1)) || 1]]; }));
   const far = (k, id) => (value(k, id) - spread[k][0]) / spread[k][1] * ALL[k][5], score = (k, id) => (RATINGS[k] ? (r => (r ? limit(50 + r[0] * RATINGS[k][3]) : NaN))(known[id]?.ratings?.[k]) : limit(50 + 17 * far(k, id)));
   // Seconds of a 90 s lap that go with 17 points more of a trait: {quali, race}: [seconds, sure]. + is quicker.
   const worth = k => Object.fromEntries(['quali', 'race'].map((p, i) => { const g = file?.pays?.[k]?.[i]; return [p, g ? [g[0] * ALL[k][5] * .9, Math.abs(g[0]) > 1.64 * g[1]] : null]; }));
-  return {known, at, styled, all, value, spread, far, score, worth, alike: kin(all, far)};
+  const model = {known, at, styled, all, value, spread, far, score, worth, alike: kin(all, far)};
+  if (file) careerModels.set(file, model);
+  return model;
 }
 /** One driver's career scores for his profile: pace, then each part of the corner. Empty without a style. */
 export async function styleSummary(data, id) {
@@ -76,7 +80,12 @@ export async function styleSummary(data, id) {
 
 /** Every driver by his whole career since 2018: what sets him apart, who drives like him, and every trait. */
 async function everyone(ctx) {
-  const {data, year, href, params, go} = ctx, until = untilOf(params), [s, file] = await Promise.all([loadSeason(ctx), data.careers(until)]), {known, at, styled, all, value, spread, far, score, worth, alike} = careerOf(file), here = s.table.map(d => d.id), apart = id => (styled(id) ? distance(k => far(k, id)) : NaN);
+  const {data, year, href, params, go} = ctx, until = untilOf(params), [s, file] = await Promise.all([loadSeason(ctx), data.careers(until)]), {known, at, styled, all, value, spread, far, score, worth, alike} = careerOf(file), here = s.table.map(d => d.id);
+  const distances = new Map();
+  const apart = id => {
+    if (!distances.has(id)) distances.set(id, styled(id) ? distance(k => far(k, id)) : NaN);
+    return distances.get(id);
+  };
   const who = id => { const d = known[id], now = here.includes(id) && s.driver(id); return now || {id, name: d.name, family: d.name.split(' ').slice(1).join(' ') || d.name, code: d.code, number: d.number, colour: teamHex(Math.max(...d.seasons), d.team), teamName: ''}; };
   const near = (id, ids, half) => alike.most(id, ids.filter(styled), half), named = id => { const d = who(id); return `<span title="${esc(d.name)}">${tag(d.code, d.colour)}</span>`; };
   const years = d => (d.seasons.length > 1 ? `${d.seasons[0]}–${String(d.seasons.at(-1)).slice(2)}` : d.seasons[0]), open = id => href('drivers', 'style', {year: 'career', a: id, ...spanParam(until)});
@@ -88,12 +97,19 @@ async function everyone(ctx) {
   /** Each trait by the side that goes with the quicker lap, the most time first. */
   const paysTable = () => { const rows = COMPARED.map(k => ({k, ...worth(k)})).filter(r => r.quali && r.race).sort((x, y) => Number(y.quali[1]) - Number(x.quali[1]) || Math.abs(y.quali[0]) - Math.abs(x.quali[0])), side = r => (r.quali[0] < 0 ? -1 : 1), time = (g, way) => cell(`${g[0] * way < 0 ? '−' : ''}${fixed(Math.abs(g[0]), 3)}`, g[1] ? (g[0] * way > 0 ? 'g' : 'r') : 'n');
     return table([{label: 'Quicker with', w: 150, cls: 'l'}, {label: 'Qualifying<br>s a lap', w: 72, cls: 'c', title: 'Seconds quicker on a 90 s lap that go with 17 points more, between teammates. Grey: not sure'}, {label: 'Race<br>s a lap', w: 72, cls: 'c', title: 'The same in race pace'}], rows.map(r => [`<span title="${esc(ALL[r.k][0])}"${r.quali[1] ? '' : ' class="mu"'}>${r.k === 'corner' ? (side(r) > 0 ? 'High minimum speed' : 'Low minimum speed') : words([r.k, side(r)])}</span>`, time(r.quali, side(r)), time(r.race, side(r))]), {row: 27, sort: false}); };
-  const body = () => { const ids = list(); return `<div class="style-cards">${ids.filter(styled).map(id => person(id, ids)).join('')}<button class="btn all" data-all>All ${ids.filter(styled).length} drivers</button></div><div class="grid gap-below">${card('Two traits', '<div id="plane"></div>', {cls: 's8', right: `<div class="picks">${picker('across', AXES, across, 'Trait along the bottom')}${picker('upward', AXES, upward, 'Trait up the side')}</div>`})}${card('Lap time by trait', paysTable(), {cls: 's4'})}</div>${card('Every trait', `<div id="traits">${grid(ids.filter(id => styled(id) || Object.keys(known[id].ratings).length))}</div>`, {right: `<div class="tools"><span class="mu">Career scores</span>${segmented('layout', LAYOUTS, layout)}</div>`})}`; };
+  const scoresTable = ids => layout === 'scale' ? '' : grid(ids.filter(id => styled(id) || Object.keys(known[id].ratings).length));
+  const body = () => { const ids = list(); return `<div class="style-cards">${ids.filter(styled).map(id => person(id, ids)).join('')}<button class="btn all" data-all>All ${ids.filter(styled).length} drivers</button></div><div class="grid gap-below">${card('Two traits', '<div id="plane"></div>', {cls: 's8', right: `<div class="picks">${picker('across', AXES, across, 'Trait along the bottom')}${picker('upward', AXES, upward, 'Trait up the side')}</div>`})}${card('Lap time by trait', paysTable(), {cls: 's4'})}</div>${card('Every trait', `<div id="traits">${scoresTable(ids)}</div>`, {right: `<div class="tools"><span class="mu">Career scores</span>${segmented('layout', LAYOUTS, layout)}</div>`})}`; };
   const scales = root => { if (layout === 'scale') plot($('#traits', root), 'Every driver on every trait', traitScales([...Object.keys(RATINGS), 'corner', ...KEYS].map(k => ({name: (RATINGS[k] || ALL[k])[0], low: RATINGS[k] ? 'Slower' : ALL[k][1], high: RATINGS[k] ? 'Faster' : ALL[k][2], about: ABOUT[k], title: TITLES[k], of: id => score(k, id), by: id => (RATINGS[k] ? (r => r && r[1] * RATINGS[k][3])(known[id].ratings?.[k]) : (r => r && r[1] / spread[k][1] * 17)(known[id].style?.[at[k]]))})), list().map(id => ({...who(id), id})))); };
   const draw = root => plot($('#plane', root), 'Drivers by two traits', scatter(list().filter(styled).map(id => { const d = who(id); return {name: d.name, tag: d.code, colour: d.colour, x: score(across, id), y: score(upward, id)}; }), {height: crowd === 'season' ? 420 : 560, xLabel: (RATINGS[across] || ALL[across])[0], yLabel: (RATINGS[upward] || ALL[upward])[0], format: said, unit: '', most: 100}));
   return {title: 'Driving style', heading: 'Driving style', bar: segmented('crowd', [['season', `${year} drivers`], ['all', 'Everyone since 2018']], crowd) + segmented('until', SPANS, String(until || '')) + picker('order', orders(), order, 'Order'), html: all.length ? `<div id="crowd">${body()}</div>` : '<section class="card"><div class="wait"><p><b>No profiles yet</b></p></div></section>', mount(root) {
     const redraw = () => { $('#crowd', root).innerHTML = body(); draw(root); scales(root); };
-    root.addEventListener('choose', e => { const {name: n, value: v} = e.detail; if (n === 'until') return void go({until: v}); if (n === 'crowd') { crowd = v; press(e); redraw(); for (const words of root.querySelectorAll(`[data-pick="order"] option:first-of-type span${order === 'usual' ? ', [data-pick="order"] selectedcontent span' : ''}`)) words.textContent = orders()[0][1]; } if (n === 'order') { order = v; redraw(); } if (n === 'layout') { layout = v; redraw(); } if (n === 'across') { across = v; draw(root); } if (n === 'upward') { upward = v; draw(root); } }); if (all.length) { draw(root); scales(root); }
+    root.addEventListener('choose', e => { const {name: n, value: v} = e.detail; if (n === 'until') return void go({until: v}); if (n === 'crowd') { crowd = v; press(e); redraw(); for (const words of root.querySelectorAll(`[data-pick="order"] option:first-of-type span${order === 'usual' ? ', [data-pick="order"] selectedcontent span' : ''}`)) words.textContent = orders()[0][1]; } if (n === 'order') { order = v; redraw(); } if (n === 'layout') {
+      layout = v; press(e);
+      const box = document.createElement('div');
+      box.id = 'traits'; box.innerHTML = scoresTable(list());
+      $('#traits', root).replaceWith(box);
+      scales(root);
+    } if (n === 'across') { across = v; draw(root); } if (n === 'upward') { upward = v; draw(root); } }); if (all.length) { draw(root); scales(root); }
     root.addEventListener('click', e => { if (e.target.closest('[data-all]')) { const all = e.target.closest('.style-cards'); all.classList.add('whole'); all.querySelector('a:nth-of-type(7)')?.focus({preventScroll: true}); return; }
     const id = e.target.closest('[data-driver]')?.dataset.driver; if (id && !e.target.closest('a,button')) void go({a: id, b: '', driver: '', year: 'career'}); });
   }};

@@ -204,10 +204,10 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   let framed = false, stale = false; const redraw = () => { if (framed) { stale = true; return; } framed = true; draw(); requestAnimationFrame(() => { framed = false; if (stale) { stale = false; redraw(); } }); };
   const setView = (a, b) => { const wide = Math.max(NARROWEST, Math.min(1, b - a)); a = Math.max(0, Math.min(1 - wide, a)); view = [a, a + wide]; if (memory) zooms.set(memory, view); at = -1; onMove?.(-1); redraw(); };
   const zoom = (factor, centre = (view[0] + view[1]) / 2) => { const wide = (view[1] - view[0]) * factor, share = (centre - view[0]) / (view[1] - view[0]); setView(centre - wide * share, centre + wide * (1 - share)); };
-  const under = event => { const b = plot.getBoundingClientRect(), x = (event.clientX - b.left) * geometry.w / b.width; return Math.max(view[0], Math.min(view[1], view[0] + (x - geometry.left) / geometry.W * (view[1] - view[0]))); };
+  const under = (event, b = plot.getBoundingClientRect()) => { const x = (event.clientX - b.left) * geometry.w / b.width; return Math.max(view[0], Math.min(view[1], view[0] + (x - geometry.left) / geometry.W * (view[1] - view[0]))); };
   plot.addEventListener('pointerdown', e => { if (e.button || e.target.closest('[data-corner]') || e.pointerType !== 'mouse') return; drag = {from: under(e), x: e.clientX, on: false}; plot.setPointerCapture(e.pointerId); });
   plot.addEventListener('pointermove', e => {
-    if (!geometry) return; const f = under(e), box = plot.getBoundingClientRect(), py = (e.clientY - box.top) * geometry.w / box.width; near = geometry.bands.reduce((a, b) => { const far = q => Math.max(q.y0 - py, py - q.y1, 0); return far(b) < far(a) ? b : a; }).k;
+    if (!geometry) return; const box = plot.getBoundingClientRect(), f = under(e, box), py = (e.clientY - box.top) * geometry.w / box.width; near = geometry.bands.reduce((a, b) => { const far = q => Math.max(q.y0 - py, py - q.y1, 0); return far(b) < far(a) ? b : a; }).k;
     if (drag && (drag.on || Math.abs(e.clientX - drag.x) > 5)) { drag.on = true; drag.to = f; const r = $('.drag', plot), a = geometry.X(Math.min(drag.from, f)), b = geometry.X(Math.max(drag.from, f)); r.setAttribute('visibility', 'visible'); r.setAttribute('x', a); r.setAttribute('width', Math.max(1, b - a)); }
     move(Math.round(f * STEPS), e.clientY - box.top);
   });
@@ -241,7 +241,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   element.addEventListener('change', e => {
     const {channel, pref, colour} = e.target.dataset;
     if (channel) { prefs.hidden = e.target.checked ? prefs.hidden.filter(k => k !== channel) : [...prefs.hidden, channel]; keep(); sync(); draw(); }
-    if (pref) { prefs[pref] = e.target.checked; keep(); sync(); onDisplay?.(pref); draw(); }
+    if (pref) { prefs[pref] = e.target.checked; keep(); sync(); onDisplay?.(pref); if (pref !== 'level') draw(); }
     if ('estimate' in e.target.dataset) { alignment.estimate = e.target.checked; onEstimate(); }
     if (colour !== undefined) chooseColour(Number(colour), e.target.value);
   });
@@ -269,6 +269,13 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   $$('[data-colour]', element).forEach(input => { const c = getComputedStyle(input.parentElement.firstElementChild).backgroundColor.match(/\d+/g); if (c) input.value = '#' + c.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join(''); });
   const resize = () => { const w = plot.clientWidth; if (w && w !== width) { width = w; draw(); } };
   resize();
-  new ResizeObserver(() => { if (plot.clientWidth !== width) requestAnimationFrame(resize); }).observe(plot);
-  return {focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
+  const observer = new ResizeObserver(() => { if (plot.clientWidth !== width) requestAnimationFrame(resize); });
+  observer.observe(plot);
+  function close() {
+    observer.disconnect();
+    document.removeEventListener('pointerdown', shut);
+    document.removeEventListener('keydown', escape);
+    if (card?.classList.contains('trace-full')) document.body.classList.remove('no-scroll');
+  }
+  return {close, focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
 }

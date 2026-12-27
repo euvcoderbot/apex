@@ -98,14 +98,23 @@ export const lean = v => `<span class="lean" aria-hidden="true"><i style="left:$
 export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;
 
 // ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)
-let photoList = null;
-export const photosReady = (globalThis.apexCredits || fetch('assets/drivers/credits.json')).then(r => (r.ok ? r.json() : {})).then(data => { photoList = data.photos || {}; }).catch(() => { photoList = {}; });
+import creditsFile from '../assets/drivers/credits.json' with {type: 'json'};
+const photoList = creditsFile.photos || {};
+let photoNames;
 export function photoId(id, name) {
   if (photoList?.[id]) return id;
   const wanted = plain(name).replace(/[^a-z]+/g, ' ').trim();
   if (!wanted || !photoList) return null;
-  const all = Object.entries(photoList), family = wanted.split(' ').at(-1);
-  return (all.find(([, p]) => plain(p.name) === wanted) || all.find(([, p]) => plain(p.name).split(' ').at(-1) === family))?.[0] || null;
+  if (!photoNames) {
+    const exact = new Map(), family = new Map();
+    for (const [key, p] of Object.entries(photoList)) {
+      const full = plain(p.name), last = full.split(' ').at(-1);
+      if (!exact.has(full)) exact.set(full, key);
+      if (!family.has(last)) family.set(last, key);
+    }
+    photoNames = {exact, family};
+  }
+  return photoNames.exact.get(wanted) || photoNames.family.get(wanted.split(' ').at(-1)) || null;
 }
 /** A photo for a picture made outside the page, with what its licence asks to be named. */
 export const photoOf = (name, id = '') => { const key = photoId(id, name), p = photoList?.[key]; return p ? {src: `assets/drivers/${encodeURIComponent(key)}.webp`, name: p.name.split(' ').at(-1), author: p.author, licence: p.licence} : null; };

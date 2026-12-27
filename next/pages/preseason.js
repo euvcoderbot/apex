@@ -6,18 +6,35 @@ const DAY = 864e5, days = t => Math.max(0, Math.ceil((Date.parse(t) - Date.now()
 /** "in 78 days", "tomorrow", "in 3 h": how far off a start is. */
 export const until = t => { const left = Date.parse(t) - Date.now(), hours = Math.floor(left / 36e5); return left <= 0 ? 'now' : hours < 1 ? `in ${Math.max(1, Math.floor(left / 6e4))} min` : hours < 48 ? `in ${hours} h` : `in ${days(t)} days`; };
 /** The next weekend: where, how far off, and each session in the reader's own time. Shown on Home and on Live between sessions. */
-export async function nextWeekend(data, coming, href, cls = 's5 full') {
-  if (!cls) return weekendBand(data, coming, href);
-  const {round: r, year, session} = coming, p = await data.trackProfile(year, r.name, r.locality, true).catch(() => null);
-  return card('Next race', `<div class="next-race"><div><h3>${flag(r, 28)}${esc(place(r))}</h3><span class="off">${until(session.start)}</span><p class="mu" style="margin:4px 0 8px">Round ${r.round} of ${year}, ${date(r.sessions[0].start)} to ${date(r.date)}</p>${table([{label: 'Session', w: 120, cls: 'l b'}, {label: 'Your time', w: 120, cls: 'l'}], r.sessions.map(x => [esc(x.name), dateTime(x.start)]), {row: 24})}</div>
-    <div>${p?.map?.outline ? outline(p.map.outline, 150, 130, {rotation: p.rotation || 0}) : ''}${p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`]]) : ''}</div></div>`, {cls, right: `<div class="note"><a class="link" href="${href('season', 'calendar', {year})}">${year} calendar</a><a class="link" href="${href('tracks', '', {year, round: r.round})}">Circuit</a></div>`});
+// Circuit geometry is independent of the schedule. Reserve the figure's space
+// while the current or most recent matching circuit is being located.
+export function weekendPreview(data, year, round, band = false) {
+  const width = band ? 170 : 150, height = band ? 120 : 130;
+  const ready = data.trackProfile(year, round.name, round.locality, true).catch(() => null).then(p =>
+    (p?.map?.outline ? outline(p.map.outline, width, height, {rotation: p.rotation || 0}) : '') +
+    (p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`]]) : ''));
+  return {
+    placeholder: `<span data-preview aria-hidden="true" style="display:block;height:${height + 44}px"></span>`,
+    ready,
+    async mount(root) {
+      const slot = root.querySelector('[data-preview]');
+      const html = await ready;
+      if (slot?.isConnected) slot.outerHTML = html;
+    },
+  };
+}
+
+export async function nextWeekend(data, coming, href, cls = 's5 full', preview) {
+  if (!cls) return weekendBand(data, coming, href, preview);
+  const {round: r, year, session} = coming;
+  return card('Next race', `<div class="next-race"><div><h3>${flag(r, 28)}${esc(place(r))}</h3><span class="off" data-countdown="${Date.parse(session.start)}">${until(session.start)}</span><p class="mu" style="margin:4px 0 8px">Round ${r.round} of ${year}, ${date(r.sessions[0].start)} to ${date(r.date)}</p>${table([{label: 'Session', w: 120, cls: 'l b'}, {label: 'Your time', w: 120, cls: 'l'}], r.sessions.map(x => [esc(x.name), `<time data-local="${Date.parse(x.start)}">${dateTime(x.start)}</time>`]), {row: 24})}</div>
+    <div>${preview?.placeholder ?? await weekendPreview(data, year, r).ready}</div></div>`, {cls, right: `<div class="note"><a class="link" href="${href('season', 'calendar', {year})}">${year} calendar</a><a class="link" href="${href('tracks', '', {year, round: r.round})}">Circuit</a></div>`});
 }
 /** The same across the whole page: the race, its sessions side by side, and the circuit. */
-async function weekendBand(data, {round: r, year, session}, href) {
-  const p = await data.trackProfile(year, r.name, r.locality, true).catch(() => null);
+async function weekendBand(data, {round: r, year, session}, href, preview) {
   return card('', `<div class="weekend"><div class="weekend-race"><span class="mu">Next race</span><h3>${flag(r, 30)}${esc(place(r))}</h3><b>${until(session.start)}</b><span class="mu">Round ${r.round} of ${year}, ${date(r.sessions[0].start)} to ${date(r.date)}</span><a class="link" href="${href('tracks', '', {year, round: r.round})}">Circuit</a></div>
     <ol>${r.sessions.map(x => `<li${x === session ? ' class="next"' : ''}><span class="mu">${esc(x.name)}</span><b>${dateTime(x.start).split(',').map(t => `<span>${esc(t.trim())}</span>`).join('')}</b></li>`).join('')}</ol>
-    <div class="weekend-track">${p?.map?.outline ? outline(p.map.outline, 170, 120, {rotation: p.rotation || 0}) : ''}${p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`]]) : ''}</div></div>`);
+    <div class="weekend-track">${preview?.placeholder ?? await weekendPreview(data, year, r, true).ready}</div></div>`);
 }
 /** What a season looks like from before it starts: {s, before, teams in the order they finished the last one, …}. */
 async function outlook(data, year) {

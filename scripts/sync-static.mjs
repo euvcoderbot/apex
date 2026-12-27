@@ -121,3 +121,4 @@ await writeFile(
   `window.APEX_API_ORIGIN = ${JSON.stringify(apiOrigin)};\nwindow.APEX_SNAPSHOT_MODE = true;\nwindow.APEX_DATA_VERSION = ${JSON.stringify(cacheRevision)};\nwindow.APEX_SOURCE_VERSION = ${JSON.stringify(rawRevision)};\nwindow.APEX_BACKEND_VERSION = ${JSON.stringify(backendRevision)};\nwindow.APEX_MEASUREMENT_VERSION = ${JSON.stringify(measurementRevision)};\nwindow.APEX_SNAPSHOT_COMPATIBILITY = ${JSON.stringify(snapshotPolicy({sourceRevision:rawRevision,backendRevision,measurementRevision}))};\n`,
   "utf8",
 );
+if (process.env.APEX_FIRST_VIEWS === '1') await (await import('./render-first-views.mjs')).renderFirstViews(destination);

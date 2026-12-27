@@ -20,11 +20,20 @@ export function player(host, service, {quali, wanted}) {
     jump.innerHTML = '<option value="">Go to</option>' + group('Session', [...starts, ...bands.map(([a, , , t]) => [a, t])].sort((a, b) => a[0] - b[0]).map(([v, t]) => [v, `${t}, ${time(v)}`])) + group('Laps', laps.map(([n, v]) => [v, `Lap ${n}`])); jump.parentElement.hidden = !starts.length && !laps.length;
   }
   function draw() {
-    const r = service.s.source; host.hidden = !(wanted() && r?.kind === 'replay' && r.duration); if (host.hidden) return; build(r);
+    const r = service.s.source; const hidden = !(wanted() && r?.kind === 'replay' && r.duration);
+    if (host.hidden !== hidden) host.hidden = hidden;
+    if (hidden) return; build(r);
     const v = dragging ? Number(range.value) : service.position(), paused = Boolean(r.paused);
-    if (!dragging) range.value = v; range.style.setProperty('--at', (v / r.duration * 100).toFixed(2) + '%'); range.setAttribute('aria-valuetext', time(v)); now.textContent = time(v); all.textContent = time(r.duration);
+    if (!dragging) range.value = v; range.style.setProperty('--at', (v / r.duration * 100).toFixed(2) + '%');
+    const label = time(v), total = time(r.duration);
+    if (now.textContent !== label) { range.setAttribute('aria-valuetext', label); now.textContent = label; }
+    if (all.textContent !== total) all.textContent = total;
     if (shown !== paused) { shown = paused; play.innerHTML = icon(paused ? 'play' : 'pause', 15); play.setAttribute('aria-label', paused ? 'Play' : 'Pause'); }
-    host.firstElementChild.classList.toggle('moving', Boolean(r.seeking)); for (const b of host.querySelectorAll('[data-seg=speed] button')) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === r.speed));
+    host.firstElementChild.classList.toggle('moving', Boolean(r.seeking));
+    for (const b of host.querySelectorAll('[data-seg=speed] button')) {
+      const on = String(Number(b.dataset.value) === r.speed);
+      if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    }
   }
   const step = d => service.control({position: Math.max(0, Math.min(service.s.source.duration, service.position() + d))}), toggle = () => service.control({paused: !service.s.source?.paused});
   range.addEventListener('input', () => { dragging = true; draw(); });

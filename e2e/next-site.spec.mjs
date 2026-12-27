@@ -9,15 +9,87 @@ const open = async (page, path) => {
   await page.goto('/apex/' + path); await expect(page.locator('header.top h1')).toBeVisible({timeout: 20000}); return errors;
 };
 for (const [name, width] of [['desktop', 1440], ['phone', 390]]) {
-  test(`every page loads at ${name} width`, async ({page}) => {
-    test.setTimeout(120000); await page.setViewportSize({width, height: 900});
+  test(`every page loads at ${name} width`, async ({context}) => {
+    test.setTimeout(120000);
     for (const path of pages) {
-      const errors = await open(page, path); expect(errors, path).toEqual([]);
+      // Isolate direct loads. A Live stream can remain open indefinitely and
+      // WebKit reports a cancelled read from the last document on the next one.
+      const page = await context.newPage();
+      await page.setViewportSize({width, height: 900});
+      const errors = await open(page, path);
+      // A heading can appear before the remaining performance batches finish.
+      // Check the completed view before navigating away and cancelling those requests.
+      await expect(page.locator('#busy')).toBeHidden({timeout: 20000});
+      expect(errors, path).toEqual([]);
       await expect(page.getByText('This page did not load'), path).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path + ' does not scroll sideways').toBe(true);
+      await page.close();
     }
   });
 }
+test('changing the trait layout preserves the other charts and the active scale', async ({page}) => {
+  await open(page, 'drivers/style');
+  const plane = await page.locator('#plane svg').first().elementHandle();
+  const scale = page.locator('[data-seg=layout] [data-value=scale]');
+  await scale.click();
+  const labels = await page.locator('#traits svg').first().elementHandle();
+  await scale.click();
+  expect(await labels.evaluate(el => el.isConnected)).toBe(true);
+  await page.locator('[data-seg=layout] [data-value=table]').click();
+  await expect(page.locator('#traits table')).toBeVisible();
+  expect(await plane.evaluate(el => el.isConnected)).toBe(true);
+});
+
+test('a chart readout at the same stop keeps its contents', async ({page}) => {
+  await open(page, 'season');
+  const chart = page.locator('.plot[role=application]').first();
+  await chart.press('Home');
+  await expect(chart.locator('.tip')).toBeVisible();
+  const tip = await chart.locator('.tip').evaluate(el => {
+    const child = el.firstChild;
+    el.parentElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
+    return Boolean(child && child === el.firstChild);
+  });
+  expect(tip).toBe(true);
+  await chart.press('Escape');
+  await expect(chart.locator('.tip')).toBeHidden();
+});
+
+test('map shading does not redraw pedal inputs or the lap traces', async ({page}) => {
+  await open(page, 'telemetry?round=18&laps=ANT,LEC');
+  const main = await page.locator('#map svg').first().elementHandle();
+  const pedals = await page.locator('#pedals svg').first().elementHandle();
+  const traces = await page.locator('#traces .trace-plot svg').first().elementHandle();
+  const level = page.locator('[data-pref=level]');
+  await level.evaluate(el => { el.closest('details').open = true; el.click(); });
+  expect(await main.evaluate(el => el.isConnected)).toBe(false);
+  expect(await pedals.evaluate(el => el.isConnected)).toBe(true);
+  expect(await traces.evaluate(el => el.isConnected)).toBe(true);
+});
+
+test('phone navigation stays anchored through scrolling and browser height changes', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 800});
+  await open(page, 'season');
+  const tabs = page.locator('#tabs');
+  await expect(tabs.locator('a,button')).toHaveCount(5);
+  for (const [width, height, y] of [[390, 800, 0], [390, 855, 400], [390, 855, 800], [390, 800, 140], [360, 720, 0]]) {
+    await page.setViewportSize({width, height});
+    const state = await tabs.evaluate(async (nav, top) => {
+      scrollTo({top, behavior: 'instant'});
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const r = nav.getBoundingClientRect();
+      return [innerHeight - r.bottom, r.height, r.left, nav.parentElement.getBoundingClientRect().right - r.right, scrollY > 0];
+    }, y);
+    expect(state).toEqual([10, 62, 10, 10, y > 0]);
+  }
+  await tabs.getByRole('button', {name: 'More'}).click();
+  await expect(page.locator('.more-list')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 1280, height: 800});
+  await expect(tabs).toBeHidden();
+  await expect(page.locator('#side')).toBeVisible();
+});
+
 test('each lap keeps its own weather, apart from the comparison', async ({page}) => {
   await open(page, 'telemetry?round=18&laps=ANT,LEC');
   await expect(page.locator('.lap .weather')).toHaveCount(2); await expect(page.locator('#traces [data-corner]')).toHaveCount(20);
@@ -154,7 +226,7 @@ test('winners sit under their rounds on the points chart, and every long pairing
   await open(page, 'drivers/teammates'); expect(await page.locator('.duel-card').count()).toBeGreaterThan(10); expect(await page.locator('.mate b').evaluateAll(l => l.filter(b => b.scrollWidth > b.clientWidth + 1).length)).toBe(0);
 });
 test('reading the lap chart moves the dot on the circuit map', async ({page}) => {
-  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'tracks?round=20'); await expect(page.locator('#lap svg')).toBeVisible(); await page.locator('#lap').focus(); await page.keyboard.press('End'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'visible'); await page.keyboard.press('Escape'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'hidden');
+  await page.setViewportSize({width: 1500, height: 1000}); await open(page, 'tracks?round=20'); const chart = page.locator('#lap [role=application], #lap[role=application]'); await expect(chart).toBeVisible(); await chart.focus(); await page.keyboard.press('End'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'visible'); await page.keyboard.press('Escape'); await expect(page.locator('#spot')).toHaveAttribute('visibility', 'hidden');
 });
 test('Live lists sessions that arrive late, says why a replay failed, and starts at the session start', async ({page}) => {
   await page.addInitScript(() => { localStorage.setItem('apex-compute', 'local'); window.feeds = []; window.EventSource = class { constructor(u) { if (/live\/stream/.test(u)) window.feeds.push(this); } close() {} addEventListener() {} }; });
@@ -222,7 +294,14 @@ test('a missing race pace says why, starts cover the season, and standings share
   await open(page, 'season'); await expect(page.locator('table.matrix')).toHaveCount(1); await page.locator('[data-seg=subject] button', {hasText: 'Constructors'}).click(); await expect(page.locator('table.matrix tbody tr')).toHaveCount(11); await page.locator('[data-seg=what] button', {hasText: 'Finish'}).click(); await expect(page.locator('table.matrix tbody tr').first().locator('td').nth(2)).toHaveText('1 · 2');
 });
 test('pointing at a tag or line lights exactly that one, and pressing keeps the ones chosen', async ({page}) => {
-  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); await page.locator('[data-seg=many] button', {hasText: 'All'}).click(); const plot = page.locator('#points'), lit = () => plot.locator('.series.tag.on text').allTextContents(), tag = name => plot.locator('.series.tag text', {hasText: name}); await page.waitForTimeout(900);
+  await page.setViewportSize({width: 1900, height: 1000}); await open(page, 'season'); await page.locator('[data-seg=many] button', {hasText: 'All'}).click(); const plot = page.locator('#points'), lit = () => plot.locator('.series.tag.on text').allTextContents(), tag = name => {
+    // Use the centre of the painted badge. A group's bounds include its leader.
+    const point = () => plot.locator('.series.tag', {hasText: name}).locator('rect').last().evaluate(r => {
+      const box = r.getBoundingClientRect();
+      return [box.left + box.width / 2, box.top + box.height / 2];
+    });
+    return {hover: async () => page.mouse.move(...await point()), click: async () => page.mouse.click(...await point())};
+  }; await page.waitForTimeout(900);
   await plot.scrollIntoViewIfNeeded(); for (const name of ['ANT', 'RUS', 'PIA', 'GAS']) { await tag(name).hover(); expect(await lit()).toEqual([name]); }
   await tag('ANT').click(); await tag('PIA').click(); await page.mouse.move(5, 5); expect((await lit()).sort()).toEqual(['ANT', 'PIA']); await tag('ANT').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual(['PIA']); await tag('PIA').click(); await page.mouse.move(5, 5); expect(await lit()).toEqual([]); await expect(plot).not.toHaveClass(/picking/);
   // On a line: a point of it, read from the drawing itself. Away from every line: all of them, each with its dot.
@@ -262,7 +341,12 @@ test('no text in a table is cut off', async ({page}) => {
 test('laps of two sessions compare, named by session, and the biggest losses open on the chart', async ({page}) => {
   await page.setViewportSize({width: 2000, height: 1100}); await open(page, 'telemetry?round=18&laps=ANT,ANT@2026-18-FP1'); await expect(page.locator('.trace-laps button')).toHaveText(['ANT', 'ANT FP1']);
   const biggest = page.locator('.corner-speeds .q.r').first(); await expect(biggest).toBeVisible(); await expect(page.locator('.trace-over')).toBeHidden(); await biggest.click(); await expect(page.locator('.trace-over')).toBeVisible();
-  await page.locator('.chips .add').click(); await expect(page.locator('[data-source] option')).toHaveText(['Add from another session', 'Practice 1', 'Earlier years']); await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
+  await page.locator('.chips .add').click(); const sources = page.locator('[data-source] option');
+  await expect(sources.first()).toHaveText('Add from another session');
+  await expect(sources.last()).toHaveText('Earlier years');
+  await expect(sources.filter({hasText: /^Practice 1$/})).toHaveCount(1);
+  await expect(sources.filter({hasText: /^Qualifying$/})).toHaveCount(0);
+   await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
@@ -378,7 +462,9 @@ test('the next season can be opened before it starts: Home, Calendar, line-ups, 
   expect(await open(page, '?year=2027')).toEqual([]); await expect(page.locator('.seat')).toHaveCount(22); await expect(page.locator('.weekend li')).toHaveCount(5);
   expect(await open(page, 'season/calendar?year=2027')).toEqual([]); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(24); expect(await open(page, 'drivers?year=2027')).toEqual([]); await expect(page.locator('.seat')).toHaveCount(22);
   for (const path of ['season', 'cars', 'telemetry', 'laps']) { expect(await open(page, path + '?year=2027'), path).toEqual([]); await expect(page.locator('.wait-links a')).toHaveCount(2); }
-  expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible(); expect(await open(page, 'season/calendar')).toEqual([]); await expect(page).toHaveURL(/results\?show=calendar/); await expect(page.locator('#rounds-table tbody tr')).toHaveCount(23); await expect(page.locator('#rounds-table')).toContainText('2025 winner'); await page.locator('#rounds-table tbody tr').nth(2).click(); await expect(page).toHaveURL(/results\?round=3$/); await expect(page.locator('#one-race')).toBeVisible();
+  expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible();
+  await expect(page.locator('#lap [role=application], #lap[role=application]')).toBeVisible({timeout: 20000});
+  expect(await open(page, 'season/calendar')).toEqual([]); await expect(page).toHaveURL(/results\?show=calendar/); await expect(page.locator('#rounds-table tbody tr')).toHaveCount(23); await expect(page.locator('#rounds-table')).toContainText('2025 winner'); await page.locator('#rounds-table tbody tr').nth(2).click(); await expect(page).toHaveURL(/results\?round=3$/); await expect(page.locator('#one-race')).toBeVisible();
 });
 test('Career adds every season up: profile, head to head, teammates, all drivers and driving style', async ({page}) => {
   expect(await open(page, 'drivers?year=career&driver=michael_schumacher')).toEqual([]); const facts = page.locator('.card').first(); for (const t of ['19', '91', '155', '68', '77']) await expect(facts).toContainText(t); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(19);
@@ -451,7 +537,11 @@ test('a season before 2026 draws its laps from the public archive', async ({page
 });
 
 test('a visitor’s own computer is never contacted, and Live gives him the next race', async ({page, baseURL}) => {
-  const asked = []; page.on('request', r => { if (/:54123\//.test(r.url())) asked.push(r.url()); }); await page.route('http://apex.test/**', r => r.continue({url: r.request().url().replace('http://apex.test', new URL(process.env.APEX_SITE || baseURL).origin)}));
+  const asked = []; page.on('request', r => { if (/:54123\//.test(r.url())) asked.push(r.url()); }); // Keep ES modules on the visitor origin in WebKit as well as Chromium.
+  await page.route('http://apex.test/**', async r => {
+    const url = r.request().url().replace('http://apex.test', new URL(process.env.APEX_SITE || baseURL).origin);
+    await r.fulfill({response: await r.fetch({url})});
+  });
   await page.goto('http://apex.test/apex/live'); await expect(page.locator('.weekend')).toBeVisible(); await expect(page.getByText('Start live timing')).toHaveCount(0); expect(asked).toEqual([]);
 });
 test('telemetry opens on the two fastest laps in a race week, and leaves the choice open the rest of the year', async ({page}) => {

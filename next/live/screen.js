@@ -24,7 +24,7 @@ export function render({data, href}, origin) {
 
   let root = null, view = 'wait', controls = null, map = null, closed = false, drawnAt = 0, timer = null, clockTimer = null, toStart = false, opening = '', year = 0, profile = null, traces = new Map(), shownKey = '', newBest = null, seen = '', allowed, jumps;
   let mode = 'fastest', follow = saved('apex-live-follow-top') !== '0', picks = [], names = saved('apex-live-names') === '1', roster = new Map();
-  const calendar = new Map(), ids = new Map(); let compared = null, mapView = 'gain', pedalLap = 0;
+  const calendar = new Map(), ids = new Map(); let activeTrace, compared = null, mapView = 'gain', pedalLap = 0;
   // F1 sends names and colours once, in a stream of their own; without it the season's own entry list says who each number is.
   const driver = number => s.timing?.drivers?.find(d => d.number === number) || {number, code: number, name: number}, hex = d => dataHex(d.color);
   function complete() { for (const d of s.timing?.drivers || []) { const known = roster.get(d.number); if (!known) continue; if (!d.name || d.code === d.number) { d.code = known.code; d.name = d.name || known.name; } d.color ||= known.colour; d.team ||= known.team; } }
@@ -66,6 +66,7 @@ export function render({data, href}, origin) {
     const box = $('#compare', root); if (!box) return; const year = Number(s.timing?.session?.year) || new Date().getFullYear(), list = active();
     const now = mode === 'now' ? list.map(p => ({p, l: {seconds: null, lap: s.current?.laps?.[p.driver]?.lap}, t: s.current?.laps?.[p.driver]})) : list.map(p => { const l = lapFor(p); return {p, l, t: l && traces.get(`${p.driver}:${l.lap ?? 'fastest'}:${l.seconds}`)}; });
     const ready = now.filter(x => x.t?.x?.length > 12), key = mode + '|' + now.map(x => `${x.p.driver}:${x.l?.lap}:${x.l?.seconds}:${x.t?.x?.length || 0}`).join('|'); if (key === shownKey) return; shownKey = key;
+    activeTrace?.close(); activeTrace = null;
     const first = now[0]?.l;
     setLaps([...ready, ...now.filter(o => !ready.includes(o))].map(x => ({key: x.p.driver, colour: hex(driver(x.p.driver))})));
     morph($('#heads', root), now.map((x, i) => { const d = driver(x.p.driver); return `<button class="live-head" data-drop="${esc(x.p.driver)}" aria-label="Remove ${esc(d.code)}" title="Remove ${esc(d.code)}"><i style="background:${colourOf([...ready, ...now.filter(o => !ready.includes(o))].indexOf(x))}"></i>${pill(d.number, hex(d))}<b>${esc(d.code)}</b><span>${x.l?.seconds ? clock(x.l.seconds) : x.l?.lap ? 'Lap ' + x.l.lap : ''}</span>${i && finite(x.l?.seconds) && finite(first?.seconds) ? delta(x.l.seconds - first.seconds) : ''}${icon('close', 10)}</button>`; }).join(''));
@@ -85,6 +86,7 @@ export function render({data, href}, origin) {
         sectors: [0, 1, 2].map(i => { const v = part(l, i); return {time: v, gap: versus(v, part(against, i)), minis: [], tone: !finite(v) ? '' : v <= quickest(every, i) ? 'purple' : v <= quickest(s.laps[p.driver] || [], i) ? 'green' : 'yellow'}; })};
     };
     const trace = traceChart(host, series, {grid, corners, onMove: i => compared?.dots.forEach(f => f(i)), memory: 'live', heading: [event.circuit || event.meeting, event.name].filter(Boolean).join(' ') || 'Live', flag: flagFile({name: event.meeting, location: event.circuit}), note: event.year ? String(event.year) : '', facts, skip: mode === 'now' ? ['gap'] : [], label: 'Fastest laps compared'});
+    activeTrace = trace;
     detail(mode === 'now' ? null : {series, grid, corners, trace, dots: [], sections: corners.length ? grid.sections(corners) : []});
   }
   /** The circuit as a place for every fraction of the lap: the site's drawing, or the path learned from the cars once it is whole and its line is known. */
@@ -150,7 +152,7 @@ export function render({data, href}, origin) {
     root.innerHTML = `<div class="grid live-grid no-laps">${card('', '<div id="strip"></div>', {cls: 'slim a-line'})}${card('', '<div id="tower"></div>', {cls: 'a-tower'})}
       ${card('Telemetry', '<div id="offer"></div><div id="compare"></div>', {cls: 'a-traces', right: `<div id="heads" class="live-heads"></div><div class="note"><button class="btn small" data-live="follow" aria-pressed="${follow}">Follow top two</button>${segmented('mode', [['fastest', 'Best lap'], ['last', 'Last lap'], ['now', 'This lap']], mode)}</div>`})}${card('Live map', '<div id="map"></div>', {cls: 'a-map', right: `<button class="btn small" data-live="names" aria-pressed="${names}">All names</button>`})}${card('Track', '<div id="quick"></div><div class="shares" id="quick-key"></div>', {cls: 'a-quick', right: '<span id="quick-tools"></span>'})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="pedal-key"></div>', {cls: 'a-pedals', right: '<span id="pedal-tools"></span>'})}${card('Slowest speed in each corner, km/h', '<div id="corners"></div>', {cls: 'a-corners'})}${card('Race control', '<div id="control"></div>', {cls: 'a-control'})}
       ${card(kind() === 'qualifying' ? 'Knockout zone' : race ? 'Strategy' : 'Average pace', '<div id="strategy"></div>', {cls: 'a-strategy', right: '<span class="mu" id="history"></span>'})}${card(race ? segmented('course', [['gap', 'Gap'], ['position', 'Position'], ['times', 'Lap times']], course) : 'Lap times', '<div id="gaps"></div>', {cls: 'a-gaps', right: manyControl(22)})}${card('Tyre stints', '<div id="stints"></div>', {cls: 'a-stints'})}</div>`;
-    chartKey = shownKey = ''; drawnAt = 0; map?.close(); map = liveMap($('#map', root)); let wide = 0; new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== wide) { wide = w; requestAnimationFrame(() => { if (e.target.isConnected) drawMaps(); }); } }).observe($('#quick', root));
+    chartKey = shownKey = ''; drawnAt = 0; map?.close(); map = liveMap($('#map', root)); let wide = 0; mapObserver?.disconnect(); mapObserver = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== wide) { wide = w; requestAnimationFrame(() => { if (e.target.isConnected) drawMaps(); }); } }); mapObserver.observe($('#quick', root));
   }
   function draw() {
     if (closed || view !== 'timing' || !s.timing?.drivers) return;
@@ -164,9 +166,10 @@ export function render({data, href}, origin) {
     map.update({profile, outline: s.outline, time: s.timing.data_time, speed: s.source?.kind === 'replay' ? s.source.speed || 1 : 1, list: field().map((d, i) => ({number: d.number, code: d.code, colour: hex(d), ...(cars[d.number] || {}), dim: d.in_pit || d.retired || d.stopped || cars[d.number]?.status === 'OffTrack', tagged: names || picked.has(d.number) || i < 3})).filter(d => finite(d.x))});
   }
   function offer() { morph($('#offer', root), newBest && !picks.some(p => p.driver === newBest) ? `<button class="btn" data-live="add-best">${pill(newBest, hex(driver(newBest)))}Fastest lap: compare ${esc(driver(newBest).code)}</button>` : ''); }
-  let chartKey = '', course = saved('apex-live-chart') || 'gap';
+  let mapObserver, chartKey = '', course = saved('apex-live-chart') || 'gap';
   function charts() {
-    const last = Math.max(0, ...Object.values(s.laps).flatMap(l => l.map(x => x.lap))), key = `${s.session}:${last}:${Object.keys(s.laps).length}:${document.documentElement.dataset.theme}`; if (key === chartKey || !last) return; chartKey = key; const race = kind() === 'race', rows = field().filter(d => s.laps[d.number]?.length), labels = range(last).map(i => String(i + 1)), fresh = id => { const old = $('#' + id, root); if (!old) return null; const next = document.createElement('div'); next.id = id; old.replaceWith(next); return next; };
+    let last = 0; for (const laps of Object.values(s.laps)) for (const lap of laps) last = Math.max(last, lap.lap);
+    const key = `${s.session}:${last}:${Object.keys(s.laps).length}:${document.documentElement.dataset.theme}`; if (key === chartKey || !last) return; chartKey = key; const race = kind() === 'race', rows = field().filter(d => s.laps[d.number]?.length), labels = range(last).map(i => String(i + 1)), fresh = id => { const old = $('#' + id, root); if (!old) return null; const next = document.createElement('div'); next.id = id; old.replaceWith(next); return next; };
     const series = get => few(rows).map((d, i) => { const m = new Map(s.laps[d.number].map(l => [l.lap, get(l, d)])); return {name: d.code, tag: d.code, colour: hex(d), dash: rows.slice(0, i).some(o => o.team === d.team), values: labels.map(l => { const v = m.get(Number(l)); return finite(v) ? v : null; })}; });
     const size = {height: roomFor(few(rows).length, Math.max(250, field().length * 24 + 24)), titles: labels.map(l => 'Lap ' + l)}, low = Math.min(...rows.flatMap(d => clean(d.number).map(l => l.seconds)));
     if (race && course !== 'times') plot(fresh('gaps'), course === 'gap' ? 'Gap to the leader by lap' : 'Position by lap', lines(series(course === 'gap' ? l => (l.position === 1 ? 0 : gapOf(l.gap)) : l => l.position), labels, {...size, invert: true, ...(course === 'gap' ? {lo: 0, format: v => fixed(v, 1)} : {...placeScale(rows.length), format: v => 'P' + v})}), {memory: 'live'});
@@ -180,7 +183,7 @@ export function render({data, href}, origin) {
     if (!calendar.has(own)) calendar.set(own, await data.events(own).catch(() => [])); if (closed || view !== 'choose' || own !== year) return;
     morph(root, chooser({s, ui, events: calendar.get(own), year, years})); header();
   }
-  function show(next) { view = next; controls.draw(); if (next === 'choose') { map?.close(); map = null; root.replaceChildren(); root.morphed = null; void choosing(); } if (next === 'timing') { root.morphed = null; shell(); draw(); } header(); }
+  function show(next) { activeTrace?.close(); activeTrace = null; mapObserver?.disconnect(); view = next; controls.draw(); if (next === 'choose') { map?.close(); map = null; root.replaceChildren(); root.morphed = null; void choosing(); } if (next === 'timing') { root.morphed = null; shell(); draw(); } header(); }
   function openingView() { const l = s.source?.loading; morph(root, `<section class="card opening"><b>${esc(opening)}</b><p class="mu" role="status">${l ? `Loading ${l.done} of ${l.of} data streams` : 'Connecting'}</p><div class="bar wide"><i style="width:${l ? l.done / l.of * 100 : 4}%"></i></div><button class="btn" data-live="stop">Cancel</button></section>`); header(); }
   function changed(what) {
     if (closed) return; const r = s.source;
@@ -224,5 +227,5 @@ export function render({data, href}, origin) {
     host.addEventListener('keydown', event => { const row = event.target.closest('[data-pick-driver]'); if (row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(row.dataset.pickDriver); } });
     host.addEventListener('change', event => { if (event.target.dataset.live === 'year') { year = Number(event.target.value); void choosing(); } });
     host.addEventListener('choose', event => { const {name, value} = event.detail; if (name === 'course' || name === 'many') { if (name === 'many') setMany(value); else saved('apex-live-chart', course = value); press(event); chartKey = ''; charts(); return; } if (name === 'map') { mapView = value; press(event); drawMaps(); return; } if (name === 'pedal') { pedalLap = Number(value); press(event); drawMaps(); return; } if (name !== 'mode') return; mode = value; press(event); shownKey = ''; watch(); compare(); void fetchTraces(); });
-  }, leave() { closed = true; service.close(); controls?.close(); map?.close(); clearInterval(clockTimer); clearTimeout(timer); }};
+  }, leave() { closed = true; activeTrace?.close(); mapObserver?.disconnect(); service.close(); controls?.close(); map?.close(); clearInterval(clockTimer); clearTimeout(timer); }};
 }

@@ -15,7 +15,12 @@ const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
 function file(path, {index = false} = {}) {
   const held = files.get(path);
-  if (held && (held.retryAt ? Date.now() < held.retryAt : !index || Date.now() - held.at < INDEX_LIFE)) return held.promise;
+  if (held && (held.retryAt ? Date.now() < held.retryAt : !index || Date.now() - held.at < INDEX_LIFE)) {
+    // A season can touch more than 160 files. Keep its hot indexes without extending their expiry.
+    files.delete(path);
+    files.set(path, held);
+    return held.promise;
+  }
   // The page's head may have asked already (index.html). A file named by its content never changes, so a held copy is used as it is.
   const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
   const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'default'})).then(r => (r.ok ? json(r) : null));
@@ -112,7 +117,17 @@ const preseason = async year => {
   const rounds = s.rounds.map(r => { const ahead = Date.parse(r.sessions.at(-1).end || r.sessions.at(-1).start) > Date.now(); return {...r, status: ahead && !next ? (next = 'next') : 'upcoming'}; }); return {...s, rounds, preseason: true};
 };
 /** The season as it is published now, in one request where the server answers with it; elsewhere the index answers, and it is read the long way. */
-const current = year => file(`season/index.json?year=${year}&as=${SERVED}`, {index: true}).then(s => (Array.isArray(s?.rounds) ? s : null)).catch(() => null);
+async function current(year) {
+  const value = await file(`season/index.json?year=${year}&as=${SERVED}`, {index: true}).catch(() => null);
+  if (Array.isArray(value?.rounds)) return value;
+  // The server returns the full manifest if this season has not been published.
+  // Don't ask for that same manifest again on a public preseason visit.
+  if (year > 2026 && value?.entries && !value.entries['/api/season?year=' + year]) {
+    await window.apexComputeReady;
+    if (!window.APEX_COMPUTE_ORIGIN && !window.APEX_LOCAL_MODE) return preseason(year);
+  }
+  return null;
+}
 export const season = async year => { const s = await current(year) || await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; }); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
 /** Whether a season has a calendar and no results yet. */
 export const notBegun = async year => year > 2026 && Boolean((await season(year).catch(() => null))?.preseason);
@@ -213,20 +228,52 @@ async function testFile(name) {
   const renamed = (await file('testing/index.json'))?.files?.[name];
   return file(renamed ? 'local-telemetry/' + renamed : `testing/${encodeURIComponent(name)}.json.gz`);
 }
-export async function session(year, event, name) {
+// Speculation may only read published assets. Never start PC work or fetch
+// the external telemetry archive for a link the reader may not follow.
+export async function warmView(page, view, year, params) {
+  if (page === 'how-it-works' || year > 2026) return;
+  const jobs = [current(year)];
+  if (page === 'drivers') {
+    if (view === 'head-to-head') jobs.push(seasonPace(year), racePaceFile(year));
+    if (!view || view === 'style') jobs.push(careers());
+  }
+  if (page === 'tracks') jobs.push(trackList(year));
+  if (page === 'cars' && !['starts', 'upgrades'].includes(view)) {
+    jobs.push(aheadOf(year), publishedOnly('/api/events?year=' + year), sessionIndexes(year));
+    if (!view || view === 'corners') jobs.push(aheadOf(year, 'team'));
+    if (!view || ['pace', 'tyres'].includes(view)) jobs.push(racePaceFile(year));
+  }
+  if (page === 'telemetry' || page === 'laps') {
+    jobs.push(warmSession(year, params, page === 'laps'));
+  }
+  await Promise.allSettled(jobs);
+}
+
+export async function warmSession(year, params, latest) {
+  const calendar = file('events/' + year + '.json');
+  const [sessions, races] = await Promise.all([import('./sessions.js'), calendar, sessionIndexes(year), testing(year)]);
+  if (!Array.isArray(races)) return;
+  const data = {availability, testing, events: async () => races.filter(r => !r.testing)};
+  const {event, name, open} = await sessions.pickSession({data, year, params}, {latest});
+  if (!event.testing && open?.has(name)) await session(year, event, name, true);
+}
+
+export async function session(year, event, name, publishedOnly = false) {
   if (event.testing) {
     const pack = event.packs?.[name];
     if (!pack) throw new NotPublished('Not recorded');
     return testFile(pack);
   }
   const path = code => '/api/session?' + query({year, gp: event.name, session: code, round: event.round}), code = SHORT[name];
-  if (!code) return api(path(name));
+  if (!code) return publishedOnly ? published(path(name)) : api(path(name));
   // Qualifying and race laps are published twice: the long name has the full lap list, the short one the qualifying parts,
   // corner positions and speed traps. Matching laps are joined; neither file's times are changed.
   const [full, extra, result, review] = await Promise.all([published(path(name)).catch(() => null), published(path(code)).catch(() => null),
     published('/api/performance?' + query({year, gp: event.name, session: code})).catch(() => null), code === 'R' ? file('../../tyre-review.json').catch(() => null) : null]);
+  if (publishedOnly) return;
   if (!full && !extra) return api(path(name));
-  const session = structuredClone(full || extra), other = full && extra ? new Map(extra.drivers.map(d => [d.code, new Map(d.laps.map(l => [l.lap, l]))])) : null;
+  // Only driver and lap properties are enriched. Leave large read-only arrays shared.
+  const base = full || extra, session = {...base, drivers: base.drivers.map(d => ({...d, laps: d.laps.map(l => ({...l}))}))}, other = full && extra ? new Map(extra.drivers.map(d => [d.code, new Map(d.laps.map(l => [l.lap, l]))])) : null;
   const traps = new Map();
   for (const team of result?.teams || []) {
     for (const lap of [...(team.laps || []), ...(team.telemetry_candidates || [])]) if (lap.speed_st) traps.set(lap.driver + ':' + lap.lap, lap.speed_st);
@@ -256,15 +303,36 @@ const reviewedTyres = (drivers, review) => drivers.map(driver => {
   })};
 });
 /** Which of a weekend's sessions are published (so a menu can mark the ones that need this PC). */
-export async function availability(year, event) {
-  const lists = await Promise.all([index('local-captures', year), index('prerendered', year), index('sessions'), index('past-sessions')]);
-  const keys = [...Object.keys(lists[0]?.entries || {}), ...Object.keys(lists[1]?.entries || {})];
-  const open = new Set([...Object.keys(lists[2] || {}), ...Object.keys(lists[3] || {})].filter(k => k.startsWith(`${year}:${event.name}:`)).map(k => k.split(':')[2]));
-  for (const key of keys) {
-    if (!key.startsWith('/api/session?')) continue;
-    const q = new URLSearchParams(key.slice(13));
-    if (q.get('gp') === event.name && Number(q.get('year')) === year) open.add({Q: 'Qualifying', R: 'Race'}[q.get('session')] || q.get('session'));
+// Each resolved index is parsed once. Replacing a publication automatically
+// drops its lookup, and a caller cannot mutate another weekend's session set.
+const sessionsByIndex = new WeakMap();
+function sessionLookup(list, captures) {
+  if (!list) return null;
+  if (sessionsByIndex.has(list)) return sessionsByIndex.get(list);
+  const byEvent = new Map();
+  for (const key of Object.keys(captures ? list.entries || {} : list)) {
+    let id, name;
+    if (captures) {
+      if (!key.startsWith('/api/session?')) continue;
+      const q = new URLSearchParams(key.slice(13)), code = q.get('session');
+      id = Number(q.get('year')) + ':' + q.get('gp');
+      name = {Q: 'Qualifying', R: 'Race'}[code] || code;
+    } else {
+      const sep = key.lastIndexOf(':');
+      if (sep < 0) continue;
+      id = key.slice(0, sep); name = key.slice(sep + 1);
+    }
+    if (!byEvent.has(id)) byEvent.set(id, new Set());
+    byEvent.get(id).add(name);
   }
+  sessionsByIndex.set(list, byEvent);
+  return byEvent;
+}
+const sessionIndexes = year => Promise.all([index('local-captures', year), index('prerendered', year), index('sessions'), index('past-sessions')]);
+export async function availability(year, event) {
+  const lists = await sessionIndexes(year);
+  const id = year + ':' + event.name, open = new Set();
+  for (const i of [2, 3, 0, 1]) for (const n of sessionLookup(lists[i], i < 2)?.get(id) || []) open.add(n);
   return open;
 }
 
@@ -297,7 +365,8 @@ export function expectTelemetry(year, event, sessionName, laps) {
 export async function drawable(year, event) {
   await window.apexComputeReady; if (window.APEX_COMPUTE_ORIGIN || archived(year)) return availability(year, event);
   const start = `${year}:${event.name}:`, open = new Set();
-  for (const folder of ['local-telemetry', 'telemetry']) { const list = await index(folder, year, '', event.name); for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
+  const lists = await Promise.all(['local-telemetry', 'telemetry'].map(folder => index(folder, year, '', event.name)));
+  for (const list of lists) { for (const key of Object.keys(list?.entries || {})) if (key.startsWith(start)) open.add(key.slice(start.length).replace(/:[^:]*$/, '')); }
   return open;
 }
 

@@ -1,8 +1,8 @@
 // Home: what is next, what just happened, and how the season stands.
 import {$, icon, card, esc, table, stats, flag, photo, pill, tag, place, date, dateTime, drawn, segmented, sum, leaders, teamTag, emoji, trackFlag, MEDALS, roundCode, teamHex, fixed, signed, clock, finite, roundHead, thisSeason, press} from '../core.js';
 import {loadSeason, finishText, finishGap, placeCell, winner, pointsBy, sprintOf} from '../season-model.js';
-import {outline, plot, lines, manyControl, setMany, few, roomFor} from '../charts.js';
-import {nextWeekend} from './preseason.js';
+import {plot, lines, manyControl, setMany, few, roomFor} from '../charts.js';
+import {nextWeekend, weekendPreview} from './preseason.js';
 
 const SKY = code => (code >= 95 ? '⛈️' : code >= 71 && code <= 77 ? '🌨️' : code >= 51 ? '🌧️' : code >= 45 ? '🌫️' : code >= 3 ? '☁️' : code >= 1 ? '⛅' : '☀️');
 export async function render(ctx) {
@@ -13,11 +13,12 @@ export async function render(ctx) {
   // Between seasons the next race is the new one's first.
   const coming = !next && !waiting && year === thisSeason() ? await data.comingUp(year) : null;
   const shown = next || waiting;
+  const preview = shown ? weekendPreview(data, year, shown) : coming && weekendPreview(data, coming.year, coming.round);
   if (shown) {
-    const profile = await data.trackProfile(year, shown.name, shown.locality, true).catch(() => null), forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
+    const forecast = new Map((next ? s.next_weather || [] : []).map(w => [w.date, w]));
     const local = t => new Date(Date.parse(t) + (shown.utc_offset || 0) * 1000).toISOString().slice(0, 10);
-    nextCard = `<div class="next-race"><div><h3>${flag(shown, 28)}${esc(place(shown))}</h3><p class="mu" style="margin:4px 0 8px">Round ${shown.round}, ${date(shown.sessions[0]?.start || shown.date)} to ${date(shown.date)}</p>${table([{label: 'Session', w: 104, cls: 'l b'}, {label: 'Your time', w: 100, cls: 'l'}, {label: next ? 'Rain' : '<span class="sr">Rain</span>', w: 48}], shown.sessions.map(x => { const w = forecast.get(local(x.start)); return [esc(x.name), dateTime(x.start), w ? `${SKY(w.code)} ${fixed(w.rain, 0)}%` : '']; }), {row: 24})}</div>
-      <div>${profile?.map?.outline ? outline(profile.map.outline, 150, 130, {rotation: profile.rotation || 0}) : ''}${profile ? stats([['Lap', `${fixed(profile.length / 1000, 3)} km`], ['Top', `${fixed(profile.top_speed, 0)} km/h`]]) : ''}</div></div>`;
+    nextCard = `<div class="next-race"><div><h3>${flag(shown, 28)}${esc(place(shown))}</h3><p class="mu" style="margin:4px 0 8px">Round ${shown.round}, ${date(shown.sessions[0]?.start || shown.date)} to ${date(shown.date)}</p>${table([{label: 'Session', w: 104, cls: 'l b'}, {label: 'Your time', w: 100, cls: 'l'}, {label: next ? 'Rain' : '<span class="sr">Rain</span>', w: 48}], shown.sessions.map(x => { const w = forecast.get(local(x.start)); return [esc(x.name), `<time data-local="${Date.parse(x.start)}">${dateTime(x.start)}</time>`, w ? `${SKY(w.code)} ${fixed(w.rain, 0)}%` : '']; }), {row: 24})}</div>
+      <div>${preview.placeholder}</div></div>`;
   }
   const podium = (last?.race || []).filter(x => x.position && x.position <= 3).sort((a, b) => a.position - b.position).map((x, i) => { const d = s.driver(x.driver), colour = teamHex(year, x.team); return `<div><span class="medal">${photo({...d, colour}, 92)}<span aria-hidden="true">${MEDALS[i]}</span></span><div style="min-width:0"><strong>${esc(d.family)}</strong><div class="who">${pill(d.number, colour)}<span class="mu">${esc(s.team(x.team).name)}</span></div><b>${esc(x.gap || '')}</b></div></div>`; }).join('');
   const w = last && s.winners.find(x => x.round === last.round), climb = last?.race.filter(x => x.position && x.grid > 0).sort((a, b) => b.grid - b.position - a.grid + a.position)[0], fast = last?.race.find(x => x.fastest_lap_rank === 1), out = last?.race.filter(x => /^R|^D/.test(x.position_text)) || [], pole = last?.qualifying?.[0];
@@ -39,11 +40,12 @@ export async function render(ctx) {
     : table([{label: '', w: 22, cls: 'c'}, {label: 'Driver', w: 122, cls: 'l'}, ...recent.map(r => ({...roundHead(r), w: 42})), {label: 'Wins', w: 40, cls: 'mu'}, {label: 'Gap', w: 48, cls: 'mu'}, {label: 'Points', w: 50, cls: 'b'}], rows.map((d, i) => [d.position, s.cell(d.id), ...recent.map(r => placeCell(finishText(s.results.get(d.id)?.get(r.round)))), d.wins, i ? signed(d.points - leaderRow.points, 0) : '', d.points]), {row: 28, attrs: rows.map(d => `data-go="${to('drivers', '', {driver: d.id})}"`)}));
   const html = `<div class="grid">${s.done.length ? card('Points', `<div class="race-of"><div><div id="race-of"></div><div class="strip" style="--n:${s.rounds.length}">${strip}</div></div></div>`, {cls: 's9 full', right: `<div class="note"><span class="mu">${s.done.length} of ${s.rounds.length} rounds</span><span class="mu">${new Set(rate.map(x => x.race_winner)).size} winners</span>${rate.length ? `<span class="mu">${Math.round(fromPole / rate.length * 100)}% won from pole</span>` : ''}<span id="many">${shownTable === 'drivers' ? manyControl(s.table.length) : ''}</span>${segmented('table', [['drivers', 'Drivers'], ['teams', 'Constructors']], shownTable)}</div>`}) : ''}
     ${leader ? card(champion ? 'Champion' : 'Leader', `<a class="leader" href="${to('drivers', '', {driver: leader.id})}">${photo(leader, 148)}<h3>${champion ? emoji('🏆', '') : ''}${esc(leader.family)}</h3><span class="who">${pill(leader.number, leader.colour)}<span class="mu">${esc(leader.teamName)}</span></span></a>${stats([['Points', String(leaderRow.points)], ['Lead', '+' + gap], ['Wins', String(own.wins ?? leaderRow.wins)], ['Podiums', String(own.podiums ?? '')], ['Poles', String(own.poles ?? '')], left ? ['Points available', String(left)] : ['Avg finish', fixed(own.average_finish, 1)]])}`, {cls: 's3 full champion'}) : ''}
-    ${coming ? await nextWeekend(data, coming, href) : ''}${nextCard ? card(next ? 'Next race' : 'Results to come', nextCard, {cls: 's5 full', right: link('Circuit', to('tracks', '', {round: shown.round}))}) : ''}
+    ${coming ? await nextWeekend(data, coming, href, undefined, preview) : ''}${nextCard ? card(next ? 'Next race' : 'Results to come', nextCard, {cls: 's5 full', right: link('Circuit', to('tracks', '', {round: shown.round}))}) : ''}
     ${last ? card(`${flag(last, 20)}${esc(place(last))} ${trackFlag('chequered')}`, `<div class="podium">${podium}</div><div class="rest"><ol class="order">${order}</ol><dl class="race-facts">${[pole && ['Pole', clock(pole.q3 || pole.q2 || pole.q1), who([pole.driver])], fast && ['Fastest lap', fast.fastest_lap_time ? esc(String(fast.fastest_lap_time)) : '', who([fast.driver])], w && ['Winning margin', fixed(w.margin) + ' s'], climb && climb.grid > climb.position && ['Places gained', '+' + (climb.grid - climb.position), who([climb.driver])], ['DNFs', String(out.length), who(out.slice(0, 4).map(x => x.driver))]].map(fact).filter(Boolean).join('')}</dl></div>`, {cls: `${nextCard || coming ? 's7' : 'wide'} full last-race`, right: link('Full result', to('season', 'results', {round: last.round}))}) : ''}
     ${s.table.length ? card('Standings', `<div id="standing">${standing()}</div>`, {cls: 's7 full', right: `<div style="display:flex;gap:14px;align-items:center">${s.constructors.length ? segmented('standing', [['drivers', 'Drivers'], ['teams', 'Constructors']], board) : ''}${link('Standings', to('season', '', {}))}</div>`}) : ''}
     ${s.done.length ? card('Season leaders', leaders(records), {cls: 's5 full'}) : ''}</div>`;
   return {title: year === thisSeason() ? '' : String(year), heading: 'Season', right: `<button class="findbar" data-do="search">${icon('find')}Driver, race or lap<kbd>Ctrl K</kbd></button><a class="btn main float" href="${to('telemetry', '', {})}">Compare laps</a>`, html, mount(root) {
+    void preview?.mount(root);
     const labels = s.rounds.map(() => ''), titles = s.rounds.map(r => place(r));
     const draw = () => {
       const box = $('#race-of', root); if (!box) return; const fresh = document.createElement('div'); fresh.id = 'race-of'; box.replaceWith(fresh);

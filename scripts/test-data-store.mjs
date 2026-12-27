@@ -176,3 +176,29 @@ test('track profiles come as a list or one circuit, published or shipped, and a 
   const laps = '/apex/assets/data/local-telemetry/index.json'; await publish(await signedPut('local-telemetry', 'index.json', enc(JSON.stringify({entries: {'2026:A GP:Race:VER': 'x', '2026:B GP:Race:VER': 'y', '2025:A GP:Race:VER': 'z'}}))), e);
   const own = await (await serveData(new Request(`https://site.test${laps}?year=2026&gp=A%20GP`), e, dataRead(laps))).json(); assert.deepEqual(own, {years: [2026, 2025], entries: {'2026:A GP:Race:VER': 'x'}});
 });
+
+test('public edge reads share one bucket lookup, respect year, revalidation and expiry', async () => {
+  const e = env(), saved = new Map(), jobs = [], ctx = {waitUntil: p => jobs.push(p)};
+  const cache = {async match(k) { return saved.get(k.url)?.clone(); }, async put(k, response) { saved.set(k.url, response); }};
+  const url = 'https://site.test/apex/assets/data/events/2026.json', key = dataRead(new URL(url).pathname);
+  e.store.set(key.key, {bytes: enc('[]'), meta: {sha256: 'first'}});
+  const get = (headers = {}, edge = cache) => serveData(new Request(url, {headers}), e, key, ctx, edge);
+  assert.equal(await (await get()).text(), '[]');
+  await Promise.all(jobs);
+  assert.equal(saved.size, 1);
+  e.store.set(key.key, {bytes: enc('[1]'), meta: {sha256: 'second'}});
+  const hit = await get();
+  assert.equal(hit.headers.get('Cache-Control'), 'public, max-age=30');
+  assert.equal(await hit.text(), '[]');
+  for (const headers of [{'Cache-Control':'no-cache'}, {'If-None-Match':'"first"'}, {Authorization:'test'}]) {
+    assert.equal(await (await get(headers)).text(), '[1]');
+  }
+  const other = url.replace('2026', '2025');
+  assert.equal((await serveData(new Request(other), e, dataRead(new URL(other).pathname), ctx, cache)).status, 404);
+  assert.equal(saved.size, 1);
+  saved.clear();
+  assert.equal(await (await get()).text(), '[1]');
+  const broken = async () => { throw Error('cache offline'); };
+  assert.equal(await (await get({}, {match: broken, put: broken})).text(), '[1]');
+  await Promise.all(jobs);
+});

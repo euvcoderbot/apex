@@ -64,7 +64,15 @@ export function trackMap(element, series, {mode = 'gain', corners = [], rotation
   if (!source) { element.innerHTML = nothing('No position data'); return () => {}; }
   const raw = range(STEPS + 1).map(i => [source.px[i], source.py[i]]), fit = fitter(raw, w, height, tags ? 26 : 14, rotation), points = raw.map(fit), s = series[lap] || series[0], block = 12;
   let colours;
-  if (mode === 'gain' && series.length > 1) colours = range(STEPS).map(i => { const a = Math.floor(i / block) * block, gains = series.map(x => x.gap[Math.min(STEPS, a + block)] - x.gap[a]), quickest = gains.indexOf(Math.min(...gains)), spread = Math.max(...gains) - Math.min(...gains); return level && spread < .003 ? 'color-mix(in oklab, var(--muted) 45%, var(--card))' : colourOf(quickest); });
+  if (mode === 'gain' && series.length > 1) {
+    colours = new Array(STEPS);
+    for (let a = 0; a < STEPS; a += block) {
+      const end = Math.min(STEPS, a + block);
+      const gains = series.map(x => x.gap[end] - x.gap[a]);
+      const fastest = Math.min(...gains), spread = Math.max(...gains) - fastest;
+      colours.fill(level && spread < .003 ? 'color-mix(in oklab, var(--muted) 45%, var(--card))' : colourOf(gains.indexOf(fastest)), a, end);
+    }
+  }
   else if (mode === 'pedals') colours = range(STEPS).map(i => PEDALS.find(p => p[2] === pedalAt(s, i))[1]);
   else { const lo = Math.min(...s.speed.filter(finite)), hi = Math.max(...s.speed.filter(finite)); colours = range(STEPS).map(i => { const f = Math.round((s.speed[i] - lo) / (hi - lo) * 8) / 8; return `color-mix(in oklab, var(--quicker) ${Math.round(f * 100)}%, var(--slower))`; }); }
   const cx = sum(points.map(p => p[0])) / points.length, cy = sum(points.map(p => p[1])) / points.length;
@@ -188,14 +196,14 @@ export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
   // Opened without a session of its own: back to the one last looked at and the laps compared there, unless another race was asked for.
   if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session, laps: before.laps || ''}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
-  const choice = await pickSession(ctx), {event, name} = choice, profileP = data.trackDetail(year, event.name, event.location).catch(() => null);
+  const choice = await pickSession(ctx), {event, name} = choice;
   if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
   if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
   const session = readSession({...raw, session: name}), own = event.testing ? '' : sessionKey(year, event.round, name);
   // Laps may come from other sessions at this circuit: each is opened once and kept.
   const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1]));
-  const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; }), profile = await profileP;
+  const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; });
   // The other sessions are looked up when the chooser first asks for them.
   let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, ...(year > 2018 ? {more: () => sameCircuit(data, year, event, true)} : {}), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
   // Laps the page opened by itself in a race week are not the reader's choice.
@@ -212,8 +220,11 @@ export async function render(ctx) {
       root.addEventListener('choose', e => { const {name: what, value} = e.detail; if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
     }};
   }
+  const profileP = data.trackDetail(year, event.name, event.location).catch(() => null);
   const {ready, grid, missing} = await loadTraces(picked, x => data.telemetry({year: x.from.year, event: x.from.event, sessionName: x.from.name, data: x.from.raw, driver: x.driver, lap: x.lap}));
   // Laps with telemetry come first, in the order the charts draw them; every other mention of a lap looks its place up here.
+  const profile = await profileP;
+  if (ctx.alive && !ctx.alive()) return {moved: true};
   const order = [...ready.map(s => s.x), ...missing.map(m => m.x)], slot = x => Math.max(0, order.findIndex(o => key(o) === key(x)));
   setLaps(order.map(x => ({key: key(x), colour: x.driver.colour})));
   const corners = ready.length ? placeCorners(grid, raw, profile) : [], sections = ready.length && corners.length ? grid.sections(corners) : [], turns = sections.filter(z => z.kind === 'corner'), n = ready.length;
@@ -234,7 +245,8 @@ export async function render(ctx) {
     ${n ? (html => (html ? card('Pedals over the lap', html, {cls: 'pedal-lap'}) : ''))(pedalTable(ready)) : ''}
     ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
     ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
-  return {title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, right: chips, html, mount(root) {
+  let cleanup;
+  return {leave() { cleanup?.(); }, title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, right: chips, html, mount(root) {
     root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open, more); });
     const marks = corners; let dot = () => {}, pedalDot = () => {};
     const roomy = () => beside() && WIDE.matches; // Beside the chart, and wide enough for full-size maps.
@@ -246,7 +258,11 @@ export async function render(ctx) {
     const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
     const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); $('#shares', root).innerHTML = pedalKey(ready[i]); };
     let trace = {focus() {}, read() {}};
-    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside' || what === 'level') place(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place); new ResizeObserver(() => requestAnimationFrame(() => { const old = tall; if (root.isConnected && roomy() && Math.abs(match() - old) > 1) place(); })).observe($('.trace-area>.card', root)); }
+    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside') place(); else if (what === 'level' && mapView === 'gain') drawMap(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place);
+      const observer = new ResizeObserver(() => requestAnimationFrame(() => { const old = tall; if (root.isConnected && roomy() && Math.abs(match() - old) > 1) place(); }));
+      observer.observe($('.trace-area>.card', root));
+      cleanup = () => { observer.disconnect(); WIDE.removeEventListener('change', place); trace.close(); };
+    }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
       if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }

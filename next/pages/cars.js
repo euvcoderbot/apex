@@ -13,24 +13,39 @@ const tag = teamTag;
 export const render = ctx => ({pace, corners, tyres, starts, upgrades, reliability})[ctx.view]?.(ctx) || overview(ctx);
 
 // ---------- loading: one GP is one record, kept for every page
-const store = new Map();
+const store = new Map(), inFlight = new WeakMap();
 /** The rounds in scope: the season unless asked otherwise, the latest three with results, or a list chosen by hand. */
 async function scopeOf(ctx, fallback = 'season') {
   const events = await ctx.data.events(ctx.year), now = Date.now(), ran = events.filter(e => E.completed(e, 'Race', now) || E.completed(e, 'Qualifying', now));
   const known = await Promise.all(ran.map(e => ctx.data.availability(ctx.year, e))), usable = ran.filter((e, i) => known[i].has('Race') || known[i].has('Qualifying')), list = usable.length ? usable : ran;
-  const both = list.filter((e, i) => usable.length ? known[ran.indexOf(e)].has('Race') : true), chosen = String(ctx.params.races || '').split(',').map(Number).filter(n => ran.some(e => e.round === n));
+  const both = usable.length ? ran.filter((e, i) => known[i].has('Race')) : list, chosen = String(ctx.params.races || '').split(',').map(Number).filter(n => ran.some(e => e.round === n));
   const scope = chosen.length ? 'races' : ctx.params.scope === 'season' ? 'season' : ctx.params.scope === 'recent' ? 'recent' : fallback, recent = (both.length >= 3 ? both : list).slice(-3);
   return {scope, all: ran, recent, rounds: scope === 'races' ? ran.filter(e => chosen.includes(e.round)) : scope === 'season' ? ran : recent};
 }
 async function load(ctx, rounds, {speed = null, pits = false, sprint = false, laps = true, part = false} = {}) {
   const {data, year} = ctx, now = Date.now(), items = rounds.map(e => { const key = year + ':' + e.round; if (!store.has(key)) store.set(key, {...e, traces: {}}); return store.get(key); }), raced = items.filter(e => E.sessionAvailable(e, 'Race', now));
-  let done = 0; const jobs = [], quiet = p => p.catch(() => null), add = (list, key, f) => { for (const e of list) if (e[key] === undefined) jobs.push(async () => { e[key] = await f(e); if (!part) ctx.progress(`${++done} of ${jobs.length}`); }); };
+  let done = 0;
+  const jobs = [], quiet = p => p.catch(() => null);
+  // A progressive render and another page can request the same round concurrently.
+  const ensure = async (e, key, read) => {
+    if (e[key] !== undefined) return;
+    const active = inFlight.get(e) || new Map();
+    inFlight.set(e, active);
+    if (!active.has(key)) active.set(key, read(e).finally(() => active.delete(key)));
+    e[key] = await active.get(key);
+  };
+  const add = (list, key, read) => {
+    for (const e of list) if (e[key] === undefined) jobs.push(async () => {
+      await ensure(e, key, read);
+      if (!part) ctx.progress(`${++done} of ${jobs.length}`);
+    });
+  };
   // Results first: a page can be drawn from them while the laps and the telemetry follow.
   add(items, 'Q', e => quiet(data.seasonResult(year, e, 'Q'))); add(raced, 'R', e => quiet(data.seasonResult(year, e, 'R')));
   if (pits) add(raced, 'pits', e => quiet(data.seasonResult(year, e, 'pits')));
   if (sprint) add(items.filter(e => (e.sessions || []).includes('Sprint') && E.sessionAvailable(e, 'Sprint', now)), 'S', e => quiet(data.seasonResult(year, e, 'S')));
   if (laps) add(raced, 'pace', e => raceRound(data, year, e));
-  if (speed) add(items, 'tried' + speed, async e => { if (e.Q === undefined) e.Q = await quiet(data.seasonResult(year, e, 'Q')); if (e.Q?.teams && !e.speedDomain?.[speed]) await loadSpeed(ctx, e, speed); return true; });
+  if (speed) add(items, 'tried' + speed, async e => { await ensure(e, 'Q', event => quiet(data.seasonResult(year, event, 'Q'))); if (e.Q?.teams && !e.speedDomain?.[speed]) await loadSpeed(ctx, e, speed); return true; });
   await pool(jobs);
   // A round with a sprint result but no race file: its drivers' teams go by the names the other rounds use.
   const team = new Map(items.flatMap(e => (e.R?.teams || []).flatMap(t => (t.drivers || []).map(code => [code, t.team]))));

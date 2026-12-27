@@ -91,12 +91,28 @@ async function circuit(ctx) {
     ${zones.length ? card(drs ? 'DRS zones' : 'Straight mode zones', (cols => table(cols.map(c => c[0]), zones.map(z => cols.map(c => c[1](z))), {row: 27}))([[{label: 'Zone', w: 40, cls: 'l b'}, z => esc(z.zone ?? z.number ?? '')], [{label: 'Starts', w: 150, cls: 'l'}, z => esc((z.normal?.text || z.text || '').replace(/(\d)m\b/g, '$1 m').replace(/\bTurn (?=\d)/g, 'T').replace(' / ', ', '))], [{label: 'Metres', w: 48, cls: 'b'}, z => fixed(z.length, 0)], [{label: 'Top', w: 38}, z => fixed(z.top_speed, 0)]].filter(c => zones.some(z => c[1](z))))) : ''}
     ${card('Sessions, your time', table([{label: 'Session', w: 100, cls: 'l b'}, {label: 'Starts', w: 120}], r.sessions.map(x => [esc(x.name), dateTime(x.start)]), {row: 27}))}
     ${weather?.length ? card('Forecast', table([{label: 'Day', w: 66, cls: 'l'}, {label: '<span class="sr">Sky</span>', w: 28}, {label: 'High', w: 42}, {label: 'Low', w: 42}, {label: 'Rain', w: 44}, {label: 'Wind', w: 44}], weather.map(x => [date(x.date), SKY(x.code), fixed(x.max, 0) + '°', fixed(x.min, 0) + '°', fixed(x.rain, 0) + '%', fixed(x.wind, 0)]), {row: 27})) : ''}</div>${HISTORY}</div>`;
-  return {title: place(r), heading: `${flag(r, 30)}${esc(place(r))}`, round: r.round, right: `<a class="btn float" href="${href('tracks', '', yearParam)}">All circuits</a>${r.status === 'done' ? `<a class="btn float" href="${href('laps', '', {...yearParam, round: r.round})}">Laps</a><a class="btn float" href="${href('telemetry', '', {...yearParam, round: r.round})}">Telemetry</a>` : ''}`, html, async mount(root) {
+  let activeTrace;
+  return {leave() { activeTrace?.close(); }, title: place(r), heading: `${flag(r, 30)}${esc(place(r))}`, round: r.round, right: `<a class="btn float" href="${href('tracks', '', yearParam)}">All circuits</a>${r.status === 'done' ? `<a class="btn float" href="${href('laps', '', {...yearParam, round: r.round})}">Laps</a><a class="btn float" href="${href('telemetry', '', {...yearParam, round: r.round})}">Telemetry</a>` : ''}`, html, async mount(root) {
     root.addEventListener('choose', e => { if (e.detail.name === 'colour') { colouring = e.detail.value; press(e); $('#map', root).innerHTML = map(p, colouring, ...size); $('#key', root).innerHTML = key(); listen(); } });
     // Reading the lap chart moves a dot around the map.
-    let show = () => {}; const at = p ? metres(p) : [], dot = i => { const spot = $('#spot', root); if (!spot) return; spot.setAttribute('visibility', i >= 0 ? 'visible' : 'hidden'); if (i >= 0) { const [x, y] = spot.dataset.at.split(' ')[i].split(','); spot.setAttribute('cx', x); spot.setAttribute('cy', y); } };
-    // And reading the map moves the chart.
-    const listen = () => { const svg = $('#map svg', root), spot = $('#spot', root); if (speedy && spot) readTrack(svg, spot.dataset.at.split(' ').map(q => q.split(',').map(Number)), i => show(i)); }; listen();
+    const at = p ? metres(p) : [];
+    let show = () => {}, spot, points, last;
+    const dot = i => {
+      if (!spot || i === last) return;
+      last = i;
+      spot.setAttribute('visibility', i >= 0 ? 'visible' : 'hidden');
+      if (i >= 0) {
+        const [x, y] = points[i];
+        spot.setAttribute('cx', x); spot.setAttribute('cy', y);
+      }
+    };
+    const listen = () => {
+      spot = $('#spot', root); last = undefined;
+      if (!spot) return;
+      points = spot.dataset.at.split(' ').map(q => q.split(',').map(Number));
+      if (speedy) readTrack($('#map svg', root), points, i => show(i));
+    };
+    listen();
     // The lap itself, on the chart the Telemetry page uses. Where its telemetry is not published, the speed kept with the map stands in.
     const own = async () => {
       if (!speedy) return; const engine = Promise.all([import('./telemetry.js'), import('../traces.js'), import('../lap-colours.js')]), from = old || year, code = p.driver, driver = Object.values(s.drivers).find(d => d.code === code), [s1, s2, s3] = p.sectors?.map(z => z.time) || [];
@@ -104,9 +120,11 @@ async function circuit(ctx) {
       // The lap chart's own code comes only here: the page is drawn without it.
       const [{loadTraces, placeCorners}, {traceChart, STEPS}, {setLaps}] = await engine, box = $('#lap', root); if (!box?.isConnected) return; $('#lap-title', root).textContent = 'Fastest lap';
       const {ready, grid} = raw ? await loadTraces([{driver: {code}, lap: {lap: raw.lap, time: p.lap_time, s1, s2, s3}, year: from}], async () => raw) : {ready: []};
+      if (!box.isConnected) return;
       if (!ready.length) { $('#lap-title', root).textContent = 'Lap, km/h'; const chart = plot(box, 'Speed through the lap by distance', lap(p, list, zoned, at), {onStop: stop => dot(stop ? stop.i : -1)}); show = i => chart.show(i); return; }
       setLaps([{key: code, colour: driver ? teamHex(from, driver.team) : '#8b8b93'}]);
       const trace = traceChart(box, ready, {grid, corners: placeCorners(grid, null, p), zones: zoned.map(z => [z.at / p.length, z.to / p.length]), memory: `track-${from}-${r.round}`, label: `Fastest lap, ${p.circuit}`, heading: place(r), note: String(from), onMove: i => dot(i < 0 ? -1 : at.reduce((best, m, j) => (Math.abs(m - i / STEPS * p.length) < Math.abs(at[best] - i / STEPS * p.length) ? j : best), 0))});
+      activeTrace = trace;
       show = i => trace.read(i < 0 ? -1 : Math.round(at[i] / p.length * STEPS));
     };
     void own();

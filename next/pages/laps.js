@@ -20,16 +20,16 @@ function everyLap(session, link) {
   if (race) for (const d of drivers) for (const l of d.laps) if (l.time > 0 && !l.in_lap && !l.out_lap) leads.set(l.lap, Math.min(leads.get(l.lap) ?? Infinity, l.time));
   const show = (d, l) => {
     if (!l) return '';
-    const url = `data-go="${esc(link(d, l))}"`;
+    const url = () => `data-go="${esc(link(d, l))}"`;
     if (view === 'tyre' && l.compound && l.compound !== 'UNKNOWN') return cell(tyre(l.compound, l.tyre_life), l.in_lap || l.out_lap ? 'n mu' : 'n').replace('<span', `<span title="Lap ${l.lap}${l.out_lap ? ', out lap' : l.in_lap ? ', in lap' : ''}"`);
-    if (view === 'trap' && finite(l.speed_st)) { const s = l.speed_st, step = heatStep(s, lowTrap, topTrap, true); return `<button class="q ${s === topTrap ? 'p' : s === bestTrap.get(d) ? 'g' : step ? 'h' + step : ''}" style="width:100%" ${url} title="Lap ${l.lap}">${fixed(s, 0)}</button>`; }
+    if (view === 'trap' && finite(l.speed_st)) { const s = l.speed_st, step = heatStep(s, lowTrap, topTrap, true); return `<button class="q ${s === topTrap ? 'p' : s === bestTrap.get(d) ? 'g' : step ? 'h' + step : ''}" style="width:100%" ${url()} title="Lap ${l.lap}">${fixed(s, 0)}</button>`; }
     if (l.in_lap || l.out_lap) return `<span class="q n" title="Lap ${l.lap}">${l.out_lap && l.in_lap ? 'Out, in' : l.out_lap ? 'Out lap' : 'In lap'}</span>`;
     if (!finite(l.time)) return '<span class="q n">No time</span>';
     const label = view === 'gap' ? fixed(l.time - quick) : view === 'trap' ? '' : lapTime(l.time); if (!label) return '';
     if (l.deleted) return `<span class="q n" title="Deleted"><s>${label}</s></span>`;
     const own = d.fastest === l, step = race ? heatStep(l.time, leads.get(l.lap), leads.get(l.lap) * 1.025) : heatStep(l.time, quick, slow), state = own && l.time === quick ? 'p' : own ? 'g' : step ? 'h' + step : '';
     const caution = rules.neutralised(l) ? 'SC' : '';
-    return `<button class="q ${state}" style="width:100%" ${url} title="Lap ${l.lap}${caution ? ', neutralised' : ''}">${label}</button>`;
+    return `<button class="q ${state}" style="width:100%" ${url()} title="Lap ${l.lap}${caution ? ', neutralised' : ''}">${label}</button>`;
   };
   return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 120, cls: 'l'}, ...cols.map(c => ({...c, w: view === 'time' ? 66 : 54}))], drivers.map(d => [place(d), driverCell(d.number, d.colour, d.family), ...at.map(f => show(d, f(d)))]), {row: 26, cls: 'every'});
 }
@@ -98,13 +98,19 @@ export async function render(ctx) {
   const {data, year, go, href, yearParam} = ctx, choice = await pickSession(ctx, {latest: true}), {event, name} = choice, heading = title(event, flag), bar = sessionBar(choice, segmented);
   const raw = await data.session(year, event, name).catch(error => ({error})); if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
   const session = readSession({...raw, session: name}), {drivers} = session, race = /^(Race|Sprint)$/.test(name), quali = session.phases.length > 0, top = drivers.find(d => d.fastest?.time === session.record), ideal = drivers.filter(d => finite(d.ideal)).sort((a, b) => a.ideal - b.ideal)[0];
-  const lost = drivers.filter(d => finite(d.ideal) && d.fastest).map(d => ({d, v: d.fastest.time - d.ideal})).sort((a, b) => a.v - b.v), trap = drivers.filter(d => finite(d.trap)).sort((a, b) => b.trap - a.trap)[0], link = (d, l) => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${l.lap}`});
+  const lapUrls = new WeakMap();
+  const lost = drivers.filter(d => finite(d.ideal) && d.fastest).map(d => ({d, v: d.fastest.time - d.ideal})).sort((a, b) => a.v - b.v), trap = drivers.filter(d => finite(d.trap)).sort((a, b) => b.trap - a.trap)[0], link = (d, l) => {
+    if (!lapUrls.has(l)) lapUrls.set(l, href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${l.lap}`}));
+    return lapUrls.get(l);
+  };
   const compounds = race ? Object.keys(NAMES).filter(c => drivers.some(d => d.laps.some(l => l.compound === c))) : []; if (!compounds.includes(compound)) compound = 'all';
   const paced = () => drivers.map(d => ({d, laps: racing(d).filter(l => compound === 'all' || l.compound === compound)})).filter(r => r.laps.length > 3).map(r => ({...r, middle: median(r.laps.map(l => l.time))})).sort((a, b) => a.middle - b.middle);
   const numbers = [...new Set(drivers.flatMap(d => (race ? d.laps : pushLaps(d)).map(l => l.lap)))].sort((a, b) => a - b), trapped = drivers.some(d => d.laps.some(l => finite(l.speed_st)));
   // Race gaps to the leader, lap by lap, from the timed laps themselves.
   const clocked = race && drivers.some(d => d.laps.some(l => finite(l.lap_end_seconds)));
-  const position = clocked ? (() => { const at = n => drivers.map(d => ({d, t: d.laps.find(l => l.lap === n)?.lap_end_seconds})).filter(x => finite(x.t)).sort((a, b) => a.t - b.t); return numbers.map(n => at(n)); })() : null;
+  const position = clocked ? (() => {
+    const ends = new Map(drivers.map(d => [d, new Map(d.laps.slice().reverse().map(l => [l.lap, l.lap_end_seconds]))]));
+    const at = n => drivers.map(d => ({d, t: ends.get(d).get(n)})).filter(x => finite(x.t)).sort((a, b) => a.t - b.t); return numbers.map(n => at(n)); })() : null;
   const caution = race ? [...new Set(drivers.flatMap(d => d.laps.filter(rules.neutralised).map(l => l.lap)))].length : 0;
   const who = (...ds) => ({html: ds.map(d => tag(d.code, d.colour)).join(' ')});
   const tall = Math.max(420, drivers.length * 23 + 30), titles = numbers.map(n => 'Lap ' + n), each = (f, some = few(drivers)) => some.map((d, i) => ({name: d.code, tag: d.code, colour: d.colour, dash: some.slice(0, i).some(o => o.team === d.team), values: f(d, i)}));
@@ -121,7 +127,7 @@ export async function render(ctx) {
     ${drivers.some(d => d.best.some(finite)) ? card('Best sectors', table([{label: 'Driver', w: 92, cls: 'l'}, {label: 'S1', w: 56, cls: 'c'}, {label: 'S2', w: 56, cls: 'c'}, {label: 'S3', w: 56, cls: 'c'}, {label: 'Ideal lap', w: 70, cls: 'c'}, {label: quali ? 'To ideal' : 'Median', w: quali ? 56 : 70, cls: 'c'}], drivers.map((d, i) => [driverCell(d.number, d.colour, d.code), ...[0, 1, 2].map(j => (drivers.cols ||= [0, 1, 2].map(k => heatColumn(drivers, x => x.best[k], v => fixed(v), {best: 'p'})))[j][i]), (drivers.ideals ||= heatColumn(drivers, x => x.ideal, lapTime, {best: 'p'}))[i], (drivers.middles ||= quali ? heatColumn(drivers, x => (finite(x.ideal) && x.fastest ? x.fastest.time - x.ideal : null), v => fixed(v), {best: 'g'}) : heatColumn(drivers, x => median(pushLaps(x).map(l => l.time)), lapTime, {best: 'p'}))[i]]), {row: race ? 25 : 23}), {cls: race || numbers.length > 1 ? 's4 full' : ''}) : ''}
     ${paid.length ? card('Undercuts and overcuts', table([{label: 'Lap', w: 44, cls: 'c'}, {label: 'Driver', w: 130, cls: 'l'}, {label: 'Past', w: 130, cls: 'l'}, {label: 'How', w: 90, cls: 'l'}, {label: 'Behind before, s', w: 110, cls: 'c'}, {label: 'Ahead after, s', w: 110, cls: 'c'}, {label: 'Gained, s', w: 90, cls: 'c'}], paid.map(x => [x.lap, driverCell(x.by.number, x.by.colour, x.by.family), driverCell(x.past.number, x.past.colour, x.past.family), x.kind, fixed(x.before, 1), fixed(x.after, 1), `<b>${fixed(x.before + x.after, 1)}</b>`]), {row: 28, sort: false})) : ''}</div>`;
   return {title: `${event.location || event.name} laps`, heading, round: event.round, session: name, bar, html, mount(root) {
-    root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); if (e.detail.name === 'laps') { view = e.detail.value; press(e); $('#laps-table', root).innerHTML = everyLap(session, link); } if (e.detail.name === 'reading') { reading = e.detail.value; $('#laps-table', root).innerHTML = oneDriver(session, link); } });
+    root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); if (e.detail.name === 'laps' && view !== e.detail.value) { view = e.detail.value; press(e); $('#laps-table', root).innerHTML = everyLap(session, link); } if (e.detail.name === 'reading') { reading = e.detail.value; $('#laps-table', root).innerHTML = oneDriver(session, link); } });
     const fresh = id => { const old = $(id, root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); return box; };
     const byTyre = () => { if (!race) return; const box = fresh('#laps-by-tyre'), rows = paced(); if (rows.length) plot(box, 'Race laps by driver and tyre, with medians', raceLaps(rows)); else box.innerHTML = nothing('No racing laps on this tyre'); };
     const tell = () => { if (!$('#story', root)) return; const x = stories.find(q => q[0] === (race ? story : 'times')), box = fresh('#story'); $('#story-title', root).textContent = x[2]; $('#many', root).innerHTML = x[3] ? manyControl(drivers.length) : ''; if (x[3]) plot(box, x[2], x[3]()); else box.innerHTML = stints(session); };

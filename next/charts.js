@@ -39,7 +39,12 @@ export const marker = (x, y, r, colour, shape, edge = 2) => (shape === 'diamond'
  */
 export function plot(element, label, draw, {onStop, memory = ''} = {}) {
   if (!element) return;
-  let chart = null, at = -1, width = 0, over = null; const chosen = new Set(), store = () => { if (memory) choices.set(memory, new Set([...chosen].map(i => chart?.names?.[i]).filter(Boolean))); };
+  // A filter can replace the chart in the same host. Retire its listeners too.
+  readers.get(element)?.disconnect();
+  const controller = new AbortController();
+  const listen = (type, handler) => element.addEventListener(type, handler, {signal: controller.signal});
+  let previousStop, previousPoint, previousOver, previousChoice, revision = 0;
+  let chart = null, at = -1, width = 0, over = null; const chosen = new Set(), store = () => { revision++; if (memory) choices.set(memory, new Set([...chosen].map(i => chart?.names?.[i]).filter(Boolean))); };
   element.classList.add('plot');
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
   const say = document.createElement('span'); say.className = 'sr'; say.setAttribute('aria-live', 'polite');
@@ -54,17 +59,34 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
       + (level.length === 1 && stop.guide ? line(stop.left ?? 0, level[0][1], level[0][0], level[0][1]) : '') + dots.map(d => dot(d[0], d[1], d[2], on.size ? 5.5 : 4, d[4])).join('') + (stop.ring ? `<circle cx="${n1(stop.x)}" cy="${n1(stop.y)}" r="${stop.ring}" fill="none" stroke="var(--ink)" stroke-width="2"/>` : '') + (one ? `<circle cx="${n1(one[0])}" cy="${n1(one[1])}" r="6" fill="${one[4]}" stroke="var(--ink)" stroke-width="2"/>` : '');
   };
   const show = (i, y, x) => {
-    const stop = chart?.stops?.[i]; at = stop ? i : -1; tip.hidden = !stop; onStop?.(stop || null); if (!stop) over = null;
-    const on = light(), one = stop?.near && finite(y) ? stop.near.map(m => [Math.hypot(m[0] - x, m[1] - y), m]).sort((a, b) => a[0] - b[0])[0] : null, single = one && one[0] < 9 ? one[1] : null;
-    mark(stop, single, on); if (!stop) { say.textContent = ''; return; }
-    tip.innerHTML = single ? tipTable(single[2], single[3]) : stop.html; if (!single) stop.ys?.forEach(([k], row) => { if (on.has(k)) tip.querySelectorAll('tr')[row]?.classList.add('on'); }); say.textContent = stop.label || tip.textContent;
+    const stop = chart?.stops?.[i]; at = stop ? i : -1;
+    if (!stop) over = null;
+    let single = null, distance = 81;
+    if (stop?.near && finite(y)) for (const point of stop.near) {
+      const d = (point[0] - x) ** 2 + (point[1] - y) ** 2;
+      if (d < distance) { distance = d; single = point; }
+    }
+    // Keep following the pointer without rebuilding identical SVG and table rows.
+    if (previousStop !== stop || previousPoint !== single || previousOver !== over || previousChoice !== revision) {
+      previousStop = stop; previousPoint = single; previousOver = over; previousChoice = revision;
+      tip.hidden = !stop; onStop?.(stop || null);
+      const on = light(); mark(stop, single, on);
+      if (!stop) { say.textContent = ''; return; }
+      tip.innerHTML = single ? tipTable(single[2], single[3]) : stop.html;
+      if (!single && on.size && stop.ys) {
+        const rows = tip.querySelectorAll('tr');
+        stop.ys.forEach(([k], row) => { if (on.has(k)) rows[row]?.classList.add('on'); });
+      }
+      say.textContent = stop.label || tip.textContent;
+    }
+    if (!stop) return;
     const scale = element.clientWidth / chart.w, px = (single ? single[0] : stop.x) * scale, py = (single ? single[1] : stop.y) * scale;
     placeTip(element, tip, px, py, x * scale, y * scale);
   };
   const paint = () => {
     const next = Math.floor(element.clientWidth);
     if (!next || next === width) return;
-    width = next; chart = draw(width);
+    width = next; revision++; chart = draw(width);
     element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" style="width:${chart.w}px;height:${chart.h}px" aria-hidden="true">${chart.svg}<g class="reader" pointer-events="none"></g></svg>`;
     element.append(tip, say); tip.hidden = true; const names = memory && choices.get(memory); if (names) { chosen.clear(); chart.names?.forEach((n, i) => { if (names.has(n)) chosen.add(i); }); } light();
     const interactive = chart.stops?.length > 0;
@@ -82,25 +104,24 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     return {i: near, y, x, hit};
   };
   const point = event => { const p = spot(event); over = p.hit; element.classList.toggle('can-press', p.hit !== null || chart.stops[p.i]?.pick !== undefined); show(p.i, p.y, p.x); if (p.i < 0) { over = p.hit; light(); } };
-  element.addEventListener('pointermove', event => { if (chart?.stops?.length) point(event); });
-  element.addEventListener('pointerdown', event => { if (chart?.stops?.length && event.pointerType !== 'mouse') point(event); });
-  element.addEventListener('click', event => {
+  listen('pointermove', event => { if (chart?.stops?.length) point(event); });
+  listen('pointerdown', event => { if (chart?.stops?.length && event.pointerType !== 'mouse') point(event); });
+  listen('click', event => {
     if (!chart?.stops?.length) return; const p = spot(event), hit = p.hit ?? chart.stops[p.i]?.pick;
     if (hit === undefined || hit === null) chosen.clear(); else if (!chosen.delete(hit)) chosen.add(hit);
     store();
     // Let go by pressing: it stays back until the pointer comes to it again.
     over = hit !== undefined && chosen.has(hit) ? hit : null; show(p.i, p.y, p.x);
   });
-  element.addEventListener('pointerleave', () => show(-1));
-  element.addEventListener('blur', () => show(-1));
-  element.addEventListener('keydown', event => {
+  listen('pointerleave', () => show(-1));
+  listen('blur', () => show(-1));
+  listen('keydown', event => {
     const last = (chart?.stops?.length || 0) - 1, move = {ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at < 0 ? last : at - 1, ArrowUp: at < 0 ? last : at - 1, Home: 0, End: last}[event.key];
     if (event.key === 'Escape') { chosen.clear(); store(); show(-1); }
     else if (event.key === 'Enter') { const all = [...new Set([...element.querySelectorAll('[data-series]')].map(g => Number(g.dataset.series)))].sort((a, b) => a - b), next = all[all.indexOf([...chosen].at(-1)) + 1]; chosen.clear(); if (next !== undefined) chosen.add(next); over = null; store(); show(at); } else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
   });
-  readers.get(element)?.disconnect();
   paint();
-  const watcher = new ResizeObserver(() => { if (element.clientWidth !== width) requestAnimationFrame(() => { if (readers.get(element) === watcher) paint(); }); }); watcher.observe(element); readers.set(element, watcher);
+  const watcher = new ResizeObserver(() => { if (element.clientWidth !== width) requestAnimationFrame(() => { if (!controller.signal.aborted && element.isConnected) paint(); }); }); watcher.observe(element); readers.set(element, {disconnect() { controller.abort(); watcher.disconnect(); }});
   return {show};
 }
 const tipRows = rows => `<table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;

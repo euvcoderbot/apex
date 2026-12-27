@@ -1,5 +1,5 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, photosReady, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
 import * as data from './data.js';
 import {compute, knownPC, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
@@ -68,7 +68,11 @@ const seasonOf = (at, page) => (at.career && page === 'drivers' ? {year: 'career
 let held = {year: 0, round: 0, session: '', laps: ''};
 const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/results', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
 const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round, ...(['telemetry', 'laps'].includes(page) ? {session: held.session} : {}), ...(page === 'telemetry' ? {laps: held.laps} : {})} : {});
+let frameKey;
 function frame(at) {
+  const key = JSON.stringify([at.page, at.view, at.year, at.career, at.params.round, at.params.driver, compute.state, held]);
+  if (key === frameKey) return;
+  frameKey = key;
   // On a circuit's page, Tracks leads to all of them.
   const to = (page, view = '') => href(page, view, {...seasonOf(at, page), ...(page === 'tracks' && at.page === 'tracks' && at.params.round ? {} : heldRound(at, page, view)), ...(page === 'drivers' && at.page === 'drivers' && at.params.driver ? {driver: at.params.driver} : {})});
   const link = ([page, label, views]) => {
@@ -112,23 +116,33 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   if (!quiet) { leave?.(); leave = null; }
   // The page being left stays until the next is ready, with a line along the top meanwhile.
   const line = $('#busy'), slow = setTimeout(() => { if (mine === visit && !quiet) { line.hidden = false; line.style.removeProperty('--done'); } }, 200);
+  const prepainted = mine === 1 && Boolean(main.querySelector('[data-first]'));
   const focus = quiet ? document.activeElement : null, focusKey = focus && focusPath(focus);
   try {
-    const [module] = await Promise.all([PAGES[at.page](), photosReady]);
+    // Use the early calendar as a hint only. The actual page always checks
+    // the current event and the session it selects against the published index.
+    if (!quiet && mine === 1 && ['telemetry', 'laps'].includes(at.page) && at.year <= 2026 && !navigator.connection?.saveData) {
+      void data.warmSession(at.year, at.params, at.page === 'laps').catch(() => {});
+    }
+    const module = await PAGES[at.page]();
+    if (mine !== visit) return;
     resetCredits();
     const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && !['history', 'results'].includes(at.view) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
+    if (mine !== visit) return;
     const page = await (ahead || module).render({...at, go, href, data, yearParam: seasonOf(at, at.page), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     const top = mine === visit && !page.moved ? await heading(at, page) : '';
     if (mine !== visit) { page?.leave?.(); return; }
     if (page.round) { const r = (await data.season(at.year).catch(() => null))?.rounds.find(x => x.round === page.round); const same = held.year === at.year && held.round === page.round, session = page.session || (same ? held.session : ''), laps = page.laps ?? (same && session === held.session ? held.laps : ''); if (r && begun(r) && !(same && session === held.session && laps === held.laps)) { held = {year: at.year, round: r.round, session, laps}; frame(at); } }
+    if (mine !== visit) { page.leave?.(); return; }
     clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
     document.documentElement.dataset.tyres = at.year;
-    main.innerHTML = `<div class="${quiet ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
+    main.innerHTML = `<div class="${quiet || prepainted ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
     page.mount?.(main.firstElementChild);
+    if (at.page === 'home' && !quiet) warmComparison(main.firstElementChild);
     // A page drawn from part of its data is drawn again, in place, when the rest has come.
     if (page.rest) { line.hidden = false; page.rest.catch(() => {}).then(() => { if (mine === visit) void show({quiet: true}); }); }
-    if (!quiet && !travelled) { scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
+    if (!quiet && !travelled && !prepainted) { scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
     if (focusKey) $(focusKey, main)?.focus({preventScroll: true});
   } catch (error) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
@@ -138,13 +152,37 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   }
 }
 // A link pointed at is a page about to be opened: its code and its session's laps are fetched meanwhile.
-const warmed = new Set(); let pointed = null;
+const warming = new Set();
+const canWarm = () => !document.hidden && !navigator.connection?.saveData && !['slow-2g', '2g', '3g'].includes(navigator.connection?.effectiveType);
 function warm(link) {
-  if (!link || link.origin !== location.origin || !link.pathname.startsWith(BASE) || 'native' in link.dataset || warmed.has(link.href) || navigator.connection?.saveData) return; warmed.add(link.href);
-  const [page = ''] = link.pathname.replace(BASE, '').split('/'), q = Object.fromEntries(new URLSearchParams(link.search)), year = Number(q.year) || NOW; void (PAGES[page || 'home']?.() || Promise.resolve()).catch(() => {});
-  if (['telemetry', 'laps'].includes(page) && q.round) void import('./sessions.js').then(m => m.pickSession({data, year, params: q})).then(({event, name, open}) => { if (open?.has(name)) return data.session(year, event, name); }).catch(() => {});
+  if (!link || link.origin !== location.origin || !link.pathname.startsWith(BASE) || 'native' in link.dataset || !canWarm()) return;
+  if (link.href === location.href || warming.has(link.href) || warming.size >= 2) return;
+  const [page = 'home', view = ''] = link.pathname.slice(BASE.length).split('/').filter(Boolean);
+  if (!Object.hasOwn(PAGES, page)) return;
+  const params = Object.fromEntries(new URLSearchParams(link.search));
+  const key = link.href;
+  warming.add(key);
+  window.apexPreload?.(page);
+  void Promise.allSettled([PAGES[page](), data.warmView(page, view, Number(params.year) || NOW, params)])
+    .finally(() => warming.delete(key));
 }
-document.addEventListener('pointerover', event => { const link = event.target.closest?.('a[href]'); if (link === pointed) return; pointed = link; if (link) setTimeout(() => { if (pointed === link) warm(link); }, 90); });
+let pointed, intent;
+document.addEventListener('pointerover', event => {
+  const link = event.target.closest?.('a[href]');
+  if (link === pointed) return;
+  pointed = link; clearTimeout(intent);
+  if (link) intent = setTimeout(() => warm(link), 75);
+});
+document.addEventListener('focusin', e => warm(e.target.closest?.('a[href]')));
+document.addEventListener('pointerdown', e => { if (e.button === 0) warm(e.target.closest?.('a[href]')); });
+// Home has one primary action. Only prepare its default session after the
+// initial paint, on an idle connection, and abandon it if the reader left.
+function warmComparison(root) {
+  const run = () => {
+    if (root.isConnected && !warming.size && canWarm()) warm(root.querySelector('a.btn.main[href^="/apex/telemetry"]'));
+  };
+  setTimeout(() => window.requestIdleCallback ? window.requestIdleCallback(run) : run(), 800);
+}
 const focusPath = el => (el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
 
 // ---------- dialogs
@@ -172,13 +210,18 @@ async function search() {
   const {year} = read(), season = await data.season(year).catch(() => null);
   openDialog(`<div class="search"><label>${icon('find')}<input type="search" role="combobox" aria-expanded="true" aria-controls="found" aria-label="Driver, race or lap" placeholder="Driver, race or lap" autocomplete="off" spellcheck="false"></label><div class="results" id="found" role="listbox" aria-label="Results"></div></div>`, {mount: root => {
     const input = $('input', root), list = $('.results', root); let at = 0;
-    const drivers = season ? Object.values(season.drivers) : [], rounds = season?.rounds || [];
+    const tokens = text => plain(text).split(/[\s-]+/);
+    const drivers = Object.values(season?.drivers || {}).map(d => ({d, parts: tokens([d.name, d.code, d.number].join(' '))}));
+    const rounds = (season?.rounds || []).map(r => ({r, parts: tokens([r.name, r.locality, r.country, place(r)].join(' '))}));
     const pages = NAV.flatMap(([page, label, views]) => (views.length ? views.map(([key, name]) => ({label: `${label}: ${name}`, href: href(page, key, yearParam(year)), icon: icon(page)})) : [{label, href: href(page, '', yearParam(year)), icon: icon(page)}]));
     const draw = () => {
       const words = plain(input.value).split(/\s+/).filter(Boolean);
       const hit = text => words.every(w => plain(text).includes(w));
-      const some = (item, text) => words.some(w => plain(text).split(/[\s-]+/).some(part => part.startsWith(w)) && (item.used ||= []).push(w));
-      const ds = words.length ? drivers.map(d => ({d})).filter(x => some(x, `${d_(x.d)} ${x.d.number}`)) : [], rs = words.length ? rounds.map(r => ({r})).filter(x => some(x, `${x.r.name} ${x.r.locality} ${x.r.country} ${place(x.r)}`)) : [];
+      const matches = list => words.length ? list.flatMap(item => {
+        const used = words.filter(w => item.parts.some(part => part.startsWith(w)));
+        return used.length ? [{...item, used}] : [];
+      }) : [];
+      const ds = matches(drivers), rs = matches(rounds);
       const covers = (...items) => words.every(w => items.some(i => i.used?.includes(w)) || /^(q|qualifying|race|lap|best|vs|and)$/.test(w));
       const groups = [];
       const both = ds.flatMap(x => rs.filter(y => y.r.status === 'done' && covers(x, y)).map(y => [x.d, y.r])).slice(0, 4);
@@ -194,7 +237,6 @@ async function search() {
       list.innerHTML = groups.map(([name, items]) => `<h3>${name}</h3>${items.map(x => `<a role="option" id="hit${i}" href="${x.href}" aria-selected="${i++ === at}">${x.icon}<b>${esc(x.label)}</b><span class="mu">${esc(x.note || '')}</span></a>`).join('')}`).join('') || '<p class="mu" style="padding:12px">No results</p>';
       input.setAttribute('aria-activedescendant', 'hit' + at);
     };
-    const d_ = d => `${d.name} ${d.code}`;
     input.addEventListener('input', () => { at = 0; draw(); });
     input.addEventListener('keydown', event => {
       const items = $$('[role=option]', list); if (!items.length) return;
@@ -240,8 +282,22 @@ const reach = () => { if (innerWidth > 900) return; const wide = [...document.qu
 const refit = () => { fitting ||= requestAnimationFrame(() => { fit(); toLatest(); reach(); }); };
 // Hover cursors, readouts and map markers cannot change table widths.
 new MutationObserver(records => {
-  if (!fitting && records.some(({target}) => !target.closest('svg,.plot,.trace-over,.sr'))) refit();
-}).observe($('#main'), {childList: true, subtree: true}); addEventListener('resize', refit);
+  if (fitting) return;
+  const boxes = '.scroll,.race-of';
+  for (const {target, addedNodes} of records) {
+    if (target.closest('svg,.plot,.trace-over,.sr')) continue;
+    if (target.closest(boxes) || [...addedNodes].some(n => n.nodeType === 1 && (n.matches(boxes) || n.querySelector(boxes)))) {
+      refit(); break;
+    }
+  }
+}).observe($('#main'), {childList: true, subtree: true});
+// A phone's browser controls resize the viewport vertically during a scroll.
+let layoutWidth = innerWidth, pixelRatio = devicePixelRatio;
+addEventListener('resize', () => {
+  if (layoutWidth === innerWidth && pixelRatio === devicePixelRatio) return;
+  layoutWidth = innerWidth; pixelRatio = devicePixelRatio;
+  refit();
+});
 /** Puts a table's rows in order of one column: first press best first as published for text and small-is-best numbers, second press reversed. */
 function sortRows(th) {
   const body = th.closest('table').tBodies[0], i = [...th.parentElement.children].indexOf(th), up = th.getAttribute('aria-sort') !== 'ascending';
@@ -271,7 +327,12 @@ document.addEventListener('click', event => {
   const action = event.target.closest('[data-do]'); if (action && ACTIONS[action.dataset.do]) { ACTIONS[action.dataset.do](action); if (action.tagName !== 'A') return; }
   const heading = event.target.closest('[data-sort]'); if (heading) { sortRows(heading.closest('th')); return; }
   const seg = event.target.closest('[data-seg] button');
-  if (seg) { choose(seg, seg.parentElement.dataset.seg, seg.dataset.value); return; }
+  if (seg) {
+    const name = seg.parentElement.dataset.seg;
+    // The race scope can reopen its picker even when already selected.
+    if (name === 'scope' || seg.getAttribute('aria-pressed') !== 'true') choose(seg, name, seg.dataset.value);
+    return;
+  }
   const row = event.target.closest('[data-go]'), link = event.target.closest('a[href]') || (row && {getAttribute: () => row.dataset.go, dataset: {}, target: ''});
   if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || link.target || 'native' in link.dataset) return;
   const to = link.getAttribute('href');

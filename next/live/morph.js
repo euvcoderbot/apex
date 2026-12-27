@@ -2,12 +2,13 @@
 const same = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.dataset?.key || '') === (b.dataset?.key || '');
 function patch(a, b) {
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.isEqualNode(b)) return;
   for (const {name, value} of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
   for (const {name} of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
   if (a.nodeName !== 'SELECT' || a !== document.activeElement) children(a, b);
 }
 function children(a, b) {
-  let at = a.firstChild; const next = [...b.childNodes], keyed = new Map([...a.children].filter(x => x.dataset?.key).map(x => [x.dataset.key, x]));
+  let at = a.firstChild; const next = [...b.childNodes], keyed = next.some(x => x.dataset?.key) ? new Map([...a.children].filter(x => x.dataset?.key).map(x => [x.dataset.key, x])) : null;
   for (const want of next) {
     const key = want.dataset?.key, held = key && keyed.get(key);
     if (held && held !== at) { a.insertBefore(held, at); patch(held, want); continue; }
