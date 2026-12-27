@@ -59,7 +59,7 @@ const worker = {
       return Response.redirect(new URL(url.pathname.replace("/apex/classic", "/apex") + url.search, request.url).href, 301);
     }
     // App paths such as /apex/cars/corners have no file of their own: serve
-    // the one page, which reads its state from the path and query.
+    // a matching first view or the empty shell for a custom selection.
     if (url.pathname.startsWith("/apex/") && !/\.[a-z0-9]+$/i.test(url.pathname)) {
       // Ask for the directory form: Cloudflare canonicalizes index.html with
       // a redirect, which would discard the public deep link and its query.

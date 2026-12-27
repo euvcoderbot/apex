@@ -1,16 +1,17 @@
 import {test, expect} from '@playwright/test';
 import {existsSync} from 'node:fs';
-import {firstViews, initialDocument} from '../lib/first-view.mjs';
+import {firstViews, initialDocument, shellPath} from '../lib/first-view.mjs';
 
 test('never serve defaults for selected sessions, years, Live or unknown views', () => {
+  expect(initialDocument(new URL('https://example.org/apex/'))).toBe('/apex/');
   for (const path of ['live','telemetry?laps=VER','laps?round=1','?year=2024','cars?scope=season','drivers?driver=albon','season/results?round=1','other']) {
-    expect(initialDocument(new URL('/apex/' + path, 'https://example.org'))).toBe('/apex/');
+    expect(initialDocument(new URL('/apex/' + path, 'https://example.org'))).toBe(shellPath);
   }
 });
 
 for (const [width, colorScheme] of [[1440,'dark'],[390,'light'],[1440,'light'],[390,'dark']]) {
   test('first views before and after startup ' + width + ' ' + colorScheme, async ({page}) => {
-    test.skip(!existsSync('public/apex/first/home/index.html'), 'Build with APEX_FIRST_VIEWS=1');
+    test.skip(!existsSync('public/apex/first/shell/index.html'), 'Build with APEX_FIRST_VIEWS=1');
     test.setTimeout(180000);
     await page.setViewportSize({width,height:900});
     await page.emulateMedia({colorScheme});

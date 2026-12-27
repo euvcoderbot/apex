@@ -5,7 +5,7 @@ import {chromium} from '@playwright/test';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {resolve, sep} from 'node:path';
 import {gzipSync} from 'node:zlib';
-import {firstAsset, firstViews} from '../lib/first-view.mjs';
+import {firstAsset, firstViews, shellPath} from '../lib/first-view.mjs';
 import {DATA_FOLDERS} from '../lib/data-store.mjs';
 import {opened, SERVED} from '../lib/served.mjs';
 
@@ -76,6 +76,9 @@ function capture({path, expires}) {
 
 export async function renderFirstViews(dir) {
   const shell = await readFile(resolve(dir, 'index.html'), 'utf8');
+  const fallback = resolve(dir, shellPath.slice(6));
+  await mkdir(fallback, {recursive:true});
+  await writeFile(resolve(fallback, 'index.html'), shell);
   const browser = await chromium.launch();
   const reads = new Map();
   const get = url => {
