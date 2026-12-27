@@ -10,20 +10,23 @@ test('never serve defaults for selected sessions, years, Live or unknown views',
 });
 
 for (const [width, colorScheme] of [[1440,'dark'],[390,'light'],[1440,'light'],[390,'dark']]) {
-  test('first views before and after startup ' + width + ' ' + colorScheme, async ({page}) => {
+  test('first views before and after startup ' + width + ' ' + colorScheme, async ({context}) => {
     test.skip(!existsSync('public/apex/first/shell/index.html'), 'Build with APEX_FIRST_VIEWS=1');
     test.setTimeout(180000);
-    await page.setViewportSize({width,height:900});
-    await page.emulateMedia({colorScheme});
-    const errors = [];
-    page.on('pageerror', e => errors.push(e.message));
-    await page.route('**/apex/**', async route => {
-      const req = route.request();
-      if (!req.isNavigationRequest()) return route.continue();
-      const path = initialDocument(new URL(req.url()));
-      return route.fulfill({path:'public' + path + 'index.html'});
-    });
+    // Isolate each document so a pending idle prefetch from Home cannot
+    // be reported by WebKit as a load failure on the following page.
     for (const path of firstViews) {
+      const page = await context.newPage();
+      await page.setViewportSize({width,height:900});
+      await page.emulateMedia({colorScheme});
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.route('**/apex/**', async route => {
+        const req = route.request();
+        if (!req.isNavigationRequest()) return route.continue();
+        const path = initialDocument(new URL(req.url()));
+        return route.fulfill({path:'public' + path + 'index.html'});
+      });
       const gate = Promise.withResolvers();
       await page.route('**/next.js*', async route => { await gate.promise; await route.continue(); }, {times:1});
       try {
@@ -40,7 +43,7 @@ for (const [width, colorScheme] of [[1440,'dark'],[390,'light'],[1440,'light'],[
         await expect(page.getByText('This page did not load')).toHaveCount(0);
         expect(await overflows(), path).toBe(false);
         expect(errors, path).toEqual([]);
-      } finally { gate.resolve(); }
+      } finally { gate.resolve(); await page.close(); }
     }
   });
 }
