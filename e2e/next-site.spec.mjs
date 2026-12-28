@@ -195,7 +195,7 @@ test('the Display panel stays on a phone screen, and the picture is saved with i
 });
 test('every corner has its speed on the chart, the same as in the corner table where the car slows for it', async ({page}) => {
   await page.setViewportSize({width: 1700, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.trace-plot svg')).toBeVisible();
-  const corners = await page.locator('[data-corner]').count(), labels = await page.locator('.trace-plot [font-size="11"][font-weight="650"]').evaluateAll(list => list.map(t => t.textContent).filter(t => /^\d{2,3}$/.test(t) && Number(t) > 40));
+  const corners = await page.locator('[data-corner]').count(), labels = await page.locator('.trace-plot [font-size="11"][font-weight="600"]').evaluateAll(list => list.map(t => t.textContent).filter(t => /^\d{2,3}$/.test(t) && Number(t) > 40));
   expect(corners).toBe(20); expect(labels.length).toBeGreaterThanOrEqual(corners * 2);
   const table = page.locator('.card', {has: page.getByText('Slowest speed in each corner')}).locator('tbody tr'); for (const row of [0, 1]) for (const turn of [1, 8, 13, 20]) expect(labels).toContain((await table.nth(row).locator('td').nth(turn).innerText()).trim());
   await page.getByRole('button', {name: '11', exact: true}).first().click(); await expect(page.locator('.trace-view')).toHaveText('Reset'); await page.locator('.trace-view').click(); await expect(page.locator('.trace-view')).toBeDisabled(); await expect(page.getByRole('button', {name: 'Measure'})).toHaveCount(0);
@@ -252,7 +252,7 @@ test('results use F1 terms in full, and Cars opens on the whole season', async (
   await open(page, 'cars'); await expect(page.locator('[data-seg=scope] [data-value=season]')).toHaveAttribute('aria-pressed', 'true');
 });
 test('the page being left stays until the next is ready, with a line along the top', async ({page}) => {
-  await open(page, ''); let free; const held = new Promise(done => { free = done; }); await page.route('**/assets/data/prerendered/*.gz', async r => { await held; await r.continue(); });
+  await open(page, ''); let free; const held = new Promise(done => { free = done; }); await page.route(/assets\/data\/(cars-season|prerendered)\/.+gz/, async r => { await held; await r.continue(); });
   await page.locator('#side').getByRole('link', {name: 'Cars'}).click(); await expect(page.locator('#busy')).toBeVisible(); await expect(page.locator('h1')).toContainText('Season'); free(); await expect(page.locator('h1')).toHaveText('Cars', {timeout: 20000}); await expect(page.locator('#busy')).toBeHidden({timeout: 20000});
 });
 test('the podium cards are one size, and drivers’ shares line up under each other', async ({page}) => {
@@ -618,4 +618,16 @@ test('a new visit to Telemetry starts with nothing chosen, whatever was compared
   await page.addInitScript(() => { if (!sessionStorage.length) localStorage.setItem('apex-next-last', JSON.stringify({year: 2026, round: 23, session: 'Qualifying', laps: 'ANT.20,VER.15'})); });
   await open(page, 'telemetry'); await expect(page.locator('#chooser')).toBeVisible(); await expect(page.locator('.lap-chip')).toHaveCount(0); expect(new URL(page.url()).searchParams.get('laps')).toBeNull();
   expect(await page.evaluate(() => localStorage.getItem('apex-next-last'))).toBeNull();
+});
+for (const width of [320, 390, 768, 1024, 1440, 2560]) test(`nothing is cut, too small or wider than the page at ${width} px`, async ({page}) => {
+  test.setTimeout(120000); await page.setViewportSize({width, height: 900});
+  for (const path of ['', 'telemetry?round=18&laps=VER,ANT', 'laps?round=91', 'season', 'season/history', 'drivers/head-to-head', 'drivers/teammates', 'drivers/style?a=norris&b=piastri', 'tracks?round=22']) {
+    await open(page, path); await expect(page.locator('#main .card').first()).toBeVisible({timeout: 20000}); await page.waitForTimeout(500);
+    const found = await page.evaluate(() => { const out = [], seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page ' + document.documentElement.scrollWidth);
+      for (const svg of document.querySelectorAll('#main .plot svg')) { const box = svg.getBoundingClientRect(); for (const t of svg.querySelectorAll('text')) { if (!seen(t) || !t.textContent.trim()) continue; const r = t.getBoundingClientRect(); if (r.left < box.left - 2 || r.right > box.right + 2) out.push('outside ' + t.textContent); } }
+      for (const e of document.querySelectorAll('#main :is(b,strong,h1,h2,h3,td,th,span)')) if (seen(e) && !e.closest('svg,.sr') && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 10) out.push('small ' + e.textContent);
+      return out; });
+    expect(found, path || 'home').toEqual([]);
+  }
 });
