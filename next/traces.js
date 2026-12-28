@@ -77,7 +77,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   const turns = corners.length ? grid.sections(corners).filter(z => z.kind === 'corner').map(z => ({z, spots: series.map(s => lowest(grid, s, z))})) : [];
   /** Labels go beside the line, never on it, on each other or on a sector line; one moved further off is joined by a hairline. */
   function speedLabels(X, Y, f0, f1, top, bottom) {
-    const live = laps(), tall = live.length * 12, lines = grid.sectors.map(X), boxes = grid.sectors.map((f, i) => [X(f) + 2, top, X(f) + 22, top + 14, i]), wide = X(f1) - X(f0) >= 480; // A narrow chart keeps only the labels that fit beside their corner; zooming in shows the rest.
+    const live = laps(), tall = live.length * 12, lines = grid.sectors.map(X), boxes = [...(f0 <= 0 && grid.sectors.length ? [0] : []), ...grid.sectors].map(f => [X(f) + 2, top, X(f) + 22, top + 14]), wide = X(f1) - X(f0) >= 480; // A narrow chart keeps only the labels that fit beside their corner; zooming in shows the rest.
     let out = '', joins = '';
     // The laps' own heights within 14 px of x: only the steps under those pixels are looked at.
     const reach = Math.ceil(14 / (X(f1) - X(f0)) * (f1 - f0) * STEPS), heights = x => { const mid = Math.round((f0 + (x - X(f0)) / (X(f1) - X(f0)) * (f1 - f0)) * STEPS), ys = []; for (const [s] of live) for (let q = Math.max(0, mid - reach); q <= Math.min(STEPS, mid + reach); q++) if (finite(s.speed[q]) && Math.abs(X(q / STEPS) - x) < 14) ys.push(Y(s.speed[q])); return ys; };
@@ -89,7 +89,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
         const near = low ? Math.max(...found.map(q => q.y)) : Math.min(...found.map(q => q.y)), y = low ? near + 7 + shift : near - 7 - tall - shift, box = [x - 12, y, x + 12, y + tall]; if (y < top + 1 || y + tall > bottom) break;
         if (ys.some(q => q > y - 2 && q < y + tall + 2) || boxes.some(q => q[0] < box[2] && q[2] > box[0] && q[1] < box[3] && q[3] > box[1])) continue;
         boxes.push(box); if (shift > 14) joins += `<path d="M${at.toFixed(1)},${(near + (low ? 3 : -3)).toFixed(1)}L${x.toFixed(1)},${(low ? y : y + tall).toFixed(1)}" stroke="var(--muted)" stroke-opacity=".45"/>`;
-        out += found.map((q, n) => text(x, y + 10 + n * 12, fixed(q.value, 0), {anchor: 'middle', size: 11, weight: 650, fill: colourOf(q.j)})).join('') + found.filter(q => q.dot).map(q => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="2.5" fill="${colourOf(q.j)}"/>`).join(''); return true;
+        out += found.map((q, n) => text(x, y + 10 + n * 12, fixed(q.value, 0), {anchor: 'middle', size: 11, weight: 600, fill: colourOf(q.j)})).join('') + found.filter(q => q.dot).map(q => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="2.5" fill="${colourOf(q.j)}"/>`).join(''); return true;
       }
       return false;
     };
@@ -123,8 +123,8 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       const Y = v => base + h - (v - lo) / (hi - lo || 1) * h, reference = series[0];
       // The name stands beside its own axis: in words down the left on a wide chart, turned along the axis on a narrow one.
       const middle = y + h / 2, under = k === 'gap' ? `to ${named(reference, 0)}, s` : unit;
-      if (roomy) front += text(0, under ? middle - 2 : middle + 4.5, name, {size: 13, weight: 650, fill: 'var(--ink)'}) + (under ? text(0, middle + 13, under, {size: 11}) : '');
-      else front += h < 40 ? text(0, middle + 4, name, {size: 11, weight: 650, fill: 'var(--ink)'}) : `<text transform="translate(11,${middle.toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="650" fill="var(--ink)">${esc(name)}${h > 85 && under ? ` <tspan font-weight="400" fill="var(--muted)">${esc(under)}</tspan>` : ''}</text>`;
+      if (roomy) front += text(0, under ? middle - 2 : middle + 4.5, name, {size: 13, weight: 600, fill: 'var(--ink)'}) + (under ? text(0, middle + 13, under, {size: 11}) : '');
+      else front += h < 40 ? text(0, middle + 4, name, {size: 11, weight: 600, fill: 'var(--ink)'}) : `<text transform="translate(11,${middle.toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">${esc(name)}${h > 85 && under ? ` <tspan font-weight="400" fill="var(--muted)">${esc(under)}</tspan>` : ''}</text>`;
       if (pair) {
         const tallRow = h / live.length;
         live.forEach(([s, j], n) => { const yy = y + n * tallRow; back += rect(left, yy, W, tallRow - 2, 'var(--chip)', 3); if (roomy) front += text(left - 8, yy + 9.5, named(s, j), {anchor: 'end', size: 10, weight: 600, fill: wordOf(j)}); for (let a = 0; a < seen.length; a++) if (s[k][seen[a]] > 0) { let b = a; while (b < seen.length - 1 && s[k][seen[b + 1]] > 0) b++; front += rect(X(seen[a] / STEPS), yy, Math.max(3, (seen[b] - seen[a]) / STEPS / (f1 - f0) * W), tallRow - 2, colourOf(j), 3); a = b; } });
@@ -151,7 +151,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
         if (k === 'gap' && roomy) {
           const edge = Math.round(f1 * STEPS), ends = live.filter(([s, j]) => j && finite(s.gap[edge])).map(([s, j]) => ({v: s.gap[edge], j, y: Math.max(y + 10, Math.min(y + h - 2, Y(s.gap[edge]) + 4))})).sort((a, b) => a.y - b.y);
           ends.forEach((e, n) => { if (n) e.y = Math.max(e.y, ends[n - 1].y + 12.5); }); for (let n = ends.length - 1, floor = y + h - 2; n >= 0; n--, floor -= 12.5) ends[n].y = Math.min(ends[n].y, floor);
-          front += ends.map(e => text(w, e.y, signed(e.v), {anchor: 'end', size: 11.5, weight: 650, fill: ends.length > 1 ? wordOf(e.j) : e.v < 0 ? 'var(--green)' : 'var(--b-text)'})).join('');
+          front += ends.map(e => text(w, e.y, signed(e.v), {anchor: 'end', size: 11.5, weight: 600, fill: ends.length > 1 ? wordOf(e.j) : e.v < 0 ? 'var(--green)' : 'var(--b-text)'})).join('');
         }
         front += `<g clip-path="url(#${k}-${memory || 'main'})">${ink}</g>`; // Zoomed in, a line runs to the panel's edge and no further.
         live.forEach(([s, j]) => { if (k !== 'gap' || j) dots.push([s, colourOf(j), Y, k, [y, y + h]]); }); if (k === 'speed') { if (prefs.speeds) front += speedLabels(X, Y, f0, f1, y, y + h); }
@@ -163,7 +163,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     grid.sectors.forEach((f, i) => { if (f > f0 && f < f1) back += `<path d="${bands.map(b => `M${X(f).toFixed(1)},${b.y0}V${b.y1}`).join('')}" stroke="var(--muted)" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>` ; if (f > f0 && f < f1) marks += `<g ${HALO}>${text(X(f) + 5, top + 11, `S${i + 2}`, {size: 10.5, weight: 600})}</g>`; });
     // Corner lines stay inside each panel, so the panels read as separate charts.
     if (tags.length) back += `<path d="${tags.map(t => bands.map(b => `M${t.x.toFixed(1)},${b.y0}V${b.y1}`).join('')).join('')}" stroke="var(--track)"/>`;
-    for (const t of tags) marks += `<g data-corner="${t.i}" style="cursor:pointer"><title>Turn ${esc(t.c.label)}</title>${rect(t.tag - t.wide / 2, t.lane * 20 + 1, t.wide, 17, 'var(--chip)', 6)}${text(t.tag, t.lane * 20 + 13.5, t.c.label, {anchor: 'middle', size: 11, weight: 650, fill: 'var(--ink)'})}</g>`;
+    for (const t of tags) marks += `<g data-corner="${t.i}" style="cursor:pointer"><title>Turn ${esc(t.c.label)}</title>${rect(t.tag - t.wide / 2, t.lane * 20 + 1, t.wide, 17, 'var(--chip)', 6)}${text(t.tag, t.lane * 20 + 13.5, t.c.label, {anchor: 'middle', size: 11, weight: 600, fill: 'var(--ink)'})}</g>`;
     const step = [.05, .1, .2, .5, 1, 2].find(s => (f1 - f0) * km / s <= W / 80) || 2; let axis = '';
     for (let q = Math.ceil(f0 * km / step) * step; q <= f1 * km + 1e-9; q += step) if (q > 0 && X(q / km) < w - 16 && prefs.axis) axis += text(X(q / km), bottom + 13, `${Number(q.toFixed(2))} km`, {anchor: 'middle'});
     geometry = {X, left, W, dots, bottom, top, w, bands};

@@ -189,7 +189,7 @@ const LETTERS = {
 /** A tyre from the side: the compound's colour in a whole ring, its letter in the middle. */
 export const tyre = (compound, age, size = 20) => {
   const [letter, name] = TYRES[String(compound || '').toUpperCase()] || []; if (!letter) return '';
-  return `<span class="tyre" title="${esc(compound[0] + compound.slice(1).toLowerCase())}"><svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(compound.toLowerCase())}"><circle cx="12" cy="12" r="12" fill="var(--rubber)"/><circle cx="12" cy="12" r="10.4" fill="none" stroke="var(--${name})" stroke-width="2.8"/>${LETTERS[letter] ? `<path d="${LETTERS[letter]}" fill="var(--rubber-ink)"/>` : `<text x="12" y="15" text-anchor="middle" font-size="8.4" font-weight="800" fill="var(--rubber-ink)">${letter}</text>`}</svg>${finite(age) ? `<span class="age">${age}</span>` : ''}</span>`;
+  return `<span class="tyre" title="${esc(compound[0] + compound.slice(1).toLowerCase())}"><svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(compound.toLowerCase())}"><circle cx="12" cy="12" r="12" fill="var(--rubber)"/><circle cx="12" cy="12" r="10.4" fill="none" stroke="var(--${name})" stroke-width="2.8"/>${LETTERS[letter] ? `<path d="${LETTERS[letter]}" fill="var(--rubber-ink)"/>` : `<text x="12" y="15" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--rubber-ink)">${letter}</text>`}</svg>${finite(age) ? `<span class="age">${age}</span>` : ''}</span>`;
 };
 const FLAG_FILL = {green: '#17b45b', yellow: '#ffc400', red: '#e8112d', blue: '#1f6bff', white: '#ffffff', black: '#0c0e12'};
 export function trackFlag(kind, size = 18) {

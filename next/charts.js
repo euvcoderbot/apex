@@ -145,9 +145,9 @@ export const placeScale = last => ({invert: true, lo: .5, hi: last + .5, ticks: 
 export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false, bridge = false} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
-    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, left = 36, right = tags ? 16 + Math.max(28, ...series.filter(s => !s.quiet && s.tag).map(s => tagWide(s.tag))) : 10, top = 12, bottom = height - 28, count = labels.length;
+    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, marks = ticks || ticksOf(min, max), left = Math.max(36, Math.ceil(10 + 6.1 * Math.max(...marks.map(v => String(format(v)).length)))), right = tags ? 16 + Math.max(28, ...series.filter(s => !s.quiet && s.tag).map(s => tagWide(s.tag))) : 10, top = 12, bottom = height - 28, count = labels.length;
     const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); }, within = v => finite(v) && (v - min) / (max - min || 1) < 1.02;
-    let svg = (ticks || ticksOf(min, max)).map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
+    let svg = marks.map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     // As many labels as fit, and always the last one.
     const room = Math.max(...labels.map(l => String(l).length)) * 6.4 + 7, every = step || Math.max(1, Math.ceil(count * room / (w - left - right))), end = count - 1, laps = !step && count > 30 && labels.every(l => /^\d+$/.test(l)), gap = every > 5 ? 10 : 5;
     // Laps are numbered 1, 5, 10 and on; rounds and anything else at even steps.
@@ -172,13 +172,13 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
 /** Columns. values: numbers or null; colour: one or a function (value, index). The scale is always true: a far outlier is never cut. */
 export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value'} = {}) {
   return w => {
-    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, bottom = height - 20, top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
-    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = Math.max(1, Math.ceil((Math.max(...labels.map(l => String(l).length)) * 6 + 4) / step));
+    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, tight = (w - left * 2) / values.length, long = Math.max(...labels.map(l => String(l).length)) * 7 + 4, two = tight < long && tight * 2 >= long, bottom = height - (two ? 32 : 20), top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
+    const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = two ? 1 : Math.max(1, Math.ceil(long / step));
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {
       const x = left + i * step + step * .16, wide = step * .68;
       if (finite(v)) { svg += `<g class="series" data-series="${i}">` + rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); svg += '</g>'; }
-      if (i % every === 0) svg += text(x + wide / 2, height - 4, labels[i], {anchor: 'middle', ...(every === 1 && step < 27 ? {size: 9} : {})});
+      if (i % every === 0) svg += text(x + wide / 2, height - (two && i % 2 === 0 ? 16 : 4), labels[i], {anchor: 'middle'});
     });
     return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), pick: i, band: [left + i * step, 0, step, height - 16], html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};
   };

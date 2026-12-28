@@ -25,3 +25,8 @@ test('dark surfaces and shaded cells are neutral', () => {
     assert.ok(part[0] === part[1] && part[1] === part[2], `--${name} is #${hex}`);
   }
 });
+test('text comes from the scale, by name, in three weights beside plain', async () => {
+  const scale = css.match(/--t1:[^}]*?--t10:\d+px/)[0].match(/--t\d+:[\d.]+px/g); assert.equal(scale.length, 10);
+  const files = [new URL('../next/app.css', import.meta.url), ...(await Promise.all(['../next/', '../next/pages/', '../next/live/'].map(async f => (await readdir(new URL(f, import.meta.url))).filter(n => n.endsWith('.js') && !n.includes('picture')).map(n => new URL(f + n, import.meta.url))))).flat()];
+  for (const file of files) { const text = await readFile(file, 'utf8'); assert.deepEqual(text.match(/font-size:\s*[\d.]+px/g), null, file.pathname); assert.deepEqual([...text.matchAll(/font-weight[:=]"?(\d+)|\bweight: (\d+)/g)].map(m => m[1] || m[2]).filter(w => !['400', '500', '600', '700'].includes(w)), [], file.pathname); }
+});
