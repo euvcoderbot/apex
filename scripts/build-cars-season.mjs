@@ -11,16 +11,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
+import {calendar} from '../lib/calendar.mjs';
 import {inColumns} from '../lib/served.mjs';
 import {enough, speedChoice} from '../lib/speed-choice.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), at = args.indexOf('--data'), data = at < 0 ? path.join(root, 'assets/data') : path.resolve(args.splice(at, 2)[1]);
 const stores = ['local-captures', 'prerendered'].map(name => { const dir = path.join(data, name); return {dir, index: JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'))}; });
+// What was never published and is made from the public archive (scripts/build-past-performance.py): used where the folder has nothing.
+const past = path.join(root, 'assets/data/past-sessions'); stores.push({dir: past, index: {entries: JSON.parse(fs.readFileSync(path.join(past, 'index.json'), 'utf8'))}});
+const speeds = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'scripts/data/past-speeds.json.gz'))));
 const keyOf = at => { const url = new URL(at, 'http://local'), q = new URLSearchParams(url.search); q.sort(); return url.pathname + '?' + q; }, q = v => new URLSearchParams(v).toString();
 /** {file, revision, data}: the published answer to a request, or null where there is none. A file listed but not in the folder stops the build. */
 function answer(request) {
   for (const {dir, index} of stores) { const e = index.entries[keyOf(request)]; if (!e) continue; const file = typeof e === 'string' ? e : e.file; return {file, revision: e.backendRevision || index.backendRevision || index.revision, data: JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))))}; }
-  return null;
+  const made = speeds.entries[keyOf(request)]; return made ? {file: null, revision: speeds.backendRevision, data: made} : null;
 }
 /**
  * What the Cars pages read, and nothing else: a tenth of what is published. true keeps a field whole; a list or a record keeps the fields named inside it;
@@ -43,8 +47,8 @@ const out = path.join(root, 'assets/data/cars-season'), write = (name, value) =>
 
 // A season whose files are not all in the folder is left out, and its pages go on asking for them one by one.
 for (const year of args.map(Number).filter(Boolean)) try {
-  const listed = answer('/api/events?' + q({year}))?.data || JSON.parse(fs.readFileSync(path.join(root, 'assets/data/events', year + '.json'), 'utf8')), results = {}, bySubject = {team: {}, driver: {}};
-  for (const e of listed.filter(e => !e.testing)) {
+  const listed = calendar(year, answer('/api/events?' + q({year}))?.data, data, path.join(root, 'assets/data')), results = {}, bySubject = {team: {}, driver: {}};
+  for (const e of listed) {
     const own = {}, keep = (k, request, trim) => { const a = answer(request); if (a) own[k] = {file: a.file, data: trim(a.data)}; return a; }, base = {year, gp: e.name}, full = keep('Q', '/api/performance?' + q({...base, session: 'Q'}), slim('Q'));
     keep('R', '/api/performance?' + q({...base, session: 'R'}), slim('R')); keep('S', '/api/performance/sprint?' + q({...base, session: 'S', round: e.round}), slim('S'));
     keep('pits', '/api/performance/pits?' + q({...base, source: year >= 2027 ? 'openf1' : 'dhl-fallback-v2'}) + '&schema=3', slim('pits')); if (Object.keys(own).length) results[e.round] = own;

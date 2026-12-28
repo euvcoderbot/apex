@@ -13,7 +13,9 @@ export function completed(event, session, now=Date.now()) {
   if(['completed','finished','final','ended'].includes(status))return true;
   if(['live','started','running','in_progress','interrupted','suspended','cancelled','canceled','aborted','upcoming'].includes(status))return false;
   const end=performanceSessionTime(event.session_end_dates?.[session]);
-  return Number.isFinite(end)&&end<=now;
+  if(Number.isFinite(end))return end<=now;
+  // A calendar that gives neither: no session lasts six hours.
+  return performanceSessionTime(event.session_dates?.[session])+6*36e5<=now;
 }
 export function sessionAvailable(event, session, now=Date.now()) {
   const status=String(event.session_statuses?.[session]||'').toLowerCase();
