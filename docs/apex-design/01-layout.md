@@ -76,6 +76,21 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 - Teammates is one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. The leader's bars take the team's colour, the other's are grey.
 - A circuit has one map, switched between speed and pedals, and one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
 - `leaders()` in `next/core.js` draws every short ranking.
+- Teammates stand three abreast from 1380 px and four from 1800 px.
+- A circuit's small cards make one row of three: Full throttle; zones and sessions, one above the other; Most here. Two abreast, the last takes the row.
+- Home's points on a phone show the whole season with its scale; the winners are a row of their own below that slides, opened at the latest.
+
+## Little to show
+
+- Two tables of a few rows share a row (Telemetry: Corner by corner beside Pedals over the lap).
+- By season draws place and points round by round when there are fewer than four seasons. Two points make no line.
+- Off the line opens on the time behind the quickest car, small at the top. Speeds are one press away.
+- Head to head: the season's figures in two columns, and the chart of the rounds across the page below them.
+
+## Before there is anything
+
+- A first visit on a slow line shows the page's name and two empty cards after 0.2 s. Later visits keep the page being left.
+- Not published, no connection and a fault are three different messages, and the last two offer Try again.
 
 ## Laps
 

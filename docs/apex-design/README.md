@@ -20,6 +20,12 @@ People come to compare laps, live and after a session. Everything else supports 
 - Use Formula 1's own terms: DNF, DNS, DSQ, DNQ, NC, WD, P2, fastest (not quickest), degradation (not wear), upgrades (not updates), out lap, in lap, push lap, cooldown, ideal lap, gap to P1. Never a one-letter code.
 - No fold-outs. If something matters it is on the page; if not, it is on another page.
 
+## Text
+
+- Ten sizes, `--t1` (10.5 px) to `--t10` (32 px), and four weights: 400, 500, 600, 700. Always by name; `scripts/test-next-design.mjs` refuses a typed size.
+- On a phone a cut name is a fault: use the surname in a drop-down, the code in a narrow lap card, and one step down the scale at 360 px and under.
+- Chart text is drawn at its true size. A chart's left margin grows with its longest scale label, and round codes stand in two rows where one is too tight.
+
 ## Shaded cells
 
 The signature of the site. Any table that compares a set of values uses them.
@@ -87,7 +93,6 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 
 ## Comparing two laps
 
-- Where the time went stands above the traces: totals, then the four sections that cost most and the four that gave most. Pressing one zooms to it.
 - A lap from another session at the circuit carries that session's name everywhere it is named (`label` from `loadTraces`): "ANT FP1". Its own session decides its sector colours and weather.
 - On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
 - A lap's colour can be changed on its chip.

@@ -47,7 +47,7 @@ export async function render(ctx) {
   return {title: year === thisSeason() ? '' : String(year), heading: 'Season', right: `<button class="findbar" data-do="search">${icon('find')}Driver, race or lap<kbd>Ctrl K</kbd></button><a class="btn main float" href="${to('telemetry', '', {})}">Compare laps</a>`, html, mount(root) {
     void preview?.mount(root);
     const wins = $('.strip-of', root), late = wins && $$('a', wins)[Math.max(0, s.done.length - 1)]; if (wins && late) wins.scrollLeft = late.offsetLeft + late.offsetWidth - wins.clientWidth + 4;
-    const labels = s.rounds.map(r => (innerWidth <= 600 ? roundCode(r) : '')), titles = s.rounds.map(r => place(r));
+    const labels = s.rounds.map(r => (innerWidth <= 800 ? roundCode(r) : '')), titles = s.rounds.map(r => place(r));
     const draw = () => {
       const box = $('#race-of', root); if (!box) return; const fresh = document.createElement('div'); fresh.id = 'race-of'; box.replaceWith(fresh);
       const teams = shownTable === 'teams', tables = new Map((teams ? s.standings.teams : s.standings.drivers).map(t => [t.round, new Map(t.table.map(x => [x.id, x.points]))])), ids = few(teams ? s.constructors : s.table).map(x => x.id);
