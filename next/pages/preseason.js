@@ -9,7 +9,7 @@ export const until = t => { const left = Date.parse(t) - Date.now(), hours = Mat
 // Circuit geometry is independent of the schedule. Reserve the figure's space
 // while the current or most recent matching circuit is being located.
 export function weekendPreview(data, year, round, band = false) {
-  const width = band ? 170 : 150, height = band ? 120 : 130;
+  const width = band ? 170 : 190, height = band ? 120 : 158;
   const ready = data.trackProfile(year, round.name, round.locality, true).catch(() => null).then(p =>
     (p?.map?.outline ? outline(p.map.outline, width, height, {rotation: p.rotation || 0}) : '') +
     (p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`]]) : ''));
@@ -27,7 +27,7 @@ export function weekendPreview(data, year, round, band = false) {
 export async function nextWeekend(data, coming, href, cls = 's5 full', preview) {
   if (!cls) return weekendBand(data, coming, href, preview);
   const {round: r, year, session} = coming;
-  return card('Next race', `<div class="next-race"><div><h3>${flag(r, 28)}${esc(place(r))}</h3><span class="off" data-countdown="${Date.parse(session.start)}">${until(session.start)}</span><p class="mu" style="margin:4px 0 8px">Round ${r.round} of ${year}, ${date(r.sessions[0].start)} to ${date(r.date)}</p>${table([{label: 'Session', w: 120, cls: 'l b'}, {label: 'Your time', w: 120, cls: 'l'}], r.sessions.map(x => [esc(x.name), `<time data-local="${Date.parse(x.start)}">${dateTime(x.start)}</time>`]), {row: 24})}</div>
+  return card('Next race', `<div class="next-race"><div><h3>${flag(r, 28)}${esc(place(r))}</h3><span class="off" data-countdown="${Date.parse(session.start)}">${until(session.start)}</span><p class="mu" style="margin:4px 0 8px">Round ${r.round} of ${year}, ${date(r.sessions[0].start)} to ${date(r.date)}</p>${table([{label: 'Session', w: 120, cls: 'l b'}, {label: 'Your time', w: 120, cls: 'l'}], r.sessions.map(x => [esc(x.name), `<time data-local="${Date.parse(x.start)}">${dateTime(x.start)}</time>`]), {row: 30})}</div>
     <div>${preview?.placeholder ?? await weekendPreview(data, year, r).ready}</div></div>`, {cls, right: `<div class="note"><a class="link" href="${href('season', 'calendar', {year})}">${year} calendar</a><a class="link" href="${href('tracks', '', {year, round: r.round})}">Circuit</a></div>`});
 }
 /** The same across the whole page: the race, its sessions side by side, and the circuit. */
