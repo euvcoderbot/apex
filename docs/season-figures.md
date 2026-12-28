@@ -136,6 +136,11 @@ average is taken away (`placesOverUsual`): halves .44 against .30, and no link l
 odd and even slots and front and back agree within the margin. Race pace since 2018 already allows for the car ahead; for 2007 to 2017 laps begun within a second of one are left out, and the two teammates' tyre ages are
 put level (halves .53 against .46). Leaving out laps led by over 3 or 6 s, where a driver may be saving the car, did not help (.43).
 
+The ± beside a teammates' qualifying gap and beside a pace median is one standard error (`marginOf`): the rounds' own spread, with the usual spread (.33 % between teammates, .40 % off
+the fastest) counted as five rounds more, over the square root of the rounds. Tested on 95 pairings and 90 cars since 2018 by hiding all but 1, 2, 3, 5 or 8 random rounds: the hidden rounds'
+own figure fell within the stated margin .94 to 1.02 times as widely as it should between teammates, .82 to 1.05 for pace. A gap beyond its margin named the quicker teammate
+83 % of the time after one round, 88 % after three and 92 % after seven; one within it is set faint.
+
 Ratings take the car out by using only gaps between teammates, all pairings since 2007 read together: a driver is a career level plus each season's own difference.
 Qualifying is the gap in % in Q1, Q2 and Q3, where both set a time: three parts the middle one, so a part gone wrong does not decide it, and one part the last
 they shared (`partsGap`; halves .764, unseen pairings .680; the mean .76 and .68, the last part alone .74 and .62). Sprint qualifying counts as a qualifying of its own from 2023 on

@@ -3,9 +3,10 @@ import {$, icon, card, segmented, picker, table, cell, heatStep, flag, photo, pi
 import {plot, lines, placeScale, manyControl, setMany, few, roomFor} from '../charts.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy, finishGap} from '../season-model.js';
 import {sprintQualifying} from '../form.js';
+import {podiumOf} from '../race-card.js';
 
 let what = 'points', list = 'race', by = 'round', subject = 'drivers', course = 'points';
-export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
+export const render = async ctx => (ctx.view === 'results' ? results(ctx) : ctx.view === 'weekend' ? (await import('./weekend.js')).render(ctx) : ctx.view === 'history' ? (await import('./seasons.js')).render(ctx) : standings(ctx));
 
 function matrix(s, kind, to) {
   const rows = s.table;
@@ -67,7 +68,7 @@ async function standings(ctx) {
 }
 
 // ---------- results
-function sessionTable(s, r, kind, to) {
+export function sessionTable(s, r, kind, to) {
   if (kind === 'sprint-qualifying' && !r.sprintGrid?.length) return '<div class="wait"><p><b>Not published yet</b></p></div>';
   if (kind === 'qualifying' || kind === 'sprint-qualifying') {
     const rows = (kind === 'qualifying' ? r.qualifying : r.sprintGrid) || [], low = k => Math.min(...rows.map(x => x[k]).filter(finite)), q = Object.fromEntries(['q1', 'q2', 'q3'].map(k => [k, low(k)])), pole = rows[0] && (rows[0].q3 || rows[0].q2 || rows[0].q1);
@@ -82,7 +83,6 @@ async function results(ctx) {
   const calendar = () => import('./preseason.js').then(m => m.calendarParts(ctx)); if (params.show === 'calendar') by = 'calendar'; const r = s.done.find(x => x.round === Number(params.round)) || s.done.at(-1); if (!r) return {title: 'Results', html: '<section class="card"><div class="wait"><p><b>No results yet</b></p></div></section>'};
   const kinds = [...(r.sprint?.length ? [['sprint-qualifying', 'Sprint qualifying'], ['sprint', 'Sprint']] : []), ['qualifying', 'Qualifying'], ['race', 'Race']]; if (!kinds.some(k => k[0] === list)) list = 'race';
   const code = id => (id ? tag(s.driver(id).code, s.driver(id).colour) : ''), at = (x, n) => x.race.find(y => y.position === n)?.driver, w = new Map(s.winners.map(x => [x.round, x])), wins = s.winners.filter(x => x.race_winner), cards = s.cards || {}, names = ids => ({html: (ids || []).map(id => tag(s.driver(id).code, s.driver(id).colour)).join(' ')}), dnf = Object.values(cards.retirements?.by_team || {}).reduce((a, b) => a + b, 0);
-  const podium = [1, 2, 3].map(n => r.race.find(x => x.position === n)).filter(Boolean).map((x, i) => { const d = s.driver(x.driver), colour = teamHex(year, x.team); return `<div><span class="medal">${photo({...d, colour}, 92)}<span aria-hidden="true">${MEDALS[i]}</span></span><div style="min-width:0"><strong>${esc(d.family)}</strong><div class="who">${pill(d.number, colour)}<span class="mu">${esc(s.team(x.team).name)}</span></div><b>${esc(x.gap || '')}</b></div></div>`; }).join('');
   const rounds = () => {
     if (by === 'driver' || by === 'team') {
       const rows = by === 'driver' ? s.table.map(d => ({id: d.id, cell: s.cell(d.id), stat: s.stats[d.id] || {}, own: x => x.driver === d.id})) : s.constructors.map(t => ({id: t.id, cell: s.teamCell(t.id), own: x => x.team === t.id}));
@@ -92,7 +92,7 @@ async function results(ctx) {
     }
     return table([{label: '', w: 28, cls: 'mu'}, {label: 'Round', w: 126, cls: 'l'}, {label: 'Date', w: 62, cls: 'mu'}, {label: emoji('🥇', 'Winner'), w: 78, cls: 'l'}, {label: emoji('🥈', 'P2'), w: 78, cls: 'l'}, {label: emoji('🥉', 'P3'), w: 78, cls: 'l'}, {label: 'Pole', w: 50, cls: 'l'}, {label: 'Fastest lap', w: 74, cls: 'l'}, {label: 'Sprint', w: 52, cls: 'l'}, {label: 'Margin', w: 60}], s.rounds.map(x => [x.round, `<span class="who">${flag(x)}<b>${esc(place(x))}</b></span>`, date(x.date), ...(x.race?.length ? [code(at(x, 1)), code(at(x, 2)), code(at(x, 3)), code(x.qualifying?.[0]?.driver), code(x.race.find(y => y.fastest_lap_rank === 1)?.driver), code(x.sprint?.[0]?.driver), fixed(w.get(x.round)?.margin)] : Array(7).fill(''))]), {row: 26, selected: [s.rounds.indexOf(r)], attrs: s.rounds.map(x => (x.race?.length ? `data-go="${to('season', 'results', {round: x.round})}"` : ''))});
   };
-  const html = `<div class="grid">${card(`${flag(r, 20)}${esc(place(r))} ${trackFlag('chequered')}`, `<div class="podium">${podium}</div>`, {cls: 's7', right: `<div class="note"><a class="link" href="${to('laps', '', {round: r.round, session: 'Race'})}">Laps</a><a class="link" href="${to('telemetry', '', {round: r.round, session: 'Race'})}">Telemetry</a></div>`})}
+  const html = `<div class="grid">${card(`${flag(r, 20)}${esc(place(r))} ${trackFlag('chequered')}`, podiumOf(s, r.race), {cls: 's7', right: `<div class="note"><a class="link" href="${to('season', 'weekend', {round: r.round})}">Race weekend</a><a class="link" href="${to('laps', '', {round: r.round, session: 'Race'})}">Laps</a><a class="link" href="${to('telemetry', '', {round: r.round, session: 'Race'})}">Telemetry</a></div>`})}
     ${card('Records', stats([['Largest margin', fixed(cards.largest_margin?.value) + ' s', names(cards.largest_margin?.ids)], ['Closest margin', fixed(cards.closest_margin?.value) + ' s', names(cards.closest_margin?.ids)], cards.comeback && ['Most places gained', '+' + cards.comeback.gain, names([cards.comeback.driver])], ['Won from pole', Math.round(wins.filter(x => x.race_winner === x.pole).length / wins.length * 100) + '%', `${wins.filter(x => x.race_winner === x.pole).length} of ${wins.length}`], ['Winners', String(new Set(wins.map(x => x.race_winner)).size), new Set(wins.map(x => x.race_team)).size + ' teams'], ['DNFs', String(dnf)]], 'three'), {cls: 's5'})}
     ${card('All rounds', `<div id="rounds-table">${by === 'calendar' ? '' : rounds()}</div>`, {id: 'all-rounds', cls: 's7 full', right: segmented('by', [['round', 'By round'], ['calendar', 'Calendar'], ['driver', 'By driver'], ['team', 'By team']], by)})}
     ${card(esc(place(r)), `<div id="one">${sessionTable(s, r, list, to)}</div>`, {id: 'one-race', cls: 's5 full', right: segmented('list', kinds, list)})}<div class="full" id="changes"></div></div>`;

@@ -2,7 +2,7 @@
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
-const pages = ['', 'season/history', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results',
+const pages = ['', 'season/history', 'telemetry?round=18', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'live', 'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability', 'season', 'season/results', 'season/weekend', 'season/weekend?year=2018&round=21',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18'];
 const open = async (page, path) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -621,7 +621,7 @@ test('a new visit to Telemetry starts with nothing chosen, whatever was compared
 });
 for (const width of [320, 390, 768, 1024, 1440, 2560]) test(`nothing is cut, too small or wider than the page at ${width} px`, async ({page}) => {
   test.setTimeout(120000); await page.setViewportSize({width, height: 900});
-  for (const path of ['', 'telemetry?round=18&laps=VER,ANT', 'laps?round=91', 'season', 'season/history', 'drivers/head-to-head', 'drivers/teammates', 'drivers/style?a=norris&b=piastri', 'tracks?round=22']) {
+  for (const path of ['', 'telemetry?round=18&laps=VER,ANT', 'laps?round=91', 'season', 'season/history', 'season/weekend?round=9', 'drivers/head-to-head', 'drivers/teammates', 'drivers/style?a=norris&b=piastri', 'tracks?round=22']) {
     await open(page, path); await expect(page.locator('#main .card').first()).toBeVisible({timeout: 20000}); await page.waitForTimeout(500);
     const found = await page.evaluate(() => { const out = [], seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page ' + document.documentElement.scrollWidth);
@@ -633,9 +633,18 @@ for (const width of [320, 390, 768, 1024, 1440, 2560]) test(`nothing is cut, too
 });
 test('the qualifying gap of two teammates counts sprint qualifying, and is one figure on every page', async ({page}) => {
   await page.setViewportSize({width: 1440, height: 1000}); await open(page, 'drivers/teammates?year=2026'); const card = page.locator('.duel-card', {hasText: 'Verstappen'}); await expect(card.locator('.mate-gap b')).toHaveText('0.17%');
-  await card.click(); await expect(page.locator('.score small').first()).toHaveText('0.17% VER'); await expect(page.locator('tr', {hasText: 'Sprint quali, %'})).toHaveCount(1); await expect(page.locator('#versus foreignObject .flag')).toHaveCount(23);
+  await card.click(); await expect(page.locator('.score small').first()).toHaveText('0.17 ± 0.07% VER'); await expect(page.locator('tr', {hasText: 'Sprint quali, %'})).toHaveCount(1); await expect(page.locator('#versus foreignObject .flag')).toHaveCount(23);
 });
 test('three laps side by side keep their figures apart', async ({page}) => {
   for (const width of [1024, 1180, 1440]) { await page.setViewportSize({width, height: 900}); await open(page, 'telemetry?round=22&session=Race&laps=NOR,VER,HAM'); await expect(page.locator('.lap')).toHaveCount(3);
     expect(await page.locator('.lap').evaluateAll(laps => laps.flatMap(lap => { const parts = [...lap.querySelectorAll('.meta, .to, .big, .name, .sector b, .sector em, .minis-row')].map(e => e.getBoundingClientRect()).filter(r => r.width); return parts.flatMap((p, i) => parts.slice(i + 1).filter(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2).map(() => 'overlap')); })), String(width)).toEqual([]); }
+});
+test('a race weekend brings one round together, from every year', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000}); await open(page, 'season/weekend?round=9'); const cards = page.locator('#main .card h2');
+  await expect(cards).toContainText(['Race, 5 Jul', 'Championship', 'Every driver', 'Strategy', 'Teammates', 'DNFs', 'Classification', 'Upgrades']); await expect(page.locator('#people tbody tr')).toHaveCount(22); await expect(page.locator('#people tbody tr').first()).toContainText('Leclerc');
+  await page.locator('[data-seg=order] button', {hasText: 'Quali pace'}).click(); await expect(page.locator('#people tbody tr').first()).toContainText('Antonelli');
+  await open(page, 'season/results?round=9'); await page.locator('#main a', {hasText: 'Race weekend'}).first().click(); await expect(page).toHaveURL(/season\/weekend/);
+});
+test('the 2018 races nobody captured have their qualifying, race and pit figures', async ({page}) => {
+  for (const [round, driver] of [[14, 'RIC'], [20, 'HUL'], [21, 'RAI']]) { await open(page, 'season/weekend?year=2018&round=' + round); await expect(page.locator('.card', {has: page.locator('h2', {hasText: 'DNFs'})})).toContainText(driver); }
 });

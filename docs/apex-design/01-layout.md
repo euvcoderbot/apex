@@ -9,7 +9,7 @@
 | Laps | one page | Who did what, lap by lap |
 | Live | one page | What is happening now |
 | Cars | Overview, Pace, Corners and straights, Tyres and stops, Starts, Upgrades, Reliability | Which car is good at what |
-| Season | Standings, Results | Who is winning |
+| Season | Standings, Results, Race weekend, By season | Who is winning; what one weekend was like |
 | Drivers | Profile, Head to head, Teammates, All drivers | How one driver compares |
 | Tracks | All circuits; a circuit opens from its card | What a circuit is like |
 
@@ -18,7 +18,7 @@
 1. Name the question it answers. Put it on the page that already answers that question.
 2. If no page does, add a page to a section. A new top-level section needs a very good reason.
 3. A page holds one main table or chart and up to about six supporting cards. When it passes that, split it.
-4. Each value has one home. Other pages link to it rather than repeat it.
+4. Each value has one home. Other pages link to it rather than repeat it. Race weekend is the exception: it brings one round's figures together and links each to its home.
 
 ## The page
 

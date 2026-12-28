@@ -5,7 +5,7 @@ import {loadSeason, whyNot, finishText} from '../season-model.js';
 import {readSession} from '../sessions.js';
 import {raceRound, pool} from '../race-laps.js';
 import * as E from '../engine/cars.js';
-import {acrossRounds, qualifyingPace, movement, degradation, lapsCompleted, STINT_LAPS, STINT_SUM} from '../estimates.js';
+import {acrossRounds, qualifyingPace, movement, degradation, lapsCompleted, marginOf, FIELD, STINT_LAPS, STINT_SUM} from '../estimates.js';
 import {speedDomainSeason, speedDomainTradeOff} from '../../speed-domain.js';
 import {enough, speedChoice} from '../../lib/speed-choice.mjs';
 
@@ -22,7 +22,7 @@ async function scopeOf(ctx, fallback = 'season') {
   const scope = chosen.length ? 'races' : ctx.params.scope === 'season' ? 'season' : ctx.params.scope === 'recent' ? 'recent' : fallback, recent = (both.length >= 3 ? both : list).slice(-3);
   return {scope, all: ran, recent, rounds: scope === 'races' ? ran.filter(e => chosen.includes(e.round)) : scope === 'season' ? ran : recent};
 }
-async function load(ctx, rounds, {speed = null, pits = false, sprint = false, laps = true, part = false} = {}) {
+export async function load(ctx, rounds, {speed = null, pits = false, sprint = false, laps = true, part = false} = {}) {
   const {data, year} = ctx, now = Date.now(), items = rounds.map(e => { const key = year + ':' + e.round; if (!store.has(key)) store.set(key, {...e, traces: {}}); return store.get(key); }), raced = items.filter(e => E.sessionAvailable(e, 'Race', now));
   let done = 0;
   const jobs = [], quiet = p => p.catch(() => null);
@@ -64,7 +64,7 @@ async function loadSpeed({data, year}, e, subject) {
 const SPEED = [['slow', 'corner_low'], ['medium', 'corner_medium'], ['fast', 'corner_high'], ['exit', 'exit'], ['straights', 'track_straights'], ['braking', 'braking']];
 const middle = v => { const s = v.filter(finite).sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; };
 /** Race pace by round, from race-pace.js: {teams, drivers}, each name → Map(round → {pace, margin, laps, driver}). A race whose laps are not published falls back to its published figure. */
-function paceByRound(events, track = 'all') {
+export function paceByRound(events, track = 'all') {
   const teams = new Map(), drivers = new Map(), put = (map, name, round, v) => { if (!map.has(name)) map.set(name, new Map()); map.get(name).set(round, v); };
   for (const e of events) {
     const listed = [...(e.R?.teams || []), ...(e.Q?.teams || [])], fit = e.pace?.[track], own = new Map();
@@ -83,7 +83,7 @@ const listedIn = e => { const all = [...(e.R?.teams || []), ...(e.Q?.teams || []
 /** Tyre degradation, by team or driver, on one compound of the season's range (C1 to C5) or all. */
 const tyreLoss = (events, by = 'team', grade = 'OVERALL') => degradation(events.map(e => ({wear: (e.pace?.dry || e.pace?.all)?.wear, compounds: e.pace?.compounds, teamOf: listedIn(e)})), {by, grade: grade === 'OVERALL' ? '' : grade});
 /** Qualifying pace at a round, track improvement taken out: {drivers, teams (the quicker car), both (the two cars' mean)}, each name → % off the fastest. */
-function qualifyingAt(e) {
+export function qualifyingAt(e) {
   if (e.qualiPace) return e.qualiPace; const laps = (e.Q?.teams || []).flatMap(t => (t.phase_details || []).filter(p => finite(p.time) && p.driver).map(p => ({driver: p.driver, part: p.phase, time: p.time, team: t.team}))), drivers = qualifyingPace(laps), teams = new Map(), both = new Map(), team = new Map(laps.map(l => [l.driver, l.team]));
   for (const [code, v] of drivers) { const t = team.get(code); teams.set(t, Math.min(teams.get(t) ?? 99, v)); both.set(t, [...(both.get(t) || []), v]); }
   return (e.qualiPace = {drivers, teams, both: new Map([...both].map(([t, v]) => [t, sum(v) / v.length]))});
@@ -218,11 +218,11 @@ async function pace(base) {
   const grid = () => {
     const all = gaps(); if (!all.length) return nothing(track === 'wet' ? 'No wet race laps in these rounds' : 'No pace published for these rounds');
     // An empty cell says why: the car did not start, or stopped before it had enough laps to compare.
-    const codes = r => (byTeam() ? [...known].filter(([, k]) => k.team === r.name).map(([c]) => c) : [r.name]), cars = (e, r) => (byTeam() ? codes(r).filter(c => [...(e.R?.teams || []), ...(e.Q?.teams || [])].some(t => t.team === r.name && (t.drivers || []).includes(c))) : codes(r)), blank = e => r => (paceKind !== 'qualifying' ? whyNot(s, e.round, cars(e, r)) : noTime(s, e, codes(r)));
+    const sure = paceKind !== 'time'; const codes = r => (byTeam() ? [...known].filter(([, k]) => k.team === r.name).map(([c]) => c) : [r.name]), cars = (e, r) => (byTeam() ? codes(r).filter(c => [...(e.R?.teams || []), ...(e.Q?.teams || [])].some(t => t.team === r.name && (t.drivers || []).includes(c))) : codes(r)), blank = e => r => (paceKind !== 'qualifying' ? whyNot(s, e.round, cars(e, r)) : noTime(s, e, codes(r)));
     // Race pace within its margin of the quickest is level with it, which the cell's title says.
     const tied = (r, e, i) => paceKind === 'race' && r.gaps[i] > 0 && r.gaps[i] <= r.at.get(e.round)?.margin;
     const cols = events.map((e, i) => heatColumn(all, r => r.gaps[i], num(2), {tip: r => paceTip(r.at.get(e.round)) + (tied(r, e, i) ? ', level within the margin' : ''), blank: blank(e)})), total = heatColumn(all, r => r.middle, num(2));
-    return table([{label: byTeam() ? 'Team' : 'Driver', w: 118, cls: 'l'}, ...heads, {label: 'Median', w: 54, cls: 'c'}], all.map((r, i) => [byTeam() ? who(r) : driverCell(r.number ?? '', r.colour, r.name), ...cols.map(c => c[i]), total[i]]), {row: 27, cls: 'pace'});
+    return table([{label: byTeam() ? 'Team' : 'Driver', w: 118, cls: 'l'}, ...heads, {label: 'Median', w: 54, cls: 'c'}, ...(sure ? [{label: '±', w: 40, cls: 'mu', title: 'Margin of the median, one standard error'}] : [])], all.map((r, i) => [byTeam() ? who(r) : driverCell(r.number ?? '', r.colour, r.name), ...cols.map(c => c[i]), total[i], ...(sure ? [fixed(marginOf(r.gaps, FIELD), 2)] : [])]), {row: 27, cls: 'pace'});
   };
   const both = [...rows].filter(r => finite(r.qualifying) || finite(r.race)).sort((a, b) => (a.race ?? 99) - (b.race ?? 99)), widest = Math.max(...both.flatMap(r => [r.qualifying, r.race]).filter(finite), .1), trends = rows.filter(r => finite(r.change)).sort((a, b) => a.change - b.change), far = Math.max(...trends.map(r => Math.abs(r.change)), .1);
   const dumbbell = r => { const a = (r.qualifying ?? r.race) / widest * 96, b = (r.race ?? r.qualifying) / widest * 96, c = drawn(r.colour), dot = (x, fill) => `<i style="left:calc(${x}% - 1px);top:-3px;width:12px;height:12px;border-radius:50%;${fill}"></i>`; return `<span class="bar"><i style="left:${Math.min(a, b)}%;width:${Math.max(1, Math.abs(a - b))}%;background:${c};opacity:.4"></i>${finite(r.qualifying) ? dot(a, `background:var(--card);box-shadow:inset 0 0 0 2.5px ${c}`) : ''}${finite(r.race) ? dot(b, `background:${c}`) : ''}</span>`; };
@@ -247,6 +247,8 @@ const noTime = (s, e, codes) => { const r = s?.rounds.find(x => x.round === e.ro
 
 // ---------- corners and straights
 let cornerSubject = 'team', plane = 'corners';
+/** A circuit can lack fast corners, or slow ones: the chart then takes the two kinds it has. */
+const BY_SPEED = ['slow', 'medium', 'fast'], named = k => (k || 'slow')[0].toUpperCase() + (k || 'slow').slice(1);
 async function corners(base) {
   const ctx = await withDialog(base), {data, year} = ctx, at = await scopeOf(ctx), subject = cornerSubject, [events, s] = await Promise.all([load(ctx, at.rounds, {speed: subject, laps: false}), loadSeason(ctx).catch(() => null)]), several = events.length > 1; if (!events.length) throw new data.NotPublished('');
   E.useEvents(events, year); const names = new Map(); for (const e of events) for (const t of subject === 'team' ? e.Q?.teams || [] : e.qualifyingDrivers || []) if (!names.has(t.team)) names.set(t.team, {name: t.team, colour: dataHex(t.color), number: t.number});
@@ -260,7 +262,7 @@ async function corners(base) {
   let shaded = null; const speedCells = () => (shaded ||= races.map(e => heatColumn(trap, q => q.at.get(e.round), num(0), {high: true, tip: q => (peaks.has(q.name + ':' + e.round) ? `highest ${fixed(peaks.get(q.name + ':' + e.round), 0)}` : ''), blank: q => whyNot(s, e.round, ran(e, q))})));
   // A short speed trap table fits under the losses; a long one takes the whole row.
   const trapCard = races.length ? card('<span title="A typical race lap; the highest is in each figure’s title">Race speed trap, km/h</span>', table([{label: subject === 'team' ? 'Team' : 'Driver', w: 112, cls: 'l'}, ...races.map(e => ({...roundHead(e), w: 46})), {label: 'Median', w: 54, cls: 'b'}], trap.sort((a, b) => halfway(b) - halfway(a)).map((r, i) => [name(r), ...speedCells().map(c => c[i]), fixed(halfway(r), 0)]), {row: 27})) : '', few = races.length < 5;
-  const planes = [['corners', 'Corners', 'Slow and fast corners', () => scatter(spots('slow', 'fast'), {height: tall, xLabel: `Slow, ${unit}`, yLabel: `Fast, ${unit}`, unit: several ? '%' : ' s'})], ...(subject === 'team' ? [['straights', 'Straights', 'Straights and corners', () => scatter(tradeRows(events, rows), {height: tall, xLabel: `Straights, ${unit}`, yLabel: `Corners, ${unit}`, unit: several ? '%' : ' s'})]] : []), ['braking', 'Braking', 'Straights and braking', () => scatter(spots('straights', 'brakingGap'), {height: tall, xLabel: `Straights, ${unit}`, yLabel: 'Braking, m in 100'})]], tall = Math.max(380, rows.length * (subject === 'team' ? 30 : 26) + 22); if (!planes.some(p => p[0] === plane)) plane = 'corners';
+  const [from = 'slow', to = from] = BY_SPEED.filter(k => rows.some(r => finite(r[k]))).filter((k, i, all) => !i || i === all.length - 1), planes = [['corners', 'Corners', `${named(from)} and ${to} corners`, () => scatter(spots(from, to), {height: tall, xLabel: `${named(from)}, ${unit}`, yLabel: `${named(to)}, ${unit}`, unit: several ? '%' : ' s'})], ...(subject === 'team' ? [['straights', 'Straights', 'Straights and corners', () => scatter(tradeRows(events, rows), {height: tall, xLabel: `Straights, ${unit}`, yLabel: `Corners, ${unit}`, unit: several ? '%' : ' s'})]] : []), ['braking', 'Braking', 'Straights and braking', () => scatter(spots('straights', 'brakingGap'), {height: tall, xLabel: `Straights, ${unit}`, yLabel: 'Braking, m in 100'})]], tall = Math.max(380, rows.length * (subject === 'team' ? 30 : 26) + 22 + (few && races.length ? trap.length * 27 + 96 : 0)); if (!planes.some(p => p[0] === plane)) plane = 'corners';
   const html = `<div class="grid">${rows.length ? `<div class="col s7 full">${card('Time lost', table([{label: subject === 'team' ? 'Team' : 'Driver', w: 112, cls: 'l'}, ...cols.map(([, l]) => ({label: l.replace(', ', '<br>'), w: 60, cls: 'c'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i])]), {row: subject === 'team' ? 30 : 26, cls: 'wrap'}))}${few ? trapCard : ''}</div>${card('<span id="against"></span>', '<div id="spots"></div>', {cls: 's5 full', right: segmented('plane', planes.map(p => [p[0], p[1]]), plane)})}` : card('', nothing('No qualifying telemetry published for these races'))}
     ${few && rows.length ? '' : trapCard}</div>`;;
   return {title: 'Corners and straights', heading: 'Corners and straights', bar: scopeBar(at), right: missing(at, events) + segmented('subject', [['team', 'Teams'], ['driver', 'Drivers']], subject), html, mount(root) {
@@ -306,10 +308,15 @@ async function tyres(base) {
 // ---------- starts
 let metres = '10', launch = 'seconds', off = 'gap';
 const MARKS = ['5', '10', '15', '20', '25', '50', '75', '100'];
-async function starts(ctx) {
-  const {data, year, go, params} = ctx, [records, s, calendar] = await Promise.all([data.startRecords(), loadSeason(ctx), data.events(year).catch(() => [])]), rounds = [], named = new Map(calendar.map(e => [e.round, e.name]));
+/** The season's launches on file, by round: {r, list, lap, late, unsure, pit}. */
+export function launches(records, s, year, calendar, only = s.done) {
+  const rounds = [], called = new Map(calendar.map(e => [e.round, e.name]));
   // A sprint weekend has two starts on file under one name; the race is the later record's grid match.
-  for (const r of s.done) { const found = records.filter(x => x.year === year && (x.event === r.name || x.event === named.get(r.round)) && x.standing?.length), grid = new Map(r.race.map(x => [s.driver(x.driver).code, x.grid])), right = found.map(x => ({x, n: x.standing.filter(d => grid.get(d.driver) === d.grid).length / x.standing.length})).sort((a, b) => b.n - a.n)[0]; if (right && (found.length === 1 || right.n >= .8)) rounds.push({r, list: right.x.standing, lap: right.x.lap, late: new Map((right.x.late || []).map(q => [q.driver, q.seconds])), unsure: right.x.unsure || [], pit: right.x.pit || []}); }
+  for (const r of only) { const found = records.filter(x => x.year === year && (x.event === r.name || x.event === called.get(r.round)) && x.standing?.length), grid = new Map(r.race.map(x => [s.driver(x.driver).code, x.grid])), right = found.map(x => ({x, n: x.standing.filter(d => grid.get(d.driver) === d.grid).length / x.standing.length})).sort((a, b) => b.n - a.n)[0]; if (right && (found.length === 1 || right.n >= .8)) rounds.push({r, list: right.x.standing, lap: right.x.lap, late: new Map((right.x.late || []).map(q => [q.driver, q.seconds])), unsure: right.x.unsure || [], pit: right.x.pit || []}); }
+  return rounds;
+}
+async function starts(ctx) {
+  const {data, year, go, params} = ctx, [records, s, calendar] = await Promise.all([data.startRecords(), loadSeason(ctx), data.events(year).catch(() => [])]), rounds = launches(records, s, year, calendar);
   if (!rounds.length) return {title: 'Starts', html: `<section class="card">${nothing('No start data for this season')}</section>`};
   const drivers = Object.values(s.drivers).map(d => ({...s.driver(d.id), at: new Map(rounds.map(({r, list}) => [r.round, list.find(x => x.driver === d.code)]))})).filter(d => [...d.at.values()].some(Boolean)), order = new Map(s.table.map((d, i) => [d.id, i])); drivers.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
   const at = rounds.find(x => x.r.round === Number(params.round)) || rounds.at(-1), known = code => drivers.find(d => d.code === code), at0 = x => at.r.race.find(y => s.driver(y.driver).code === x.driver);

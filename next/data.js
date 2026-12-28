@@ -70,6 +70,8 @@ async function locate(path) {
     const name = rendered?.entries?.[key];
     if (name && compatible(url.pathname === '/api/session' ? 'sourceRevision' : 'backendRevision', revision)) return 'prerendered/' + name;
   }
+  // Race figures of the weekends never captured (scripts/build-past-performance.py).
+  if (year === 2018 && url.pathname.startsWith('/api/performance') && !part) { const past = (await index('past-sessions'))?.[key]; if (past) return 'past-sessions/' + past; }
   if (url.pathname === '/api/events' && year >= 2014) return `events/${year}.json`;
   if (url.pathname === '/api/session') {
     const name = (await index('sessions'))?.[`${year}:${url.searchParams.get('gp')}:${url.searchParams.get('session')}`];
@@ -128,7 +130,14 @@ async function current(year) {
   }
   return null;
 }
-export const season = async year => { const s = await current(year) || await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; }); return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s; };
+export const season = async year => {
+  const s = await current(year) || await api('/api/season?year=' + year).catch(async error => { const own = await preseason(year); if (!own) throw error; return own; });
+  // The first weekend is published from its Friday on. Until its race there is no order, no average and no teammate tally: the season still has not begun, but what was run is known.
+  if (year > 2026 && !s.preseason && !s.rounds.some(r => r.race?.length)) { const own = await preseason(year); if (own) return {...own, drivers: {...own.drivers, ...s.drivers}, rounds: own.rounds.map(r => { const x = s.rounds.find(q => q.round === r.round); return x ? {...r, sprint: x.sprint || [], qualifying: x.qualifying || []} : r; })}; }
+  return Number(year) === 2024 && s?.teams?.rb ? {...s, teams: {...s.teams, rb: {...s.teams.rb, name: 'RB'}}} : s;
+};
+/** Whether a season not begun has had a session yet, of a test or of its first weekend: Telemetry and Laps have something to show from then on. */
+export const running = async year => (await testing(year)).length > 0 || Boolean((await season(year).catch(() => null))?.rounds.some(r => Date.parse(r.sessions?.[0]?.end || r.sessions?.[0]?.start) < Date.now()));
 /** Whether a season has a calendar and no results yet. */
 export const notBegun = async year => year > 2026 && Boolean((await season(year).catch(() => null))?.preseason);
 /** The next race weekend still to come, this season's or the next one's: {year, round, session}, session the next one to start. */
@@ -240,6 +249,7 @@ export async function warmView(page, view, year, params) {
     if (!view || view === 'style') jobs.push(careers());
   }
   if (page === 'tracks') jobs.push(trackList(year));
+  if (page === 'season' && view === 'weekend') jobs.push(aheadOf(year), racePaceFile(year), publishedOnly('/api/events?year=' + year));
   if (page === 'cars' && !['starts', 'upgrades'].includes(view)) {
     jobs.push(aheadOf(year), publishedOnly('/api/events?year=' + year), sessionIndexes(year));
     if (!view || view === 'corners') jobs.push(aheadOf(year, 'team'));

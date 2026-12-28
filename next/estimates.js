@@ -3,6 +3,16 @@
 const finite = Number.isFinite, sum = v => v.reduce((a, b) => a + b, 0);
 const middle = v => { const s = Float64Array.from(v).sort(), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : NaN; };
 
+/**
+ * How far a season's figure may be off, one standard error, from how much its rounds differ. A few rounds can agree by chance, so until there are many the spread of the usual
+ * pairing or car counts as five rounds more. Tested on every season since 2018 (docs/season-figures.md): with 1 to 8 rounds known, the rest of the season fell within it as often as it says.
+ */
+export function marginOf(values, {usual, factor}) {
+  const v = values.filter(finite), n = v.length; if (!n) return null; const at = middle(v), own = 1.4826 * middle(v.map(x => Math.abs(x - at)));
+  return factor * Math.sqrt((own ** 2 * (n - 1) + usual ** 2 * 5) / (n + 4) / n);
+}
+/** The usual spread from round to round, %: teammates in qualifying, read as a steady mean, and a car or driver off the fastest, read as a median. */
+export const MATES = {usual: .33, factor: 1.2}, FIELD = {usual: .4, factor: 1.25};
 /** A mean that gives values far from the rest less weight. */
 export function steady(values, limit = 1.3) {
   let at = middle(values); const spread = 1.4826 * middle(values.map(v => Math.abs(v - at))), reach = limit * spread; if (!(spread > 1e-9)) return at;

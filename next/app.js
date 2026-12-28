@@ -17,7 +17,7 @@ const ASIDE = [['how-it-works', 'How it works', []]];
 export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
-  ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['history', 'By season']]],
+  ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['weekend', 'Race weekend'], ['history', 'By season']]],
   ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
@@ -130,7 +130,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     const module = await PAGES[at.page]();
     if (mine !== visit) return;
     resetCredits();
-    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && !['history', 'results'].includes(at.view) && await data.notBegun(at.year) ? await import('./pages/preseason.js') : null;
+    const ahead = ['home', 'season', 'drivers', 'cars', 'telemetry', 'laps'].includes(at.page) && !['history', 'results', 'weekend'].includes(at.view) && await data.notBegun(at.year) && !(['telemetry', 'laps'].includes(at.page) && await data.running(at.year)) ? await import('./pages/preseason.js') : null;
     if (mine !== visit) return;
     const page = await (ahead || module).render({...at, go, href, data, yearParam: seasonOf(at, at.page), alive: () => mine === visit, progress: text => { const [, a, b] = String(text).match(/^(\d+) of (\d+)/) || []; if (b && mine === visit) line.style.setProperty('--done', a / b); }});
     const top = mine === visit && !page.moved ? await heading(at, page) : '';

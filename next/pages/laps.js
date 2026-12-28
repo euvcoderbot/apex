@@ -87,7 +87,7 @@ export function stopsThatPaid(drivers) {
   return out.sort((a, b) => a.lap - b.lap);
 }
 /** A race's stints: one row per driver, a block per set of tyres. */
-function stints(session) {
+export function stints(session) {
   const laps = Math.max(...session.drivers.flatMap(d => d.laps.map(l => l.lap)));
   return table([{label: '', w: 42, cls: 'c'}, {label: 'Driver', w: 118, cls: 'l'}, {label: '<span class="sr">Stints</span>', w: 460, cls: 'l'}], session.drivers.map(d => {
     const runs = []; for (const l of d.laps) { const r = runs.at(-1); if (r && ((r.stint === l.stint && r.compound === l.compound) || !l.compound || l.compound === 'UNKNOWN')) r.to = l.lap; else runs.push({stint: l.stint, compound: l.compound, from: l.lap, to: l.lap, age: l.tyre_life}); }
