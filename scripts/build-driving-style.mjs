@@ -25,7 +25,7 @@ const found = (folder, key) => { for (const {dir, entries} of indexes(folder)) {
 const named = new Map(); for (const {entries} of ['local-captures', 'prerendered'].flatMap(indexes)) for (const key of Object.keys(entries)) if (key.startsWith('/api/session?')) { const q = new URLSearchParams(key.slice(13)), k = q.get('year') + ':' + q.get('round'); if (q.get('gp')) named.set(k, (named.get(k) || new Set()).add(q.get('gp'))); }
 const years = args.map(Number).filter(Boolean), cut = (v, d) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
 
-const seasons = new Map(); for (let y = 2018; y <= new Date().getFullYear(); y++) { const s = found('season', `/api/season?year=${y}`); if (s) seasons.set(y, s); }
+const seasons = new Map(); for (let y = 2018; y <= Math.max(new Date().getFullYear(), ...years); y++) { const s = found('season', `/api/season?year=${y}`); if (s) seasons.set(y, s); }
 const gaps = {quali: [], race: []}, clip = (v, m) => Math.max(-m, Math.min(m, v)), MOST = 1;
 // A round's gap counts for 1% at most: more than that is a damaged car or a lap gone wrong, not the driver.
 for (const [year, s] of seasons) {

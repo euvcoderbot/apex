@@ -17,6 +17,7 @@ already published stops being used until it is made again.
 | `assets/data/cars-season/<year>.json.gz`, `<year>-team.json.gz`, `<year>-driver.json.gz` | A season's results, pit stops and speeds for the Cars pages in three requests, made by `scripts/build-cars-season.mjs`; ships with the site. Make it again after a race is published. A round it lacks, or has from an older publication, is asked for one file at a time. It leaves out fields no page reads (listed in the script): a page that needs one, take it off that list |
 | `assets/data/preseason/<year>.json` | The next season's calendar, line-ups and tests, made by `scripts/build-preseason.py`. Used until that season's own file is published; `CALENDAR_TO` in `next/core.js` names the last one |
 | `assets/data/seasons-before.json` | Every driver's and team's season from 1991 to 2017, for Season, By season; made once by `scripts/build-seasons-before.mjs` from F1DB (CC BY 4.0) |
+| `assets/data/past-sessions/`, `scripts/data/past-speeds.json.gz` | Weekends never captured (Monza, São Paulo and Abu Dhabi 2018), made from the public archive by `build-past-sessions.mjs` (laps) and `build-past-performance.py` (race figures, pit visits, corner speeds; `--compare` checks it against a published round). Used only where nothing is published |
 | `next/pages/career.js` | Career on the Drivers pages (`?year=career`): every season since 1991 added up |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
 | `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html`. Without the service `next/pages/live.js` shows the next race. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
@@ -66,9 +67,19 @@ Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `
 
 Formula 1's own terms everywhere: DNF, DNS, DSQ, P2, fastest, degradation, upgrades, out lap, in lap, push lap, ideal lap.
 
+## After a race
+
+`npm run after-race -- 2027` once the race is published: makes race pace, season pace, the Cars files and the driving-style figures again, keeps what was there if a step fails, prints which
+rounds each has and lists the files to commit. `--pull` fetches the published data first, `--check` only looks. Not in it, because they need the timing service: `start-execution.json`
+(`export-start-execution.py`) and `start-lap1.json` (`export-start-lap1.py`).
+
+`python scripts/rehearse-season.py COPY --data DATA --rounds N` writes a made-up next season into a throwaway copy of the site, N races old (`--friday`: only practice and sprint qualifying
+of the first weekend). Do it before a season starts, and look at every page at 0, 1 and 3 races.
+
 ## Deploying
 
 Only when the owner asks, and only the commit they name: a clean checkout, `npm ci`, `node scripts/prepare-deploy.mjs --data <the shared data folder>` (the Cars files of 2018 to 2025, the `APEX_DATA=r2` build, and a check that it asks for the published data: the versions are listed in the script and change only when new data is published), then package `dist`
+The laps of pre-season tests (151 MB) stay in the package until `node scripts/publish-testing.mjs` has put them in online storage; from then on `prepare-deploy` leaves them out by itself.
 exactly as built to the existing Site in `.openai/hosting.json`. Do not edit, minify or re-encode any built file, push to GitHub, or
 upload or delete data as part of it. Data is published apart from the code (`scripts/publish-data.mjs`).
 

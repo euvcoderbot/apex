@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
+import {calendar} from '../lib/calendar.mjs';
 import '../lap-rules.js';
 
 const {timed, partBests} = globalThis.ApexLapRules;
@@ -38,8 +39,7 @@ for (const year of process.argv.slice(2).map(Number).filter(Boolean)) {
   const raceOnly = process.argv.includes('--race-only');
   const file = path.join(root, 'assets/data/season-pace', `${year}.json`);
   const previous = raceOnly ? JSON.parse(fs.readFileSync(file,'utf8')) : {};
-  const calendar = raceOnly ? JSON.parse(fs.readFileSync(path.join(root,'assets/data/events',year+'.json'),'utf8')) : read(`/api/events?year=${year}`);
-  const events = (Array.isArray(calendar) ? calendar : calendar?.events) || [];
+  const events = calendar(year, raceOnly ? null : read(`/api/events?year=${year}`), path.join(root, 'assets/data'));
   const race = {}, weights = {}, speed = {}, practice = previous.practice || {}, sprintQualifying = previous.sprintQualifying || {};
   let practices = 0;
   for (const e of events) {
