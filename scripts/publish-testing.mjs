@@ -1,11 +1,13 @@
-// Publish only immutable testing objects. Stage the small lookup in the Site checkout after read-back.
+// Puts the laps of pre-season tests (assets/data/testing, 151 MB) in the site's online storage, under a name made from what is in the file, and reads each
+// back. What is there already is left as it is. After this, scripts/prepare-deploy.mjs leaves them out of the package. Needs the publishing key.
+// Usage: node scripts/publish-testing.mjs [separate Site checkout, whose testing/index.json then names the stored files]
 import {readFile, writeFile, readdir, mkdir} from 'node:fs/promises';
 import {createHash, createPrivateKey, sign} from 'node:crypto';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {signedMessage} from '../lib/data-store.mjs';
 const target=process.argv[2];
-if (!target || path.resolve(target)===process.cwd()) throw Error('Supply the separate Site checkout.');
+if (target && path.resolve(target)===process.cwd()) throw Error('The Site checkout is a separate folder.');
 const root='assets/data/testing', folder='local-telemetry';
 const origin='https://app.apexdata.chatgpt.site';
 const index=JSON.parse(await readFile(root+'/index.json','utf8'));
@@ -50,7 +52,5 @@ async function workerFirst(){
   files.push(...rest);
   await Promise.all(Array.from({length:6},worker));
 }
-const dest=path.join(target,root);
-await mkdir(dest,{recursive:true});
-await writeFile(path.join(dest,'index.json'),JSON.stringify({...index,files:map}));
+if (target) { const dest=path.join(target,root); await mkdir(dest,{recursive:true}); await writeFile(path.join(dest,'index.json'),JSON.stringify({...index,files:map})); }
 console.log('Verified',done);
