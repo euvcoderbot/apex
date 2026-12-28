@@ -97,8 +97,9 @@ const begun = r => r.status === 'done' || Date.parse(r.sessions?.[0]?.start || r
 /** The title of a page about one race is where the race is changed: arrows to its neighbours, and a panel with every season and race. */
 async function raceTitle(at, page) {
   const season = await data.season(at.year).catch(() => null), rounds = (season?.rounds || []).filter(r => at.page === 'tracks' || begun(r)), i = rounds.findIndex(r => r.round === page.round);
+  const name = page.heading.replace(/Pre-season testing( · [^·<]+)?/, (all, where = '') => `<span class="wide-only">${all}</span><span class="phone-only">Testing</span>`);
   const step = (r, label, cls) => (r ? `<a class="round-btn ${cls}" href="${href(at.page, at.view, {...yearParam(at.year), round: r.round, session: ['telemetry', 'laps'].includes(at.page) ? at.params.session : ''})}" aria-label="${label}: ${esc(place(r))}" title="${esc(place(r))}">${icon('down')}</a>` : `<span class="round-btn ${cls}" aria-hidden="true">${icon('down')}</span>`);
-  return `<div class="where"><div class="stepper">${step(rounds[i - 1], 'Previous race', 'prev')}${step(i < 0 ? null : rounds[i + 1], 'Next race', 'next')}</div><details class="menu pick" data-round="${page.round}"><summary title="Change race or season"><h1>${page.heading}</h1><span class="season">${at.year}</span>${icon('down', 16)}</summary><div class="pop"><div class="seasons" role="group" aria-label="Season">${YEARS.map(y => `<button type="button" data-season="${y}" aria-pressed="${y === at.year}">${y}</button>`).join('')}</div><div class="list" aria-live="polite">${await raceList(at, at.year, page.round)}</div></div></details></div>`;
+  return `<div class="where"><div class="stepper">${step(rounds[i - 1], 'Previous race', 'prev')}${step(i < 0 ? null : rounds[i + 1], 'Next race', 'next')}</div><details class="menu pick" data-round="${page.round}"><summary title="Change race or season"><h1>${name}</h1><span class="season">${at.year}</span>${icon('down', 16)}</summary><div class="pop"><div class="seasons" role="group" aria-label="Season">${YEARS.map(y => `<button type="button" data-season="${y}" aria-pressed="${y === at.year}">${y}</button>`).join('')}</div><div class="list" aria-live="polite">${await raceList(at, at.year, page.round)}</div></div></details></div>`;
 }
 const heading = async (at, page) => (at.page === 'live' ? `<h1>${page.heading || esc(page.title)}</h1>` : page.noYear ? `<h1>${page.heading}</h1>` : page.round && page.race !== false ? raceTitle(at, page) : `<h1>${page.heading || esc(page.title)}</h1>${picker('year', [...(at.page === 'drivers' ? [['career', 'Career']] : []), ...YEARS.map(y => [y, y])], at.career ? 'career' : at.year, 'Season')}`);
 document.addEventListener('click', async event => {
@@ -108,6 +109,8 @@ document.addEventListener('click', async event => {
 document.addEventListener('pointerdown', event => { const menu = $('.where details[open]'); if (menu && !menu.contains(event.target)) menu.open = false; });
 document.addEventListener('keydown', event => { const menu = event.key === 'Escape' && $('.where details[open]'); if (menu) { menu.open = false; $('summary', menu).focus(); } });
 // ---------- pages
+/** A page's name before it is there: that of its part, or of the page itself. */
+const nameOf = at => { const entry = [...NAV, ...ASIDE].find(n => n[0] === at.page); return (at.view || at.page === 'season' ? entry[2].find(([key]) => key === at.view)?.[1] : '') || entry[1]; };
 export async function show({quiet = false, history: travelled = false} = {}) {
   const mine = ++visit, at = read();
   if (at.moved) history.replaceState({}, '', href(at.page, at.view, at.params));
@@ -115,7 +118,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
   frame(at);
   if (!quiet) { leave?.(); leave = null; }
   // The page being left stays until the next is ready, with a line along the top meanwhile.
-  const line = $('#busy'), slow = setTimeout(() => { if (mine === visit && !quiet) { line.hidden = false; line.style.removeProperty('--done'); } }, 200);
+  const line = $('#busy'), slow = setTimeout(() => { if (mine === visit && !quiet) { line.hidden = false; line.style.removeProperty('--done'); if (!main.firstElementChild) main.innerHTML = `<header class="top"><h1>${nameOf(at)}</h1></header><div class="grid" aria-hidden="true"><div class="card hold"></div><div class="card hold"></div></div>`; } }, 200);
   const prepainted = mine === 1 && Boolean(main.querySelector('[data-first]'));
   const focus = quiet ? document.activeElement : null, focusKey = focus && focusPath(focus);
   try {
@@ -148,7 +151,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
     if (!(error instanceof data.NotPublished)) console.error(error);
     const missing = error instanceof data.NotPublished;
-    main.innerHTML = `<header class="top">${await heading(at, {heading: [...NAV, ...ASIDE].find(n => n[0] === at.page)[1]})}</header><section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error.message, missing ? (knownPC() ? `<button class="btn" data-do="compute">Use this PC</button>` : '') : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
+    main.innerHTML = `<header class="top">${await heading(at, {heading: nameOf(at)})}</header><section class="card">${nothing(missing ? 'Not published yet' : 'This page did not load', missing ? '' : error instanceof TypeError && /fetch|network|load failed/i.test(error.message) ? (navigator.onLine ? 'The data could not be reached' : 'No connection') : error.message, missing ? (knownPC() ? `<button class="btn" data-do="compute">Use this PC</button>` : '') : '<button class="btn" data-do="retry">Try again</button>')}</section>`;
   }
 }
 // A link pointed at is a page about to be opened: its code and its session's laps are fetched meanwhile.
