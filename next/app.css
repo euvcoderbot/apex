@@ -293,3 +293,5 @@ button.every{height:30px;margin-top:4px;border-radius:var(--r-cell);text-align:c
 .card.hold{min-height:320px}.card.hold+.card.hold{min-height:240px}
 /* A tablet upright: what a phone stacks stands side by side. */
 @media (min-width:601px) and (max-width:900px){.duels{--n:2}.circuits{grid-template-columns:repeat(3,minmax(0,1fr))}.podium{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* By season draws its chart once the table beside it has its size: its place is kept, and a ready-made one is as tall as the phone's own. */
+#course{min-height:280px}@media (max-width:900px){[data-first] #course{height:280px;overflow:hidden}}
