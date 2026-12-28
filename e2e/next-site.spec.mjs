@@ -631,3 +631,11 @@ for (const width of [320, 390, 768, 1024, 1440, 2560]) test(`nothing is cut, too
     expect(found, path || 'home').toEqual([]);
   }
 });
+test('the qualifying gap of two teammates counts sprint qualifying, and is one figure on every page', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000}); await open(page, 'drivers/teammates?year=2026'); const card = page.locator('.duel-card', {hasText: 'Verstappen'}); await expect(card.locator('.mate-gap b')).toHaveText('0.17%');
+  await card.click(); await expect(page.locator('.score small').first()).toHaveText('0.17% VER'); await expect(page.locator('tr', {hasText: 'Sprint quali, %'})).toHaveCount(1); await expect(page.locator('#versus foreignObject .flag')).toHaveCount(23);
+});
+test('three laps side by side keep their figures apart', async ({page}) => {
+  for (const width of [1024, 1180, 1440]) { await page.setViewportSize({width, height: 900}); await open(page, 'telemetry?round=22&session=Race&laps=NOR,VER,HAM'); await expect(page.locator('.lap')).toHaveCount(3);
+    expect(await page.locator('.lap').evaluateAll(laps => laps.flatMap(lap => { const parts = [...lap.querySelectorAll('.meta, .to, .big, .name, .sector b, .sector em, .minis-row')].map(e => e.getBoundingClientRect()).filter(r => r.width); return parts.flatMap((p, i) => parts.slice(i + 1).filter(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2).map(() => 'overlap')); })), String(width)).toEqual([]); }
+});

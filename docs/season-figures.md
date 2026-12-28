@@ -11,7 +11,7 @@ seen. The code is `next/estimates.js`, `next/race-pace.js` and `next/pages/cars.
 | Corner exit | Time lost in the exit phase of every corner, not acceleration alone | .32 and .29 halves | .78 and .97 |
 | 160 to 250 km/h | A round far from the rest counts for less; every round measured counts | .29 and .85 halves | .63 and .90 |
 | Race speed trap | A typical lap; the peak is one slipstream | .82 halves (2026) | .89 |
-| Gap between teammates | Every part of qualifying both ran, steady mean | .88 and .53 halves | .88 and .65 |
+| Gap between teammates | Every part of qualifying both ran, and sprint qualifying as one more weekend (`mateGap`, the same gaps as the ratings), steady mean | .88 and .53 halves | .88 and .65 |
 | Reliability | Share of the race laps completed | mechanical failures a start | |
 
 Tried and kept as they were, since nothing beat them by enough to matter: race pace, slow, medium and fast corners, straights, over 250 km/h, braking, speed loss,

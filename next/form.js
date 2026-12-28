@@ -3,7 +3,7 @@ import {partsGap} from '../lib/driving-style.mjs';
 import {rules} from './rules.js';
 import {finite, sum} from './core.js';
 import {raceRound, pool} from './race-laps.js';
-import {qualifyingPace} from './estimates.js';
+import {qualifyingPace, steady} from './estimates.js';
 
 export const median = v => { const k = v.filter(finite).sort((a, b) => a - b); return k.length ? (k[(k.length - 1) >> 1] + k[k.length >> 1]) / 2 : null; };
 const poleSeconds = r => { const v = (r.qualifying || []).flatMap(q => [q.q1, q.q2, q.q3]).filter(finite); return v.length ? Math.min(...v) : 90; };
@@ -26,6 +26,10 @@ export function qualifyingGaps(done) {
 }
 /** Two drivers in one qualifying: how much slower the second was, %, over every part both ran. Null when they shared none. */
 export const sharedGap = (x, y) => { const v = x && y ? ['q1', 'q2', 'q3'].filter(k => finite(x[k]) && finite(y[k])).map(k => (y[k] / x[k] - 1) * 100) : []; return v.length ? partsGap(v) : null; };
+/** Teammates in the sprint qualifyings of a season, first against second: [[round, %], …], the same way round as sharedGap. */
+export const sprintGap = (list, a, b, rounds) => (list || []).filter(([n, x, y]) => ((x === a && y === b) || (x === b && y === a)) && (!rounds || rounds.has(n))).map(([n, x, , gap]) => [n, x === a ? gap : -gap]);
+/** The qualifying gap of two teammates over a season, %, above zero when the first was quicker: every qualifying and sprint qualifying both ran, a steady mean. The ratings read the same gaps. */
+export const mateGap = (done, sprints, a, b) => { const of = (r, id) => r.qualifying?.find(q => q.driver === id), v = [...done.map(r => sharedGap(of(r, a), of(r, b))), ...sprintGap(sprints, a, b, new Set(done.map(r => r.round))).map(x => x[1])].filter(finite); return v.length ? steady(v) : null; };
 const eventsOf = async (data, year) => new Map((await data.events(year).catch(() => [])).map(e => [e.round, e]));
 /** Race pace, % off the quickest, by round and driver id, from the race's own laps; a race whose laps are not published uses the season file. */
 export async function racePace(data, s) {

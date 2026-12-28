@@ -1,7 +1,7 @@
 // Drivers, Career: the same pages with every season added up. 2018 on comes from the season files, 1991 to 2017 from seasons-before.json; pace scores and style start with career.json.
 import {$, card, table, cell, segmented, picker, photo, pill, tag, mark, pairKey, esc, fixed, signed, finite, sum, stats, emoji, teamHex, teamCell, thisSeason, driverCell, heatColumn, press} from '../core.js';
 import {loadSeason, pointsBy, sprintOf} from '../season-model.js';
-import {sharedGap, median} from '../form.js';
+import {mateGap} from '../form.js';
 import {setPair} from '../lap-colours.js';
 import {driverYear, older, seasonSheet, drawCourse, COLS, F1DB} from './seasons.js';
 import {styleSummary} from './style.js';
@@ -11,7 +11,7 @@ let whole = null;
 /** Everyone since 1991 with his seasons, and every pair of teammates by season: {people: Map(id → {…, rows}), pairs: [{year, a, b, …}]}. a is always the first by id. */
 export const careers = data => (whole ||= read(data).catch(e => { whole = null; throw e; }));
 async function read(data) {
-  const years = Array.from({length: thisSeason() - SINCE + 1}, (_, i) => SINCE + i), [seasons, styles, before, rated, mates] = await Promise.all([Promise.all(years.map(year => loadSeason({data, year}))), Promise.all(years.map(y => data.drivingStyle(y))), data.seasonsBefore(), data.careers(), data.teammatesBefore()]);
+  const years = Array.from({length: thisSeason() - SINCE + 1}, (_, i) => SINCE + i), [seasons, styles, before, rated, mates, sprints] = await Promise.all([Promise.all(years.map(year => loadSeason({data, year}))), Promise.all(years.map(y => data.drivingStyle(y))), data.seasonsBefore(), data.careers(), data.teammatesBefore(), data.sprintGaps()]);
   // A season short would be a wrong total: better none at all, and the page's own way to try again.
   if (!before) throw Error('The seasons before 2018 did not load');
   const people = new Map(), pairs = [], open = seasons.at(-1)?.rounds.every(r => r.status === 'done') ? 0 : years.at(-1), person = (id, d) => people.get(id) || people.set(id, {id, rows: [], ...d}).get(id);
@@ -25,8 +25,8 @@ async function read(data) {
   const race = new Map((mates?.race || []).map(([y, a, b, gap]) => [`${y}|${a}|${b}`, gap])), pace = (y, a, b) => race.get(`${y}|${a}|${b}`) ?? (g => (finite(g) ? -g : null))(race.get(`${y}|${b}|${a}`));
   for (const [year, team, a, b, weekends, qa, qb, ra, rb, pa, pb, gap] of before?.pairs || []) pairs.push({year, team: before.teams[team][0], colour: before.teams[team][1], a, b, weekends, qualifying: [qa, qb], race: [ra, rb], points: [pa, pb], gap, pace: pace(year, a, b)});
   for (const [i, s] of seasons.entries()) for (const t of s?.teammates || []) {
-    const flip = t.a > t.b, [a, b] = flip ? [t.b, t.a] : [t.a, t.b], way = v => (v ? (flip ? [v[1], v[0]] : [...v]) : [0, 0]), shared = s.done.filter(r => t.weekends.some(w => w.round === r.round)), own = id => sum(shared.map(r => pointsBy(s.results.get(id)?.get(r.round), sprintOf(r, id)))), of = (r, id) => r.qualifying?.find(q => q.driver === id);
-    pairs.push({year: years[i], team: s.team(t.team).name, colour: teamHex(years[i], t.team), a, b, weekends: t.weekends.length, qualifying: way(t.tally.qualifying), race: way(t.tally.race), sprint: way(t.tally.sprint), points: [own(a), own(b)], gap: median(shared.map(r => sharedGap(of(r, a), of(r, b))).filter(finite)), pace: pace(years[i], a, b)});
+    const flip = t.a > t.b, [a, b] = flip ? [t.b, t.a] : [t.a, t.b], way = v => (v ? (flip ? [v[1], v[0]] : [...v]) : [0, 0]), shared = s.done.filter(r => t.weekends.some(w => w.round === r.round)), own = id => sum(shared.map(r => pointsBy(s.results.get(id)?.get(r.round), sprintOf(r, id))));
+    pairs.push({year: years[i], team: s.team(t.team).name, colour: teamHex(years[i], t.team), a, b, weekends: t.weekends.length, qualifying: way(t.tally.qualifying), race: way(t.tally.race), sprint: way(t.tally.sprint), points: [own(a), own(b)], gap: mateGap(shared, sprints?.[years[i]], a, b), pace: pace(years[i], a, b)});
   }
   return {people, pairs, order: [...people.values()].filter(d => d.last >= SINCE || d.total.races >= STARTS).sort((x, y) => y.last - x.last || x.place - y.place)};
 }

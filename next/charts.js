@@ -1,5 +1,5 @@
 // Charts, drawn as SVG strings with a shared keyboard and pointer reader (one tab stop per chart, arrows, Home, End, Escape).
-import {esc, fixed, range, finite, drawn, pillColours, segmented} from './core.js';
+import {esc, fixed, range, finite, drawn, pillColours, segmented, flag} from './core.js';
 import {niceTicks} from '../performance-format.js';
 
 // ---------- how many drivers a chart draws: one choice for the whole site, kept in this browser
@@ -141,18 +141,20 @@ function endTags(tags, x, top, bottom) {
 }
 /** The scale of a chart of places: first at the top, the last place always marked, and half a place of room beyond both. */
 export const placeScale = last => ({invert: true, lo: .5, hi: last + .5, ticks: [...[1, 5, 10, 15, 20, 25].filter(n => n === 1 || n < last - 1), ...(last > 1 ? [last] : [])]});
-/** Lines over rounds or laps. Without lo and hi there is air above and below, so no point sits on the frame; a value beyond hi breaks its line. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value; bridge: dots lead over it, and the reader gives the reason in the series' `why`. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
-export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false, bridge = false} = {}) {
+/** A race's flag above its code on an axis. */
+const flagAt = (event, x, y) => `<foreignObject x="${n1(x - 8)}" y="${n1(y)}" width="16" height="12">${flag(event, 16)}</foreignObject>`;
+/** Lines over rounds or laps. flags: the races of the labels, whose flags stand above them. Without lo and hi there is air above and below, so no point sits on the frame; a value beyond hi breaks its line. invert: small values at the top. low: small is good, so tooltips list it first. at: true positions along the axis, when the steps are uneven. join: a line runs on over a missing value; bridge: dots lead over it, and the reader gives the reason in the series' `why`. series: [{name, tag, colour, values, dash, quiet}], labels: one per x. */
+export function lines(series, labels, {height = 220, invert = false, low = invert, lo, hi, format = v => fixed(v, 2), detail = format, step, titles = labels, area = false, tags = true, dots = false, pick = true, at, ticks, join = false, bridge = false, flags} = {}) {
   return w => {
     const all = series.flatMap(s => s.values).filter(finite); if (!all.length) return {svg: '', w, h: height};
-    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, marks = ticks || ticksOf(min, max), left = Math.max(36, Math.ceil(10 + 6.1 * Math.max(...marks.map(v => String(format(v)).length)))), right = tags ? 16 + Math.max(28, ...series.filter(s => !s.quiet && s.tag).map(s => tagWide(s.tag))) : 10, top = 12, bottom = height - 28, count = labels.length;
+    const least = lo ?? Math.min(...all), most = hi ?? Math.max(...all), air = (most - least || 1) * .06, min = lo ?? least - air, max = hi ?? most + air, marks = ticks || ticksOf(min, max), left = Math.max(36, Math.ceil(10 + 6.1 * Math.max(...marks.map(v => String(format(v)).length)))), right = tags ? 16 + Math.max(28, ...series.filter(s => !s.quiet && s.tag).map(s => tagWide(s.tag))) : 10, top = 12, bottom = height - (flags ? 44 : 28), count = labels.length;
     const X = i => left + (count < 2 ? .5 : at ? (at[i] - at[0]) / (at[count - 1] - at[0]) : i / (count - 1)) * (w - left - right), Y = v => { const f = Math.max(-.02, Math.min(1.02, (v - min) / (max - min || 1))); return top + (invert ? f : 1 - f) * (bottom - top); }, within = v => finite(v) && (v - min) / (max - min || 1) < 1.02;
     let svg = marks.map(v => `<path d="M${left},${n1(Y(v))}H${w - right}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, format(v), {anchor: 'end'})).join('');
     // As many labels as fit, and always the last one.
     const room = Math.max(...labels.map(l => String(l).length)) * 6.4 + 7, every = step || Math.max(1, Math.ceil(count * room / (w - left - right))), end = count - 1, laps = !step && count > 30 && labels.every(l => /^\d+$/.test(l)), gap = every > 5 ? 10 : 5;
     // Laps are numbered 1, 5, 10 and on; rounds and anything else at even steps.
     const due = (l, i) => (laps ? i === 0 || Number(l) % gap === 0 : i % every === 0);
-    let edge = -99; labels.forEach((l, i) => { if (at && !laps ? X(i) - edge > 26 : i === end || (due(l, i) && X(end) - X(i) >= room)) { svg += text(X(i), height - 5, l, {anchor: 'middle'}); edge = X(i); } });
+    let edge = -99; labels.forEach((l, i) => { if (at && !laps ? X(i) - edge > 26 : i === end || (due(l, i) && X(end) - X(i) >= room)) { svg += text(X(i), height - 5, l, {anchor: 'middle'}) + (flags?.[i] ? flagAt(flags[i], X(i), height - 29) : ''); edge = X(i); } });
     const ordered = [...series].sort((a, b) => Number(b.quiet || 0) - Number(a.quiet || 0));
     for (const s of ordered) {
       svg += `<g class="series" data-series="${series.indexOf(s)}">`;
@@ -170,15 +172,15 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
   };
 }
 /** Columns. values: numbers or null; colour: one or a function (value, index). The scale is always true: a far outlier is never cut. */
-export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value'} = {}) {
+export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value', flags} = {}) {
   return w => {
-    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, tight = (w - left * 2) / values.length, long = Math.max(...labels.map(l => String(l).length)) * 7 + 4, two = tight < long && tight * 2 >= long, bottom = height - (two ? 32 : 20), top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
+    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, tight = (w - left * 2) / values.length, long = Math.max(...labels.map(l => String(l).length)) * 7 + 4, two = tight < long && tight * 2 >= long, tall = flags ? 28 : 12, bottom = height - (two ? tall * 2 + 6 : tall + 8), top = 16, floor = min < 0 ? bottom - 14 : bottom, step = (w - left * 2) / values.length;
     const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = two ? 1 : Math.max(1, Math.ceil(long / step));
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {
       const x = left + i * step + step * .16, wide = step * .68;
       if (finite(v)) { svg += `<g class="series" data-series="${i}">` + rect(x, Math.min(Y(0), Y(v)), wide, Math.max(2.5, Math.abs(Y(v) - Y(0))), of(v, i), Math.min(5, wide / 2)); if (show && step > 22) svg += text(x + wide / 2, v >= 0 ? Y(v) - 5 : Y(v) + 12, format(v), {anchor: 'middle', weight: 600, fill: 'var(--ink)'}); svg += '</g>'; }
-      if (i % every === 0) svg += text(x + wide / 2, height - (two && i % 2 === 0 ? 16 : 4), labels[i], {anchor: 'middle'});
+      if (i % every === 0) { const y = height - (two && i % 2 === 0 ? tall + 4 : 4); svg += text(x + wide / 2, y, labels[i], {anchor: 'middle'}) + (flags?.[i] ? flagAt(flags[i], x + wide / 2, y - 24) : ''); }
     });
     return {svg, w, h: height, columns: true, stops: values.map((v, i) => (finite(v) ? {x: left + (i + .5) * step, y: Y(v / 2), pick: i, band: [left + i * step, 0, step, height - 16], html: tipTable(titles[i], [[name, format(v)]])} : null)).filter(Boolean)};
   };

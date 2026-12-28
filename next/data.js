@@ -180,6 +180,8 @@ export const teammatesBefore = () => file('driving-style/mates.json').catch(() =
 export const seasonsBefore = () => file('seasons-before.json').catch(() => null);
 /** Every driver's career scores: over all seasons, or as they stood after the season `last`. */
 export const careers = last => file(`driving-style/career${last ? '-' + last : ''}.json`).catch(() => null);
+/** Teammates in every sprint qualifying since 2023: {year: [[round, a, b, how much slower b was, %]]}. */
+export const sprintGaps = () => file('driving-style/sprint.json').catch(() => ({}));
 export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
 /** The same traits in slow and in fast corners apart. */
 export const cornerStyle = year => file(`driving-style/corners-${year}.json`).catch(() => null);

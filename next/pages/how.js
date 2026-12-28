@@ -30,7 +30,7 @@ const DATA = [
 ];
 const TRAITS = [
   ['Pace', [
-    ['Qualifying', 'The gap to teammates in the parts of qualifying both ran, every pairing since 2007.'],
+    ['Qualifying', 'The gap to teammates in the parts of qualifying and sprint qualifying both ran, every pairing since 2007. The qualifying gaps under Drivers are made the same way.'],
     ['Race pace', 'The same in the race, with fuel, tyres, track and traffic taken out.'],
     ['Minimum speed', 'The lowest speed in each corner. Also split into slow (under 120 km/h), medium, and fast corners (over 200).'],
   ]],

@@ -1,7 +1,7 @@
 // Drivers: one driver, two drivers, every pair of teammates, and the whole field.
 import {$, card, segmented, picker, table, cell, heatColumn, heatStep, photo, pill, mark, pairKey, flag, place, drawn, esc, fixed, signed, finite, stats, emoji, roundCode, sum, tag, press} from '../core.js';
 import {plot, columns, lines, placeScale} from '../charts.js';
-import {racePace, qualifyingGaps, sharedGap, series, rolling, practice, median} from '../form.js';
+import {racePace, qualifyingGaps, sharedGap, sprintGap, mateGap, series, rolling, practice, median} from '../form.js';
 import {steady, placesOverUsual} from '../estimates.js';
 import {loadSeason, finishText, placeCell, sprintOf, pointsBy} from '../season-model.js';
 import {setPair} from '../lap-colours.js';
@@ -28,11 +28,13 @@ async function profile(ctx) {
   return {title: d.name, heading: 'Drivers', bar: `<nav class="field" aria-label="Drivers">${s.table.map(x => { const o = s.driver(x.id); return `<a href="${href('drivers', '', {...yearParam, driver: x.id})}" title="${esc(o.name)}" aria-label="${esc(o.name)}"${x.id === d.id ? ' aria-current="true"' : ''}>${pill(o.number, o.colour)}</a>`; }).join('')}</nav>`, right: `<a class="btn float" href="${href('season', 'history', {a: d.id})}">By season</a>${picker('driver', choices(s), d.id, 'Driver')}`, html, mount(root) {
     root.addEventListener('choose', e => { if (e.detail.name === 'driver') void go({driver: e.detail.value}); });
     const labels = rounds.map(roundCode), titles = rounds.map(r => r.name), colour = drawn(d.colour);
+    // As tall as the teammates beside it, where they stand side by side.
+    const mateList = $('.mates-list', root), height = innerWidth > 1360 && mateList ? Math.max(230, Math.min(420, mateList.offsetHeight + 4)) : 230;
     const chart = () => {
       const old = $('#own', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#own-title', root).textContent = {points: 'Points per race', finishes: 'Finishing positions', championship: 'Championship position'}[profileView];
-      if (profileView === 'points') plot(box, 'Points per race', columns(points, labels, {colour, titles, name: 'Points', height: 230}));
-      else if (profileView === 'finishes') plot(box, 'Finishing positions', columns(Array.from({length: last}, (_, i) => results.find(x => x[0] === i + 1)?.[1] ?? null), Array.from({length: last}, (_, i) => String(i + 1)), {colour, name: 'Races', height: 230, titles: Array.from({length: last}, (_, i) => 'P' + (i + 1))}));
-      else { const at = rounds.map(r => positions.get(r.round) ?? null), low = Math.max(5, ...at.filter(finite)); plot(box, 'Championship position by round', lines([{name: d.family, tag: d.code, colour: d.colour, values: at}], labels, {height: 230, ...placeScale(low), format: v => 'P' + fixed(v, 0), titles, dots: true})); }
+      if (profileView === 'points') plot(box, 'Points per race', columns(points, labels, {colour, titles, name: 'Points', height, flags: rounds}));
+      else if (profileView === 'finishes') plot(box, 'Finishing positions', columns(Array.from({length: last}, (_, i) => results.find(x => x[0] === i + 1)?.[1] ?? null), Array.from({length: last}, (_, i) => String(i + 1)), {colour, name: 'Races', height, titles: Array.from({length: last}, (_, i) => 'P' + (i + 1))}));
+      else { const at = rounds.map(r => positions.get(r.round) ?? null), low = Math.max(5, ...at.filter(finite)); plot(box, 'Championship position by round', lines([{name: d.family, tag: d.code, colour: d.colour, values: at}], labels, {height, ...placeScale(low), format: v => 'P' + fixed(v, 0), titles, dots: true, flags: rounds})); }
     };
     chart(); root.addEventListener('choose', e => { if (e.detail.name === 'own') { profileView = e.detail.value; press(e); chart(); } });
   }};
@@ -41,7 +43,7 @@ async function profile(ctx) {
 /** Only these two drivers, top to bottom: the score, round by round, where the gaps came from, then the season totals. */
 let duelView = 'qualifying', profileView = 'points';
 async function headToHead(ctx) {
-  const {params, go, href, yearParam, data} = ctx, s = await loadSeason(ctx), [form, runs] = await Promise.all([racePace(data, s), practice(data, s).catch(() => [])]), ids = s.table.map(d => d.id), first = ids.includes(params.a) ? params.a : ids.includes(params.driver) ? params.driver : ids[0];
+  const {params, go, href, yearParam, data} = ctx, s = await loadSeason(ctx), [form, runs, sprints] = await Promise.all([racePace(data, s), practice(data, s).catch(() => []), data.sprintGaps()]), ids = s.table.map(d => d.id), first = ids.includes(params.a) ? params.a : ids.includes(params.driver) ? params.driver : ids[0];
   const mate = s.teammates.filter(t => t.a === first || t.b === first).sort((x, y) => y.weekends.length - x.weekends.length)[0], second = ids.includes(params.b) && params.b !== first ? params.b : (mate && (mate.a === first ? mate.b : mate.a)) || ids.find(i => i !== first);
   const a = s.driver(first), b = s.driver(second), rowA = s.table.find(d => d.id === first), rowB = s.table.find(d => d.id === second), sa = s.stats[first] || {}, sb = s.stats[second] || {};
   const quali = r => { const x = r.qualifying?.find(q => q.driver === first), y = r.qualifying?.find(q => q.driver === second); if (!x || !y) return {x, y}; const k = ['q3', 'q2', 'q1'].find(part => finite(x[part]) && finite(y[part])); return {x, y, gap: k ? y[k] - x[k] : null, share: sharedGap(x, y)}; };
@@ -49,7 +51,7 @@ async function headToHead(ctx) {
   // A race counts when both started; the one classified ahead wins it, as F1's own classification orders retirements.
   const order = (x, y) => { const p = v => v.position ?? 90; return x && y ? (p(x) === p(y) ? 0 : p(x) < p(y) ? 1 : -1) : 0; }, tally = list => [list.filter(v => v > 0).length, list.filter(v => v < 0).length];
   const qt = tally(qs.map(q => (q.x && q.y ? q.y.position - q.x.position : 0))), rt = tally(rs.map(({x, y}) => order(x, y))), st = tally(ss.map(({x, y}) => order(x, y)));
-  const known = qs.map(q => q.gap).filter(finite).sort((x, y) => x - y), mid = known.length ? (known[(known.length - 1) >> 1] + known[known.length >> 1]) / 2 : null, shares = qs.map(q => q.share).filter(finite), usual = shares.length ? steady(shares) : null, ahead = v => (v >= 0 ? a.code : b.code);
+  const known = qs.map(q => q.gap).filter(finite).sort((x, y) => x - y), mid = known.length ? (known[(known.length - 1) >> 1] + known[known.length >> 1]) / 2 : null, usual = mateGap(s.done, sprints[s.year], first, second), sprintQ = new Map(sprintGap(sprints[s.year], first, second)), ahead = v => (v >= 0 ? a.code : b.code);
   const pa = s.done.map((r, i) => pointsBy(rs[i].x, ss[i].x)), pb = s.done.map((r, i) => pointsBy(rs[i].y, ss[i].y)), gain = pa.map((p, i) => p - pb[i]); let run = 0; const total = gain.map(g => (run += g));
   const score = (label, [x, y], note) => `<div><dt>${label}</dt><dd>${x}<i>–</i>${y}<small>${note || '&nbsp;'}</small></dd></div>`;
   const person = (d, row, cls) => `<div class="person ${cls}">${photo(d, 84)}<div><h2>${mark(cls ? 'b' : 'a')}${esc(d.family)}</h2><div class="who">${pill(d.number, d.colour)}<span>P${row.position}, ${row.points} points</span></div></div></div>`;
@@ -64,7 +66,7 @@ async function headToHead(ctx) {
   const race = s.done.map(r => { const v = form.race[r.round]; return finite(v?.[first]) && finite(v?.[second]) ? v[second] - v[first] : null; }), raceMid = median(race);
   const both = runs.map(x => ({round: x.r.round, gap: x.best[b.code] - x.best[a.code]})).filter(x => finite(x.gap) && Math.abs(x.gap) < 5), fp = s.done.map(r => median(both.filter(x => x.round === r.round).map(x => x.gap))), fpMid = median(both.map(x => x.gap));
   const gapRow = (label, v, mid, digits) => [`<span class="mu">${label}</span>`, '', ...v.map(x => (finite(x) ? `<span class="${x >= 0 ? 'fa' : 'fb'}">${fixed(Math.abs(x), digits)}</span>` : '')), mid === null ? '' : fixed(Math.abs(mid), digits)];
-  rows.splice(-1, 0, ...(raceMid === null ? [] : [gapRow('Race pace, %', race, raceMid, 2)]), ...(fpMid === null ? [] : [gapRow('Practice, s', fp, fpMid, 3)]));
+  rows.splice(-1, 0, ...(sprintQ.size ? [gapRow('Sprint quali, %', s.done.map(r => sprintQ.get(r.round) ?? null), median([...sprintQ.values()]), 2)] : []), ...(raceMid === null ? [] : [gapRow('Race pace, %', race, raceMid, 2)]), ...(fpMid === null ? [] : [gapRow('Practice, s', fp, fpMid, 3)]));
   const qg = qualifyingGaps(s.done), pace = {race: [first, second].map(id => series(form.race, s.done, id)), qualifying: [first, second].map(id => series(qg, s.done, id))};
   const better = (x, y, low) => (x === y ? 0 : (low ? x < y : x > y) ? 1 : -1), duel = [['Points', rowA.points, rowB.points], ['Wins', sa.wins, sb.wins], ['Podiums', sa.podiums, sb.podiums], ['Points finishes', sa.points_finishes, sb.points_finishes], ['Poles', sa.poles, sb.poles], ['Front rows', sa.front_rows, sb.front_rows], ['Q3', sa.q3, sb.q3], ['Reached Q2', qs.filter(q => finite(q.x?.q2)).length, qs.filter(q => finite(q.y?.q2)).length], ['Knocked out in Q1', qs.filter(q => q.x && !finite(q.x.q2)).length, qs.filter(q => q.y && !finite(q.y.q2)).length, 0, 1], ['Sprint points', sa.sprint_points, sb.sprint_points], ['Average qualifying', avg(qs.map(q => q.x?.position)), avg(qs.map(q => q.y?.position)), 2, 1], ['Median quali', median(qs.map(q => q.x?.position)), median(qs.map(q => q.y?.position)), 1, 1], ['Average grid', sa.average_grid, sb.average_grid, 2, 1], ['Average finish', sa.average_finish, sb.average_finish, 2, 1], ['Median finish', median(rs.map(z => z.x?.position)), median(rs.map(z => z.y?.position)), 1, 1], ['Best finish', sa.best_finish, sb.best_finish, 0, 1], ['Finish rate, %', sa.finish_rate * 100, sb.finish_rate * 100], ['DNFs', sa.retirements, sb.retirements, 0, 1], ['Rolling race pace, s', rolling(pace.race[0], form.weights), rolling(pace.race[1], form.weights), 3, 1], ['Season race pace, s', rolling(pace.race[0], form.weights, 1), rolling(pace.race[1], form.weights, 1), 3, 1], ['Rolling quali pace, s', rolling(pace.qualifying[0]), rolling(pace.qualifying[1]), 3, 1]].filter(x => finite(x[1]) && finite(x[2]))
     .map(([label, x, y, digits = 0, low]) => { const w = better(x, y, low), max = Math.max(x, y) || 1, share = v => (low ? (v === Math.min(x, y) ? 1 : Math.min(x, y) / v) : v / max) * 100; return `<div><span class="${w > 0 ? 'win' : 'mu'}">${fixed(x, digits)}</span><span class="bar left"><i style="width:${share(x)}%;background:${w >= 0 ? 'var(--a)' : 'var(--muted)'};opacity:${w >= 0 ? 1 : .45}"></i></span><span>${label}</span><span class="bar"><i style="left:0;width:${share(y)}%;background:${w <= 0 ? 'var(--s)' : 'var(--muted)'};opacity:${w <= 0 ? 1 : .45}"></i></span><span class="${w < 0 ? 'win' : 'mu'}">${fixed(y, digits)}</span></div>`; }).join('');
@@ -77,9 +79,9 @@ async function headToHead(ctx) {
     const labels = s.done.map(roundCode), titles = s.done.map(r => r.name), side = v => (v >= 0 ? 'var(--a)' : 'var(--s)');
     const two = (x, y) => [{name: a.family, tag: a.code, colour: 'var(--a)', values: x}, {name: b.family, tag: b.code, colour: 'var(--s)', shape: 'diamond', values: y}], behind = id => s.done.map(r => { const t = s.standings.drivers.find(x => x.round === r.round)?.table, own = t?.find(x => x.id === id); return own ? own.points - t[0].points : null; });
     const chart = () => {
-      const old = $('#versus', root), box = old.cloneNode(false), height = 300, running = v => { let t = 0; return v.map(p => (t += p)); }, bars = (values, digits, name) => columns(values, labels, {colour: side, format: v => fixed(Math.abs(v), digits), titles, name, height});
-      const paces = key => { const [x, y] = pace[key].map(p => { const m = new Map(p); return s.done.map(r => m.get(r.round) ?? null); }); return lines(two(x, y), labels, {height, lo: 0, bridge: true, format: v => fixed(v, 2), detail: v => fixed(v, 3) + ' s', titles, dots: true}); };
-      const [title, draw] = {gain: ['Points gained', () => bars(gain, 0, 'Points')], race: ['Race pace gap, %', () => bars(race, 2, 'Gap, %')], qualifying: ['Qualifying gap, %', () => bars(qs.map(q => (finite(q.share) ? q.share : null)), 2, 'Gap, %')], fastest: ['Qualifying, s to the fastest', () => paces('qualifying')], points: ['Points', () => lines(two(running(pa), running(pb)), labels, {height, lo: 0, format: v => fixed(v, 0), titles})], leader: ['To leader', () => lines(two(behind(first), behind(second)), labels, {height, hi: 0, format: v => fixed(v, 0), titles})]}[duelView];
+      const old = $('#versus', root), box = old.cloneNode(false), height = 300, running = v => { let t = 0; return v.map(p => (t += p)); }, bars = (values, digits, name) => columns(values, labels, {colour: side, format: v => fixed(Math.abs(v), digits), titles, name, height, flags: s.done});
+      const paces = key => { const [x, y] = pace[key].map(p => { const m = new Map(p); return s.done.map(r => m.get(r.round) ?? null); }); return lines(two(x, y), labels, {height, lo: 0, flags: s.done, bridge: true, format: v => fixed(v, 2), detail: v => fixed(v, 3) + ' s', titles, dots: true}); };
+      const [title, draw] = {gain: ['Points gained', () => bars(gain, 0, 'Points')], race: ['Race pace gap, %', () => bars(race, 2, 'Gap, %')], qualifying: ['Qualifying gap, %', () => bars(qs.map(q => (finite(q.share) ? q.share : null)), 2, 'Gap, %')], fastest: ['Qualifying, s to the fastest', () => paces('qualifying')], points: ['Points', () => lines(two(running(pa), running(pb)), labels, {height, lo: 0, flags: s.done, format: v => fixed(v, 0), titles})], leader: ['To leader', () => lines(two(behind(first), behind(second)), labels, {height, hi: 0, flags: s.done, format: v => fixed(v, 0), titles})]}[duelView];
       box.className = ''; old.replaceWith(box); $('#versus-title', root).textContent = title; plot(box, `${title}, ${a.family} and ${b.family}`, draw());
     };
     chart();
@@ -88,13 +90,13 @@ async function headToHead(ctx) {
 const avg = v => { const k = v.filter(finite); return k.length ? sum(k) / k.length : null; };
 
 async function teammates(ctx) {
-  const {href, yearParam} = ctx, s = await loadSeason(ctx), rank = id => s.table.find(d => d.id === id)?.position ?? 99, open = t => href('drivers', 'head-to-head', {...yearParam, a: t.a, b: t.b});
+  const {href, yearParam, data} = ctx, [s, sprints] = await Promise.all([loadSeason(ctx), data.sprintGaps()]), rank = id => s.table.find(d => d.id === id)?.position ?? 99, open = t => href('drivers', 'head-to-head', {...yearParam, a: t.a, b: t.b});
   // The driver ahead in the championship goes first; pairs that shared under half the season come after, in a table.
   const pairs = s.teammates.map(t => (rank(t.b) < rank(t.a) ? {...t, a: t.b, b: t.a, tally: Object.fromEntries(Object.entries(t.tally).map(([k, v]) => [k, v && [v[1], v[0]]]))} : t)).sort((x, y) => Math.min(rank(x.a), rank(x.b)) - Math.min(rank(y.a), rank(y.b)) || y.weekends.length - x.weekends.length);
   const points = (t, id) => s.done.filter(r => t.weekends.some(w => w.round === r.round)).reduce((n, r) => n + pointsBy(s.results.get(id)?.get(r.round), sprintOf(r, id)), 0);
   const made = pairs.map(t => {
-    const shared = s.done.filter(r => t.weekends.some(w => w.round === r.round)), quali = shared.map(r => { const x = r.qualifying?.find(q => q.driver === t.a), y = r.qualifying?.find(q => q.driver === t.b), v = sharedGap(x, y); return {gap: v}; });
-    return {t, gap: (v => (v.length ? steady(v) : null))(quali.map(q => q.gap).filter(finite)), pa: points(t, t.a), pb: points(t, t.b), team: s.team(t.team), a: s.driver(t.a), b: s.driver(t.b)};
+    const shared = s.done.filter(r => t.weekends.some(w => w.round === r.round));
+    return {t, gap: mateGap(shared, sprints[s.year], t.a, t.b), pa: points(t, t.a), pb: points(t, t.b), team: s.team(t.team), a: s.driver(t.a), b: s.driver(t.b)};
   });
   const long = made.filter(m => m.t.weekends.length * 2 >= s.done.length), short = made.filter(m => !long.includes(m));
   const person = (d, side) => `<span class="mate ${side}">${photo(d, 52)}<span><b>${esc(d.family)}</b><span class="who">${pill(d.number, d.colour)}<span class="mu">P${rank(d.id)}</span></span></span></span>`;
