@@ -4,9 +4,8 @@ import {card} from '../core.js';
 
 const HEAD = [
   ['Ratings', `<p>A lap time is mostly the car. The only fair comparison is between two drivers in the same car, so ratings rest on the gaps between teammates, every pairing since 2007 read together. If Norris beats Piastri by some amount, and Piastri has beaten others by some amount, all of them end up on one scale.</p>
-    <p>Two things count beside the gaps: a driver’s first races, which cost him time, and how strong the teams were that hired him. The second matters most for a driver with few teammates. Later seasons also change what is known of earlier ones.</p>
     <p>50 is the average driver since 2018, in any season and over a career. 7 points are about a tenth of a percent of a lap, or .09 s on a 90 second lap.</p>
-    <ul><li>One weekend counts for 1% at most, so a broken car does not decide a season.</li><li>A driver’s first two seasons are expected to be a little slower, and are read that way for his career.</li><li>Drivers whom strong teams keep choosing are rated a little higher than their gaps alone say.</li><li>A pairing counts after six race weekends.</li></ul>
+    <ul><li>One weekend counts for 1% at most, so a broken car does not decide a season.</li><li>A driver’s first two seasons are expected to be a little slower, and are read that way for his career.</li><li>Drivers whom strong teams keep choosing are rated a little higher than their gaps alone say.</li><li>A pairing counts after six race weekends.</li><li>Later seasons also change what is known of earlier ones.</li></ul>
     <p>The bar behind a mark shows how sure it is. Greyed numbers rest on too little to rank by.</p>
     <p>± is how far a season’s figure would typically move with other races in it: two times in three it stays inside. It is wide after a race or two and narrows from there. A gap smaller than its ± is grey.</p>`],
   ['Qualifying pace', `<p>Percent off the fastest. The track gets quicker from Q1 to Q3, so a driver knocked out in Q1 ran on a slower one. That improvement is measured from everyone who ran in both parts, and taken out.</p>
