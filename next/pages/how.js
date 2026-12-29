@@ -3,7 +3,8 @@
 import {card} from '../core.js';
 
 const HEAD = [
-  ['Ratings', `<p>A lap time is mostly the car. The only fair comparison is between two drivers in the same car, so ratings use nothing but the gaps between teammates, every pairing since 2007 read together. If Norris beats Piastri by some amount, and Piastri has beaten others by some amount, all of them end up on one scale.</p>
+  ['Ratings', `<p>A lap time is mostly the car. The only fair comparison is between two drivers in the same car, so ratings rest on the gaps between teammates, every pairing since 2007 read together. If Norris beats Piastri by some amount, and Piastri has beaten others by some amount, all of them end up on one scale.</p>
+    <p>Two things count beside the gaps: a driver’s first races, which cost him time, and how strong the teams were that hired him. The second matters most for a driver with few teammates. Later seasons also change what is known of earlier ones.</p>
     <p>50 is the average driver since 2018, in any season and over a career. 7 points are about a tenth of a percent of a lap, or .09 s on a 90 second lap.</p>
     <ul><li>One weekend counts for 1% at most, so a broken car does not decide a season.</li><li>A driver’s first two seasons are expected to be a little slower, and are read that way for his career.</li><li>Drivers whom strong teams keep choosing are rated a little higher than their gaps alone say.</li><li>A pairing counts after six race weekends.</li></ul>
     <p>The bar behind a mark shows how sure it is. Greyed numbers rest on too little to rank by.</p>
@@ -23,8 +24,8 @@ const HEAD = [
 ];
 /** Driving style in full: what it is made from, then every figure on its pages and how it is worked out (lib/driving-style.mjs). */
 const DATA = [
-  ['The laps', 'Each driver’s best qualifying and sprint qualifying laps since 2018: up to ten a session, within 3% of his quickest.'],
-  ['The readings', 'Speed, throttle, brake, gear and position from F1’s live timing, about four times a second. The brake is only on or off. There is no steering and no brake pressure.'],
+  ['The laps', 'Each driver’s best qualifying and sprint qualifying laps since 2018: up to ten a session, within 3% of his quickest. Deleted laps are left out, which the timing names from 2019 on.'],
+  ['The readings', 'Speed, throttle, brake, gear and position from F1’s live timing, about four times a second. The brake is only on or off. There is no steering and no brake pressure. Where the feed breaks off, nothing is counted.'],
   ['The corners', 'Every corner that costs 35 km/h or more. Each driver is set against the field in that same corner.'],
   ['Taking the car out', 'Only gaps between teammates count, all seasons read together. Most of the car drops out that way.'],
   ['The score', 'From 1 to 99. 50 is the average driver, and two in three drivers are within 17 points of it. It is not a percentile. High or low is a habit, not a grade: only pace is better when higher. A career score is good to about 12 points either way, one season to less. Grey means not sure.'],
@@ -47,15 +48,16 @@ const TRAITS = [
     ['Coasting', 'Share of the whole lap on neither pedal: brake off and under 5% throttle.'],
   ]],
   ['Throttle', [
-    ['Early throttle', 'Where the throttle first passes 10% and stays there for 25 m.'],
+    ['Early throttle', 'Where the throttle first passes 10% and stays there for 25 m, from his slowest point. Often that is before it.'],
     ['Early full throttle', 'Where the throttle first reaches 95%.'],
     ['Part throttle', 'Share of the whole lap on 5 to 95% throttle.'],
-    ['Throttle under braking', 'Time with the brake on and 2% throttle or more in the same reading.'],
+    ['Throttle under braking', 'Time with the brake on and 2 to 30% throttle in the same reading. A light overlap: more than that is not counted.'],
   ]],
   ['Comparing drivers', [
-    ['Similarity', 'The gap over all eleven traits and minimum speed, against the usual gap between two drivers: closer than that is alike, wider is unlike. Traits that move more time in a corner count more. In words, because it is too rough for a number.'],
+    ['Similarity', 'The gap over all eleven traits, each counting the same, against the usual gap between two drivers: closer than that is alike, wider is unlike. In words, because it is too rough for a number.'],
+    ['Technique and speed', 'The same with minimum speed as a twelfth trait. It goes with how quick a driver is, so on its own technique leaves it out.'],
     ['Into and out of corners', 'The same score, from only the traits on the way in or on the way out.'],
-    ['Favours', 'Whose side of the trait goes with a quicker qualifying lap. Shown only where that is clear.'],
+    ['Favours', 'Whose side of the trait goes with a quicker qualifying lap. Shown only where chance alone would do it less than one time in twenty.'],
     ['Lap time by trait', 'Seconds a 90 s lap that go with 17 points more of a trait, between teammates. They come together; one need not cause the other.'],
     ['Distinct', 'How far a driver is from average over every trait. About 1 is usual.'],
     ['Before 2026', 'The same scores without the 2026 season and its new cars.'],

@@ -428,8 +428,8 @@ test('the three closest and the three least alike are named, and careers can be 
   await page.locator('[data-seg="until"] button', {hasText: 'All seasons'}).click(); await expect(page).not.toHaveURL(/until/); await expect(page.locator('.style-head h2').first()).toHaveText('Hadjar');
 });
 test('similarity says how close two drivers are in words, the same whichever comes first', async ({page}) => {
-  const read = async (a, b) => { await open(page, `drivers/style?year=career&a=${a}&b=${b}`); await expect(page.locator('.stats.alike > div')).toHaveCount(3); return page.locator('.stats.alike dd').allInnerTexts(); }, WORDS = ['Alike', 'Unlike'];
-  const far = await read('hamilton', 'russell'), near = await read('norris', 'hadjar'); expect([...far, ...near].every(w => WORDS.includes(w.trim()))).toBe(true); expect(WORDS.indexOf(far[0].trim())).toBeGreaterThan(WORDS.indexOf(near[0].trim())); expect(await read('russell', 'hamilton')).toEqual(far); await expect(page.locator('.stats.close > div')).toHaveCount(3); await expect(page.locator('.stats.apart')).toContainText('Favours');
+  const read = async (a, b) => { await open(page, `drivers/style?year=career&a=${a}&b=${b}`); await expect(page.locator('.stats.alike > div')).toHaveCount(4); return page.locator('.stats.alike dd').allInnerTexts(); }, WORDS = ['Alike', 'Unlike'];
+  const far = await read('hamilton', 'russell'), near = await read('norris', 'hadjar'); expect([...far, ...near].every(w => WORDS.includes(w.trim()))).toBe(true); expect(WORDS.indexOf(far[0].trim())).toBeGreaterThan(WORDS.indexOf(near[0].trim())); expect(await read('russell', 'hamilton')).toEqual(far); await expect(page.locator('.stats.close > div')).toHaveCount(3);
   await open(page, 'drivers/style?year=career&a=antonelli&b=russell'); await expect(page.locator('.style-head h2').first()).toHaveText('Antonelli');
   await open(page, 'drivers/style?year=2026'); const pays = page.locator('.card', {hasText: 'Lap time by trait'}).locator('tbody tr'); await expect(pays).toHaveCount(12); await expect(pays.first()).toContainText('High minimum speed'); await expect(page.locator('#main')).not.toContainText('High-rev');
   await expect(page.locator('#main')).not.toContainText(/very alike|usual|much/i);
@@ -647,4 +647,8 @@ test('a race weekend brings one round together, from every year', async ({page})
 });
 test('the 2018 races nobody captured have their qualifying, race and pit figures', async ({page}) => {
   for (const [round, driver] of [[14, 'RIC'], [20, 'HUL'], [21, 'RAI']]) { await open(page, 'season/weekend?year=2018&round=' + round); await expect(page.locator('.card', {has: page.locator('h2', {hasText: 'DNFs'})})).toContainText(driver); }
+});
+test('drivers are matched by technique, or by technique and speed', async ({page}) => {
+  await open(page, 'drivers/style?year=2026'); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-pick="matched"]').selectOption('pace'); expect(await kin()).not.toEqual(had);
+  await page.locator('[data-pick="matched"]').selectOption('style'); expect(await kin()).toEqual(had);
 });

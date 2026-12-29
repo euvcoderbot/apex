@@ -45,6 +45,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`\n${title}`); const r = spawnSync(file, args, {cwd: root, stdio: 'inherit', env: {...process.env, ...env}, shell: process.platform === 'win32' && file === 'npm'});
     if (r.status !== 0) stop(`"${title}" failed${r.error ? ': ' + r.error.message : ''}.`);
   };
+  step('Ratings against the race pace they are made from', process.execPath, ['scripts/build-driving-style.mjs', '--check']);
   step('Cars, 2018 to 2025', process.execPath, ['scripts/build-cars-season.mjs', '--data', path.resolve(data), ...SEASONS]);
   step('Build', 'npm', ['run', 'build'], {APEX_DATA: 'r2', APEX_FIRST_VIEWS: '1'});
   const found = versionsIn(path.join(root, 'dist')), missing = Object.keys(found).filter(k => !found[k]);

@@ -10,6 +10,8 @@
 //   Lap telemetry of 2018 to 2025 is the public archive of TracingInsights (github.com/TracingInsights/<year>, Apache-2.0), F1's own live timing feed.
 //
 // Usage: node scripts/build-driving-style.mjs [--data <folder with telemetry, season>] [--archive <folder with a clone a year>] 2026 [2025 ...]
+//   --check writes nothing: it says whether the ratings shipped are of the race pace and results shipped, and stops with an error if not.
+//   --fewer allows a season or its sprints to come out with fewer rounds, or a driver with fewer, than the file already there. Otherwise nothing is written then.
 //   --pace-only makes the ratings again and keeps every style as its file has it. A year not named, or without its telemetry at hand, is read from the file already made for it, so a new season needs only its own.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,12 +19,14 @@ import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {BANDS, BY_CORNER, carFree, carFreeTrait, pairings, partsGap, readLap, sessionStyle, TRAITS, traitPairs, goesWith} from '../lib/driving-style.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), paceOnly = args.includes('--pace-only'), option = name => { const i = args.indexOf(name); return i < 0 ? null : path.resolve(args.splice(i, 2)[1]); }, own = path.join(root, 'assets/data'), data = option('--data') || own, archive = option('--archive'), bases = [...new Set([data, own])];
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), check = args.includes('--check'), paceOnly = check || args.includes('--pace-only'), fewer = args.includes('--fewer'), option = name => { const i = args.indexOf(name); return i < 0 ? null : path.resolve(args.splice(i, 2)[1]); }, own = path.join(root, 'assets/data'), data = option('--data') || own, archive = option('--archive'), bases = [...new Set([data, own])];
 const read = file => JSON.parse(file.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file, 'utf8')), attempt = file => { try { return read(file); } catch { return null; } };
 const listed = new Map(), indexes = folder => { if (!listed.has(folder)) listed.set(folder, bases.flatMap(base => { const list = attempt(path.join(base, folder, 'index.json')); return list ? [{dir: path.join(base, folder), entries: list.entries || {}}] : []; })); return listed.get(folder); };
 const found = (folder, key) => { for (const {dir, entries} of indexes(folder)) { const e = entries[key], got = e && attempt(path.join(dir, typeof e === 'string' ? e : e.file)); if (got) return got; } return null; };
 /** A round's names in the published files: the calendar can call a race one thing and the timing feed another. */
 const named = new Map(); for (const {entries} of ['local-captures', 'prerendered'].flatMap(indexes)) for (const key of Object.keys(entries)) if (key.startsWith('/api/session?')) { const q = new URLSearchParams(key.slice(13)), k = q.get('year') + ':' + q.get('round'); if (q.get('gp')) named.set(k, (named.get(k) || new Set()).add(q.get('gp'))); }
+/** Files are written together at the very end, so a run that stops half way changes nothing. */
+const saved = [], lost = [], save = (name, value) => saved.push([name, JSON.stringify(value) + '\n']);
 const years = args.map(Number).filter(Boolean), cut = (v, d) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
 
 const seasons = new Map(); for (let y = 2018; y <= Math.max(new Date().getFullYear(), ...years); y++) { const s = found('season', `/api/season?year=${y}`); if (s) seasons.set(y, s); }
@@ -50,16 +54,16 @@ for (const [year, s] of seasons) {
   for (const r of s.rounds) {
     const names = [...new Set([r.name, ...(named.get(year + ':' + r.round) || [])])], best = new Map(), team = new Map(), take = (id, part, time) => { if (!id || !(time > 0) || !/[123]$/.test(part || '')) return; const at = Number(String(part).at(-1)) - 1, own = best.get(id) || best.set(id, []).get(id); own[at] = Math.min(own[at] ?? Infinity, time); };
     for (const session of ['Sprint Qualifying', 'Sprint Shootout']) for (const n of names) {
-      if (best.size) break; const got = found('local-captures', '/api/session?' + new URLSearchParams({gp: n, round: r.round, session, year}));
+      if (best.size || check) break; const got = found('local-captures', '/api/session?' + new URLSearchParams({gp: n, round: r.round, session, year}));
       if (got) for (const d of got.drivers || []) { const id = byCode[d.code]; team.set(id, r.race?.find(x => x.driver === id)?.team || r.sprint?.find(x => x.driver === id)?.team || s.drivers[id]?.team); for (const l of d.laps || []) if (!l.deleted) take(id, l.phase, l.time); }
       const folder = top && path.join(top, n, session); if (!best.size && folder && fs.existsSync(folder)) for (const code of fs.readdirSync(folder)) { const l = attempt(path.join(folder, code, 'laptimes.json')), id = byCode[code]; if (!l || !id) continue; team.set(id, l.team?.[0]); l.time.forEach((t, i) => { if (!l.del?.[i]) take(id, l.qs?.[i], t); }); }
     }
     if (!best.size) continue; const quick = [0, 1, 2].map(i => Math.min(...[...best.values()].map(v => v[i] ?? Infinity)) * 1.07), cars = new Map(); for (const id of best.keys()) cars.set(team.get(id), [...(cars.get(team.get(id)) || []), id]);
     for (const two of cars.values()) if (two.length === 2) { const [a, b] = two.sort(), g = [0, 1, 2].filter(i => best.get(a)[i] <= quick[i] && best.get(b)[i] <= quick[i]).map(i => (best.get(b)[i] / best.get(a)[i] - 1) * 100); if (g.length) list.push([r.round, a, b, cut(clip(partsGap(g), 3), 4)]); }
   }
-  if (list.length) sprints[year] = list; for (const [round, a, b, gap] of sprints[year] || []) gaps.quali.push({year, round, a, b, gap: clip(gap, MOST)});
+  const had = sprints[year]?.length || 0; if (list.length < had && list.length) lost.push(`${year}: sprint qualifying of ${list.length} pairings, was ${had}`); if (list.length) sprints[year] = list; for (const [round, a, b, gap] of sprints[year] || []) gaps.quali.push({year, round, a, b, gap: clip(gap, MOST)});
 }
-fs.writeFileSync(sprintFile, JSON.stringify(sprints) + '\n');
+save(sprintFile, sprints);
 /** Teammates of 2007 to 2017 (scripts/build-teammate-history.mjs) tie together drivers who have not shared a team since. */
 const before = attempt(path.join(own, 'driving-style', 'before.json')), paired = Object.fromEntries(Object.entries(gaps).map(([k, list]) => [k, [...pairings(list), ...(before?.[k] || []).map(([year, a, b, gap, margin]) => ({year, a, b, gap, margin}))]])), ratedTo = last => { const {enough, known} = careers(last); return Object.fromEntries(Object.entries(paired).map(([k, list]) => [k, carFree(list.filter(p => p.year <= last && enough(p)), {career: .3, known})])); }, rated = ratedTo(Infinity);
 /**
@@ -85,24 +89,30 @@ function careers(last) {
     enough: p => { if (!seasons.has(p.year)) return true; const n = together.get(p.year + '|' + [p.a, p.b].sort().join('|')) || 0; return n >= 6 || n > run.get(p.year) / 2; }};
 }
 /** The same pairings for the page's table of a driver's teammates. */
-{ const codes = {...before?.codes}; for (const s of seasons.values()) for (const [id, d] of Object.entries(s.drivers)) codes[id] = d.code; fs.writeFileSync(path.join(own, 'driving-style', 'mates.json'), JSON.stringify({codes, ...Object.fromEntries(['quali', 'race'].map(k => [k, paired[k].map(p => [p.year, p.a, p.b, cut(p.gap, 4), cut(p.margin, 4)]).sort((x, y) => x[0] - y[0])]))}) + '\n'); }
+{ const codes = {...before?.codes}; for (const s of seasons.values()) for (const [id, d] of Object.entries(s.drivers)) codes[id] = d.code; save(path.join(own, 'driving-style', 'mates.json'), {codes, ...Object.fromEntries(['quali', 'race'].map(k => [k, paired[k].map(p => [p.year, p.a, p.b, cut(p.gap, 4), cut(p.margin, 4)]).sort((x, y) => x[0] - y[0])]))}); }
+if (check) {
+  const stale = saved.filter(([name, text]) => !fs.existsSync(name) || fs.readFileSync(name, 'utf8').replace(/\r\n/g, '\n') !== text).map(([name]) => path.basename(name));
+  console.log(stale.length ? `Not of the race pace and results at hand: ${stale.join(', ')}. Run node scripts/build-driving-style.mjs --pace-only ${[...seasons.keys()].join(' ')}` : 'Ratings are of the race pace and results at hand.'); process.exit(stale.length ? 1 : 0);
+}
 
 /** Everyone's best laps of a session: Map(driver → laps), and who drove for whom. */
-const best = laps => { const v = laps.filter(Boolean).sort((a, b) => a.time - b.time); return v.filter(l => l.time <= v[0].time * 1.03).slice(0, 10); }, SESSIONS = ['Qualifying', 'Sprint Qualifying', 'Sprint Shootout'];
+const best = laps => { const v = laps.filter(Boolean).sort((a, b) => a.time - b.time); return v.filter(l => l.time <= v[0].time * 1.03).slice(0, 10); }, SESSIONS = ['Qualifying', 'Sprint Qualifying', 'Sprint Shootout'], read_ = {kept: 0, deleted: 0, unknown: 0};
+/** A deleted lap is not read: he was off the track. The timing says so from 2019 on. */
+const counted = deleted => { read_[deleted ? 'deleted' : 'kept']++; return !deleted; };
 function fromArchive(folder, byCode) {
   const laps = new Map(), team = new Map(); for (const code of fs.readdirSync(folder)) {
-    const list = attempt(path.join(folder, code, 'laptimes.json')), id = byCode[code]; if (!list || !id) continue; const timed = list.lap.map((n, i) => [n, list.time[i]]).filter(q => Number.isFinite(q[1])).sort((a, b) => a[1] - b[1]).slice(0, 10); if (!timed.length) continue;
+    const list = attempt(path.join(folder, code, 'laptimes.json')), id = byCode[code]; if (!list || !id) continue; const timed = list.lap.map((n, i) => [n, list.time[i], list.del?.[i] === true]).filter(q => Number.isFinite(q[1]) && counted(q[2])).sort((a, b) => a[1] - b[1]).slice(0, 10); if (!timed.length) continue;
     const got = best(timed.filter(q => q[1] <= timed[0][1] * 1.03).map(([n]) => { let t; try { t = JSON.parse(fs.readFileSync(path.join(folder, code, n + '_tel.json'), 'utf8').replace(/\bNaN\b/g, 'null')).tel; } catch { return null; } return readLap(t.time.map((v, i) => ({ElapsedSeconds: v, Distance: t.distance[i], Speed: t.speed[i], Throttle: t.throttle[i], Brake: t.brake[i] * 100, nGear: t.gear[i], RPM: t.rpm[i], X: t.x[i], Y: t.y[i]}))); }));
     if (got.length) { laps.set(id, got); team.set(id, list.team[0]); }
   } return {laps, team};
 }
 function fromPublished(year, r, s, session) {
-  const names = [...new Set([...(named.get(year + ':' + r.round) || []), r.name])], laps = new Map(), team = new Map();
-  for (const [id, d] of Object.entries(s.drivers)) { const pack = names.reduce((had, n) => had || found('local-telemetry', `${year}:${n}:${session}:${d.code}`) || found('telemetry', `${year}:${n}:${session}:${d.code}`), null), got = pack && best(Object.values(pack.laps || {}).map(l => readLap(l.samples))); if (got?.length) { laps.set(id, got); team.set(id, r.race?.find(x => x.driver === id)?.team || d.team); } } return {laps, team};
+  const names = [...new Set([...(named.get(year + ':' + r.round) || []), r.name])], laps = new Map(), team = new Map(), timing = names.reduce((had, n) => had || found('local-captures', '/api/session?' + new URLSearchParams({gp: n, round: r.round, session, year})), null), gone = new Map((timing?.drivers || []).map(d => [d.code, new Set((d.laps || []).filter(l => l.deleted).map(l => l.lap))]));
+  for (const [id, d] of Object.entries(s.drivers)) { const pack = names.reduce((had, n) => had || found('local-telemetry', `${year}:${n}:${session}:${d.code}`) || found('telemetry', `${year}:${n}:${session}:${d.code}`), null), out = gone.get(d.code), got = pack && best(Object.entries(pack.laps || {}).filter(([n]) => counted(Boolean(out?.has(Number(n))))).map(([, l]) => readLap(l.samples))); if (got?.length) { laps.set(id, got); team.set(id, r.race?.find(x => x.driver === id)?.team || d.team); } } if (laps.size && !timing) read_.unknown++; return {laps, team};
 }
 const MAIN = [...TRAITS, ...BANDS], KEYS = [...MAIN, ...BY_CORNER], corners = year => path.join(own, 'driving-style', 'corners-' + year + '.json'), file = year => path.join(own, 'driving-style', year + '.json'), seen = new Map();
 /** A season as its file already has it: for years not asked for, and for years asked for without their telemetry at hand. */
-const already = year => { const had = attempt(file(year)), more = attempt(corners(year)); if (!had?.pairs) return; const gaps = (from, k) => { const i = from?.traits.indexOf(k) ?? -1; return i < 0 ? [] : from.pairs.map(p => (p[3][i] ? {year, a: p[0], b: p[1], rounds: p[2], gap: p[3][i][0], margin: p[3][i][1]} : null)).filter(Boolean); }; seen.set(year, {rounds: had.rounds, count: new Map(Object.entries(had.drivers).map(([id, d]) => [id, d.rounds || 0])), pairs: Object.fromEntries(KEYS.map(k => [k, gaps(BY_CORNER.includes(k) ? more : had, k)]))}); };
+const already = year => { const had = attempt(file(year)), more = attempt(corners(year)); if (!had?.pairs) return; const gaps = (from, k) => { const i = from?.traits.indexOf(k) ?? -1; return i < 0 ? [] : from.pairs.map(p => (p[3][i] ? {year, a: p[0], b: p[1], rounds: p[2], gap: p[3][i][0], margin: p[3][i][1]} : null)).filter(Boolean); }; seen.set(year, {rounds: had.rounds, count: new Map(Object.entries(had.seen || Object.fromEntries(Object.entries(had.drivers).map(([id, d]) => [id, d.rounds || 0])))), pairs: Object.fromEntries(KEYS.map(k => [k, gaps(BY_CORNER.includes(k) ? more : had, k)]))}); };
 for (const [year, s] of seasons) {
   if (paceOnly || !years.includes(year)) { already(year); continue; }
   const byCode = Object.fromEntries(Object.entries(s.drivers).map(([id, d]) => [d.code, id])), folder = archive && path.join(archive, String(year)), held = folder && fs.existsSync(folder), events = held ? fs.readdirSync(folder).filter(e => /Grand Prix$/.test(e)) : s.rounds, gapsOf = Object.fromEntries(KEYS.map(k => [k, []])), count = new Map(); let rounds = 0;
@@ -114,7 +124,8 @@ for (const [year, s] of seasons) {
     }
     if (who.size) rounds++; for (const id of who) count.set(id, (count.get(id) || 0) + 1); for (const [key, v] of round) { const [a, b, k] = key.split('|'); gapsOf[k].push({year, a, b, gap: v.reduce((x, y) => x + y, 0) / v.length}); }
   }
-  if (!rounds) already(year); else seen.set(year, {rounds, count, pairs: Object.fromEntries(KEYS.map(k => [k, traitPairs(gapsOf[k])]))}); console.log(`${year}: telemetry of ${rounds} rounds`);
+  const was = attempt(file(year)); if (rounds && was) { if (rounds < was.rounds) lost.push(`${year}: ${rounds} rounds, was ${was.rounds}`); for (const [id, n] of Object.entries(was.seen || {})) if ((count.get(id) || 0) < n) lost.push(`${year}: ${id} in ${count.get(id) || 0} rounds, was ${n}`); }
+  if (!rounds) already(year); else seen.set(year, {rounds, count, pairs: Object.fromEntries(KEYS.map(k => [k, traitPairs(gapsOf[k])]))}); console.log(`${year}: telemetry of ${rounds} rounds, ${read_.kept} timed laps, ${read_.deleted} deleted ones left out${read_.unknown ? `, ${read_.unknown} sessions without timing to say which` : ''}`); read_.kept = read_.deleted = read_.unknown = 0;
 }
 const styledTo = last => Object.fromEntries(KEYS.map(k => [k, carFreeTrait([...seen].filter(([y]) => y <= last).flatMap(([, q]) => q.pairs[k]))])), styled = styledTo(Infinity);
 
@@ -128,21 +139,24 @@ for (const year of years) {
   styles(MAIN, (id, keys) => (own(id).style ||= keys.map(() => null))); styles(BY_CORNER, (id, keys) => (more[id] ||= keys.map(() => null)));
   if (had) for (const [id, n] of had.count) if (drivers[id]) drivers[id].rounds = n;
   const paired = keys => { const pairs = new Map(); if (had) keys.forEach((k, i) => { for (const p of had.pairs[k]) { const at = p.a + '|' + p.b, q = pairs.get(at) || [p.a, p.b, p.rounds, keys.map(() => null)]; q[2] = Math.max(q[2], p.rounds); q[3][i] = [cut(p.gap, digits(k)), cut(p.margin, digits(k))]; pairs.set(at, q); } }); return [...pairs.values()]; };
-  fs.mkdirSync(path.dirname(file(year)), {recursive: true}); fs.writeFileSync(file(year), JSON.stringify({year, traits: MAIN, rounds: had?.rounds || 0, drivers, pairs: paired(MAIN)}) + '\n'); fs.writeFileSync(corners(year), JSON.stringify({year, traits: BY_CORNER, drivers: more, pairs: paired(BY_CORNER)}) + '\n');
-  console.log(`${year}: ${Object.keys(drivers).length} drivers, style of ${Object.values(drivers).filter(d => d.style).length} from ${had?.rounds || 0} rounds, ${(fs.statSync(file(year)).size / 1024).toFixed(0)} KB`);
+  // seen: everyone read in a session, also those with too few rounds beside anyone for a figure: careers count them.
+  save(file(year), {year, traits: MAIN, rounds: had?.rounds || 0, seen: Object.fromEntries(had?.count || []), drivers, pairs: paired(MAIN)}); save(corners(year), {year, traits: BY_CORNER, drivers: more, pairs: paired(BY_CORNER)});
+  console.log(`${year}: ${Object.keys(drivers).length} drivers, style of ${Object.values(drivers).filter(d => d.style).length} from ${had?.rounds || 0} rounds, ${(saved.at(-2)[1].length / 1024).toFixed(0)} KB`);
 }
 // Every driver over all his seasons, for the page that shows them all: career.json, and career-2025.json without the cars of 2026, as if that season had not been run. Rounds counts qualifyings read; teammates those behind his style.
 for (const last of [Infinity, 2025]) {
   const whole = last === Infinity, rated_ = whole ? rated : ratedTo(last), styled_ = whole ? styled : styledTo(last), zero_ = whole ? zero : zeroOf(rated_, last), named = whole ? '' : '-' + last;
   const people = {}, digits = k => (k === 'revs' ? 1 : 4); for (const [year, s] of seasons) { if (year > last) break; const had = seen.get(year); for (const [id, n] of had?.count || []) { const d = (people[id] ||= {seasons: [], rounds: 0, mates: new Set(), ratings: {}, style: MAIN.map(() => null)}); Object.assign(d, {code: s.drivers[id]?.code, name: s.drivers[id]?.name || [s.drivers[id]?.given_name, s.drivers[id]?.family_name].filter(Boolean).join(' '), number: s.drivers[id]?.number, team: s.drivers[id]?.team}); d.seasons.push(year); d.rounds += n; } for (const p of had?.pairs.corner || []) { people[p.a]?.mates.add(p.b); people[p.b]?.mates.add(p.a); } }
   for (const [k, r] of Object.entries(rated_)) { const own = new Map(r.filter(x => people[x.driver]).map(x => [x.driver, x])); for (const [id, x] of own) people[id].ratings[k] = [cut(x.career - zero_[k], 4), cut(x.sure, 4)]; } for (const [i, k] of MAIN.entries()) for (const x of styled_[k]) if (people[x.driver]) people[x.driver].style[i] = [cut(x.career, digits(k)), cut(x.sure, digits(k))];
-  const slowFast = {}; for (const [i, k] of BY_CORNER.entries()) for (const x of styled_[k]) if (people[x.driver]) (slowFast[x.driver] ||= BY_CORNER.map(() => null))[i] = [cut(x.career, 4), cut(x.sure, 4)]; fs.writeFileSync(path.join(own, 'driving-style', `corners-career${named}.json`), JSON.stringify({traits: BY_CORNER, drivers: slowFast}) + '\n');
+  const slowFast = {}; for (const [i, k] of BY_CORNER.entries()) for (const x of styled_[k]) if (people[x.driver]) (slowFast[x.driver] ||= BY_CORNER.map(() => null))[i] = [cut(x.career, 4), cut(x.sure, 4)]; save(path.join(own, 'driving-style', `corners-career${named}.json`), {traits: BY_CORNER, drivers: slowFast});
   for (const d of Object.values(people)) { d.mates = d.mates.size; if (!d.mates) d.style = null; }
   // What a standard deviation more of each trait (in its own unit's direction) goes with in qualifying and race pace, % of a lap, + is quicker: teammates of a season, six weekends together or more.
   const pays = {}; for (const [i, k] of MAIN.entries()) {
     const v = Object.values(people).filter(d => d.style?.[i] && d.rounds >= 5).map(d => d.style[i][0]), m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((t, x) => t + (x - m) ** 2, 0) / (v.length - 1));
-    const against = kind => goesWith([...seen].filter(([y]) => y <= last).flatMap(([, q]) => q.pairs[k].filter(p => p.rounds >= 6).map(p => { const g = paired[kind].find(x => x.year === p.year && ((x.a === p.a && x.b === p.b) || (x.a === p.b && x.b === p.a))); return {x: p.gap / sd, y: g ? (g.a === p.a ? g.gap : -g.gap) : NaN}; })))?.map(x => cut(x, 4)) || null;
+    const against = kind => goesWith([...seen].filter(([y]) => y <= last).flatMap(([, q]) => q.pairs[k].filter(p => p.rounds >= 6).map(p => { const g = paired[kind].find(x => x.year === p.year && ((x.a === p.a && x.b === p.b) || (x.a === p.b && x.b === p.a))); return {a: p.a, b: p.b, x: p.gap / sd, y: g ? (g.a === p.a ? g.gap : -g.gap) : NaN}; })))?.map(x => cut(x, 4)) || null;
     pays[k] = [against('quali'), against('race')];
   }
-  const at = path.join(own, 'driving-style', `career${named}.json`); fs.writeFileSync(at, JSON.stringify({traits: MAIN, pays, first: Math.min(...seen.keys()), last: Math.min(last, Math.max(...seen.keys())), drivers: people}) + '\n'); console.log(`career${named}: ${Object.keys(people).length} drivers, ${(fs.statSync(at).size / 1024).toFixed(0)} KB`);
+  const at = path.join(own, 'driving-style', `career${named}.json`); save(at, {traits: MAIN, pays, first: Math.min(...seen.keys()), last: Math.min(last, Math.max(...seen.keys())), drivers: people}); console.log(`career${named}: ${Object.keys(people).length} drivers, ${(saved.at(-1)[1].length / 1024).toFixed(0)} KB`);
 }
+if (lost.length && !fewer) { console.error(`Nothing written, as less was read than the files already hold (--fewer allows it):\n  ${lost.join('\n  ')}`); process.exit(1); }
+fs.mkdirSync(path.join(own, 'driving-style'), {recursive: true}); for (const [name, text] of saved) fs.writeFileSync(name, text);

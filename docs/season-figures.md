@@ -24,6 +24,30 @@ Tried and dropped for degradation: corner times from race telemetry (.08 halves;
 
 ## Driving style and ratings
 
+Read again on 29 December 2026, after an audit by Codex. All nine seasons were rebuilt from the public archive (for 2026 too, 23 rounds), 41,000 timed laps. Year: a season's gaps between teammates against
+careers fitted on every other season (90). Pair: a pairing against what its drivers' other teammates say (39). Each change against the one before, on the same laps, with resampling:
+- Deleted laps are left out: 897 of them, none before 2019, where the timing does not say; 5.0 % of the laps used in 2023 and 2.2 to 2.5 % in the other seasons since 2020.
+- A brake of 104 is a hole as much as a throttle of 104. The audit wanted speed kept there. It cannot be: at a hole the feed repeats the last speed and revs, so those readings go too (`holesOf`). A reading stands for a
+  quarter of a second to either side at most, so a gap in the feed is not counted as more of the pedal before it. First throttle is not looked for past the next corner's slowest point, nor a downshift into neutral.
+  With the deleted laps: time on the brake .769 to .790 for pairs and medium and fast corners .55 to .58 and .60 (better in 99 % of resamples or more), corner shape .695 to .718 for years (100 %), deceleration .563 to .599
+  (92 %); first throttle .725 to .683 for years (worse in 98 %). Kept all the same, as a deleted lap or a reading that never came is not evidence.
+- No minimum speed or corner shape from a lap whose feed stood still (the same speed and revs twice) within 60 m of the slowest point: minimum speed .642 to .658 and .533 to .550 (better in 100 and 95 %).
+  Leaving out every such reading for every trait gave .685 and .612 there, but lost Alonso and Stroll in 2026 altogether and made fast corners, deceleration and entry against exit worse.
+- Tried and not used: entry against exit from the driver's own slowest point (.575 and .537 against .620 and .556), corner shape between grid points (.705 and .629 against .695 and .624, level).
+Career scores moved by about 1 point, deceleration by 2; the most, Lawson in fast corners, by 11.
+
+Matching: every trait counts the same, and minimum speed is a choice of its own (Technique; Technique and speed). On 40 splits of the seasons in two, a driver's own other half comes first 60 % of the time with eleven equal traits
+and 62 % with twelve, against 56 % with the old weights, and in the first three 81, 84 and 79 %; the same two drivers' score agrees .57, .55 and .47. The weights below (`WEIGHTS`) are gone.
+
+Lap time by trait: two pairings with a driver in common are no longer counted as separate cases, which widens the errors by about half (early full throttle in qualifying from 3.7 to 2.4 of them). Sure is now outside 95 %:
+minimum speed and early full throttle, in qualifying and race.
+
+The team term in the ratings (how strong the teams were that hired a driver) was tested forward, each season since 2019 from the years before it: qualifying .712 with it and .708 without, race .656 and .633, with the
+same mean error. Such a test says little, as both drivers are then in the same team. It stays, and How it works says so. What a driver's first races cost is worth having (.675 and .613 without either).
+
+Ratings had been made before the race pace of 2018 was last changed. `build-driving-style.mjs --check` now compares the two, in the tests and before every deploy. A run that reads fewer rounds than a file already holds
+writes nothing without `--fewer`, all files are written together at the end, and each season keeps the rounds of everyone it saw (`seen`), so careers no longer lose short appearances.
+
 On the page since later on 26 December 2026: high-rev upshifts are left out (unseen .42, steady with a team more than with a driver; the figure is still in the data files). Hard braking is called deceleration.
 Trail braking and coasting are now shares of the whole lap, on the brake and on neither pedal (`pedalShares`), added up from the car's own readings with nothing worked out:
 - Time on the brake: unseen .74, 12+ rounds .81, against .75 and .81 for time on the brake where the corner loads the car, which it goes with (.92). Where turning was taken to start hardly mattered (.97 to .99 with the limit at 20, 50 or 70% of the peak load, or the point moved 15 m), but

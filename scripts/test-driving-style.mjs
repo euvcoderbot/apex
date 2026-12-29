@@ -1,7 +1,7 @@
 // Driving style and the car-free ratings (lib/driving-style.mjs) on made-up drivers with known answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carFree, carFreeTrait, goesWith, overlap, pairings, pedalShares, similarityOf, partsGap, readLap, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
+import {carFree, carFreeTrait, goesWith, HALVES, holesOf, overlap, pairings, pedalShares, similarityOf, partsGap, readLap, sessionStyle, traitPairs} from '../lib/driving-style.mjs';
 
 test('drivers who never shared a car are placed by the teammates between them', () => {
   const skill = {a: .4, b: .1, c: -.1, d: -.4}, gaps = [];
@@ -11,7 +11,7 @@ test('drivers who never shared a car are placed by the teammates between them', 
 /** A lap of a square with rounded corners: four straights of 900 m, four corners of 60 m radius slowed for from 300 to `low` km/h. */
 const side = 900, arc = 60 * Math.PI / 2, around = 4 * (side + arc);
 const spot = d => { const leg = Math.floor(d / (side + arc)) % 4, x = d % (side + arc), a = x > side ? (x - side) / 60 : 0, [px, py] = x <= side ? [x - side / 2, -side / 2 - 60] : [side / 2 + 60 * Math.sin(a), -side / 2 - 60 * Math.cos(a)], t = leg * Math.PI / 2; return [px * Math.cos(t) - py * Math.sin(t), px * Math.sin(t) + py * Math.cos(t)]; };
-const drive = ({brake = 100, low = 100, full = 40, trail = 0} = {}) => { const s = []; let d = 0, t = 0; while (d < around) { const to = d % (side + arc) - side - arc / 2, off = trail - 10, v = to < -brake ? 300 : to < 0 ? 300 - (300 - low) * (to + brake) / brake : low, braking = to >= -brake && to < off, now = to >= 0 ? low : v, out = d > (side + arc) && d % (side + arc) < 300 ? Math.min(300, low + d % (side + arc) * .67) : now, [x, y] = spot(d), speed = to < -brake ? out : now; s.push({Speed: speed, X: x * 10, Y: y * 10, Distance: d, ElapsedSeconds: t, Throttle: braking || (to >= -brake && to < 0) ? 0 : to >= 0 && to < full ? 50 : 100, Brake: braking ? 100 : 0, nGear: Math.max(2, Math.round(speed / 40)), RPM: 11000}); d += 5; t += 5 / (speed / 3.6); } return s; };
+const drive = ({brake = 100, low = 100, full = 40, trail = 0} = {}) => { const s = []; let d = 0, t = 0; while (d < around) { const to = d % (side + arc) - side - arc / 2, off = trail - 10, v = to < -brake ? 300 : to < 0 ? 300 - (300 - low) * (to + brake) / brake : low, braking = to >= -brake && to < off, now = to >= 0 ? low : v, out = d > (side + arc) && d % (side + arc) < 300 ? Math.min(300, low + d % (side + arc) * .67) : now, [x, y] = spot(d), speed = to < -brake ? out : now; s.push({Speed: speed, X: x * 10, Y: y * 10, Distance: d, ElapsedSeconds: t, Throttle: braking || (to >= -brake && to < 0) ? 0 : to >= 0 && to < full ? 50 : 100, Brake: braking ? 100 : 0, nGear: Math.max(2, Math.round(speed / 40)), RPM: 11000 + s.length % 7}); d += 5; t += 5 / (speed / 3.6); } return s; };
 test('every lap is read on one line: a later braker, a quicker corner and an earlier full throttle come out as such', () => {
   const laps = new Map(Array.from({length: 11}, (_, i) => ['d' + i, [readLap(drive({brake: 100 + 4 * i, low: 100 + i, full: 20 + 2 * i}))]])), got = sessionStyle(laps); assert.equal(got.corners.length, 4); assert.ok(Math.abs(got.length - around) < 40, String(got.length));
   const between = k => got.drivers.get('d8')[k] - got.drivers.get('d2')[k]; assert.ok(between('brake') > 15 && between('brake') < 33, String(between('brake'))); assert.ok(between('corner') > 4 && between('corner') < 8, String(between('corner'))); assert.ok(between('full') > 6, String(between('full'))); assert.ok(Math.abs(got.drivers.get('d5').brake) < 3);
@@ -59,4 +59,22 @@ test('a first season and a strong team count beside the gaps, and a driver is ju
   assert.ok(told.get('b').career > plain.get('b').career + .05); assert.ok(told.get('b').value < told.get('b').career);
   const lift = told.get('b').level - told.get('b').value; for (const x of told.values()) assert.ok(Math.abs(x.level - x.value - lift) < 1e-9);
   assert.ok(told.get('a').career < plain.get('a').career); assert.ok(told.get('new1').sure > 0 && told.get('new1').margin > 0);
+});
+test('a hole in the feed takes the frozen readings beside it along, whichever pedal says so', () => {
+  const p = (Speed, RPM, Throttle, Brake = 0) => ({Speed, RPM, Throttle, Brake});
+  assert.deepEqual(holesOf([p(200, 11000, 100), p(191, 10900, 100), p(191, 10900, 100), p(191, 10900, 100, 104), p(225, 11100, 100)]), [false, true, true, true, false]);
+  assert.deepEqual(holesOf([p(161, 11006, 0, 100), p(168, 10500, 104, 104), p(168, 10500, 82), p(170, 10600, 90)]), [false, true, true, false]);
+});
+test('a reading missing from the feed is not counted as more of the pedal before it', () => {
+  const at = [0, .25, .5, .75, 2.75, 3, 3.25], sent = at.map((t, i) => ({s: i * 15, t, throttle: 10, brake: i === 3 ? 1 : 0})); assert.ok(Math.abs(overlap(sent, 0, 1000) - .375) < 1e-9);
+});
+test('a reading that repeats the last speed and revs is known as no new one', () => {
+  const lap = same => readLap(drive().map((p, j) => ({...p, Speed: Math.round(p.Speed), RPM: 9000 + (same ? j >> 1 : j), Throttle: 0}))), share = l => l.stood.filter(Boolean).length / l.stood.length; assert.equal(share(lap(false)), 0); assert.ok(share(lap(true)) > .5);
+});
+test('the two halves of a corner are technique alone', () => assert.ok(!Object.values(HALVES).flat().includes('corner')));
+test('pairings with a driver in common are not counted as separate cases', () => {
+  const list = Array.from({length: 60}, (_, i) => ({x: Math.sin(i * 7) + 1.5, y: .1 * (Math.sin(i * 7) + 1.5) + (i % 2 ? .05 : -.05), a: 'd' + (i % 2), b: 'x' + i})), apart = goesWith(list.map(p => ({...p, a: null})))[1]; assert.ok(goesWith(list)[1] > 2 * apart);
+});
+test('the ratings shipped are of the race pace shipped', async () => {
+  const {spawnSync} = await import('node:child_process'), r = spawnSync(process.execPath, [new URL('build-driving-style.mjs', import.meta.url).pathname, '--check'], {encoding: 'utf8'}); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
