@@ -652,3 +652,9 @@ test('drivers are matched by technique, or by technique and speed', async ({page
   await open(page, 'drivers/style?year=2026'); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-pick="matched"]').selectOption('pace'); expect(await kin()).not.toEqual(had);
   await page.locator('[data-pick="matched"]').selectOption('style'); expect(await kin()).toEqual(had);
 });
+test('a season whose file fails on the way is asked for again, and never left out in silence', async ({page}) => {
+  let failed = 0; const url = '**/driving-style/2019.json'; await page.route(url, route => (failed++ ? route.continue() : route.fulfill({status: 503, body: ''})));
+  await open(page, 'drivers/style?year=career&a=max_verstappen&b=perez'); await expect(page.locator('#seasons svg')).toBeVisible(); expect(failed).toBe(2);
+  await page.unroute(url); await page.route(url, route => route.abort()); await page.goto('/apex/drivers/style?year=career&a=max_verstappen&b=perez'); await expect(page.locator('#main')).toContainText('This page did not load', {timeout: 15000});
+  await page.unroute(url); await page.locator('[data-do=retry]').click(); await expect(page.locator('#seasons svg')).toBeVisible();
+});

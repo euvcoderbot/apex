@@ -13,6 +13,16 @@ const json = async response => opened(await read(response));
 const files = new Map(), HASHED = /(^|\/)[a-f0-9]{24}\.json\.gz(\?as=\d+(&(lap|time)=[\d.]+)?)?$/;
 const INDEX_LIFE = 60000;
 /** One file under assets/data. Index files are read again after a minute, so a new publication shows up. */
+/** A request that failed on the way (no answer, or an error of the server's own) is made twice more. A file that is not there is not: that is an answer. */
+const lost = new Set(), pause = ms => new Promise(done => setTimeout(done, ms));
+async function fetched(path, options, first) {
+  for (let turn = 0; ; turn++) {
+    let r = null, wrong; try { r = await ((turn === 0 && first) || fetch('assets/data/' + path, options)); } catch (error) { wrong = error; }
+    if (r && (r.ok || (r.status < 500 && r.status !== 429))) { lost.delete(path); return r; }
+    if (turn === 2) { lost.add(path); if (wrong) throw wrong; return r; }
+    await pause(turn ? 1500 : 400);
+  }
+}
 function file(path, {index = false} = {}) {
   const held = files.get(path);
   if (held && (held.retryAt ? Date.now() < held.retryAt : !index || Date.now() - held.at < INDEX_LIFE)) {
@@ -23,7 +33,7 @@ function file(path, {index = false} = {}) {
   }
   // The page's head may have asked already (index.html). A file named by its content never changes, so a held copy is used as it is.
   const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
-  const promise = (early || fetch('assets/data/' + path, {cache: HASHED.test(path) ? 'force-cache' : 'default'})).then(r => (r.ok ? json(r) : null));
+  const promise = fetched(path, {cache: HASHED.test(path) ? 'force-cache' : 'default'}, early).then(r => (r.ok ? json(r) : null));
   // Share a miss across the rounds of a season, then let a later visit retry.
   const entry = {promise, at: Date.now()};
   promise.then(result => { if (result == null) entry.retryAt = Date.now() + 15000; }, () => {
@@ -191,7 +201,8 @@ export const seasonsBefore = () => file('seasons-before.json').catch(() => null)
 export const careers = last => file(`driving-style/career${last ? '-' + last : ''}.json`).catch(() => null);
 /** Teammates in every sprint qualifying since 2023: {year: [[round, a, b, how much slower b was, %]]}. */
 export const sprintGaps = () => file('driving-style/sprint.json').catch(() => ({}));
-export const drivingStyle = year => file(`driving-style/${year}.json`).catch(() => null);
+/** null for a season without one. One that did not come through is an error: a chart must not show it as a season without figures. */
+export const drivingStyle = async year => { const path = `driving-style/${year}.json`, got = await file(path); if (got == null && lost.has(path)) throw new TypeError('fetch failed'); return got; };
 /** The same traits in slow and in fast corners apart. */
 export const cornerStyle = year => file(`driving-style/corners-${year}.json`).catch(() => null);
 export const seasonPace = year => file(`season-pace/${year}.json`).catch(() => null);
