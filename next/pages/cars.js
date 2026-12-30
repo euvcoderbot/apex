@@ -229,7 +229,8 @@ async function pace(base) {
   const half = events.length > 1 && trends.length, charted = events.length > 2, tools = () => `${charted && paceView === 'chart' ? segmented('smooth', [['3', 'Three-round median'], ['1', 'Each round']], smooth) + manyControl(gaps().length) : ''}${paceKind === 'time' ? '' : segmented('subject', [['team', 'Teams'], ['driver', 'Drivers']], paceSubject)}${segmented('kind', [['qualifying', 'Qualifying'], ['race', 'Race'], ...(timed ? [['time', 'Race time']] : [])], paceKind)}${charted ? segmented('paceview', [['table', 'Table'], ['chart', 'Chart']], paceView) : ''}`; if (!charted) paceView = 'table';
   const html = `<div class="grid">${card('% off the fastest', '<div id="pace"></div>', {right: `<div class="tools" id="pace-tools">${tools()}</div>`})}
     ${card('Qualifying and race, % off the fastest', table([{label: 'Team', w: 114, cls: 'l'}, {label: '<div class="legend"><span><i style="border-radius:50%;box-shadow:inset 0 0 0 2px var(--muted)"></i>Qualifying</span><span><i style="border-radius:50%;background:var(--muted)"></i>Race</span></div>', w: 190, cls: 'l'}, {label: 'Quali', w: 48, cls: 'c'}, {label: 'Race', w: 48, cls: 'c'}], (q => { const a = heatColumn(both, r => r.qualifying, num(2)), b = heatColumn(both, r => r.race, num(2)); return q.map((r, i) => [who(r), dumbbell(r), a[i], b[i]]); })(both), {row: 28, min: 280, cls: 'pace-split'}), {cls: half ? 's7' : ''})}
-    ${half ? card(`Change in qualifying pace, R${events[0].round} to R${events.at(-1).round}`, table([{label: 'Team', w: 114, cls: 'l'}, {label: '<span class="sr">Change</span>', w: 120, cls: 'l'}, {label: '%', w: 50, cls: 'b'}], trends.map(r => [who(r), split(r.change, far, 'var(--b)', 'var(--green)'), delta(r.change, 2)]), {row: 28}), {cls: 's5'}) : ''}</div>`;
+    ${half ? card(`Change in qualifying pace, R${events[0].round} to R${events.at(-1).round}`, table([{label: 'Team', w: 114, cls: 'l'}, {label: '<span class="sr">Change</span>', w: 120, cls: 'l'}, {label: '%', w: 50, cls: 'b'}], trends.map(r => [who(r), split(r.change, far, 'var(--b)', 'var(--green)'), delta(r.change, 2)]), {row: 28}), {cls: 's5'}) : ''}
+    ${events.length>=3?card('Race pace by circuit demand, % off fastest','<div id="demands"></div>'):''}</div>`;
   return {title: 'Pace', heading: 'Pace', bar: scopeBar(at), right: missing(at, events) + (wet ? segmented('track', [['all', 'All laps'], ['dry', 'Dry'], ['wet', 'Wet']], track) : ''), html, mount(root) {
     scoped(root, ctx, at);
     const draw = () => {
@@ -238,6 +239,30 @@ async function pace(base) {
       const all = series.flatMap(x => x.values).filter(finite).sort((a, b) => a - b); if (!all.length) { box.innerHTML = nothing(track === 'wet' ? 'No wet race laps in these rounds' : 'No pace published for these rounds'); return; }
       plot(box, `${{race: 'Race pace', time: 'Race time with stops', qualifying: 'Qualifying pace'}[paceKind]} by round, percent off the fastest`, lines(series, events.map(roundCode), {flags: events, height: roomFor(series.length, 380), invert: true, lo: 0, hi: Math.max(1, all.at(-1) * 1.03), titles: events.map(e => e.name), format: v => fixed(v, 1), detail: v => fixed(v, 2), join: n > 1, bridge: n === 1}));
     };
+    const target=$('#demands',root);
+    if(target){
+      const times=paceByRound(events,track).teams;
+      const features=[['Fast corners',p=>p.corners?.fast],['Slow corners',p=>p.corners?.slow],['Full throttle',p=>p.full_throttle],['Braking',p=>p.braking]];
+      const excluded=new Set();
+      target.textContent='Loading circuits…';
+      Promise.all(events.map(async e=>({e,p:await data.trackProfile(year,e.name,e.location).catch(()=>null)}))).then(list=>{
+        const field=rows.filter(r=>times.get(r.name)?.size>=events.length/2);
+        const common=list.filter(({e,p})=>p&&!p.borrowed&&field.length&&field.every(r=>finite(times.get(r.name)?.get(e.round)?.pace)));
+        const drawGroups=()=>{
+          const groups=features.map(([label,get])=>{
+            const top=common.filter(({p})=>finite(get(p))).sort((a,b)=>get(b.p)-get(a.p));
+            const cutoff=top[Math.ceil(top.length/3)-1];
+            return {label,rounds:top.filter(x=>get(x.p)>=get(cutoff.p)&&!excluded.has(x.e.round)).map(x=>x.e.round)};
+          });
+          if(!common.length){target.textContent='No shared rounds with circuit data';return;}
+          target.innerHTML=`<div class="match-tools"><div class="match-actions">${common.map(({e})=>`<button class="btn" data-demand="${e.round}" aria-pressed="${!excluded.has(e.round)}" title="${esc(e.name)}">R${e.round}</button>`).join('')}</div><span class="mu">Highest third · shared rounds</span></div>`+
+            table([{label:'Team',w:128,cls:'l'},...groups.map(g=>({label:g.label+' · '+g.rounds.length,w:130,title:g.rounds.map(n=>'R'+n).join(', ')}))],field.map(r=>[who(r),...groups.map(g=>g.rounds.length?fixed(middle(g.rounds.map(n=>times.get(r.name).get(n).pace))):'–')]),{row:30})+
+            `<div class="match-tools mu">${groups.map(g=>`<span>${g.label} · ${g.rounds.map(n=>'R'+n).join(' ')||'–'}</span>`).join('')}</div>`;
+        };
+        target.onclick=e=>{const btn=e.target.closest('[data-demand]');if(!btn)return;const n=+btn.dataset.demand;if(!excluded.delete(n))excluded.add(n);drawGroups();};
+        drawGroups();
+      });
+    }
     draw(); root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'track') { void ctx.go({track: value === 'all' ? '' : value}, {replace: true}); return; } if (name === 'smooth') smooth = value; else if (name === 'kind') paceKind = value; else if (name === 'subject') paceSubject = value; else if (name === 'paceview') paceView = value; else if (name === 'many') setMany(value); else return; draw(); $(`#pace-tools [data-seg="${name}"] [aria-pressed=true]`, root)?.focus({preventScroll: true}); });
   }};
 }

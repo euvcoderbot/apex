@@ -221,11 +221,23 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
   };
   const all = Object.keys(RATINGS), key = {right: pairKey(a.code, b.code)}; setPair(a.colour, b.colour); const html = `<div class="grid pair-page"${styled.length ? ` data-part="${part}"` : ''}>${card('', `<div class="versus style-head">${person(a, '')}${person(b, 'side-b')}</div>${between()}`)}${styled.length ? `<div class="part-tabs">${segmented('part', [['braking', 'Braking'], ['throttle', 'Throttle'], ['pace', 'Pace'], ['cornering', 'Cornering']], part)}</div>` : ''}
     ${styled.length ? `<div class="col fill s6 full">${card('Braking', '<div id="braking"></div>', {...key, of: 'braking'})}${card('Throttle', '<div id="throttle"></div>', {...key, of: 'throttle'})}</div>` : ''}<div class="col fill ${styled.length ? 's6' : 's12'} full">${card('Pace', '<div id="rating"></div>', {...key, of: 'pace'})}${styled.length ? card('Cornering', '<div id="cornering"></div>', {...key, of: 'cornering'}) : ''}</div>
+    ${!lifelong&&styled.length ? card('Qualifying evidence','<div id="example"><button class="btn" data-example>Choose a weekend</button></div>') : ''}
     ${styled.length ? `<div class="col fill s6 full">${card('Season by season', '<div id="seasons"></div>', {right: picker('followed', CHOICES([...Object.keys(RATINGS), ...KEYS]), followed, 'Trait')})}</div><div class="col fill s6 full">${types ? card('Slow and fast corners', byCorner()) : ''}</div>` : ''}
     ${styled.length && pairOf.some(whole.styled) ? card('Drives like', `<div class="relatives" id="relatives">${pairOf.map(relatives).join('')}</div>`, {right: `<div class="tools">${segmented('matched', MATCHED, matched)}${segmented('corner', [['all', 'Whole corner'], ['in', 'Into corners'], ['out', 'Out of corners']], corner)}</div>`}) : ''}
     ${card('Every driver', `<div id="everyone">${scaled() ? '' : grid()}</div>`, {right: `<div id="every-tools">${tools()}</div>`})}${styled.length ? card('Every teammate since 2007', `<div id="history">${history()}</div>`, {right: segmented('history', [['a', a.family], ['b', b.family]], historyOf)}) : ''}</div>`;
   const people = ids.map(id => (d => [id, innerWidth < 700 ? d.family : d.name, pill(d.number, d.colour)])(s.driver(id)));
   return {title: `Style, ${a.family} and ${b.family}${lifelong ? ', career' : ''}`, heading: 'Driving style', bar: `${picker('a', people, first, 'First driver')}<span class="mu">and</span>${picker('b', people, second, 'Second driver')}${lifelong ? segmented('until', SPANS, String(until || '')) : ''}`, right: `<a class="btn float" href="${href('drivers', 'style', {...yearParam, ...spanParam(until)})}">All drivers</a><a class="btn float" href="${href('drivers', 'head-to-head', {...yearParam, a: first, b: second})}">Head to head</a>`, html, mount(root) {
+    const box=$('#example',root);
+    box?.querySelector('[data-example]').addEventListener('click',async()=>{
+      box.textContent='Loading weekends…';
+      try {
+        const {examples}=await import('../style-example.js');
+        await examples(box,ctx,[a.code,b.code],TRAITS,k=>pairOf.map(id=>{
+          const m=margin(k,id)?.by;
+          return finite(score(k,id))?said(score(k,id))+(finite(m)?' ± '+fixed(m,1):''):'—';
+        }));
+      } catch { box.textContent='Weekend list unavailable'; }
+    });
     // A row of the slow and fast table shows its trait over the seasons beside it.
     const follow = k => { followed = k; $('[data-pick="followed"]', root).value = k; for (const row of root.querySelectorAll('[data-trait]')) row.classList.toggle('on', row.dataset.trait === k); seasonal(root); };
     // Two who did not share a car this season are set beside each other by career: one season says too little across teams. The season can still be chosen after.

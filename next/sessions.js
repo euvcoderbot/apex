@@ -32,16 +32,31 @@ export async function pickSession({data, year, params}, {latest = false} = {}) {
   const name = sessions.includes(wanted) ? wanted : (latest && !event.testing ? [...sessions].reverse() : PREFERRED).find(n => sessions.includes(n) && open.has(n)) || (event.testing ? sessions.at(-1) : sessions.find(n => /quali/i.test(n)) || sessions[0]);
   return {event, name, sessions, open, all};
 }
-const BRIEF = {...SHORT, Qualifying: 'Q', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SQ'}, CODE = {'Practice 1': 'FP1', 'Practice 2': 'FP2', 'Practice 3': 'FP3', Qualifying: 'Q', Race: 'R', Sprint: 'S', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SS'}, NAMED = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
+const BRIEF = {...SHORT, Qualifying: 'Q', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SQ'}, CODE = {'Day 1':'D1','Day 2':'D2','Day 3':'D3','Day 4':'D4','Day 5':'D5','Practice 1': 'FP1', 'Practice 2': 'FP2', 'Practice 3': 'FP3', Qualifying: 'Q', Race: 'R', Sprint: 'S', 'Sprint Qualifying': 'SQ', 'Sprint Shootout': 'SS'}, NAMED = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
 /** A session in an address: "2025-18-Q". A lap from another session than the page's own is written "VER.12@2025-18-Q". */
 export const sessionKey = (year, round, name) => `${year}-${round}-${CODE[name] || name}`;
 export function readKey(key) { const [year, round, code] = String(key).split('-'); return Number(year) >= 2018 && Number(round) > 0 && NAMED[code] ? {year: Number(year), round: Number(round), name: NAMED[code]} : null; }
 /** How a lap from another session is told apart: "FP3" in the same weekend, "2025 Q" in another year. */
 export const whereFrom = (year, name, home) => (year === home.year ? '' : year + ' ') + (BRIEF[name] || name);
 /** Every session at this circuit whose laps can be drawn: this weekend's, or with `before` those of the years before it: [[heading, [[key, name], …]], …]. */
+function layout(year,event) {
+  if (/sakhir|bahrain/i.test(event.location) && !/Sakhir Grand Prix/i.test(event.name)) return 'bahrain';
+  if (/barcelona|montmel/i.test(event.location)) return year >= 2023 ? 'cat23' : year >= 2021 ? 'cat21' : 'cat18';
+  return null;
+}
+export function compatible(year,event,y,other) {
+  if (year===y && event.round===other.round) return true;
+  if (event.testing || other.testing) return Boolean(layout(year,event) && layout(year,event)===layout(y,other));
+  return plain(place(event))===plain(place(other));
+}
 export async function sameCircuit(data, year, event, before = false) {
-  if (event.testing) return []; const here = plain(place(event)), drawn = before && await data.drawnYears(year, event), years = before ? range(year - 2018).map(i => year - 1 - i).filter(y => !drawn || drawn.has(y)) : [year];
-  const found = await Promise.all(years.map(async y => { const e = y === year ? event : (await data.events(y).catch(() => [])).find(x => plain(place(x)) === here); if (!e) return null; const [open, traced] = await Promise.all([data.availability(y, e), data.drawable(y, e)]); return [y === year ? 'This weekend' : String(y), ordered(e).filter(n => CODE[n] && open.has(n) && traced.has(n)).map(n => [sessionKey(y, e.round, n), n])]; }));
+  const here = plain(place(event)), drawn = before && !layout(year,event) && await data.drawnYears(year, event), years = before ? range(year - 2018).map(i => year - 1 - i).filter(y => !drawn || drawn.has(y)) : [year];
+  const found = await Promise.all(years.map(async y => { const e = y === year && !event.testing ? event : (await data.events(y).catch(() => [])).find(x => plain(place(x)) === here); if (!e || !compatible(year,event,y,e)) return null; const [open, traced] = await Promise.all([data.availability(y, e), data.drawable(y, e)]); return [y === year ? (event.testing ? e.name : 'This weekend') : String(y), ordered(e).filter(n => CODE[n] && open.has(n) && traced.has(n)).map(n => [sessionKey(y, e.round, n), n])]; }));
+  if (layout(year,event)) for(const y of years) {
+    for (const t of await data.testing(y).catch(()=>[])) {
+      if (compatible(year,event,y,t)) found.push([y+' · '+t.name,ordered(t).filter(n=>CODE[n]&&t.packs?.[n]).map(n=>[sessionKey(y,t.round,n),n+' · '+t.session_dates[n]])]);
+    }
+  }
   return found.filter(g => g?.[1].length);
 }
 /** The session's drivers, cleaned, in classification order, with each driver's bests. */

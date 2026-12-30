@@ -5,7 +5,7 @@ import {lowest, traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '.
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
-import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit, raceWeek} from '../sessions.js';
+import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit, compatible, raceWeek} from '../sessions.js';
 
 export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -32,7 +32,7 @@ export async function loadTraces(laps, ask) {
     try {
       let samples = cleaned.get(x.lap);
       const raw = samples ? null : await ask(x);
-      if (!samples) { samples = cleanSamples(raw, {...x.lap, time: x.lap.out_lap ? null : x.lap.time}, x.year); samples.cornerRows = raw.corners || []; cleaned.set(x.lap, samples); }
+      if (!samples) { samples = cleanSamples(raw, {...x.lap, time: x.lap.out_lap ? null : x.lap.time}, x.year); samples.localOnly=raw.localOnly; samples.cornerRows = raw.corners || []; cleaned.set(x.lap, samples); }
       return samples.length > 20 ? {key: `${x.scope || ''}${key(x)}`, code: x.driver.code, lap: x.lap.lap, time: x.lap.out_lap ? null : x.lap.time, real: x.lap, samples, cornerMarkers: samples.cornerRows, x} : null;
     } catch (error) { return {missing: error.message, x}; }
   }));
@@ -190,28 +190,31 @@ const opened = new Map();
 /** Another session at the same circuit, by its key: {year, event, name, raw, session}. */
 function openSession(data, key) {
   if (!opened.has(key)) {
-    const made = (async () => { const at = readKey(key), event = at && (await data.events(at.year)).find(e => e.round === at.round); if (!event || !ordered(event).includes(at.name)) throw new Error('No such session'); const raw = await data.session(at.year, event, at.name); return {year: at.year, event, name: at.name, raw, session: readSession({...raw, session: at.name})}; })();
+    const made = (async () => { const at = readKey(key), event = at && (await (at.round>=90?data.testing(at.year):data.events(at.year))).find(e => e.round === at.round); if (!event || !ordered(event).includes(at.name)) throw new Error('No such session'); const raw = await data.session(at.year, event, at.name); return {year: at.year, event, name: at.name, raw, session: readSession({...raw, session: at.name})}; })();
     opened.set(key, made); made.catch(() => opened.delete(key));
   }
   return opened.get(key);
 }
 export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
+  if (params.viewRange) {
+    against=/^[1-5]$/.test(params.rival)?Number(params.rival):1; mapView=params.trackMode==='speed'?'speed':'gain'; pedalLap=/^[0-5]$/.test(params.inputs)?Number(params.inputs):0;
+  }
   // Opened without a session of its own: back to the one last looked at and the laps compared there, unless another race was asked for.
   if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session, laps: before.laps || ''}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
   const choice = await pickSession(ctx), {event, name} = choice;
   if (params.laps) data.expectTelemetry(year, event, name, String(params.laps).split(',').filter(x => !x.includes('@')));
   const raw = await data.session(year, event, name).catch(error => ({error})), heading = title(event, flag), bar = sessionBar(choice, segmented);
   if (raw.error) return failed({heading, bar, event, name, go, error: raw.error, data});
-  const session = readSession({...raw, session: name}), own = event.testing ? '' : sessionKey(year, event.round, name);
+  const session = readSession({...raw, session: name}), own = sessionKey(year, event.round, name);
   // Laps may come from other sessions at this circuit: each is opened once and kept.
-  const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1]));
+  const wanted = [...new Set(String(params.laps || '').split(',').map(x => x.split('@')[1]).filter(k => k && k !== own))], others = new Map((await Promise.all(wanted.map(k => openSession(data, k).then(o => [k, o]).catch(() => null)))).filter(x => x?.[1] && compatible(year,event,x[1].year,x[1].event)));
   const picked = parseLaps(String(params.laps || '').replaceAll('@' + own, ''), session, others).map(x => { const from = others.get(x.at) || {year, event, name, raw, session}; return {...x, from, year: from.year, where: x.at ? whereFrom(from.year, from.name, {year}) : '', whole: x.at ? (from.year === year ? '' : from.year + ' ') + from.name : '', shown: lapTime(x.lap.time ?? x.lap.display_time), scope: `${from.year}.${from.event.round}.${from.name}.`}; });
   // The other sessions are looked up when the chooser first asks for them.
-  let near = null; const more = event.testing ? null : {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, ...(year > 2018 ? {more: () => sameCircuit(data, year, event, true)} : {}), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
+  let near = null; const more = {key: own, get groups() { return (near ||= sameCircuit(data, year, event)); }, ...(year > 2018 ? {more: () => sameCircuit(data, year, event, true)} : {}), load: async k => (await openSession(data, k)).session, label: k => { const at = readKey(k); return at ? whereFrom(at.year, at.name, {year}) : ''; }};
   // Laps the page opened by itself in a race week are not the reader's choice.
   remember({year, round: event.round, session: name, laps: params.laps && params.laps !== offered ? params.laps : ''});
-  const open = laps => go({round: event.round, session: name, laps: laps.map(key).join(',')});
+  const open = laps => go({viewRange:'',rival:'',inputs:'',trackMode:'',round: event.round, session: name, laps: laps.map(key).join(',')});
   // In a race week everyone comes for the same two laps, so a visit that asks for nothing opens on them. The rest of the year the reader chooses.
   const quickest = !params.round && !params.session && !params.laps && !before.session && year === thisSeason() && raceWeek(event) ? session.drivers.filter(d => d.fastest).sort((a, b) => a.fastest.time - b.fastest.time).slice(0, 2) : [];
   if (quickest.length === 2) { offered = quickest.map(d => key({driver: d, lap: d.fastest})).join(','); void go({round: event.round, session: name, laps: offered}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
@@ -220,7 +223,8 @@ export async function render(ctx) {
     setLaps([]); const add = d => href('telemetry', '', {...yearParam, round: event.round, session: name, laps: `${d.code}.${d.fastest.lap}`});
     return {title: `${event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, html: `<div class="grid">${card('', '<div id="chooser"></div>', {cls: 'chooser'})}${card(SHORT[name] || name, classification(session, tableView, [], add), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}</div>`, mount(root) {
       lapChooser($('#chooser', root), session, [], open, more);
-      root.addEventListener('choose', e => { const {name: what, value} = e.detail; if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
+      root.addEventListener('choose', e => { const {name: what, value} = e.detail;
+      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, [], add); } });
     }};
   }
   const profileP = data.trackDetail(year, event.name, event.location).catch(() => null);
@@ -232,7 +236,7 @@ export async function render(ctx) {
   setLaps(order.map(x => ({key: key(x), colour: x.driver.colour})));
   const corners = ready.length ? placeCorners(grid, raw, profile) : [], sections = ready.length && corners.length ? grid.sections(corners) : [], turns = sections.filter(z => z.kind === 'corner'), n = ready.length;
   const query = {...yearParam, round: event.round, session: name}, link = d => { const now = picked.map(key), mine = `${d.code}.${d.fastest.lap}`; return href('telemetry', '', {...query, laps: (now.includes(mine) ? now.filter(q => q !== mine) : [...now, mine].slice(0, LAPS)).join(',')}); };
-  const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
+  const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}${n?'<button class="btn" data-copy-view>Copy view</button>':''}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
 
   const a = ready[0], b = ready[Math.min(against, n - 1) || 1], cornerTable = cornerSpeeds(ready, grid, sections, b ? ready.indexOf(b) : 0).html;
   const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0;
@@ -240,9 +244,11 @@ export async function render(ctx) {
   const spread = z => Math.abs(b ? (grid.sectionTime(b.samples, z) ?? 0) - (grid.sectionTime(a.samples, z) ?? 0) : 0); let turn = turns.length ? turns.reduce((x, y) => (spread(y) > spread(x) ? y : x)) : null;
   const turnPicker = () => picker('turn', turns.map((z, i) => [i, `Turn ${String(z.label).replace(/^T(?=\d)/, '')}`]), turns.indexOf(turn), 'Corner');
   const html = `<div class="grid">
+    ${picked.some(x=>x.from.event.testing)?'<div class="mu">'+picked.map(x=>esc(x.driver.code+' · '+String(x.from.event.session_dates?.[x.from.name]||x.from.event.date).slice(0,10)+' · '+(x.lap.compound||'—')+' · '+(x.lap.conditions?.track_temperature??'—')+' °C track')).join(' / ')+' · Testing · tyre labels only · fuel and engine modes unknown</div>':''}
     ${card('', `<div class="compare" style="--n:${picked.length === 4 ? 2 : Math.min(3, picked.length)}">${picked.map((x, i) => lapPanel(x, i, picked, session, slot(x))).join('')}</div>`)}
     ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div><div class="shares" id="quicker"></div>', {right: `${segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')}`})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="shares"></div>', {right: n > 1 ? segmented('pedal', ready.map((s, i) => [i, s.label]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
     ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code}${m.x.where ? ' ' + m.x.where : ''} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
+    ${b && turns.length ? card('Time gained and lost, s','<div id="ledger"></div>',{right:segmented('ledger',[['gap','Largest gaps'],['track','Lap order']],'gap')}) : ''}
     ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : n > 2 ? `<div class="note">${segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b))}<span class="mu">against ${esc(a.label)}</span></div>` : '', cls: 'corner-speeds'}) : ''}
     ${turn ? card('Corner by corner', `<div id="turn">${cornerDetail(ready, grid, turn)}</div>`, {cls: 's7 full', right: turnPicker()}) : ''}
     ${n ? (html => (html ? card('Pedals over the lap', html, {cls: `pedal-lap${turn ? ' s5 full' : ''}`}) : ''))(pedalTable(ready)) : ''}
@@ -258,18 +264,61 @@ export async function render(ctx) {
     let tall = 316; const match = () => { const t = $('.trace-area>.card', root)?.offsetHeight; if (t && roomy()) tall = Math.max(230, Math.round((t - 12) / 2) - 90); return tall; };
     // Both maps are drawn at one size, and reading either moves the traces and the dot on the other.
     const size = () => (roomy() ? tall : beside() ? 210 : innerWidth <= 900 ? 230 : 300), onRead = i => trace.read(i);
-    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
-    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); $('#shares', root).innerHTML = pedalKey(ready[i]); };
+    let cursorAt=-1;
+    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); if(cursorAt>=0) dot(cursorAt); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
+    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); if(cursorAt>=0) pedalDot(cursorAt); $('#shares', root).innerHTML = pedalKey(ready[i]); };
+    let orderBy='gap';
+    const ledger = () => {
+      const node=$('#ledger',root); if(!node)return;
+      const rival=ready[against]||ready[1];
+      const ordered=sections.map((z,i)=>({z,i})).filter(({z})=>z.end>z.start).sort((x,y)=>x.z.start-y.z.start);
+      let edge=0,total=0;
+      const rows=[];
+      for(const {z,i} of ordered){
+        const from=Math.max(edge,z.start),to=z.end;
+        if(to<=from)continue;
+        const times=[a,rival].map(s=>grid.sectionTime(s.samples,{start:from,end:to}));
+        edge=to;
+        if(!times.every(finite))continue;
+        const gap=times[1]-times[0];total+=gap;
+        rows.push({gap,i,label:z.kind==='corner'?'T'+String(z.label).replace(/^T/,''):`Straight ${Math.round(from*grid.length)} m`,end:to});
+      }
+      const widest=Math.max(.001,...rows.map(r=>Math.abs(r.gap)));
+      const residual=finite(a.time)&&finite(rival.time)?signed(rival.time-a.time-total):'–';
+      for(const [j,r] of rows.entries()){
+        const next=rows[j+1];
+        r.net=sections[r.i].kind==='corner'&&next&&sections[next.i].kind!=='corner'&&Math.abs(sections[next.i].start-r.end)<.001?r.gap+next.gap:null;
+      }
+      if(orderBy==='gap')rows.sort((x,y)=>Math.abs(y.gap)-Math.abs(x.gap));
+      node.innerHTML=`<div class="match-tools"><b>${esc(rival.label)} vs ${esc(a.label)}</b><span class="mu">→ With next straight</span><span>Sections ${signed(total)}</span><span class="mu">Residual ${residual}</span></div><div class="gain-grid">${rows.map(r=>`<button data-zone="${r.i}" title="${finite(r.net)?'Including next straight '+signed(r.net)+' s':'Show section'}"><span>${esc(r.label)}</span>${split(r.gap,widest,colourOf(0),colourOf(ready.indexOf(rival)))}<b>${signed(r.gap)}</b><small class="mu">${finite(r.net)?'→ '+signed(r.net):''}</small></button>`).join('')}</div>`;
+    };
+    ledger();
     let trace = {focus() {}, read() {}};
-    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { dot(i); pedalDot(i); }, onDisplay: what => { if (what === 'beside') place(); else if (what === 'level' && mapView === 'gain') drawMap(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place);
+    if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { cursorAt=i; dot(i); pedalDot(i);
+      const zone=i<0?-1:sections.findIndex(z=>i/STEPS>=z.start&&i/STEPS<z.end);
+      if(root.dataset.activeZone!==String(zone)){
+        root.dataset.activeZone=zone;
+        $$('[data-zone]',root).forEach(el=>el.classList.toggle('reading',Number(el.dataset.zone)===zone));
+      } }, onDisplay: what => { if (what === 'beside') place(); else if (what === 'level' && mapView === 'gain') drawMap(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place);
       const observer = new ResizeObserver(() => requestAnimationFrame(() => { const old = tall; if (root.isConnected && roomy() && Math.abs(match() - old) > 1) place(); }));
       observer.observe($('.trace-area>.card', root));
       cleanup = () => { observer.disconnect(); WIDE.removeEventListener('change', place); trace.close(); };
     }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
-      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }
+      if(what==='ledger'){orderBy=value;press(e);ledger();}
+      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); ledger(); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }
       if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, picked, link); }
+    });
+    const rangeFromURL=String(params.viewRange||'').split(',').map(Number);
+    if(n&&rangeFromURL.length===2&&rangeFromURL[0]>=0&&rangeFromURL[1]<=1&&rangeFromURL[0]<rangeFromURL[1])trace.focus(...rangeFromURL);
+    root.addEventListener('click',async e=>{
+      const btn=e.target.closest('[data-copy-view]');if(!btn)return;
+      if(ready.some(s=>cleaned.get(s.x.lap)?.localOnly)||picked.some(x=>x.from.raw?.local_only||x.from.raw?.private)){btn.textContent='PC only';return;}
+      const url=new URL(location.href);
+      for(const [k,v] of Object.entries({...query,year,laps:picked.map(key).join(','),viewRange:trace.range().join(','),rival:against,trackMode:mapView,inputs:pedalLap}))url.searchParams.set(k,v);
+      try {await navigator.clipboard.writeText(url.href);btn.textContent='Copied';}catch{btn.textContent='Copy failed';}
+      setTimeout(()=>{btn.textContent='Copy view';},1800);
     });
     const zoom = e => { const row = e.target.closest('[data-zone]'); if (!row || (e.type === 'keydown' && e.key !== 'Enter')) return; const z = sections[row.dataset.zone], pad = 80 / grid.length; trace.focus(z.start - pad, z.end + pad); $('#traces', root).scrollIntoView({block: 'nearest', behavior: 'smooth'}); };
     root.addEventListener('click', zoom); root.addEventListener('keydown', zoom);

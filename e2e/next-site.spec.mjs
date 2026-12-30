@@ -11,6 +11,9 @@ const open = async (page, path) => {
 for (const [name, width] of [['desktop', 1440], ['phone', 390]]) {
   test(`every page loads at ${name} width`, async ({context}) => {
     test.setTimeout(120000);
+    // A Live visit may opt this browser into the developer's running PC service.
+    // Exercise the public-only paths consistently. Compute is covered separately.
+    await context.route('**/api/local-status', route => route.abort());
     for (const path of pages) {
       // Isolate direct loads. A Live stream can remain open indefinitely and
       // WebKit reports a cancelled read from the last document on the next one.
@@ -104,7 +107,7 @@ test('the cars table shows places too, and mechanical failures are counted', asy
   await open(page, 'cars/reliability'); const failures = await page.locator('.card', {has: page.getByText('Race classification')}).locator('tbody tr').evaluateAll(rows => rows.map(r => Number(r.children[4].textContent))); expect(Math.max(...failures)).toBeGreaterThan(0);
 });
 test('the difference in corner speed is between the numbers shown', async ({page}) => {
-  await open(page, 'telemetry?round=18&laps=VER,ANT'); const rows = await page.locator('.corner-speeds tbody tr').evaluateAll(list => list.slice(0, 3).map(r => [...r.cells].slice(1).map(c => c.innerText.trim().replace('−', '-'))));
+  await open(page, 'telemetry?round=18&laps=VER,ANT'); await expect(page.locator('.corner-speeds tbody tr').nth(2)).toBeVisible(); const rows = await page.locator('.corner-speeds tbody tr').evaluateAll(list => list.slice(0, 3).map(r => [...r.cells].slice(1).map(c => c.innerText.trim().replace('−', '-'))));
   rows[2].forEach((v, i) => { if (/^[+-]?\d+$/.test(v)) expect(Number(v)).toBe(Number(rows[1][i]) - Number(rows[0][i])); });
 });
 test('every car has a visible dot, and no name covers one', async ({page}) => {
@@ -504,7 +507,7 @@ test('the session goes along between Telemetry and Laps, and the compared laps a
 });
 test('a drop-down shows a driver\'s number and a race\'s flag, and is worked from the keyboard', async ({page}) => {
   await open(page, 'drivers/head-to-head'); const list = page.locator('[data-pick="a"]'); expect(await list.locator('option').count()).toBe(await list.locator('option .pill').count()); await list.focus(); await page.keyboard.press('Space'); await page.keyboard.type('Lew'); await page.keyboard.press('Enter'); await expect(page).toHaveURL(/a=hamilton/); await expect(page.locator('[data-pick="a"] selectedcontent .pill')).toHaveText('44');
-  await open(page, 'cars/starts'); expect(await page.locator('[data-pick="round"] option .flag').count()).toBeGreaterThan(5); await page.locator('[data-seg="metres"] button', {hasText: /^100 m/}).click(); await expect(page.locator('.starts')).toContainText('STALL');
+  await open(page, 'cars/starts'); await expect.poll(()=>page.locator('[data-pick="round"] option .flag').count()).toBeGreaterThan(5); await page.locator('[data-seg="metres"] button', {hasText: /^100 m/}).click(); await expect(page.locator('.starts')).toContainText('STALL');
 });
 test('a corner pressed on the lap chart is the one looked at closely', async ({page}) => {
   await open(page, 'telemetry?round=18&laps=ANT,LEC'); await expect(page.locator('#turn tbody tr')).toHaveCount(2); await page.locator('#traces [data-corner]').first().click(); await expect(page.locator('[data-pick="turn"]')).toHaveValue('0'); expect(Number(await page.locator('#turn tbody tr').first().locator('td').nth(3).innerText())).toBeLessThan(120);
@@ -609,7 +612,9 @@ test('telemetry readouts stay in view and clear of the pointer', async ({page}) 
   }
 });
 test('a weekend nobody captured is read from the files made of the public archive, in the tyre colours of its season', async ({page}) => {
-  await open(page, 'laps?year=2018&round=14&session=Race'); await expect(page.locator('#main')).toContainText('1:22.497'); await expect(page.locator('#main')).not.toContainText(/Not published|undefined|NaN|−/); await expect(page.locator('html')).toHaveAttribute('data-tyres', '2018');
+  await open(page, 'laps?year=2018&round=14&session=Race'); await expect(page.locator('#main')).toContainText('1:22.497'); await expect(page.locator('#main')).not.toContainText(/Not published|undefined|NaN/);
+  // Pit-cycle components are signed, unlike lap times. Still reject negative times elsewhere.
+  await expect(page.locator('#main .card:not(.pit-cycles)').filter({hasText:'−'})).toHaveCount(0); await expect(page.locator('html')).toHaveAttribute('data-tyres', '2018');
   await open(page, 'laps?year=2023&round=4&session=Sprint%20Shootout'); await expect(page.locator('#main')).toContainText('1:41.697');
   // Las Vegas, first practice of 2026: a wet track and not one timed lap.
   await open(page, 'laps?year=2026&round=21&session=Practice%201'); await expect(page.locator('#main')).toContainText('Verstappen'); await expect(page.locator('#main .card')).toHaveCount(1);
@@ -649,6 +654,6 @@ test('the 2018 races nobody captured have their qualifying, race and pit figures
   for (const [round, driver] of [[14, 'RIC'], [20, 'HUL'], [21, 'RAI']]) { await open(page, 'season/weekend?year=2018&round=' + round); await expect(page.locator('.card', {has: page.locator('h2', {hasText: 'DNFs'})})).toContainText(driver); }
 });
 test('drivers are matched by technique, or by technique and speed', async ({page}) => {
-  await open(page, 'drivers/style?year=2026'); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-pick="matched"]').selectOption('pace'); expect(await kin()).not.toEqual(had);
+  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card .style-like').first()).toBeVisible(); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-pick="matched"]').selectOption('pace'); expect(await kin()).not.toEqual(had);
   await page.locator('[data-pick="matched"]').selectOption('style'); expect(await kin()).toEqual(had);
 });
