@@ -20,10 +20,12 @@ const stores = ['local-captures', 'prerendered'].map(name => { const dir = path.
 // What was never published and is made from the public archive (scripts/build-past-performance.py): used where the folder has nothing.
 const past = path.join(root, 'assets/data/past-sessions'); stores.push({dir: past, index: {entries: JSON.parse(fs.readFileSync(path.join(past, 'index.json'), 'utf8'))}});
 const speeds = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'scripts/data/past-speeds.json.gz'))));
+// Speeds made again without the wrong readings (scripts/mend-speeds.py), each in place of one published file and only while that is the file published.
+const mended = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'scripts/data/mended-speeds.json.gz')))).entries;
 const keyOf = at => { const url = new URL(at, 'http://local'), q = new URLSearchParams(url.search); q.sort(); return url.pathname + '?' + q; }, q = v => new URLSearchParams(v).toString();
 /** {file, revision, data}: the published answer to a request, or null where there is none. A file listed but not in the folder stops the build. */
 function answer(request) {
-  for (const {dir, index} of stores) { const e = index.entries[keyOf(request)]; if (!e) continue; const file = typeof e === 'string' ? e : e.file; return {file, revision: e.backendRevision || index.backendRevision || index.revision, data: JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))))}; }
+  for (const {dir, index} of stores) { const e = index.entries[keyOf(request)]; if (!e) continue; const file = typeof e === 'string' ? e : e.file; const better = mended[keyOf(request)], data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file)))); return {file, revision: e.backendRevision || index.backendRevision || index.revision, data: better?.file === file ? {...data, speed_domain: better.speed_domain} : data}; }
   const made = speeds.entries[keyOf(request)]; return made ? {file: null, revision: speeds.backendRevision, data: made} : null;
 }
 /**
