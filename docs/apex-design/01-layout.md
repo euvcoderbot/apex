@@ -89,7 +89,7 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 ## Little to show
 
 - Two tables of a few rows share a row (Telemetry: Corner by corner beside Pedals over the lap).
-- By season shows one figure for everyone, back to the first season of the longest-serving driver. The figures stand as visible choices in three groups, never a drop-down; a cell is in the full colour of that season's team, all at one strength, and a title has a gold border with a soft shadow from it into the pill: the one border a cell may have.
+- By season shows one figure for everyone, back to the first season of the longest-serving driver. The figures stand as visible choices in three groups, never a drop-down; a cell is in the full colour of that season's team, one colour for a team over all its years (`teamAlways`), and a title has a gold border with a soft shadow from it into the pill: the one border a cell may have.
 - Results has the races run, and those to come with their times in a card of its own while there are any. There is no separate calendar.
 - The corner being read is one quiet column in the corner table, never an outlined cell. Brake and DRS stretches have square ends: where one begins is read against the other.
 - By season draws place and points round by round when there are fewer than four seasons. Two points make no line.

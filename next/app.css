@@ -267,7 +267,7 @@ button.every{height:30px;margin-top:4px;border-radius:var(--r-cell);text-align:c
 .style-cards .all{grid-column:1/-1;justify-self:center;display:none}@media (max-width:900px){.style-cards:not(.whole) .all{display:block}}
 /* Drop-downs: the site's own list with a mark for each choice, where the browser has it; the rest keep theirs. */
 .lap-name{gap:8px}.t td.b+td .lap-name{font-weight:400}
-.by-season tbody tr{cursor:pointer}.by-season .q[style]{background:var(--full);color:var(--on-full);font-weight:500}.by-season .q.rim{box-shadow:inset 0 0 0 1px var(--muted)}.by-season .q.title{font-weight:700;box-shadow:inset 0 0 0 2px var(--yellow),inset 0 0 4px 3px #0009}
+.by-season tbody tr{cursor:pointer}.by-season .q[style]{background:var(--full);color:var(--on-full);font-weight:500}.by-season .q.rim{box-shadow:inset 0 0 0 1px var(--muted)}.by-season .q.title{font-weight:700;box-shadow:inset 0 0 0 2px var(--yellow),inset 0 0 2px 2.5px #0007}
 .figures{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}.figures>div{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}.figures>div>span{flex:none;font-size:var(--t3);color:var(--muted)}@media (max-width:900px){.figures>div{width:100%}.figures>div>span{width:58px}}
 .stats.eight{grid-template-columns:repeat(8,minmax(0,1fr))!important}.s6 .stats.eight{grid-template-columns:repeat(4,minmax(0,1fr))!important}.s6 .profile .stats{flex:1 0 100%}@media (max-width:900px){.stats.eight{grid-template-columns:repeat(4,minmax(0,1fr))!important}}.card[hidden],#changes:empty{display:none}
 /* Who he is most and least like: a line each, the label never against a box. */

@@ -57,6 +57,8 @@ export function drawn(hex) {
   return hex;
 }
 export const teamHex = (year, id) => TEAM_HEX_BY_YEAR[year]?.[id] || TEAM_HEX[id] || '#8b8b93';
+/** One colour for a team over all its years, the last it raced in: its official shade changed nearly every season, and side by side they read as different teams. */
+export const teamAlways = (id, hex) => { const key = String(id || '').replace(/-/g, '_'); if (TEAM_HEX[key]) return TEAM_HEX[key]; for (const year of Object.keys(TEAM_HEX_BY_YEAR).sort().reverse()) if (TEAM_HEX_BY_YEAR[year][key]) return TEAM_HEX_BY_YEAR[year][key]; return hex; };
 export const dataHex = value => window.apexTeamColour?.(validHex(value)) || validHex(value);
 
 // ---------- parts
