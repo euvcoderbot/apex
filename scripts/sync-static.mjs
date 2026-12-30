@@ -98,8 +98,8 @@ const profiles = resolve(root, 'assets/data/track-profiles'), previews = resolve
 await mkdir(previews, {recursive:true});
 for (const file of (await readdir(profiles)).filter(name => /^\d{4}\.json$/.test(name))) {
   const tracks = withShapes(JSON.parse(await readFile(resolve(profiles, file), 'utf8')).tracks, JSON.parse(await readFile(resolve(root, 'assets/data/circuit-shapes', file), 'utf8').catch(() => '{}')).tracks);
-  const entries = Object.entries(tracks).map(([name, {circuit, length, top_speed, rotation, map}]) =>
-    [name, {circuit, length, top_speed, rotation, map: {outline: map?.outline}}]);
+  const entries = Object.entries(tracks).map(([name, {circuit, length, top_speed, rotation, corners, map}]) =>
+    [name, {circuit, length, top_speed, rotation, turns: corners?.total, map: {outline: map?.outline}}]);
   await writeFile(resolve(previews, file), JSON.stringify({tracks:Object.fromEntries(entries)}));
 }
 await copyPublishedAssets(resolve(root,"assets"),resolve(destination,"assets"),{remoteFolders:process.env.APEX_DATA==='r2'?DATA_FOLDERS.filter(folder=>folder!=='track-profiles'):[]});

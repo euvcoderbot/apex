@@ -20,7 +20,7 @@ test('pages do not set their own corners', async () => {
 });
 test('dark surfaces and shaded cells are neutral', () => {
   const dark = css.slice(css.indexOf(':root[data-theme=dark]'), css.indexOf('*{box-sizing'));
-  for (const name of ['ground', 'card', 'well', 'chip', 'track', 'line', 'on', 'muted', 'h1', 'h5', 'h9']) {
+  for (const name of ['ground', 'card', 'well', 'chip', 'track', 'line', 'hover', 'on', 'lift', 'muted', 'h1', 'h5', 'h9']) {
     const hex = dark.match(new RegExp(`--${name}:#([0-9a-f]{3,6})`))[1], part = hex.length === 3 ? [...hex] : hex.match(/../g);
     assert.ok(part[0] === part[1] && part[1] === part[2], `--${name} is #${hex}`);
   }
@@ -29,4 +29,8 @@ test('text comes from the scale, by name, in three weights beside plain', async 
   const scale = css.match(/--t1:[^}]*?--t10:\d+px/)[0].match(/--t\d+:[\d.]+px/g); assert.equal(scale.length, 10);
   const files = [new URL('../next/app.css', import.meta.url), ...(await Promise.all(['../next/', '../next/pages/', '../next/live/'].map(async f => (await readdir(new URL(f, import.meta.url))).filter(n => n.endsWith('.js') && !n.includes('picture')).map(n => new URL(f + n, import.meta.url))))).flat()];
   for (const file of files) { const text = await readFile(file, 'utf8'); assert.deepEqual(text.match(/font-size:\s*[\d.]+px/g), null, file.pathname); assert.deepEqual([...text.matchAll(/font-weight[:=]"?(\d+)|\bweight: (\d+)/g)].map(m => m[1] || m[2]).filter(w => !['400', '500', '600', '700'].includes(w)), [], file.pathname); }
+});
+test('pointing at something is one thing everywhere: only where there is a pointer, never an outline or a change of size', () => {
+  const plain = css.replace(/@media \(hover:hover\)\{(?:[^{}]*\{[^{}]*\})+\}/g, ''); assert.deepEqual(plain.match(/[^{}]*:hover[^{}]*\{/g)?.filter(x => !/scrollbar|:is\(\.scroll/.test(x)) || [], []);
+  for (const [, body] of css.matchAll(/:hover[^{}]*\{([^{}]*)\}/g)) assert.doesNotMatch(body, /outline|font-weight|padding|border|(?:^|;)(?:width|height|transform)/, body);
 });

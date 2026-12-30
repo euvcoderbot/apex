@@ -174,7 +174,7 @@ export function lines(series, labels, {height = 220, invert = false, low = inver
 /** Columns. values: numbers or null; colour: one or a function (value, index). The scale is always true: a far outlier is never cut. */
 export function columns(values, labels, {height = 200, colour, format = v => fixed(v, 0), show = true, titles = labels, name = 'Value', flags} = {}) {
   return w => {
-    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, tight = (w - left * 2) / values.length, long = Math.max(...labels.map(l => String(l).length)) * 7 + 4, two = tight < long && tight * 2 >= long, tall = flags ? 28 : 12, bottom = height - (two ? tall * 2 + 6 : tall + 8), top = 16, floor = min < 0 ? bottom - 14 : bottom, step = Math.min(72, (w - left * 2) / values.length);
+    const known = values.filter(finite), max = Math.max(0, ...known), min = Math.min(0, ...known), left = 6, tight = (w - left * 2) / values.length, long = Math.max(...labels.map(l => String(l).length)) * 7 + 4, two = tight < long && tight * 2 >= long, tall = flags ? 28 : 12, bottom = height - (two ? tall * 2 + 6 : tall + 8), top = 16, floor = min < 0 ? bottom - 14 : bottom, step = Math.min(values.length < 12 ? 72 : Infinity, (w - left * 2) / values.length);
     const Y = v => top + (max - v) / (max - min || 1) * (floor - top), of = (v, i) => (typeof colour === 'function' ? colour(v, i) : colour), every = two ? 1 : Math.max(1, Math.ceil(long / step));
     let svg = `<path d="M${left},${n1(Y(0))}H${w - left}" stroke="var(--track)"/>`;
     values.forEach((v, i) => {

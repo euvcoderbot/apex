@@ -52,6 +52,22 @@ Motion explains a change. If it does not help someone follow what changed, leave
 | Theme | Colours only, 250 ms |
 | Opening a page or session | The page being left stays. After 200 ms a 3 px line runs along the top until the next is ready |
 
+## Pointing, choosing and focus
+
+- Everything that can be pressed answers the pointer and has the hand; nothing else does. A row that opens nothing still lights faintly, to keep the eye on the line.
+- Four fills and no others: `hover` for what lies on the page or a card, `lift` for a control with its own fill, `selected` for what is chosen or being read, `ink` for the page, driver or lap in use. Pointed at is always fainter than chosen. All are grey in both themes: a colour under the pointer would read as data.
+- A cell, portrait or tile whose colour is data keeps it and gets a little lighter. A link in words is underlined.
+- Never an outline, a change of weight or size, or anything that moves its neighbours.
+- A finger leaves nothing lit: hover styles are inside `@media (hover:hover)`.
+- The focus ring is 2 px turquoise, 2 px outside the control, or inside it where the box around it scrolls and would cut it.
+
+## Scrolling
+
+- Scrollbars are thin. The page's always shows; a table's, menu's or list's shows only while it is pointed at or used, and its room is always kept.
+- Where a table or a row of choices goes on to the right, its edge fades. The driver's name stays in place.
+- A menu, list, panel or the search keeps the wheel to itself. The page behind an open dialog stands still.
+- Back, Forward and a reload return to where the page was left. A new page starts at the top.
+
 ## Loading, old and missing data
 
 - Under 200 ms: show nothing. After that: the line along the top. Never dots or a blank page.

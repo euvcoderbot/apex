@@ -113,10 +113,20 @@ document.addEventListener('click', async event => {
 document.addEventListener('pointerdown', event => { const menu = $('.where details[open]'); if (menu && !menu.contains(event.target)) menu.open = false; });
 document.addEventListener('keydown', event => { const menu = event.key === 'Escape' && $('.where details[open]'); if (menu) { menu.open = false; $('summary', menu).focus(); } });
 // ---------- pages
+/** How far down each page was left, for Back, Forward and a reload. The browser's own guess comes before the page has its height, and lands elsewhere. */
+history.scrollRestoration = 'manual';
+const PLACES = 'apex-places', places = new Map((() => { try { return JSON.parse(sessionStorage.getItem(PLACES)) || []; } catch { return []; } })()), here = () => location.pathname + location.search; let settled = false;
+addEventListener('scroll', () => { if (settled) { places.delete(here()); places.set(here(), Math.round(scrollY)); } }, {passive: true});
+addEventListener('pagehide', () => { try { sessionStorage.setItem(PLACES, JSON.stringify([...places].slice(-40))); } catch { /* No storage: a reload starts at the top. */ } });
+/** Down to where the page was left, held there while what comes late takes its room, until the reader moves or 2 s have gone. */
+function backTo(y) {
+  const main = $('#main'), put = () => { if (Math.abs(scrollY - y) > 1) scrollTo({top: y, behavior: 'instant'}); }, watch = new ResizeObserver(put), stop = () => { watch.disconnect(); clearTimeout(timer); for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) removeEventListener(e, stop, true); settled = true; }, timer = setTimeout(stop, 2000);
+  for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(e, stop, {capture: true, passive: true, once: true}); watch.observe(main); put();
+}
 /** A page's name before it is there: that of its part, or of the page itself. */
 const nameOf = at => { const entry = [...NAV, ...ASIDE].find(n => n[0] === at.page); return (at.view || at.page === 'season' ? entry[2].find(([key]) => key === at.view)?.[1] : '') || entry[1]; };
 export async function show({quiet = false, history: travelled = false} = {}) {
-  const mine = ++visit, at = read();
+  const mine = ++visit, at = read(), reloaded = mine === 1 && performance.getEntriesByType('navigation')[0]?.type === 'reload', left = travelled || reloaded ? places.get(here()) || 0 : 0; if (!quiet) settled = false;
   if (at.moved) history.replaceState({}, '', href(at.page, at.view, at.params));
   const main = $('#main');
   frame(at);
@@ -149,7 +159,8 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     if (at.page === 'home' && !quiet) warmComparison(main.firstElementChild);
     // A page drawn from part of its data is drawn again, in place, when the rest has come.
     if (page.rest) { line.hidden = false; page.rest.catch(() => {}).then(() => { if (mine === visit) void show({quiet: true}); }); }
-    if (!quiet && !travelled && !prepainted) { scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
+    if (!quiet && !travelled && !prepainted) { if (!reloaded) scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
+    if (!quiet) { if (left) backTo(left); else { if (travelled) scrollTo(0, 0); settled = true; } }
     if (focusKey) $(focusKey, main)?.focus({preventScroll: true});
   } catch (error) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;

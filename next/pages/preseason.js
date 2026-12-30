@@ -1,5 +1,5 @@
 // A season that has a calendar and no results yet: when it starts, every round, and who drives for whom.
-import {card, table, stats, flag, place, date, dateTime, esc, fixed, tag, pill, photo, teamHex, drawn} from '../core.js';
+import {card, table, stats, flag, place, date, dateTime, esc, fixed, tag, pill, photo, teamHex, drawn, finite, swatch} from '../core.js';
 import {outline} from '../charts.js';
 
 const DAY = 864e5, days = t => Math.max(0, Math.ceil((Date.parse(t) - Date.now()) / DAY));
@@ -12,7 +12,7 @@ export function weekendPreview(data, year, round, band = false) {
   const width = band ? 170 : 190, height = band ? 120 : 158;
   const ready = data.trackProfile(year, round.name, round.locality, true).catch(() => null).then(p =>
     (p?.map?.outline ? outline(p.map.outline, width, height, {rotation: p.rotation || 0}) : '') +
-    (p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`]]) : ''));
+    (p ? stats([['Lap', `${fixed(p.length / 1000, 3)} km`], ['Top', `${fixed(p.top_speed, 0)} km/h`], finite(p.turns) && ['Turns', String(p.turns)]]) : ''));
   return {
     placeholder: `<span data-preview aria-hidden="true" style="display:block;height:${height + 44}px"></span>`,
     ready,
@@ -44,8 +44,8 @@ async function outlook(data, year) {
 /** Who drives for whom. A driver who comes from another team is marked with where from, and one who has not raced before as new. */
 function lineUps({s, before, teams}, year, cls) {
   const held = id => (before?.rounds || []).findLast(r => r.race?.some(x => x.driver === id))?.race.find(x => x.driver === id)?.team, hex = team => teamHex(year, team);
-  const seat = d => { const from = held(d.id); return `<span class="seat">${photo({...d, colour: hex(d.team)}, 52)}<span><b>${esc(d.family)}</b><span class="who">${tag(d.code, hex(d.team))}${from === d.team ? '' : `<span class="mu">${from ? `from ${esc(before.teams[from]?.name || '')}` : 'New'}</span>`}</span></span></span>`; };
-  return card(`${year} line-ups`, `<div class="line-ups">${teams.map(t => `<div><header><i class="swatch" style="background:${drawn(hex(t.id))}"></i><b>${esc(t.name)}</b></header>${Object.values(s.drivers).filter(d => d.team === t.id).map(seat).join('')}</div>`).join('')}</div>`, {cls});
+  const seat = d => { const from = held(d.id); return `<span class="seat">${photo({...d, colour: hex(d.team)}, 52)}<span><b>${esc(d.family)}</b><span class="who">${pill(d.number || before?.drivers?.[d.id]?.number || d.code, hex(d.team))}${from === d.team ? '' : `<span class="mu">${from ? `from ${esc(before.teams[from]?.name || '')}` : 'New'}</span>`}</span></span></span>`; };
+  return card(`${year} line-ups`, `<div class="line-ups">${teams.map(t => `<div><header><h3>${swatch(hex(t.id))}${esc(t.name)}</h3></header>${Object.values(s.drivers).filter(d => d.team === t.id).map(seat).join('')}</div>`).join('')}</div>`, {cls});
 }
 const testing = s => { const t = s.testing?.[0]; return t ? card(`Testing, ${esc(place(t))}`, table([{label: 'Day', w: 70, cls: 'l b'}, {label: 'Date', w: 80, cls: 'l'}, {label: 'Your time', w: 120, cls: 'l'}], t.sessions.map(x => [esc(x.name), date(x.start), [x.start, x.end].filter(Boolean).map(v => dateTime(v).split(', ').at(-1)).join(' to ')]), {row: 25}), {cls: 's5 full'}) : ''; };
 /** Circuits that joined and left the calendar since the season before. */

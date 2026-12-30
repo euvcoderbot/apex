@@ -56,14 +56,34 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - A white team colour stays white in a pill and takes a 1 px edge in `--muted` (`rim`), never a grey fill.
 - **Name box** where no name stands beside it (season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
 - Both: White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
-- **Photo** only where a driver is the subject: Home podium and leader, the comparison header on Telemetry and Live, Profile, Head to head, the latest result, search. Never in a table row.
-- Photos sit on the team colour in a rounded square (radius 27% of size), at 32, 46, 64, 92 or 110 px.
+- **Portrait** where a driver is the subject of the page or a podium: Home, Race weekend, Profile, Head to head and Driving style. One part everywhere, `stand()`: his team's colour, his name and number on one side, the portrait on the other, never over each other.
+- **Small photo** where drivers are one of many: the lap cards on Telemetry and Live, pairs of teammates, the cards on Driving style, line-ups, search. A rounded square (radius 27% of size) on the team's colour. Never in a table row.
 - Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
 - With no photo, use the number at photo size on the team colour.
 
+## One way to do each thing
+
+What is asked of one page holds on all of them. Before drawing anything, use the part that is there.
+
+| To show | Use | Never |
+| --- | --- | --- |
+| Up to eight figures | one row of `stats()` | a row that wraps to a third line on a desktop |
+| More figures, or figures with a rank or a unit after them | `factLists()`: a line each, values under each other, lists side by side under faint heading lines | label over number in a grid |
+| A choice of up to seven, or of a figure over the seasons | `segmented()` or `figureRow()`, all in sight | a drop-down |
+| A choice of a driver, team, race, corner or trait | `picker()` with its number, flag or colour | the browser's list |
+| A driver as the subject | `stand()` | a small photo at the head of a page |
+| A name in a table | number pill and surname, `driverCell()` | letters in a box beside the name |
+| A driver with no room for his name | `tag()`, his three letters | a bare number |
+| A ranking of a few | `leaders()` | bars of another kind |
+| What is being read or chosen | a quiet grey row or column | an outline |
+| Bars of twelve or more | the card's whole width | bars that stop short of its edge |
+
+- Rows keep their height. A card beside a taller one is given more to show or another place, never stretched rows or a gap of over 45 px.
+- A card's title says what is in it and never repeats the page's title or its season: Map, Every team, Every driver.
+
 ## Groups inside a card
 
-- A card with several groups in it gives each a heading of 13 px, bold, in full ink, with a 1 px line in `track` running from it to the end of its column. One rule in `next/app.css` draws it everywhere (Q1 to Q3 in Choose laps, Season leaders, a circuit's facts, a driver's style, How it works, search).
+- A card with several groups in it gives each a heading of 13 px, bold, in full ink, with a 1 px line in `track` running from it to the end of its column. One rule in `next/app.css` draws it everywhere (Q1 to Q3 in Choose laps, Season leaders, a circuit's facts, a driver's style, a season's line-ups, How it works, search).
 - The line replaces a rule between the groups: never both. Not on a table's column headings, not in or over a chart, not on a card's own title.
 
 ## Drop-downs

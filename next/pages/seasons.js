@@ -1,6 +1,6 @@
 // By season: this season's field in every season back to the first of the longest-serving driver, one figure at a time, and for the teams one beside another. 2018 on comes from the season files, 1991 to 2017 from
 // seasons-before.json (scripts/build-seasons-before.mjs), where the figures are already worked out.
-import {$, $$, NO_ONE, card, table, cell, segmented, picker, heatStep, heatColumn, teamCell, driverCell, teamHex, photo, pill, swatch, stats, emoji, esc, fixed, finite, sum, thisSeason, mark, pairKey, press} from '../core.js';
+import {$, pillColours, NO_ONE, drawn, card, table, cell, segmented, picker, heatStep, heatColumn, teamCell, driverCell, teamHex, photo, pill, swatch, stats, emoji, esc, fixed, finite, sum, thisSeason, mark, pairKey, press} from '../core.js';
 import {plot, lines, placeScale} from '../charts.js';
 import {pointsBy, sprintOf} from '../season-model.js';
 import {setPair} from '../lap-colours.js';
@@ -15,6 +15,9 @@ export const COLS = {
 let measure = 'place';
 /** The figures as they are offered, in three groups. A word shorter than its column's where the group says the rest. */
 const GROUPS = [['Results', ['place', 'points', 'wins', 'podiums', 'poles', 'fastest', 'out']], ['Average', ['each', 'share', 'quali', 'gap', 'finish']], ['Pace', ['mate', 'rated', 'raced']]], SHORT = {each: 'Points a race', share: '% of the champion', quali: 'Quali', gap: 'Quali gap, %', finish: 'Finish', mate: 'Against teammate', rated: 'Quali rating', raced: 'Race rating'};
+/** The choice of a figure, wherever one figure is shown over the seasons: every one of them in sight. */
+export const figureRow = (keys, now, cls = '') => `<div class="figures ${cls}">${GROUPS.map(([label, own]) => [label, own.filter(k => keys.includes(k))]).filter(([, own]) => own.length).map(([label, own]) => `<div><span>${label}</span>${segmented('measure', own.map(k => [k, SHORT[k] || COLS[k][0]]), now)}</div>`).join('')}</div>`;
+export const pressFigure = (root, value) => { for (const b of root.querySelectorAll('.figures [data-seg=measure] button')) b.setAttribute('aria-pressed', String(b.dataset.value === value)); };
 const ADDED = ['points', 'wins', 'podiums', 'poles', 'fastest', 'out'];
 export function driverYear(s, id, ratings) {
   const row = s.standings.drivers.at(-1)?.table.find(d => d.id === id); if (!row) return null; const done = s.rounds.filter(r => r.race?.length), own = done.map(r => [r, r.race.find(x => x.driver === id)]).filter(x => x[1]), q = done.map(r => r.qualifying?.find(x => x.driver === id)), best = s.standings.drivers.at(-1).table[0].points; if (!own.length) return null;
@@ -59,9 +62,9 @@ export async function render(ctx) {
   };
   /** The latest season's field in every season since 2018, one figure, each season shaded on its own. */
   const field = seasons.at(-1)?.standings[teams ? 'teams' : 'drivers'].at(-1)?.table.map(x => (teams ? root(x.id) : x.id)) || [], wholeOf = new Map(field.map(id => [id, of(id)]));
-  // As far back as the driver who has been here longest: Alonso, 2001. Every season is shaded against all who raced in it, not only those still here.
-  const oldest = Math.min(2018, ...(seasons.at(-1)?.standings.drivers.at(-1)?.table || []).flatMap(x => Object.keys(before?.drivers?.[x.id]?.seasons || {}).map(Number))), since = every.indexOf(oldest), all = every.map((y, i) => (i < since ? [] : (y < 2018 ? Object.keys(past || {}).map(id => older(before, ofPast(id)?.[y])) : ((s, j) => (s?.standings[teams ? 'teams' : 'drivers'].at(-1)?.table || []).map(x => (teams ? teamYear(s, root(x.id)) : driverYear(s, x.id, styles[j]?.drivers))))(seasons[y - 2018], y - 2018)).filter(Boolean)));
-  const figures = () => `<div class="figures full">${GROUPS.map(([label, own]) => [label, own.filter(k => keys.includes(k))]).filter(([, own]) => own.length).map(([label, own]) => `<div><span>${label}</span>${segmented('measure', own.map(k => [k, SHORT[k] || COLS[k][0]]), measure)}</div>`).join('')}</div>`;
+  // As far back as the driver who has been here longest: Alonso, 2001.
+  const oldest = Math.min(2018, ...(seasons.at(-1)?.standings.drivers.at(-1)?.table || []).flatMap(x => Object.keys(before?.drivers?.[x.id]?.seasons || {}).map(Number))), since = every.indexOf(oldest);
+  const figures = () => figureRow(keys, measure, 'full');
   /** From the first season this figure is known for, the latest first. */
   const seen = () => { const first = every.findIndex((_, i) => i >= since && field.some(id => finite(wholeOf.get(id)[i]?.[measure]))); return first < 0 ? [] : every.map((_, i) => i).slice(first).reverse(); }, shownFrom = () => every[seen().at(-1)] ?? oldest;
   /** His seasons in one figure: added up, or the mean by races; for the place, his best and how often. */
@@ -70,9 +73,10 @@ export async function render(ctx) {
     if (ADDED.includes(measure)) return fixed(sum(v.map(x => x[measure])), 0); if (measure === 'mate') { const [won, lost] = [0, 1].map(k => sum(v.map(x => x.tally[k]))); return fixed(won / (won + lost) * 100, 0); } return fixed(sum(v.map(x => x[measure] * x.races)) / sum(v.map(x => x.races)), digits);
   };
   const everyone = () => {
-    const [, digits, high] = COLS[measure], shown = seen(), span = shown.map(i => { const v = all[i].map(x => x[measure]).filter(finite); return [Math.min(...v), Math.max(...v)]; });
-    const box = (id, i, n) => { const x = wholeOf.get(id)[i], v = x?.[measure]; if (!finite(v)) return ' '; const [lo, hi] = span[n], best = fixed(v, digits) === fixed(high ? hi : lo, digits) && lo !== hi && !(high && !v), step = heatStep(v, lo, hi, Boolean(high)); return cell(fixed(v, digits), best ? 'k' : step ? 'h' + step : 'n').replace('<span ', `<span style="--team:${x.colour}" title="${every[i]}, ${esc(x.teamName || '')}${measure === 'mate' ? `, ${x.tally.join('–')}` : ''}" `); };
-    return table([{label: teams ? 'Team' : 'Driver', w: 126, cls: 'l'}, {label: measure === 'place' ? 'Best' : ADDED.includes(measure) ? 'Total' : 'Average', w: 58, cls: 'b'}, ...shown.map(i => ({label: String(every[i]), w: 36, cls: 'c'}))], field.map(id => [(d => (teams ? teamCell(d.name, d.colour) : driverCell(d.number, d.colour, d.family)))(known.get(id)), together(id), ...shown.map((i, n) => box(id, i, n))]), {row: 28, cls: 'by-season', selected: teams ? pair.map(id => field.indexOf(id)) : [], attrs: field.map(id => `data-subject="${esc(id)}"`)});
+    const [, digits] = COLS[measure], shown = seen();
+    // A cell is in the colour of that season's team, all at one strength; a title has a gold border, whichever figure is shown.
+    const box = (id, i) => { const x = wholeOf.get(id)[i], v = x?.[measure]; if (!finite(v)) return ' '; const title = x.place === 1 && (i < every.length - 1 || settled), [fill, ink, white] = pillColours(x.colour); return cell(fixed(v, digits), title ? 'title' : white ? 'rim' : '').replace('<span ', `<span style="--full:${fill};--on-full:${ink}" title="${every[i]}, ${esc(x.teamName || '')}${title ? ', champion' : ''}${measure === 'mate' ? `, ${x.tally.join('–')}` : ''}" `); };
+    return table([{label: teams ? 'Team' : 'Driver', w: 126, cls: 'l'}, {label: measure === 'place' ? 'Best' : ADDED.includes(measure) ? 'Total' : 'Average', w: 58, cls: 'b'}, ...shown.map(i => ({label: String(every[i]), w: 36, cls: 'c'}))], field.map(id => [(d => (teams ? teamCell(d.name, d.colour) : driverCell(d.number, d.colour, d.family)))(known.get(id)), together(id), ...shown.map(i => box(id, i))]), {row: 28, cls: 'by-season', selected: teams ? pair.map(id => field.indexOf(id)) : [], attrs: field.map(id => `data-subject="${esc(id)}"`)});
   };
   const html = !teams ? `<div class="grid">${figures()}${card('<span id="which"></span>', `<div id="field">${everyone()}</div>`)}</div>${before ? F1DB : ''}` : `<div class="grid pair-page">${who.map((d, i) => totals(d, rows[i], i)).join('')}${figures()}
     ${card('<span id="which"></span>', `<div id="field">${everyone()}</div>`)}${card('<span id="what"></span>', '<div id="course"></div>')}
@@ -89,7 +93,7 @@ export async function render(ctx) {
     };
     const chart = () => { const height = 280, rounded = few && ['place', 'points'].includes(measure); if (teams) $('#what', el).textContent = COLS[measure][0] + (rounded ? ' after every round' : ''); $('#which', el).textContent = `${COLS[measure][0]} since ${shownFrom()}`; if (!teams) return; if (rounded) byRound(height); else drawCourse(el, who, rows, years, measure, height); };
     requestAnimationFrame(() => requestAnimationFrame(() => el.isConnected && chart()));
-    el.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'measure') { measure = value; for (const b of $$('.figures button', el)) b.setAttribute('aria-pressed', String(b.dataset.value === value)); $('#field', el).innerHTML = everyone(); chart(); } if (name === 'a') void go({a: value, b: value === second ? '' : second}); if (name === 'b') void go({b: value}); if (name === 'kind') { press(e); void go({kind: value === 'teams' ? 'teams' : '', a: '', b: ''}); } });
+    el.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'measure') { measure = value; pressFigure(el, value); $('#field', el).innerHTML = everyone(); chart(); } if (name === 'a') void go({a: value, b: value === second ? '' : second}); if (name === 'b') void go({b: value}); if (name === 'kind') { press(e); void go({kind: value === 'teams' ? 'teams' : '', a: '', b: ''}); } });
     el.addEventListener('click', e => { const id = e.target.closest('[data-subject]')?.dataset.subject; if (!id || e.target.closest('button')) return; if (!teams) void go({year: 'career', driver: id}, {page: 'drivers', view: ''}); else if (id !== first) void go({a: id, b: id === second ? '' : second}); });
   }};
 }

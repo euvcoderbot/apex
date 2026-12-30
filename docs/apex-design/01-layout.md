@@ -80,20 +80,21 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 - Home is the last race, the champion or leader, every round's winner, the next race and the season's leaders. No standings and no points chart.
 - Head to head opens on every pair of teammates, one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. One driver chosen is set against everyone; the second drop-down says Compare with and is empty until someone is added. The same holds on Driving style and By season.
 - A driver stands in his team's colour (`stand` in `next/core.js`) on a podium, at the head of his page and in a comparison: the words on one side, the portrait on the other, never one over the other. The portraits are 256 px wide and are never drawn larger.
-- A circuit has one map, switched between speed and pedals, and one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
+- A circuit has one map, switched between speed and pedals, as tall as the cards beside it (sectors, full throttle, zones); then its figures in three lists; then one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
 - `leaders()` in `next/core.js` draws every short ranking.
 - Pairs of teammates stand three abreast from 1380 px and four from 1800 px.
-- A circuit's small cards make one row of three: Full throttle; zones and sessions, one above the other; Most here. Two abreast, the last takes the row.
+- Under them, Sessions and Most here share a row; with a forecast, Sessions and Forecast do and Most here takes the next.
 - Home's winners slide on a phone, opened at the latest.
 
 ## Little to show
 
 - Two tables of a few rows share a row (Telemetry: Corner by corner beside Pedals over the lap).
-- By season shows one figure for everyone, back to the first season of the longest-serving driver. The figures stand as visible choices in three groups, never a drop-down; a short bar in the cell is that season's team.
+- By season shows one figure for everyone, back to the first season of the longest-serving driver. The figures stand as visible choices in three groups, never a drop-down; a cell is in the full colour of that season's team, all at one strength, and a title has a gold border with a soft shadow from it into the pill: the one border a cell may have.
 - Results has the races run, and those to come with their times in a card of its own while there are any. There is no separate calendar.
 - The corner being read is one quiet column in the corner table, never an outlined cell. Brake and DRS stretches have square ends: where one begins is read against the other.
 - By season draws place and points round by round when there are fewer than four seasons. Two points make no line.
 - Off the line opens on the time behind the quickest car, small at the top. Speeds are one press away.
+- A figure over a career is chosen on Profile and Head to head as on By season: every one in sight, in the same three groups.
 - Head to head: the season's figures in two columns, and the chart of the rounds across the page below them.
 
 ## Before there is anything
