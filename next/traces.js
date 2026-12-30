@@ -3,6 +3,7 @@
 import {$, $$, esc, fixed, signed, delta, finite, range, sum, icon} from './core.js';
 import {path, text, rect, line, placeTip} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
+import {filledLines} from '../lib/fill-gaps.mjs';
 
 export const STEPS = 720, LAPS = 6;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 120], ['throttle', 'Throttle', '%', 73], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 73], ['rpm', 'RPM', '', 73]];
@@ -41,6 +42,8 @@ export function linesOf(samples, gap = []) {
   const sent = i => samples[i] && finite(samples[i].Speed), close = i => sent(i) && sent(i + 1) && samples[i + 1].ElapsedSeconds - samples[i].ElapsedSeconds < 1;
   const braked = new Set(samples.filter((p, i) => i > 1 && p.Brake > 0 && samples[i - 1].Brake === 0 && close(i - 2) && close(i - 1) && close(i)).map(at)), curved = [];
   speed.forEach((q, i) => { if (braked.has(q[0]) && i > 1 && i < speed.length - 1) curved.push(...bend(speed.slice(i - 2, i + 2))); curved.push(q); });
+  // Where the car sent nothing, his own other laps say how it most likely went: points marked as estimates (fourth place), which no figure is read from.
+  for (const line of filledLines(samples, at)) { const [a, b] = [line[0][0], line.at(-1)[0]], from = curved.findIndex(q => q[0] >= a), to = curved.findIndex(q => q[0] >= b); if (from >= 0 && to > from && b > a) curved.splice(from + 1, to - from - 1, ...line.slice(1, -1).map(q => [...q, false, true])); }
   return {speed: curved, throttle: line('Throttle'), rpm: line('RPM'), brake: steps('Brake', on), drs: steps('DRS', on), gear: steps('nGear', Math.round), gap};
 }
 /** Seven points between the middle two of four, on a curve through all four that never goes beyond its neighbours (Fritsch and Carlson). */
@@ -61,7 +64,7 @@ export function valueAt(s, k, f) {
 /** The part of a line between two places, its ends included. */
 const between = (s, k, f0, f1) => { const list = s.lines[k], a = beyond(list, f0, q => q[0]), b = beyond(list, f1, q => q[0]), ends = [f0, f1].map(f => [f, valueAt(s, k, f)]); return [ends[0], ...list.slice(a, b), ends[1]].filter(q => finite(q[1])); };
 /** The highest or lowest point of a line between two places: [place, value], or null. */
-const extreme = (s, k, f0, f1, sign) => between(s, k, f0, f1).reduce((m, q) => (!m || (q[1] - m[1]) * sign > 0 ? q : m), null);
+const extreme = (s, k, f0, f1, sign) => between(s, k, f0, f1).filter(q => !q[3]).reduce((m, q) => (!m || (q[1] - m[1]) * sign > 0 ? q : m), null);
 /** Where a line first reaches a value going on from f0, or null. */
 export const reaches = (s, k, v, f0, f1) => { const list = between(s, k, f0, f1); for (let i = 0; i < list.length; i++) if (list[i][1] >= v) { if (!i) return list[0][0]; const [a, b] = [list[i - 1], list[i]]; return a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]); } return null; };
 /** Aligned laps ready to draw: their lines, and values on STEPS even steps for the maps. gaps: whether the first lap is one to measure against. */
@@ -250,7 +253,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       activeCorner = nearest;
       $$('[data-corner]', plot).forEach(g => g.classList.toggle('on', Number(g.dataset.corner) === nearest));
     }
-    const value = (k, s) => { const v = valueAt(s, k, f); return k === 'gap' ? (s === series[0] ? '' : delta(v)) : !finite(v) ? '–' : k === 'brake' || k === 'drs' ? (v ? 'On' : 'Off') : fixed(v, 0); };
+    const value = (k, s) => { const v = valueAt(s, k, f); return k === 'gap' ? (s === series[0] ? '' : delta(v)) : !finite(v) ? '–' : k === 'speed' && dropouts(s).some(([a, b]) => f > a && f < b) ? '≈' + fixed(v, 0) : k === 'brake' || k === 'drs' ? (v ? 'On' : 'Off') : fixed(v, 0); };
     const channel = prefs.hoverAll ? null : near || shown()[0][0];
     if (!readout || readout.channel !== channel) {
       tip.innerHTML = `<table><tr><td class="mu"></td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => !channel || channel === k).map(([, name]) => `<tr><td>${name}</td>${'<td></td>'.repeat(live.length)}</tr>`).join('')}</table>`;

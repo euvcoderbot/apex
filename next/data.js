@@ -2,6 +2,7 @@
 // published is asked of this PC's compute service once the person has switched it on.
 import {SERVED, opened} from '../lib/served.mjs';
 import {lapAt} from '../lib/one-lap.mjs';
+import {likeLaps} from '../lib/fill-gaps.mjs';
 const read = async response => {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -407,12 +408,12 @@ export async function lapOfTime({year, name, sessionName, code, time}) {
   for (const folder of ['local-telemetry', 'telemetry']) {
     const list = await index(folder, year, '', name), identity = [year, name, sessionName, code].join(':'), at = list?.entries?.[identity];
     if (!at || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
-    const pack = await file(form(`${folder}/${at}`, '&time=' + Number(time).toFixed(3))).catch(() => null), found = lapAt(pack, time); if (found) return {...structuredClone(found[1]), lap: Number(found[0])};
+    const pack = await file(form(`${folder}/${at}`, '&time=' + Number(time).toFixed(3))).catch(() => null), found = lapAt(pack, time); if (found) return {...structuredClone(found[1]), lap: Number(found[0]), like: async () => { const {laps = {}} = await file(form(`${folder}/${at}`)), near = likeLaps(Object.entries(laps).map(([n, l]) => ({lap: Number(n), time: l.samples?.at(-1)?.ElapsedSeconds})), Number(found[0]), time); return near.map(n => structuredClone(laps[n].samples)); }};
   }
   if (!archived(year)) return null;
-  const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples};
+  const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples, like: async () => (await Promise.all(likeLaps(list.lap.map((n, j) => ({lap: n, time: Number(list.time[j])})), list.lap[i], time).map(n => archivedLap(year, name, sessionName, code, n).catch(() => null)))).filter(s => s?.length > 100)};
 }
-/** One lap's raw samples: {samples, corners, source}. */
+/** One lap's raw samples: {samples, corners, source, like}. like() gives the samples of his laps nearest to it in time, for a stretch where the car sent nothing; asked for only then. */
 export async function telemetry({year, event, sessionName, data, driver, lap}) {
   if (event.testing || TEST.test(sessionName)) {
     const name = data.traces?.[driver.code], recorded = name && (await testFile(name))?.[lap.lap];
@@ -424,16 +425,16 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
       return {ElapsedSeconds: ms / 1000, Timestamp: (start + ms) / 1000, Distance: distance, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y};
     })};
   }
-  const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key;
+  const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key, like = one => async () => (await Promise.all(likeLaps(driver.laps || [], lap.lap, lap.time).map(n => one(n).catch(() => null)))).filter(s => s?.length > 100);
   for (const folder of ['local-telemetry', 'telemetry']) {
     const list = await index(folder, year, '', event.name), name = list?.entries?.[identity];
     if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;
     const pack = await file(form(`${folder}/${name}`, '&lap=' + lap.lap)).catch(() => null), found = pack?.laps?.[lap.lap];
     if (!found?.samples?.length || (key && pack.sessionKey && String(pack.sessionKey) !== String(key))) continue;
     if (lap.time > 0 && Math.abs(found.samples.at(-1).ElapsedSeconds - lap.time) > .005) continue;
-    return structuredClone(found);
+    return {...structuredClone(found), like: like(async n => structuredClone((await file(form(`${folder}/${name}`, '&lap=' + n)))?.laps?.[n]?.samples))};
   }
-  if (archived(year)) { const samples = await archivedLap(year, event.name, sessionName, driver.code, lap.lap); if (samples && !(lap.time > 0 && Math.abs(samples.at(-1).ElapsedSeconds - lap.time) > .005)) return {source: 'TracingInsights', corners: data.corners, samples}; }
+  if (archived(year)) { const samples = await archivedLap(year, event.name, sessionName, driver.code, lap.lap); if (samples && !(lap.time > 0 && Math.abs(samples.at(-1).ElapsedSeconds - lap.time) > .005)) return {source: 'TracingInsights', corners: data.corners, samples, like: like(n => archivedLap(year, event.name, sessionName, driver.code, n))}; }
   await window.apexComputeReady;
   const origin = window.APEX_COMPUTE_ORIGIN;
   if (!origin) throw new NotPublished('No telemetry published for this lap');

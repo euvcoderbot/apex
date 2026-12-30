@@ -24,3 +24,12 @@ test('distance counted over wrong speeds is put right, and only from there on', 
   const good = made(), wrong = made(r => { r[8].Speed = 200; }), bad = badReadings(wrong), fixed = mendedDistance(wrong, bad); assert.ok(good.at(-1).Distance - wrong.at(-1).Distance > 5); assert.ok(Math.abs(fixed.at(-1) - good.at(-1).Distance) < .5); assert.equal(fixed[7], good[7].Distance);
   const s = cleanSamples({samples: wrong}, {}, 2026); assert.equal(s[8].Speed, null); assert.ok(Math.abs(s.at(-1).Distance - good.at(-1).Distance) < .5); assert.equal(s.filter(p => p.Speed === null).length, 1);
 });
+const {fillGaps, putIn, likeLaps, silences} = await import('../lib/fill-gaps.mjs'), track = rows => { for (const p of rows) { p.X = p.Distance * 10; p.Y = 0; } return rows; };
+test('a missing stretch takes the shape of his other laps, meets his own readings and stays an estimate', () => {
+  const whole = track(made()), other = track(made(r => { for (const p of r) p.Speed += 3; })), gone = track(made()).map((p, i) => (i > 14 && i < 22 ? {...p, Speed: null} : p)); for (const p of [...whole, ...other]) p.AlignedFraction = null;
+  const long = v => [...Array(30).fill(0).map((_, i) => ({...v[0], ElapsedSeconds: v[0].ElapsedSeconds - 7.5 + i * .25, X: v[0].X - (30 - i) * 200})), ...v], g = fillGaps(long(gone), [long(other)]); assert.equal(g.length, 1);
+  const [{from, to, points}] = g; assert.equal(points[0][1], long(gone)[from].Speed); assert.ok(Math.abs(points.at(-1)[1] - long(gone)[to].Speed) < 1e-9);
+  const truth = t => { const i = whole.findIndex(p => p.ElapsedSeconds >= t), [a, b] = [whole[Math.max(0, i - 1)], whole[i]]; return a.Speed + (b.Speed - a.Speed) * (t - a.ElapsedSeconds) / (b.ElapsedSeconds - a.ElapsedSeconds || 1); }, first = points[0], last = points.at(-1), off = f => Math.sqrt(points.reduce((n, [t, v]) => n + (f(t, v) - truth(t)) ** 2, 0) / points.length); assert.ok(off((_, v) => v) < off(t => first[1] + (last[1] - first[1]) * (t - first[0]) / (last[0] - first[0])) / 2);
+  assert.deepEqual(fillGaps(long(gone), []), []); const s = putIn(long(gone).map(p => ({...p})), g); assert.ok(s.every((p, i) => !i || !(p.Distance < s[i - 1].Distance))); assert.equal(silences(s).length, 1, 'still missing as a reading');
+});
+test('the laps asked for are the four nearest in time, his own left out', () => assert.deepEqual(likeLaps([{lap: 1, time: 120}, {lap: 2, time: 90.4}, {lap: 3, time: 90}, {lap: 4, time: 91}, {lap: 5, time: null}, {lap: 6, time: 92}, {lap: 7, time: 90.1}, {lap: 8, time: 93}], 3, 90), [7, 2, 4, 6]));

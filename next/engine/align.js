@@ -3,6 +3,7 @@
 import '../../analysis-core.js';
 import '../../corner-position.js';
 import {badReadings, mendedDistance} from '../../lib/bad-readings.mjs';
+import {filledLines} from '../../lib/fill-gaps.mjs';
 
 let loaded = [], dominanceMapGeometryCache = null, estimateAlignmentCorrection = false;
 const telemetryCache = new Map();
@@ -720,10 +721,11 @@ function buildPerformanceTimeModel(samples) {
   const totalDistance = referenceDistance();
   if (!Number.isFinite(totalDistance) || totalDistance <= 0) return null;
   const resolution = Math.max(600, Math.min(1800, Math.ceil(totalDistance / 4)));
-  const raw = new Array(resolution + 1).fill(0);
+  const raw = new Array(resolution + 1).fill(0), filled = filledLines(samples, p => p.AlignedFraction);
+  const speedAt = f => { for (const line of filled) if (f > line[0][0] && f < line.at(-1)[0]) { let i = 1; while (line[i][0] < f) i++; const [a, b] = [line[i - 1], line[i]]; return a[1] + (b[1] - a[1]) * (f - a[0]) / (b[0] - a[0] || 1); } return alignedValue(samples, f, 'Speed'); };
   for (let index = 1; index <= resolution; index++) {
-    const beforeSpeed = alignedValue(samples, (index - 1) / resolution, 'Speed');
-    const afterSpeed = alignedValue(samples, index / resolution, 'Speed');
+    const beforeSpeed = speedAt((index - 1) / resolution);
+    const afterSpeed = speedAt(index / resolution);
     if (!Number.isFinite(beforeSpeed) || !Number.isFinite(afterSpeed)) return null;
     const meanSpeed = Math.max(10, (beforeSpeed + afterSpeed) / 2);
     raw[index] = raw[index - 1] + (totalDistance / resolution) / (meanSpeed / 3.6);
