@@ -89,6 +89,9 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 ## Little to show
 
 - Two tables of a few rows share a row (Telemetry: Corner by corner beside Pedals over the lap).
+- By season shows one figure for everyone, back to the first season of the longest-serving driver. The figures stand as visible choices in three groups, never a drop-down; a short bar in the cell is that season's team.
+- Results has the races run, and those to come with their times in a card of its own while there are any. There is no separate calendar.
+- The corner being read is one quiet column in the corner table, never an outlined cell. Brake and DRS stretches have square ends: where one begins is read against the other.
 - By season draws place and points round by round when there are fewer than four seasons. Two points make no line.
 - Off the line opens on the time behind the quickest car, small at the top. Speeds are one press away.
 - Head to head: the season's figures in two columns, and the chart of the rounds across the page below them.

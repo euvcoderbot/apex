@@ -1,5 +1,6 @@
 // Data access. Published files are read first; anything that is not
 // published is asked of this PC's compute service once the person has switched it on.
+import {withShape, withShapes, shapeName} from '../lib/track-shape.mjs';
 import {SERVED, opened} from '../lib/served.mjs';
 import {lapAt} from '../lib/one-lap.mjs';
 import {likeLaps} from '../lib/fill-gaps.mjs';
@@ -175,7 +176,7 @@ export const events = async year => (await api('/api/events?year=' + year).catch
 /** Where a circuit's profile and the calendars spell its place differently. */
 const PLACES = [['Sakhir', 'Bahrain'], ['Catalunya', 'Barcelona', 'Montmeló'], ['Interlagos', 'São Paulo'], ['Hungaroring', 'Budapest'], ['Paul Ricard', 'Le Castellet'], ['Yas Marina Circuit', 'Yas Marina', 'Yas Island', 'Abu Dhabi'], ['Losail', 'Lusail'], ['Monte Carlo', 'Monaco'], ['Singapore', 'Marina Bay'], ['Miami', 'Miami Gardens'], ['Montreal', 'Montréal'], ['Spa-Francorchamps', 'Spa'], ['Algarve International Circuit', 'Portimão'], ['Nürburgring', 'Nürburg']];
 const samePlace = (a, b) => a === b || PLACES.some(p => p.includes(a) && p.includes(b));
-const trackList = async year => (await file(`track-profiles/${year}.json?part=list`).catch(() => null))?.tracks || {};
+const trackList = async year => { const [list, shapes] = await Promise.all([file(`track-profiles/${year}.json?part=list`).catch(() => null), file(`circuit-shapes/${year}.json`).catch(() => null)]); return withShapes(list?.tracks, shapes?.tracks); };
 /** Where a round's profile is: {year, name}. A round not profiled yet borrows the last one made at the same circuit: a race can keep its name and move, so
  *  from another season the place decides, not the name. */
 async function profileAt(year, name, place, list = trackList) {
@@ -198,9 +199,8 @@ export async function trackDetail(year, name, place) {
   const found = await profileAt(year, name, place);
   if (!found) return null;
   const {p, y, at} = found;
-  if (p.map?.pedals || p.corners?.list) return marked(p, y, year);
-  const one = await file(`track-profiles/${y}.json?gp=${encodeURIComponent(at)}`).catch(() => null);
-  return one?.tracks?.[at] ? marked(one.tracks[at], y, year) : null;
+  const [one, shape] = await Promise.all([p.map?.pedals || p.corners?.list ? {tracks: {[at]: p}} : file(`track-profiles/${y}.json?gp=${encodeURIComponent(at)}`).catch(() => null), file(`circuit-shapes/${y}/${shapeName(at)}.json`).catch(() => null)]);
+  return one?.tracks?.[at] ? marked(withShape(one.tracks[at], shape), y, year) : null;
 }
 /** Every driver's style and car-free ratings in a season (scripts/build-driving-style.mjs). */
 /** Teammates' qualifying and race pace gaps by season from 2007 on, {quali, race: [[year, a, b, gap %, margin]], codes}. */

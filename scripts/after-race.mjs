@@ -27,6 +27,7 @@ const STEPS = [
   ['Cars', 'build-cars-season.mjs', ['', '-team', '-driver'].map(x => `cars-season/${year}${x}.json.gz`), () => count(cars())],
   ['Driving style and ratings', 'build-driving-style.mjs', [`driving-style/${year}.json`, `driving-style/corners-${year}.json`, 'driving-style/career.json', 'driving-style/corners-career.json', 'driving-style/mates.json', 'driving-style/sprint.json'], () => (read(at('driving-style', year + '.json'))?.rounds || 0) + new Set((read(at('driving-style/sprint.json'))?.[year] || []).map(x => x[0])).size],
   ...(has('--offline') ? [] : [['Circuits', 'build-track-profiles.mjs', [`track-profiles/${year}.json`], () => count(read(at('track-profiles', year + '.json'))?.tracks)]]),
+  ['Circuit lines', 'build-circuit-shapes.mjs', [`circuit-shapes/${year}.json`], () => count(read(at('circuit-shapes', year + '.json'))?.tracks)],
 ];
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

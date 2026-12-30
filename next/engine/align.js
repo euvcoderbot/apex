@@ -37,7 +37,10 @@ export function cleanSamples(payload, lap, season) {
   // A hole in the car's feed: the pedals read over 100 and the speed and gear stand still at their last value. Nothing was measured there, so nothing is kept.
   for (let i = 1; i < samples.length; i++) {
     const held = j => Number(samples[j]?.RawThrottle) > 100 && samples[j].Speed === samples[i - 1].Speed; if (!held(i)) continue;
-    let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; gone.set(k, 'hole'); if (long) samples[k].nGear = null; } i = j;
+    let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; gone.set(k, 'hole'); if (long) samples[k].nGear = null; }
+    // Before a long one the last packet can have come more than once already.
+    if (samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= 2) for (let k = i - 1; k > 1 && ['Speed', 'RPM', 'RawThrottle'].every(x => sent[k][x] === sent[k - 1][x]); k--) { samples[k].Speed = null; gone.set(k, 'hole'); }
+    i = j;
   }
   // Speeds the car cannot have had are left out too (lib/bad-readings.mjs), and the distance, which is counted from the speed, is put right over both. A packet sent twice loses its revs.
   for (const [i, why] of badReadings(samples)) gone.set(i, why);

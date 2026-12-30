@@ -39,10 +39,10 @@ export function read() {
   const q = new URLSearchParams(location.search), segments = location.pathname.replace(BASE, '').split('/').filter(Boolean).map(decodeURIComponent);
   const moved = fromClassic(segments, q);
   let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)], elsewhere = Boolean(moved);
-  // The calendar stands in Results since 26 December 2026.
-  if (page === 'season' && view === 'calendar') { view = 'results'; params = {...params, show: 'calendar'}; elsewhere = true; }
+  // The calendar was the results again with times beside them: Results has the races run and those to come, since 30 December 2026.
+  if (page === 'season' && (view === 'calendar' || params.show === 'calendar')) { const {show: _, ...rest} = params; view = 'results'; params = rest; elsewhere = true; }
   // One race has one page, and teammates stand in Head to head, since 30 December 2026.
-  if (page === 'season' && view === 'results' && params.round && !params.show) { view = 'weekend'; elsewhere = true; }
+  if (page === 'season' && view === 'results' && params.round) { view = 'weekend'; elsewhere = true; }
   if (page === 'drivers' && view === 'teammates') { view = 'head-to-head'; if (params.year !== 'career') params = {...params, driver: ''}; elsewhere = true; }
   const entry = [...NAV, ...ASIDE].find(n => n[0] === page) || NAV[0]; page = entry[0];
   if (!entry[2].some(([key]) => key === view)) view = '';

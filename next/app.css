@@ -267,7 +267,8 @@ button.every{height:30px;margin-top:4px;border-radius:var(--r-cell);text-align:c
 .style-cards .all{grid-column:1/-1;justify-self:center;display:none}@media (max-width:900px){.style-cards:not(.whole) .all{display:block}}
 /* Drop-downs: the site's own list with a mark for each choice, where the browser has it; the rest keep theirs. */
 .lap-name{gap:8px}.t td.b+td .lap-name{font-weight:400}
-.by-season tbody tr{cursor:pointer}
+.by-season tbody tr{cursor:pointer}.by-season .q[style]{position:relative}.by-season .q[style]::after{content:'';position:absolute;inset:auto 7px 2px;height:2px;background:var(--team)}
+.figures{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}.figures>div{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}.figures>div>span{flex:none;font-size:var(--t3);color:var(--muted)}@media (max-width:900px){.figures>div{width:100%}.figures>div>span{width:58px}}
 .stats.eight{grid-template-columns:repeat(8,minmax(0,1fr))!important}.s6 .stats.eight{grid-template-columns:repeat(4,minmax(0,1fr))!important}.s6 .profile .stats{flex:1 0 100%}@media (max-width:900px){.stats.eight{grid-template-columns:repeat(4,minmax(0,1fr))!important}}.card[hidden],#changes:empty{display:none}
 /* Who he is most and least like: a line each, the label never against a box. */
 .versus .likes{display:flex}.likes+.likes{margin-top:4px}.style-head .side-b .likes{justify-content:flex-end}@media (max-width:900px){.likes>.mu,.style-like>.mu:first-child{flex:1 0 100%;width:100%}.style-like{gap:3px 4px}.style-like>.kin{order:0}
@@ -316,7 +317,7 @@ button.every{height:30px;margin-top:4px;border-radius:var(--r-cell);text-align:c
 .gain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:4px 16px}
 .gain-grid button{display:grid;align-items:center;grid-template-columns:108px 1fr 52px 60px;gap:6px;text-align:right;padding:6px;border-radius:var(--r-cell);font-size:var(--t3)}
 .gain-grid button span:first-child{text-align:left}
-.gain-grid button:hover,[data-zone].reading{background:var(--on);outline:1px solid var(--muted)}
+.gain-grid button:hover,.gain-grid [data-zone].reading{background:var(--on)}.corner-speeds thead [data-zone]:hover{color:var(--ink)}.corner-speeds .t .read{background:var(--chip)}.corner-speeds th.read [data-zone]{color:var(--ink);font-weight:600}.corner-speeds th.read{border-radius:var(--r-cell) var(--r-cell) 0 0}.corner-speeds tr:last-child td.read{border-radius:0 0 var(--r-cell) var(--r-cell)}
 .trace-pin{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:var(--t3)}
 .trace-pin[hidden]{display:none}.trace-pin>div{min-width:0;overflow:auto}.trace-pin td{padding:2px 6px;white-space:nowrap;text-align:right}.trace-pin td:first-child{text-align:left}.trace-pin tr:first-child{color:var(--muted)}
 .pit-bridge{display:grid;grid-template-columns:repeat(5,1fr);padding:8px 0;gap:6px 2px;border-bottom:1px solid var(--line);font-size:var(--t3)}

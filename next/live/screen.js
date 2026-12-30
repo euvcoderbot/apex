@@ -104,7 +104,7 @@ export function render({data, href}, origin) {
     $('#corners', root).innerHTML = table?.turns.length ? table.html : nothing('No corners for this circuit yet'); drawMaps();
   }
   function drawMaps() {
-    if (!compared) return; const {series, corners, trace} = compared, rotation = profile?.rotation || 0, wide = $('#quick', root).clientWidth, common = {corners, rotation, height: Math.round(Math.min(330, Math.max(220, wide * .72))), onRead: i => trace.read(i)}, view = series.length > 1 ? mapView : 'speed';
+    if (!compared) return; const {series, corners, trace} = compared, rotation = profile?.rotation || 0, wide = $('#quick', root).clientWidth, common = {corners, rotation, line: profile?.map?.filled ? profile.map.outline : null, height: Math.round(Math.min(330, Math.max(220, wide * .72))), onRead: i => trace.read(i)}, view = series.length > 1 ? mapView : 'speed';
     compared.dots = [trackMap($('#quick', root), series, {...common, mode: view}), trackMap($('#pedals', root), series, {...common, mode: 'pedals', lap: pedalLap})]; $('#quick-key', root).innerHTML = mapKey(series, view); $('#pedal-key', root).innerHTML = pedalKey(series[pedalLap]);
   }
 

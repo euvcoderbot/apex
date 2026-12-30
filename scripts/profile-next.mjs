@@ -10,7 +10,7 @@ const origin = 'https://app.apexdata.chatgpt.site/apex/';
 const routes = [
   '', 'telemetry', 'telemetry?round=18&laps=ANT,LEC,RUS', 'laps?round=18', 'laps?year=2026&round=1&session=Qualifying', 'live',
   'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability',
-  'season', 'season/results', 'season/results?show=calendar', 'season/history',
+  'season', 'season/results', 'season/history',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/style', 'drivers/style?a=max_verstappen',
   'drivers/head-to-head', 'drivers/all', 'tracks', 'tracks?round=18', 'how-it-works',
   'drivers?year=career', 'drivers/head-to-head?year=career', 'drivers/style?year=career&a=perez',

@@ -42,6 +42,11 @@ test('a place that stood still in the dropout does not pull the end of the estim
   const lead = v => [...Array(30).fill(0).map((_, i) => ({...v[0], ElapsedSeconds: v[0].ElapsedSeconds - 7.5 + i * .25, X: v[0].X - (30 - i) * 200})), ...v], own = lead(track(made())), gone = own.map((p, i) => (i > 44 && i < 55 ? {...p, Speed: null} : p)), stale = gone.map((p, i) => (i === 55 ? {...p, X: gone[52].X} : p));
   const [a] = fillGaps(gone, [own]), [b] = fillGaps(stale, [own]); assert.ok(a.points.every(([, v], i) => Math.abs(v - b.points[i][1]) < 8));
 });
+test('a stretch whose first reading has no place still takes his other laps, and a feed that never came back is filled to the line', () => {
+  const lap = n => Array.from({length: 160}, (_, i) => ({ElapsedSeconds: i * .25, Speed: 200 + 80 * Math.sin(i / 8) + n, RPM: 9000, Throttle: 100, nGear: 6, X: i * 600, Y: 0, Distance: i * 14})), cut = (a, b) => lap(0).map((p, i) => (i > a && i < b ? {...p, Speed: null} : p));
+  const s = cut(60, 72); s[60] = {...s[60], X: null, Y: null}; const [g] = fillGaps(s, [lap(4)]); assert.ok(g.points.every(([t, v]) => Math.abs(v - (200 + 80 * Math.sin(t * 4 / 8))) < 4));
+  for (const [a, b] of [[40, 100], [90, 999]]) { const [h] = fillGaps(cut(a, b), [lap(4)]); assert.equal(Boolean(h.open), b > 200); assert.ok(h.points.every(([t, v]) => Math.abs(v - (200 + 80 * Math.sin(t * 4 / 8))) < 7)); assert.ok(putIn(cut(a, b), [h]).at(-1).Distance > 0); }
+});
 test('one packet sent five times up to the line goes, whatever its gear says, and so does a repeat before a step no car makes', () => {
   const end = badReadings(made(r => { const n = r.length, f = r[n - 7]; for (let i = n - 6; i < n - 1; i++) Object.assign(r[i], {...f, ElapsedSeconds: r[i].ElapsedSeconds, nGear: 7}); })), n = made().length; assert.deepEqual([...end.keys()].sort((a, b) => a - b), [n - 6, n - 5, n - 4, n - 3, n - 2]);
   assert.deepEqual([...badReadings(made(r => { r[26].Speed = r[25].Speed; r[26].RPM += 200; r[27].Speed += 4; })).keys()], [26]);

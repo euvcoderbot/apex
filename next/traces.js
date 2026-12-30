@@ -43,9 +43,9 @@ export function linesOf(samples, gap = []) {
   const braked = new Set(samples.filter((p, i) => i > 1 && p.Brake > 0 && samples[i - 1].Brake === 0 && close(i - 2) && close(i - 1) && close(i)).map(at)), curved = [];
   speed.forEach((q, i) => { if (braked.has(q[0]) && i > 1 && i < speed.length - 1) curved.push(...bend(speed.slice(i - 2, i + 2))); curved.push(q); });
   // Where the car sent nothing, his own other laps say how it most likely went: points marked as estimates (fourth place), which no figure is read from.
-  const known = filledLines(samples, at), into = (list, more) => { for (const l of more) { const [a, b] = [l[0][0], l.at(-1)[0]], from = list.findIndex(q => q[0] >= a), to = list.findIndex(q => q[0] >= b); if (from >= 0 && to > from && b > a) list.splice(from + 1, to - from - 1, ...l.slice(1, -1).map(q => [...q, false, true])); } return list; };
+  const known = filledLines(samples, at), into = (list, more) => { for (const l of more) { const [a, b] = [l[0][0], l.at(-1)[0]], from = list.findIndex(q => q[0] >= a), to = list.findIndex(q => q[0] >= b); if (from >= 0 && to < 0 && b > .98) list.splice(list.at(-1)[0] > a ? from + 1 : list.length, Infinity, ...l.slice(1).map(q => [...q, false, true])); else if (from >= 0 && to > from && b > a) list.splice(from + 1, to - from - 1, ...l.slice(1, -1).map(q => [...q, false, true])); } return list; };
   // When he was where: his readings, and across a stretch without speed the estimate of it.
-  const times = samples.filter(p => finite(p.Speed)).map(p => [p.ElapsedSeconds, at(p)]); (samples.filled || []).forEach((g, i) => times.push(...g.points.slice(1, -1).map((q, k) => [q[0], known[i][k + 1][0]]))); times.sort((a, b) => a[0] - b[0]);
+  const times = samples.filter(p => finite(p.Speed)).map(p => [p.ElapsedSeconds, at(p)]); (samples.filled || []).forEach((g, i) => times.push(...g.points.slice(1, g.open ? undefined : -1).map((q, k) => [q[0], known[i][k + 1][0]]))); times.sort((a, b) => a[0] - b[0]);
   const place = t => { let a = 1, b = times.length - 1; while (a < b) { const m = (a + b) >> 1; if (times[m][0] < t) a = m + 1; else b = m; } const [p, q] = [times[a - 1], times[a]]; return p[1] + (q[1] - p[1]) * Math.max(0, Math.min(1, (t - p[0]) / (q[0] - p[0] || 1))); };
   return {speed: into(curved, known), throttle: into(line('Throttle'), laterLines(samples.filledToo?.Throttle, place)), rpm: into(line('RPM'), laterLines(samples.filledToo?.RPM, place)), brake: steps('Brake', on), drs: steps('DRS', on), gear: steps('nGear', Math.round), gap};
 }
@@ -83,8 +83,9 @@ function dropouts(series, k = 'speed') {
   const s = series.samples, had = (series.dropouts ||= {}); if (had[k] || !s?.length) return had[k] || [];
   const steps = s.slice(1).map((p, i) => p.ElapsedSeconds - s[i].ElapsedSeconds).filter(d => d > 0 && d < 2).sort((a, b) => a - b), usual = steps[steps.length >> 1] || .27, limit = Math.max(.6, usual * 2.2), total = s.at(-1).Distance || 1, at = p => (finite(p.AlignedFraction) ? p.AlignedFraction : p.Distance / total);
   // Samples with no speed are a hole too: from the last reading before them to the first after.
-  const read = s.filter(p => finite(p[FIELD[k]]));
-  return (had[k] = read.slice(1).flatMap((p, i) => (p.ElapsedSeconds - read[i].ElapsedSeconds > limit && at(p) > at(read[i]) ? [[at(read[i]), at(p)]] : [])));
+  // One the feed never came back from runs to the line.
+  const read = s.filter(p => finite(p[FIELD[k]])), last = read.at(-1), open = last && s.at(-1).ElapsedSeconds - last.ElapsedSeconds > 1 ? [[at(last), 1.01]] : [];
+  return (had[k] = read.slice(1).flatMap((p, i) => (p.ElapsedSeconds - read[i].ElapsedSeconds > limit && at(p) > at(read[i]) ? [[at(read[i]), at(p)]] : [])).concat(open));
 }
 /** One lap's slowest speed in a corner, for the chart and the corner table alike: {value, f and y: where the line has it, dip}, or null where the car sent nothing. */
 export function lowest(grid, s, z) {
@@ -186,9 +187,9 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       else front += h < 40 ? text(0, middle + 4, name, {size: 11, weight: 600, fill: 'var(--ink)'}) : `<text transform="translate(11,${middle.toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">${esc(name)}${h > 85 && under ? ` <tspan font-weight="400" fill="var(--muted)">${esc(under)}</tspan>` : ''}</text>`;
       if (pair) {
         const tallRow = h / live.length;
-        live.forEach(([s, j], n) => { const yy = y + n * tallRow; back += rect(left, yy, W, tallRow - 2, 'var(--chip)', 3); if (roomy) front += text(left - 8, yy + 9.5, named(s, j), {anchor: 'end', size: 10, weight: 600, fill: wordOf(j)}); 
+        live.forEach(([s, j], n) => { const yy = y + n * tallRow; back += rect(left, yy, W, tallRow - 2, 'var(--chip)', 0); if (roomy) front += text(left - 8, yy + 9.5, named(s, j), {anchor: 'end', size: 10, weight: 600, fill: wordOf(j)}); 
           // On from its first reading to the first without it. Close up, solid is what was read, and faint the way to the readings either side: somewhere in there it began and ended.
-          const bar = (a, b, extra) => { const x0 = X(Math.max(a, f0)), x1 = X(Math.min(b, f1)); if (b > f0 && a < f1) front += rect(x0, yy, Math.min(Math.max(3, x1 - x0), left + W - x0), tallRow - 2, colourOf(j), 3, extra); };
+          const bar = (a, b, extra) => { const x0 = X(Math.max(a, f0)), x1 = X(Math.min(b, f1)); if (b > f0 && a < f1) front += rect(x0, yy, Math.min(Math.max(3, x1 - x0), left + W - x0), tallRow - 2, colourOf(j), 0, extra); };
           for (const q of s.lines[k]) { if (q.to < f0 || q.from > f1) continue; if (q.v === null) back += rect(X(Math.max(q.from, f0)), yy, Math.max(0, X(Math.min(q.to, f1)) - X(Math.max(q.from, f0))), tallRow - 2, 'var(--card)', 0, 'data-unread'); if (!q.v) continue; const near = X(q.from) - X(q.before) >= 10; if (near) bar(q.before, q.to, 'fill-opacity=".3" data-between'); bar(q.from, near ? q.last : q.to, 'data-on'); } });
       } else {
         for (const v of ticks) back += `<path d="M${left},${Y(v).toFixed(1)}H${left + W}" stroke="var(--line)"/>` + text(left - 8, Y(v) + 4, k === 'rpm' ? v / 1000 + 'k' : k === 'gap' ? signed(v, 2) : v, {anchor: 'end'});

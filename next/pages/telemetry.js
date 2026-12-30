@@ -1,4 +1,5 @@
 // Telemetry: laps from one session, compared from line to line.
+import {onto} from '../../lib/track-shape.mjs';
 import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, tag, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
 import {lowest, traceChart, seriesOf, valueAt, reaches, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
@@ -59,11 +60,12 @@ export function placeCorners(grid, session, profile) {
 // ---------- drawing
 const PEDALS = [['Full', 'var(--green)', 'f'], ['Part', 'var(--yellow)', 'p'], ['Brake', 'var(--b)', 'b'], ['Coast', 'var(--coast)', 'c']];
 const pedalAt = (s, i) => (s.brake[i] > 0 ? 'b' : !finite(s.throttle[i]) ? 'n' : s.throttle[i] >= 98 ? 'f' : s.throttle[i] > 5 ? 'p' : 'c');
-export function trackMap(element, series, {mode = 'gain', corners = [], rotation = 0, height = 300, lap = 0, tags = true, level = false, onRead}) {
+export function trackMap(element, series, {mode = 'gain', corners = [], rotation = 0, height = 300, lap = 0, tags = true, level = false, line = null, onRead}) {
   const w = Math.max(200, Math.floor(element?.clientWidth || 300)), source = series.find(s => s.px.every(finite) && s.py.every(finite));
   if (!element) return () => {};
   if (!source) { element.innerHTML = nothing('No position data'); return () => {}; }
-  const raw = range(STEPS + 1).map(i => [source.px[i], source.py[i]]), fit = fitter(raw, w, height, tags ? 26 : 14, rotation), points = raw.map(fit), s = series[lap] || series[0], block = 12;
+  // One lap's places are a car's length to 80 m apart: they are moved onto the circuit's own line, so the drawing has its real bends.
+  const read = range(STEPS + 1).map(i => [source.px[i], source.py[i]]), raw = line?.length > 200 ? onto(line, read) : read, fit = fitter(raw, w, height, tags ? 26 : 14, rotation), points = raw.map(fit), s = series[lap] || series[0], block = 12;
   let colours;
   if (mode === 'gain' && series.length > 1) {
     colours = new Array(STEPS);
@@ -239,7 +241,7 @@ export async function render(ctx) {
   const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}${n?'<button class="btn" data-copy-view>Copy view</button>':''}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
 
   const a = ready[0], b = ready[Math.min(against, n - 1) || 1], cornerTable = cornerSpeeds(ready, grid, sections, b ? ready.indexOf(b) : 0).html;
-  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0;
+  const rotation = profile?.rotation ?? raw.circuit_rotation ?? 0, line = profile?.map?.filled ? profile.map.outline : null;
   // The corner looked at closely: the one pressed, or at first the one with most time between the first two laps.
   const spread = z => Math.abs(b ? (grid.sectionTime(b.samples, z) ?? 0) - (grid.sectionTime(a.samples, z) ?? 0) : 0); let turn = turns.length ? turns.reduce((x, y) => (spread(y) > spread(x) ? y : x)) : null;
   const turnPicker = () => picker('turn', turns.map((z, i) => [i, `Turn ${String(z.label).replace(/^T(?=\d)/, '')}`]), turns.indexOf(turn), 'Corner');
@@ -262,14 +264,16 @@ export async function render(ctx) {
     // Both maps are drawn at one size, and reading either moves the traces and the dot on the other.
     const size = () => (roomy() ? tall : beside() ? 210 : innerWidth <= 900 ? 230 : 300), onRead = i => trace.read(i);
     let cursorAt=-1;
-    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); if(cursorAt>=0) dot(cursorAt); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
-    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); if(cursorAt>=0) pedalDot(cursorAt); $('#shares', root).innerHTML = pedalKey(ready[i]); };
+    const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, line, height: size(), level: prefs.level, onRead}); if(cursorAt>=0) dot(cursorAt); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
+    const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, line, height: size(), lap: i, corners: marks, onRead}); if(cursorAt>=0) pedalDot(cursorAt); $('#shares', root).innerHTML = pedalKey(ready[i]); };
     let trace = {focus() {}, read() {}};
     if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { cursorAt=i; dot(i); pedalDot(i);
       const zone=i<0?-1:sections.findIndex(z=>i/STEPS>=z.start&&i/STEPS<z.end);
       if(root.dataset.activeZone!==String(zone)){
         root.dataset.activeZone=zone;
         $$('[data-zone]',root).forEach(el=>el.classList.toggle('reading',Number(el.dataset.zone)===zone));
+        // In the table the corner being read is one quiet column, heading to foot.
+        const column=$('.corner-speeds thead .reading',root)?.closest('th').cellIndex; $$('.corner-speeds :is(th,td)',root).forEach(el=>el.classList.toggle('read',el.cellIndex===column));
       } }, onDisplay: what => { if (what === 'beside') place(); else if (what === 'level' && mapView === 'gain') drawMap(); }, onEstimate: () => go({}, {replace: true})}); WIDE.addEventListener('change', place);
       const observer = new ResizeObserver(() => requestAnimationFrame(() => { const old = tall; if (root.isConnected && roomy() && Math.abs(match() - old) > 1) place(); }));
       observer.observe($('.trace-area>.card', root));

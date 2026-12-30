@@ -1,3 +1,4 @@
+import {withShapes} from '../lib/track-shape.mjs';
 import { readdir, cp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -96,7 +97,7 @@ for(const file of site.outputFiles){const name=file.path.slice(resolve(root,'.ne
 const profiles = resolve(root, 'assets/data/track-profiles'), previews = resolve(destination, 'assets/data/circuit-previews');
 await mkdir(previews, {recursive:true});
 for (const file of (await readdir(profiles)).filter(name => /^\d{4}\.json$/.test(name))) {
-  const {tracks} = JSON.parse(await readFile(resolve(profiles, file), 'utf8'));
+  const tracks = withShapes(JSON.parse(await readFile(resolve(profiles, file), 'utf8')).tracks, JSON.parse(await readFile(resolve(root, 'assets/data/circuit-shapes', file), 'utf8').catch(() => '{}')).tracks);
   const entries = Object.entries(tracks).map(([name, {circuit, length, top_speed, rotation, map}]) =>
     [name, {circuit, length, top_speed, rotation, map: {outline: map?.outline}}]);
   await writeFile(resolve(previews, file), JSON.stringify({tracks:Object.fromEntries(entries)}));
