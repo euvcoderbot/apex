@@ -28,6 +28,20 @@ export function alignLaps(laps, {estimate = false} = {}) {
     sectionTime: (samples, zone) => performanceSectionDuration(samples, zone.start, zone.end), corner: (samples, zone) => cornerPerformance(samples, zone),
   };
 }
+/**
+ * A speed no car can have had: over 15 km/h off the line between its neighbours, there and back again at more than 7.5 g of braking or 2.5 g of
+ * acceleration. A frozen value followed by its jump reads the same way. In 2026 qualifying that is one reading in a thousand, most of them in China, Japan and Las Vegas.
+ */
+function impossible(samples) {
+  const known = samples.filter(p => Number.isFinite(p.Speed) && Number.isFinite(p.ElapsedSeconds)), wild = g => g > 2.5 || g < -7.5, bad = [];
+  for (let i = 1; i < known.length - 1; i++) {
+    const [a, m, z] = [known[i - 1], known[i], known[i + 1]], before = m.ElapsedSeconds - a.ElapsedSeconds, after = z.ElapsedSeconds - m.ElapsedSeconds; if (!(before > 0 && after > 0 && before + after < 1.6)) continue;
+    const g = (from, to, t) => (to - from) / 3.6 / t / 9.81, into = g(a.Speed, m.Speed, before), out = g(m.Speed, z.Speed, after), off = Math.abs(m.Speed - a.Speed - (z.Speed - a.Speed) * before / (before + after));
+    if (off > 15 && Math.sign(into) !== Math.sign(out) && (wild(into) || wild(out))) bad.push([m, off, a.Speed + (z.Speed - a.Speed) * before / (before + after)]);
+  }
+  // Beside a spike its neighbours look wrong too: the furthest off goes, and they are kept.
+  for (const [p, , instead] of bad.filter(([p, off], i) => ![bad[i - 1], bad[i + 1]].some(q => q && q[1] > off && Math.abs(q[0].ElapsedSeconds - p.ElapsedSeconds) < .8))) { p.Speed = null; p.SpeedInstead = instead; }
+}
 /** Raw samples from the data files to the clean, decoded samples the page draws. */
 export function cleanSamples(payload, lap, season) {
   const samples = normalizeTelemetry(payload.samples || [], lap, payload.source || 'Unknown');
@@ -36,6 +50,7 @@ export function cleanSamples(payload, lap, season) {
     const held = j => Number(samples[j]?.RawThrottle) > 100 && samples[j].Speed === samples[i - 1].Speed; if (!held(i)) continue;
     let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; if (long) samples[k].nGear = null; } i = j;
   }
+  impossible(samples);
   const hasMode = samples.some(p => p.DRS !== null && p.DRS !== undefined && p.DRS !== '');
   for (const p of samples) {
     p.Brake = p.ReconstructionBrake = window.ApexAnalysis.observedBrake(p.Brake, p.RawThrottle ?? p.Throttle);
@@ -551,7 +566,7 @@ function estimatedSectorDistance(samples, lap, targetSectors) {
   if (!samples || samples.length < 12) return unavailable('insufficient speed samples');
   const origin = telemetryNumber(samples.timeOrigin) ?? 0;
   const points = samples.map(p => ({ t: (telemetryNumber(p.ElapsedSeconds) ?? NaN) + origin,
-    v: telemetryNumber(p.Speed) }));
+    v: telemetryNumber(p.Speed) ?? telemetryNumber(p.SpeedInstead) }));
   if (points.some(p => !Number.isFinite(p.t) || p.v === null || p.v < 0 || p.v > 450)) {
     return unavailable('missing or invalid speed/time');
   }

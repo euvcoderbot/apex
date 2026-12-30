@@ -11,4 +11,9 @@ test('a pedal or a gear changes at the reading that has it', () => {
   assert.equal(valueAt(s, 'gear', .1999), 5); assert.equal(valueAt(s, 'gear', .2), 4); const on = s.lines.brake.find(q => q.v === 1); assert.deepEqual([on.before, on.from, on.last, on.to], [.1, .10037, .10037, .2]);
 });
 test('a missing reading is missing, never off or gear 0', () => { for (const k of ['brake', 'gear']) { assert.equal(valueAt(s, k, .35), null); assert.equal(valueAt(s, k, .5), null, 'over a second without a reading'); } });
+test('where the brake comes on the speed bends between its readings, never beyond them', () => { const q = {lines: linesOf([row(.1, 0, {Speed: 300}), row(.2, .2, {Speed: 302}), row(.3, .4, {Speed: 240, Brake: 100}), row(.4, .6, {Speed: 180, Brake: 100})])}, v = valueAt(q, 'speed', .25); assert.ok(v > 271 && v < 302, String(v)); assert.equal(valueAt(q, 'speed', .3), 240); assert.ok(Math.abs(valueAt(q, 'speed', .35) - 210) < 1e-9); });
 test('a line reaches a value between two readings', () => assert.ok(Math.abs(reaches(s, 'speed', 185, .10037, .2) - (.10037 + .09963 / 2)) < 1e-9));
+test('a speed no car can have is left out, and hard braking is not', async () => {
+  const {cleanSamples} = await import('../next/engine/align.js'), lap = v => cleanSamples({samples: v.map((Speed, i) => ({ElapsedSeconds: i * .25, Distance: i * 20, Speed, Throttle: 0, Brake: 0, RPM: 9000 + i, nGear: 7}))}, {}, 2026).map(p => p.Speed);
+  assert.deepEqual(lap([311, 311, 252, 310, 309, 309]), [311, 311, null, 310, 309, 309]); assert.deepEqual(lap([330, 330, 280, 232, 190, 160, 140, 138, 150, 170]), [330, 330, 280, 232, 190, 160, 140, 138, 150, 170]);
+});
