@@ -212,3 +212,16 @@ itself and got 0.00003 instead, so it never showed.
 Launches that ended at 50 or 75 m: the run was cut at the first brake reading and lost the stretch before it. It now goes half the way to that reading, and a foot resting on the brake at half throttle or more with the speed
 holding no longer ends it (`finish()` in `scripts/export-start-lap1.py`). Verstappen and Sainz at Zandvoort, and Sainz in Canada, Monaco and Austin, reach 100 m. Runs still short had their speed frozen by the feed (China and Japan most of
 all); the position feed froze with it, so there is nothing to time. Verstappen stalled in Monaco and got away badly in China, and those cells say so.
+
+## Wrong speeds in the feed, 30 December 2026
+
+`lib/bad-readings.mjs` finds single wrong speeds, packets sent twice and held speeds in a lap; `cleanSamples` leaves them out and puts the distance right, for every page that draws a lap (Telemetry, Tracks, Live, saved pictures).
+
+- 2,246 laps of 2026 qualifying: 4,678 readings left out (.6%), on 1,071 laps, besides 11,323 in dropouts. China and Japan have most.
+- Faults put into laps on purpose: single errors of 20 to 40 km/h 74% found, 40 to 80 97%, over 80 all; repeated packets 87%, a held speed 96%. About one good reading in a hundred laps is lost to a single error put in.
+- Lap length, which should be alike for everyone: of 265 laps moved by over 5 m, 197 came closer to the circuit's usual length; the mean error went from 66 to 43 m.
+- The gap against the positions, in the five rounds worst hit: 78 of 104 laps nearer, mean error .290 to .210 s.
+- Speed bends only where the brake comes on, between four readings that were all measured within a second of each other.
+- Driving style made again without them, 2018 to 2026: no figure moved by more than its own margin. Left as it is.
+- Car speeds made again without them, 2026: a typical figure moves by .006 s or less; over .05 s in 399 of 5,910, most in Japan, Barcelona, Singapore and China. Those published still have them.
+- Alignment, corners of the same driver: median 2.3 m, 99th percentile 22 m; a mix of positions and sector times gives 2.3 and 16 m, but is worse at the timing lines (3.4 to 4.6 m). Kept as it was.

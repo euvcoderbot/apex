@@ -164,8 +164,9 @@ test('telemetry starts blank, laps are chosen by hand, and each has a remove but
 test('the quicker map has no grey unless asked, and three lap cards stay inside their columns', async ({page}) => {
   await page.setViewportSize({width: 1210, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT,RUS');
   const greys = () => page.locator('#map path[stroke*="color-mix"]').count(); await expect(page.locator('#map path').first()).toBeVisible(); expect(await greys()).toBe(0);
-  await page.locator('summary', {hasText: 'Display'}).click(); await page.locator('[data-pref=level]').check(); expect(await greys()).toBeGreaterThan(0);
   expect(await page.locator('.lap').evaluateAll(list => list.filter(l => [...l.querySelectorAll('*')].some(x => x.getBoundingClientRect().right > l.getBoundingClientRect().right + 1)).length)).toBe(0);
+  await open(page, 'telemetry?round=18&laps=ANT,RUS'); await expect(page.locator('#map path').first()).toBeVisible();
+  await page.locator('summary', {hasText: 'Display'}).click(); await page.locator('[data-pref=level]').check(); await expect.poll(greys).toBeGreaterThan(0);
 });
 test('mini sectors are drawn one by one in their own colours, and the gap chart has its reference line', async ({page}) => {
   // This checkout's session files are older than the mini sectors; these are Austin's, from the published site.
@@ -492,12 +493,12 @@ test('drivers of different teams are set beside each other by career, teammates 
   const cells = page.locator('#everyone tbody td .q'), faint = page.locator('#everyone tbody td .loose'); await expect(faint.first()).toBeAttached(); expect(await faint.count()).toBeLessThan(await cells.count() * .35);
 });
 test('who drives like whom, and what is the same and different in words', async ({page}) => {
-  await open(page, 'drivers/style?year=2026&a=hamilton&b=norris'); const card = page.locator('#relatives'), rows = card.locator('> div').first().locator('tbody tr'); await expect(rows).toHaveCount(8); await expect(card).toContainText('Unlike Hamilton');
+  await open(page, 'drivers/style?year=2026&a=hamilton&b=norris'); const card = page.locator('#relatives'), rows = card.locator('> div').first().locator('tbody tr'); await expect(rows).toHaveCount(12); expect(await rows.first().locator('td').allInnerTexts()).not.toContain('');
   await expect(card).toContainText('Most unlike'); const match = () => rows.locator('td:first-child').allTextContents(), whole = await match();
   await page.getByRole('button', {name: 'Into corners', exact: true}).click(); await expect.poll(match).not.toEqual(whole);
 });
 test('careers go back to 1991 and add up to the known totals', async ({page}) => {
-  for (const [id, titles, dsq, more] of [['michael_schumacher', 7, 1, [['Wins', 91], ['Podiums', 155], ['Poles', 68], ['Fastest laps', 77]]], ['hamilton', 7, 0, []]]) { await open(page, 'season/history?a=' + id); await expect(page).toHaveURL(new RegExp('drivers\\?.*driver=' + id)); for (const [name, n] of [['Titles', titles], ...more]) await expect(page.locator('.profile-facts .stats > div', {hasText: name}).locator('dd').first()).toContainText(new RegExp(`^${n}\\b`)); await expect(page.locator('#main table').getByText('DSQ')).toHaveCount(dsq); }
+  for (const [id, titles, dsq, more] of [['michael_schumacher', 7, 1, [['Wins', 91], ['Podiums', 155], ['Poles', 68], ['Fastest laps', 77]]], ['hamilton', 7, 0, []]]) { await open(page, 'season/history?a=' + id); await expect(page).toHaveURL(new RegExp('drivers\\?.*driver=' + id)); for (const [name, n] of [['Titles', titles], ...more]) await expect(page.locator('.profile-facts div:has(> dt)', {hasText: name}).locator('dd').first()).toContainText(new RegExp(`^${n}\\b`)); await expect(page.locator('#main table').getByText('DSQ')).toHaveCount(dsq); }
   await expect(page.locator('.stand img')).toHaveCount(1); await open(page, 'drivers?year=career&driver=michael_schumacher'); await expect(page.locator('.stand img')).toHaveCount(0);
 });
 test('a season is set beside the others, for a driver and a team', async ({page}) => {

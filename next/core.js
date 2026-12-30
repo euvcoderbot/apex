@@ -157,6 +157,8 @@ export const mark = side => `<i class="mk ${side}" aria-hidden="true"></i>`;
 export const pairKey = (a, b) => `<span class="pair-key"><span>${mark('a')}${esc(a)}</span><span>${mark('b')}${esc(b)}</span></span>`;
 export const legend = items => `<div class="legend">${items.map(([name, colour]) => `<span><i style="background:${colour}"></i>${esc(name)}</span>`).join('')}</div>`;
 export const stats = (items, cls = '') => `<dl class="stats ${cls}">${items.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value || '<span class="mu">None</span>'}${note ? ` <small>${note.html ?? esc(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+/** Many figures of one driver as short lists side by side: [[heading, [[label, value, note], …]], …]. Each has a line of its own, so nothing wraps and every list is as even as the next. */
+export const factLists = groups => `<div class="fact-lists" style="--of:${groups.length}">${groups.map(([title, rows]) => `<section><h3>${title}</h3><dl>${rows.filter(Boolean).map(([label, value, note]) => `<div><dt>${label}</dt><dd><b>${value === '' || value === null || value === undefined ? '–' : value}</b>${rows.some(r => r?.[2]) ? ` <small>${esc(note || '')}</small>` : ''}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
 /** How dark a cell is: 0 (worst) to 9, by closeness to the column's best. */
 export const heatStep = (value, low, high, higherIsBest = false) => { if (!finite(value) || low === high) return 0; const f = (value - low) / (high - low); return Math.round(Math.min(1, Math.max(0, higherIsBest ? f : 1 - f)) ** 1.5 * 9); };
 export const cell = (text, state = '') => `<span class="q${state ? ' ' + state : ''}">${text}</span>`;

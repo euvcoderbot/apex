@@ -37,7 +37,9 @@ export function linesOf(samples, gap = []) {
   const on = v => (v > 0 ? 1 : 0), speed = line('Speed');
   // Between the last reading off the brake and the first on it, the speed bends rather than breaks: a shape-preserving curve there is 27 to 30% nearer the truth in every season
   // from 2018 to 2026, and a straight line is better everywhere else. The curve is drawn in eighths; the readings stay where they are.
-  const braked = new Set(samples.filter((p, i) => i && p.Brake > 0 && samples[i - 1].Brake === 0 && p.ElapsedSeconds - samples[i - 1].ElapsedSeconds < 1).map(at)), curved = [];
+  // Only where all four readings the curve rests on were measured, each within a second of the next: never over a reading that is missing or was left out.
+  const sent = i => samples[i] && finite(samples[i].Speed), close = i => sent(i) && sent(i + 1) && samples[i + 1].ElapsedSeconds - samples[i].ElapsedSeconds < 1;
+  const braked = new Set(samples.filter((p, i) => i > 1 && p.Brake > 0 && samples[i - 1].Brake === 0 && close(i - 2) && close(i - 1) && close(i)).map(at)), curved = [];
   speed.forEach((q, i) => { if (braked.has(q[0]) && i > 1 && i < speed.length - 1) curved.push(...bend(speed.slice(i - 2, i + 2))); curved.push(q); });
   return {speed: curved, throttle: line('Throttle'), rpm: line('RPM'), brake: steps('Brake', on), drs: steps('DRS', on), gear: steps('nGear', Math.round), gap};
 }

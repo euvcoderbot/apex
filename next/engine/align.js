@@ -2,6 +2,7 @@
 // read from globals is supplied here: the compared laps and their samples.
 import '../../analysis-core.js';
 import '../../corner-position.js';
+import {badReadings, mendedDistance} from '../../lib/bad-readings.mjs';
 
 let loaded = [], dominanceMapGeometryCache = null, estimateAlignmentCorrection = false;
 const telemetryCache = new Map();
@@ -28,29 +29,25 @@ export function alignLaps(laps, {estimate = false} = {}) {
     sectionTime: (samples, zone) => performanceSectionDuration(samples, zone.start, zone.end), corner: (samples, zone) => cornerPerformance(samples, zone),
   };
 }
-/**
- * A speed no car can have had: over 15 km/h off the line between its neighbours, there and back again at more than 7.5 g of braking or 2.5 g of
- * acceleration. A frozen value followed by its jump reads the same way. In 2026 qualifying that is one reading in a thousand, most of them in China, Japan and Las Vegas.
- */
-function impossible(samples) {
-  const known = samples.filter(p => Number.isFinite(p.Speed) && Number.isFinite(p.ElapsedSeconds)), wild = g => g > 2.5 || g < -7.5, bad = [];
-  for (let i = 1; i < known.length - 1; i++) {
-    const [a, m, z] = [known[i - 1], known[i], known[i + 1]], before = m.ElapsedSeconds - a.ElapsedSeconds, after = z.ElapsedSeconds - m.ElapsedSeconds; if (!(before > 0 && after > 0 && before + after < 1.6)) continue;
-    const g = (from, to, t) => (to - from) / 3.6 / t / 9.81, into = g(a.Speed, m.Speed, before), out = g(m.Speed, z.Speed, after), off = Math.abs(m.Speed - a.Speed - (z.Speed - a.Speed) * before / (before + after));
-    if (off > 15 && Math.sign(into) !== Math.sign(out) && (wild(into) || wild(out))) bad.push([m, off, a.Speed + (z.Speed - a.Speed) * before / (before + after)]);
-  }
-  // Beside a spike its neighbours look wrong too: the furthest off goes, and they are kept.
-  for (const [p, , instead] of bad.filter(([p, off], i) => ![bad[i - 1], bad[i + 1]].some(q => q && q[1] > off && Math.abs(q[0].ElapsedSeconds - p.ElapsedSeconds) < .8))) { p.Speed = null; p.SpeedInstead = instead; }
-}
 /** Raw samples from the data files to the clean, decoded samples the page draws. */
 export function cleanSamples(payload, lap, season) {
   const samples = normalizeTelemetry(payload.samples || [], lap, payload.source || 'Unknown');
+  const sent = samples.map(p => ({...p})), gone = new Map();
   // A hole in the car's feed: the pedals read over 100 and the speed and gear stand still at their last value. Nothing was measured there, so nothing is kept.
   for (let i = 1; i < samples.length; i++) {
     const held = j => Number(samples[j]?.RawThrottle) > 100 && samples[j].Speed === samples[i - 1].Speed; if (!held(i)) continue;
-    let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; if (long) samples[k].nGear = null; } i = j;
+    let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; gone.set(k, 'hole'); if (long) samples[k].nGear = null; } i = j;
   }
-  impossible(samples);
+  // Speeds the car cannot have had are left out too (lib/bad-readings.mjs), and the distance, which is counted from the speed, is put right over both. A packet sent twice loses its revs.
+  for (const [i, why] of badReadings(samples)) gone.set(i, why);
+  if (gone.size) {
+    const distance = mendedDistance(sent, gone), known = i => Number.isFinite(sent[i]?.Speed) && !gone.has(i);
+    samples.forEach((p, i) => {
+      if (Number.isFinite(distance[i])) p.Distance = distance[i]; if (!gone.has(i)) return; let a = i, b = i; while (a >= 0 && !known(a)) a--; while (b < sent.length && !known(b)) b++; const [u, v] = [sent[a], sent[b]];
+      p.Speed = null; p.SpeedInstead = u && v ? u.Speed + (v.Speed - u.Speed) * (p.ElapsedSeconds - u.ElapsedSeconds) / (v.ElapsedSeconds - u.ElapsedSeconds || 1) : (u || v)?.Speed ?? null;
+      if (gone.get(i) === 'frozen' && i && sent[i - 1].RPM === p.RPM) p.RPM = null;
+    });
+  }
   const hasMode = samples.some(p => p.DRS !== null && p.DRS !== undefined && p.DRS !== '');
   for (const p of samples) {
     p.Brake = p.ReconstructionBrake = window.ApexAnalysis.observedBrake(p.Brake, p.RawThrottle ?? p.Throttle);
@@ -330,15 +327,16 @@ function positionMotionConsistent(samples) {
   if (!samples?.length) return false;
   const revision=samples.positionRevision || 0;
   if (samples.positionMotionCheck?.revision===revision) return samples.positionMotionCheck.accepted;
-  const points=samples.filter(p=>['ElapsedSeconds','X','Y','Speed'].every(k=>hasTelemetryNumber(p[k])));
+  // A place whose speed was left out is still a place: without it the path between its neighbours would be cut short and look wrong.
+  const spots=samples.filter(p=>['ElapsedSeconds','X','Y'].every(k=>hasTelemetryNumber(p[k]))),points=spots.filter(p=>hasTelemetryNumber(p.Speed));
   // This checks the position channel against this lap's own speed, never
   // against another driver's extrema. Coordinate units are calibrated out.
   if (points.length<30) return true;
   const at=(time,key)=>{
-    let lo=1,hi=points.length-1;
-    if(time<points[0].ElapsedSeconds || time>points.at(-1).ElapsedSeconds)return null;
-    while(lo<hi){const mid=(lo+hi)>>1;if(points[mid].ElapsedSeconds<time)lo=mid+1;else hi=mid;}
-    const a=points[lo-1],b=points[lo],dt=b.ElapsedSeconds-a.ElapsedSeconds;
+    const from=key==='Speed'?points:spots;let lo=1,hi=from.length-1;
+    if(time<from[0].ElapsedSeconds || time>from.at(-1).ElapsedSeconds)return null;
+    while(lo<hi){const mid=(lo+hi)>>1;if(from[mid].ElapsedSeconds<time)lo=mid+1;else hi=mid;}
+    const a=from[lo-1],b=from[lo],dt=b.ElapsedSeconds-a.ElapsedSeconds;
     if(dt<=0 || dt>1.5)return null;
     return +a[key]+(+b[key]-+a[key])*(time-a.ElapsedSeconds)/dt;
   };
@@ -355,7 +353,8 @@ function positionMotionConsistent(samples) {
   const scale=medianTelemetry(rows.map(r=>r.chord/r.travel));
   const errors=rows.map(r=>Math.abs(r.chord/scale-r.travel)/r.travel).sort((a,b)=>a-b);
   const p90=errors[Math.floor((errors.length-1)*.9)];
-  const accepted=Number.isFinite(scale) && scale>0 && p90<=.30;
+  // Usual laps score about .11; China 2026, where both feeds skip, .29 to .35, and its places still put the gap nearer the truth than distance alone.
+  const accepted=Number.isFinite(scale) && scale>0 && p90<=.36;
   setTelemetryMeta(samples,'positionMotionCheck',{revision,accepted,p90,samples:rows.length});
   return accepted;
 }
@@ -746,6 +745,12 @@ function buildPerformanceTimeModel(samples) {
     controls.splice(0, controls.length,
       { fraction: 0, official: 0 },
       { fraction: 1, official: samples.lapDuration || raw[resolution] });
+  }
+  // Where the speed is missing for 1.2 s or more it says little about the time, but the readings on both sides have theirs: the curve goes through them.
+  if (samples.some(p => hasTelemetryNumber(p.SpeedInstead))) {
+    const has = p => hasTelemetryNumber(p.Speed) && Number.isFinite(p.AlignedFraction), edges = []; let was = null;
+    for (const p of samples) { if (!has(p)) continue; if (was && p.ElapsedSeconds - was.ElapsedSeconds >= 1.2) edges.push(was, p); was = p; }
+    for (const p of edges) { const f = p.AlignedFraction, official = calibratedElapsed(samples, f), i = controls.findIndex(c => c.fraction > f); if (i > 0 && Number.isFinite(official) && f - controls[i - 1].fraction > 1e-4 && controls[i].fraction - f > 1e-4 && official > controls[i - 1].official && official < controls[i].official) controls.splice(i, 0, {fraction: f, official}); }
   }
   controls.forEach(control => { control.integrated = rawAt(control.fraction); });
 

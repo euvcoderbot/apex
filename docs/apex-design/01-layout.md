@@ -113,7 +113,13 @@ to driver, its time or gap under the name. Qualifying has no such chart. Stints,
 - The session list is the calendar: every session of the season, those that cannot be played shown but not pressable. A replay that fails says why above the list.
 - A replay opens at the session's start. "Go to" holds the start, the laps and the flags.
 
+## Many figures at once
+
+- More than eight figures of one driver are lists side by side under faint heading lines (`factLists`), a line each. Never a wrapping row of label over number.
+- Who someone resembles is a table of scores, his own on top, shaded where they are alike. Never words to be compared by eye.
+
 ## Drop-downs
 
 - One kind everywhere (`picker` in `next/core.js`, drawn by `next/menu.js`): the choice with its number, flag or colour, closed and open. Over twelve choices it can be searched. Never the browser's own list.
-- A choice of no one is the first line, None, and the closed drop-down then says what it is for.
+- Thirteen to 36 choices with a mark stand in two columns, so all are seen at once; one column on a phone.
+- A choice of no one is the first line, None, shown only once someone is chosen, and the closed drop-down then says what it is for.
