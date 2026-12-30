@@ -1,6 +1,6 @@
 // Tracks: every circuit of the season; pressing one opens it.
-import {$, $$, teamAlways, bar, tyre, card, segmented, table, cell, heatColumn, heatStep, flag, place, esc, fixed, finite, stats, clock, legend, dateTime, date, driverCell, trackFlag, range, sum, teamHex, picker, tag, icon, leaders, drawn, press} from '../core.js';
-import {readTrack, path, fitter, colouredTrack, cornerTags, outline, plot, text, rect, tipTable} from '../charts.js';
+import {$, $$, near, breathe, teamAlways, bar, tyre, card, segmented, table, cell, heatColumn, heatStep, flag, place, esc, fixed, finite, stats, clock, legend, dateTime, date, driverCell, trackFlag, range, sum, teamHex, picker, tag, icon, leaders, drawn, press} from '../core.js';
+import {readTrack, path, fitter, colouredTrack, cornerTags, outline, plot, among, text, rect, tipTable} from '../charts.js';
 import {loadSeason, winner, finishGap} from '../season-model.js';
 import {circuitHistory, circuitFacts} from '../form.js';
 
@@ -66,18 +66,6 @@ const lap = (p, corners, zones, at) => w => {
   const step = w < 600 ? 1000 : 500; for (let m = 0; m <= p.length; m += step) svg += text(X(m), height - 6, m ? fixed(m / 1000, 1) + (m + step > p.length ? ' km' : '') : '0', {anchor: 'middle'});
   const near = m => corners.reduce((a, c) => (!a || Math.abs(c.distance - m) < Math.abs(a.distance - m) ? c : a), null);
   return {svg, w, h: height, columns: true, stops: speeds.map((_, i) => { const c = near(at[i]), v = read(at[i]); return {x: X(at[i]), y: Y(v), i, guide: [top, bottom + 16], left, dots: gone.has(i) && !p.map.filled ? [] : [[X(at[i]), Y(v), 'var(--ink)']], html: tipTable(`${fixed(at[i], 0)} m`, [['Speed', gone.has(i) && !p.map.filled ? 'No data' : `${gone.has(i) ? '≈ ' : ''}${fixed(v, 0)} km/h`], ...(c && Math.abs(c.distance - at[i]) < 80 ? [['Turn', `${c.number}${c.letter || ''}`]] : []), ...(WORDS[pedalAt(p, i)] ? [['Pedals', WORDS[pedalAt(p, i)]]] : [])])}; })};
-};
-/** Where one circuit stands among the others: a line a figure, a dot a circuit, this one lit with its value. rows: [{name, of: [[circuit, value, whether it is this one]], say}]. */
-const among = rows => w => {
-  const ROW = 45, stops = []; let svg = '';
-  rows.forEach((row, i) => {
-    const y = i * ROW + 31, v = row.of.filter(q => finite(q[1])), lo = Math.min(...v.map(q => q[1])), hi = Math.max(...v.map(q => q[1])), X = n => 7 + (n - lo) / (hi - lo || 1) * (w - 14), own = v.find(q => q[2]), rank = 1 + v.filter(q => q[1] > own[1] + 1e-9).length, high = v.find(q => q[1] === hi), low = v.find(q => q[1] === lo);
-    svg += text(0, y - 14, row.name, {size: 12.5}) + text(w, y - 14, row.say(own[1]), {size: 14, weight: 600, anchor: 'end', fill: 'var(--ink)'}) + rect(0, y - 2, w, 4, 'var(--track)', 2);
-    for (const q of v) if (!q[2]) svg += `<circle cx="${X(q[1]).toFixed(1)}" cy="${y}" r="4" fill="var(--muted)" fill-opacity=".5"/>`;
-    svg += `<circle cx="${X(own[1]).toFixed(1)}" cy="${y}" r="7" fill="var(--a)" stroke="var(--card)" stroke-width="2.5"/>`;
-    stops.push({x: X(own[1]), y, band: [0, y - 31, w, ROW - 1], near: v.map(q => [X(q[1]), y, q[0], [[row.name, row.say(q[1])]], q[2] ? 'var(--a)' : 'var(--muted)']), html: tipTable(row.name, [[own[0], `${row.say(own[1])}, ${rank} of ${v.length}`], ...(rank > 1 ? [[high[0], row.say(hi)]] : []), ...(rank < v.length ? [[low[0], row.say(lo)]] : [])])});
-  });
-  return {svg, w, h: rows.length * ROW, stops, rows: true};
 };
 let colouring = 'speed';
 /** The map's drawing size: smaller on a phone, so its corner numbers stay readable. */
@@ -161,8 +149,8 @@ async function circuit(ctx) {
       activeTrace = trace;
       show = i => trace.read(i < 0 ? -1 : Math.round(at[i] / p.length * STEPS));
     };
-    void own();
-    const [past, about] = await Promise.all([circuitHistory(data, s, r).catch(() => null), circuitFacts(r).catch(() => null)]), box = $('#history', root); if (!box?.isConnected) return;
+    near($('#lap', root), () => void own());
+    const [past, about] = await Promise.all([circuitHistory(data, s, r).catch(() => null), circuitFacts(r).catch(() => null)]), box = $('#history', root); await breathe(); if (!box?.isConnected) return;
     const m = past?.mine, person = (x, id) => { const d = x.drivers[id]; return d ? {number: d.number, code: d.code, family: d.family, colour: teamAlways(x.r.race.find(y => y.driver === id)?.team || d.team, '#8b8b93')} : null; }, name = (x, id) => { const d = person(x, id); return d ? driverCell(d.number, d.colour, d.family) : ''; };
     const most = pick => { const count = new Map(), who = new Map(); for (const x of past.races) for (const id of pick(x.r)) { count.set(id, (count.get(id) || 0) + 1); if (!who.has(id)) who.set(id, person(x, id)); } const top = [...count].filter(([id]) => who.get(id)).sort((x, y) => y[1] - x[1]).slice(0, 5); return top.map(([id, n]) => [tag(who.get(id).code || who.get(id).family.slice(0, 3).toUpperCase(), who.get(id).colour), n, n / top[0][1], drawn(who.get(id).colour)]); };
     const races = [history?.first ? ['First race', String(history.first), `${history.held} held`] : about?.firstgp && ['First Grand Prix', String(about.firstgp)], about?.opened && ['Opened', String(about.opened)], finite(about?.altitude) && ['Altitude', `${about.altitude} m`], ].filter(Boolean), here = $('#about', root);

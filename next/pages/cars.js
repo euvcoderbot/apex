@@ -1,5 +1,5 @@
 // Cars: how the cars compare, measure by measure.
-import {$, card, segmented, picker, table, cell, heatColumn, signedColumn, delta, heatStep, teamCell, driverCell, swatch, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, teamTag, nothing, press} from '../core.js';
+import {$, breathe, card, segmented, picker, table, cell, heatColumn, signedColumn, delta, heatStep, teamCell, driverCell, swatch, dataHex, drawn, flag, place, esc, fixed, signed, finite, best, split, sum, range, roundCode, roundHead, stats, legend, teamShort, teamTag, nothing, press} from '../core.js';
 import {plot, scatter, lines, manyControl, setMany, few, roomFor, text, rect, tipTable} from '../charts.js';
 import {loadSeason, whyNot, finishText} from '../season-model.js';
 import {readSession} from '../sessions.js';
@@ -115,22 +115,30 @@ function teamsOf(events) {
   return [...found.values()];
 }
 /** Every measure for the rounds loaded, one record per team (or driver, for the telemetry measures). */
-function measure(events, year, track = 'all') {
+function* steps(events, year, track = 'all') {
   E.useEvents(events, year);
   const teams = teamsOf(events), several = events.length > 1, rows = new Map(teams.map(t => [t.team, {name: t.team, colour: dataHex(t.color), qualifying: null, race: null, team: t}])), of = name => rows.get(name);
-  for (const [key, metric] of SPEED) for (const [name, v] of telemetry(events, 'team', metric, several)) if (key !== 'braking' && of(name)) of(name)[key] = v;
+  for (const [key, metric] of SPEED) { if (key !== 'braking') for (const [name, v] of telemetry(events, 'team', metric, several)) if (of(name)) of(name)[key] = v; yield; }
   for (const [name, v] of brakingOf(events, 'team')) if (of(name)) of(name).braking = v.value;
+  yield;
   const quali = new Map(); for (const e of events) for (const [t, v] of qualifyingAt(e).teams) quali.set(t, [...(quali.get(t) || []), v]);
   const typical = new Map([...quali].map(([t, v]) => [t, middle(v)])), first = Math.min(...typical.values()); for (const [t, v] of typical) if (of(t)) of(t).qualifying = ((100 + v) / (100 + first) - 1) * 100;
+  yield;
   const pace = paceByRound(events, track).teams, level = new Map([...pace].map(([name, at]) => [name, middle([...at.values()].map(v => v.pace))])), low = Math.min(...level.values());
   for (const row of rows.values()) { const v = level.get(row.name); row.race = finite(v) ? ((100 + v) / (100 + low) - 1) * 100 : null; row.raceAt = pace.get(row.name) || new Map(); }
+  yield;
   for (const r of tyreLoss(events)) if (of(r.name)) of(r.name).tyre = r.rate;
+  yield;
   // Wet qualifying says little about development; it is left out while four dry rounds remain.
   const timed = events.filter(e => qualifyingAt(e).both.size), dry = timed.filter(e => !wetQualifying(e)); for (const [t, v] of movement((dry.length > 3 ? dry : timed).map(e => ({round: e.round, at: qualifyingAt(e).both})))) if (of(t)) of(t).change = v;
+  yield;
   const pit = E.pitSummary(events, teams); for (const p of pit.teams) if (of(p.team)) Object.assign(of(p.team), {pitMedian: p.stop.median, pitMean: p.stop.mean, pitBest: p.stop.fastest, pitSpread: p.stop.count > 1 && finite(p.stop.p75) && finite(p.stop.p25) ? p.stop.p75 - p.stop.p25 : null, stop: p.stop, lane: p.lane, laneRelative: p.laneRelative});
   for (const row of rows.values()) { const t = row.team, sprint = E.sprintPointsForTeam(events, t.team); row.racePoints = t.pointsKnown ? t.points : null; row.sprintPoints = sprint.known ? sprint.points : null; row.points = t.pointsKnown && sprint.known ? t.points + sprint.points : null; row.perStart = t.starts && t.pointsKnown ? t.points / t.starts : null; row.finishes = t.finishes; row.starts = t.starts; }
   return {rows: [...rows.values()].sort((a, b) => (a.qualifying ?? 99) - (b.qualifying ?? 99)), pit, teams};
 }
+const measure = (...args) => { const run = steps(...args); for (;;) { const at = run.next(); if (at.done) return at.value; } };
+/** The same with a breath between the steps, so a slow phone still answers while they run. */
+const measureGently = async (...args) => { const run = steps(...args); for (;;) { const at = run.next(); if (at.done) return at.value; await breathe(); } };
 /** Time lost in the exit phase of every corner, against the middle car: % of the lap, or seconds at one GP. */
 const exitLoss = (car, several) => { const v = Object.values(car.cornering || {}).filter(b => finite(b?.index) && finite(b.phases_s?.exit)).map(b => b.phases_s.exit), lap = car.field_lap_time_s; return !v.length || (several && !(lap > 0)) ? null : several ? sum(v) / lap * 100 : sum(v); };
 /** One telemetry measure as [entrant, deficit to the best]. Several GPs use the share of the lap. */
@@ -156,10 +164,14 @@ const COLUMNS = {
   qualifying: ['Quali', num(2)], race: ['Race pace', num(2)], change: ['Quali change', {signed: 2, even: .05}], slow: ['Slow corners', num(2)], medium: ['Medium corners', num(2)], fast: ['Fast corners', num(2)], exit: ['Corner exit', num(2)], straights: ['Straights', num(2)], braking: ['Braking, m in 100', {signed: 1, even: .8}],
   tyre: ['Tyre deg, s/lap', num(3)], pitMedian: ['Pit stop, s', num(2)], reliability: ['Reliability, %', num(0), 1], points: ['Points', num(0), 1], racePoints: ['Race pts', num(0), 1], sprintPoints: ['Sprint pts', num(0), 1], perStart: ['Pts per start', num(1), 1],
 };
-function measures(rows, keys, {titles = {}, row = 31, first = 120, name = who, label = 'Team', after = [], cls = '', waiting = [], rank = null} = {}) {
-  const kept = keys.filter(k => waiting.includes(k) || rows.some(r => finite(r[k]))), made = kept.map(k => rank ? heatColumn(rank(k), v => v, String) : COLUMNS[k][1].signed ? signedColumn(rows, r => r[k], COLUMNS[k][1].signed, {even: COLUMNS[k][1].even}) : heatColumn(rows, r => r[k], COLUMNS[k][1], {high: Boolean(COLUMNS[k][2])}));
-  return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: COLUMNS[k][0], title: titles[k], w: k === 'reliability' ? 68 : 53, cls: 'c'})), ...after.map(a => ({label: a[0], w: a[2] || (a[0] === 'Finishes' ? 64 : 52), cls: a[2] ? 'l mu' : 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls});
+function measures(rows, keys, {titles = {}, row = 31, first = 120, name = who, label = 'Team', after = [], cls = '', waiting = [], rank = null, groups = null} = {}) {
+  const kept = keys.filter(k => waiting.includes(k) || rows.some(r => finite(r[k]))), made = kept.map(k => rank ? heatColumn(rank(k), v => v, String) : COLUMNS[k][1].signed ? signedColumn(rows, r => r[k], COLUMNS[k][1].signed, {even: COLUMNS[k][1].even})  : heatColumn(rows, r => r[k], COLUMNS[k][1], {high: Boolean(COLUMNS[k][2]), ...(groups ? {[COLUMNS[k][2] ? 'low' : 'top']: middle(rows.map(r => r[k]))} : {})}));
+  // Under headings, only the better half of each column is shaded, so what a team is good at stands out.
+  const over = groups && [['', 1], ...groups.map(([name, own]) => [name, kept.filter(k => own.includes(k)).length + (name === groups.at(-1)[0] && !after[0]?.[2] ? after.length : 0)]).filter(g => g[1]), ...(after[0]?.[2] ? [['', after.length]] : [])];
+  return table([{label, w: first, cls: 'l'}, ...kept.map(k => ({label: COLUMNS[k][0], title: titles[k], w: k === 'reliability' ? 68 : 53, cls: 'c'})), ...after.map(a => ({label: a[0], w: a[2] || (a[0] === 'Finishes' ? 64 : 52), cls: a[2] ? 'l mu' : 'mu'}))], rows.map((r, i) => [name(r), ...made.map(m => m[i]), ...after.map(a => a[1](r))]), {row, cls: 'wrap ' + cls, groups: over});
 }
+/** The overview's columns by what they are about. */
+const OVER = [['Lap time', ['qualifying', 'race', 'change']], ['Corners', ['slow', 'medium', 'fast', 'exit']], ['Straights', ['straights', 'braking']], ['Tyres and stops', ['tyre', 'pitMedian']], ['Results', ['reliability', 'points', 'racePoints', 'sprintPoints', 'perStart']]];
 const points = (rows, x, y) => rows.map(r => ({name: teamShort(r.name), tag: tag(r.name), colour: r.colour, x: r[x], y: r[y]}));
 const missing = (at, events) => { const n = at.rounds.length - events.length; return n > 0 ? `<span class="mu">${events.length} of ${at.rounds.length} rounds published</span>` : ''; };
 
@@ -168,15 +180,15 @@ let carsBy = 'value';
 const PLANES = [['trade', 'Time lost, % of lap', 'Straights, %', 'Corners, %'], ['qr', 'Qualifying and race, % off the fastest', 'Qualifying, %', 'Race, %']];
 async function overview(base) {
   const ctx = await withDialog(base), at = await scopeOf(ctx), year = ctx.year, had = at.rounds.every(e => { const x = store.get(year + ':' + e.round); return x?.triedteam && (x.pace !== undefined || !E.sessionAvailable(e, 'Race', Date.now())); });
-  // The first time, the table is drawn from the results; race pace, tyres and telemetry take their places in it when they arrive.
-  const rest = load(ctx, at.rounds, {speed: 'team', pits: true, sprint: true}), whole = had || at.rounds.length < 4, events = await (whole ? rest : load(ctx, at.rounds, {pits: true, sprint: true, laps: false, part: true})); if (!events.length) throw new ctx.data.NotPublished('');
-  const season = await loadSeason(ctx).catch(() => null), m = measure(events, year), {rows} = m, waiting = whole ? [] : ['race', 'tyre', ...SPEED.map(([k]) => k)], trade = whole ? tradeRows(events, rows) : []; for (const r of rows) for (const k of waiting) r[k] = null;
+  // The first time, unless the rest follows at once, the table is drawn from the results; race pace, tyres and telemetry take their places in it when they arrive.
+  const rest = load(ctx, at.rounds, {speed: 'team', pits: true, sprint: true}), short = had || at.rounds.length < 4, first = short ? null : await load(ctx, at.rounds, {pits: true, sprint: true, laps: false, part: true}), whole = short || await Promise.race([rest.then(() => true, () => false), new Promise(done => { setTimeout(done, 150, false); })]), events = whole ? await rest : first; if (!events.length) throw new ctx.data.NotPublished('');
+  const season = await loadSeason(ctx).catch(() => null), m = await measureGently(events, year), {rows} = m, waiting = whole ? [] : ['race', 'tyre', ...SPEED.map(([k]) => k)], trade = whole ? tradeRows(events, rows) : []; for (const r of rows) for (const k of waiting) r[k] = null;
   const ran = season?.done.filter(r => events.some(e => e.round === r.round)) || []; for (const r of rows) r.reliability = lapsCompleted(ran, x => matches(r.name, season.team(x.team).name));
   // By rank, each team's place in every measure, and what it is best at among the parts of a lap.
   const PARTS = {qualifying: 'Qualifying', race: 'Race pace', slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', straights: 'Straights', exit: 'Corner exit'};
   const rank = k => { const v = rows.map(r => r[k]), high = Boolean(COLUMNS[k][2]); return v.map(x => (finite(x) ? 1 + v.filter(y => finite(y) && (high ? y > x + 1e-9 : y < x - 1e-9)).length : null)); }, placed = Object.keys(PARTS).filter(k => rows.some(r => finite(r[k]))).map(k => [PARTS[k], rank(k)]);
   const strongest = r => { const i = rows.indexOf(r), v = placed.filter(([, p]) => finite(p[i])), low = Math.min(...v.map(([, p]) => p[i])); return v.find(([, p]) => p[i] === low)?.[0] || ''; }, change = `Qualifying pace of both cars against the field, round ${events[0].round} to ${events.at(-1).round}. Minus is quicker, plus is slower.`;
-  const titles = {change, tyre: 'Seconds a lap lost for every lap on the tyre, fuel, track and traffic taken out.', qualifying: '% off the fastest, with the track’s improvement through qualifying taken out.', exit: '% of the lap lost between the slowest point and the end of each corner.', braking: 'Metres more than the field needs for every 100 m of braking, at the same speed. Minus stops shorter. Both cars, every qualifying.', pitMedian: 'The team’s typical stop: the median time stationary.', reliability: 'Share of the race laps completed. A car running at the end counts in full.'}, main = () => (carsBy === 'rank' ? measures(rows, Object.keys(COLUMNS), {waiting, titles, rank, after: [['Best at', strongest, 104]], cls: 'main-table'}) : measures(rows, Object.keys(COLUMNS), {waiting, titles, after: [['Finishes', r => `${r.finishes}/${r.starts}`]], cls: 'main-table'}));
+  const titles = {change, tyre: 'Seconds a lap lost for every lap on the tyre, fuel, track and traffic taken out.', qualifying: '% off the fastest, with the track’s improvement through qualifying taken out.', exit: '% of the lap lost between the slowest point and the end of each corner.', braking: 'Metres more than the field needs for every 100 m of braking, at the same speed. Minus stops shorter. Both cars, every qualifying.', pitMedian: 'The team’s typical stop: the median time stationary.', reliability: 'Share of the race laps completed. A car running at the end counts in full.'}, main = () => (carsBy === 'rank' ? measures(rows, Object.keys(COLUMNS), {waiting, titles, rank, groups: OVER, after: [['Best at', strongest, 104]], cls: 'main-table'}) : measures(rows, Object.keys(COLUMNS), {waiting, titles, groups: OVER, after: [['Finishes', r => `${r.finishes}/${r.starts}`]], cls: 'main-table'}));
   const html = `<div class="grid">${card({season: 'Every team', recent: 'Last 3 races'}[at.scope] || at.rounds.map(place).slice(0, 4).map(esc).join(', '), main(), {right: segmented('by', [['value', 'Value'], ['rank', 'Rank']], carsBy)})}
     ${PLANES.map(([key]) => (key === 'qr' || trade.length || !whole ? card(`<span id="${key}-title"></span>`, `<div id="${key}" style="min-height:300px"></div>`, {cls: trade.length || !whole ? 's6 full' : ''}) : '')).join('')}</div>`;
   return {title: 'Cars', heading: 'Cars', bar: scopeBar(at), right: missing(at, events), html, rest: whole ? null : rest, mount(root) { scoped(root, ctx, at); 
@@ -199,7 +211,7 @@ async function pace(base) {
   if (!events.length) throw new data.NotPublished('');
   // Opened anew: the table, of the latest session there is. A change made on the page itself keeps what was chosen.
   if (!document.querySelector('#pace-tools') || paceOpen !== String(year)) { paceView = 'table'; paceKind = events.at(-1).R?.teams || events.at(-1).pace ? 'race' : 'qualifying'; } paceOpen = String(year);
-  const {rows} = measure(events, year, track), heads = events.map(e => ({...roundHead(e), w: 42})), race = paceByRound(events, track).drivers, drivers = new Map(), known = new Map();
+  const {rows} = await measureGently(events, year, track), heads = events.map(e => ({...roundHead(e), w: 42})), race = paceByRound(events, track).drivers, drivers = new Map(), known = new Map();
   for (const e of events) for (const t of [...(e.Q?.teams || []), ...(e.R?.teams || [])]) for (const code of t.drivers || []) known.set(code, {colour: dataHex(t.color), team: t.team});
   const add = code => { if (!drivers.has(code)) drivers.set(code, {name: code, colour: known.get(code)?.colour || '#8b8b93', team: known.get(code)?.team, race: race.get(code) || new Map(), quali: new Map()}); return drivers.get(code); };
   for (const code of race.keys()) add(code);

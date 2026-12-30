@@ -1,5 +1,6 @@
 // Drivers, Career: the same pages with every season added up. 2018 on comes from the season files, 1991 to 2017 from seasons-before.json; pace scores and style start with career.json.
-import {$, NO_ONE, factLists, stand, card, table, cell, segmented, picker, pill, tag, mark, pairKey, esc, fixed, signed, finite, sum, stats, emoji, teamHex, teamCell, thisSeason, driverCell, heatColumn, press} from '../core.js';
+import {$, NO_ONE, stand, card, table, cell, segmented, picker, pill, tag, mark, pairKey, esc, fixed, signed, finite, sum, stats, emoji, teamHex, teamCell, thisSeason, driverCell, heatColumn, press} from '../core.js';
+import {kinds, mountKinds} from '../charts.js';
 import {loadSeason, pointsBy, sprintOf} from '../season-model.js';
 import {mateGap} from '../form.js';
 import {setPair} from '../lap-colours.js';
@@ -52,14 +53,15 @@ let measure = 'place';
 async function profile({params, go, href}, c) {
   const d = c.people.get(wanted(c, params.driver, params.a)), t = d.total, rate = (n, of) => (n ? `${fixed(n / of * 100, 0)}%` : ''), keys = Object.keys(COLS).filter(k => d.rows.some(x => finite(x[k])));
   if (!keys.includes(measure)) measure = 'place'; setPair(d.colour, d.colour);
-  const html = `<div class="grid pair-page">${card('', `<div class="profile">${stand({...d, number: d.number || d.code}, {heading: 'h2', name: d.name, lines: [`${pill(d.number || d.code, d.colour)} ${span(d.rows.map(x => x.year))}`]})}<div class="profile-facts">${stats([['Seasons', String(t.seasons), `${t.races} races`], [t.titles ? emoji('🏆', 'Titles') : 'Titles', String(t.titles), t.titles ? list(t.bestIn) : ''], !t.titles && t.best && ['Best season', 'P' + t.best, list(t.bestIn)], finite(t.share) && ['Of the champion’s points', fixed(t.share, 0) + '%'], ...paces(d)])}${factLists([
-      ['Results', [['Wins', t.wins, rate(t.wins, t.races)], ['Podiums', t.podiums, rate(t.podiums, t.races)], ['Poles', t.poles, rate(t.poles, t.races)], ['Fastest laps', t.fastest, rate(t.fastest, t.races)], ['DNFs', t.out, rate(t.out, t.races)]]],
-      ['Points and averages', [['Points', points(t.points)], ['Points a race', fixed(t.each, 1)], ['Best season', t.best ? 'P' + t.best : ''], ['Average qualifying', fixed(t.quali, 1)], ['Average finish', fixed(t.finish, 1)]]]])}</div></div>`)}
+  const row = (name, get, {digits = 0, low = false, words} = {}) => ({name, low, say: v => fixed(v, digits), of: (c.order.includes(d) ? c.order : [...c.order, d]).map(x => [x.family, get(x.total), x === d, words?.(x.total)])}), part = k => ({words: v => `${v[k] || 0}${v[k] ? `, ${rate(v[k], v.races)}` : ''}`});
+  const field = [['Results', [row('Wins', v => v.wins || 0, part('wins')), row('Podiums', v => v.podiums || 0, part('podiums')), row('Poles', v => v.poles || 0, part('poles')), row('Fastest laps', v => v.fastest || 0, part('fastest')), row('DNFs', v => (v.out || 0) / (v.races || 1), {...part('out'), low: true})]], ['Points and averages', [row('Points', v => v.points, {words: v => points(v.points)}), row('Points a race', v => v.each, {digits: 1}), row('Average qualifying', v => v.quali, {digits: 1, low: true}), row('Average finish', v => v.finish, {digits: 1, low: true})]]].map(([title, rows]) => [title, rows.filter(r => finite(r.of.find(q => q[2])[1]))]);
+  const html = `<div class="grid pair-page">${card('', `<div class="profile">${stand({...d, number: d.number || d.code}, {heading: 'h2', name: d.name, lines: [`${pill(d.number || d.code, d.colour)} ${span(d.rows.map(x => x.year))}`]})}<div class="profile-facts">${stats([['Seasons', String(t.seasons), `${t.races} races`], [t.titles ? emoji('🏆', 'Titles') : 'Titles', String(t.titles), t.titles ? list(t.bestIn) : ''], !t.titles && t.best && ['Best season', 'P' + t.best, list(t.bestIn)], finite(t.share) && ['Of the champion’s points', fixed(t.share, 0) + '%'], ...paces(d)])}${kinds(field)}</div></div>`)}
     ${card('Season by season', seasonSheet(d.rows, d.rows.map(x => x.year), keys, year => (year < SINCE ? '' : href('drivers', '', {year, driver: d.id}))))}
     ${card(`<span id="what">${COLS[measure][0]}</span>`, `${figureRow(keys, measure)}<div id="course"></div>`)}
 </div>${credit(d)}`;
   return {title: `${d.name}, career`, heading: 'Drivers', right: `<a class="btn float" href="${href('drivers', 'head-to-head', {year: 'career', a: d.id})}">Head to head</a><a class="btn float" href="${href('drivers', 'style', {year: 'career', a: d.id})}">Driving style</a>${picker('driver', names(c), d.id, 'Driver')}`, html, mount(root) {
     const chart = () => { $('#what', root).textContent = COLS[measure][0]; const from = d.rows[0].year, all = Array.from({length: d.rows.at(-1).year - from + 1}, (_, i) => from + i); drawCourse(root, [d], [all.map(y => d.rows.find(x => x.year === y) || null)], all, measure); }; chart();
+    mountKinds(root, field, `${d.name} among every driver`, d.colour);
     root.addEventListener('choose', e => { const {name, value} = e.detail; if (name === 'driver') void go({driver: value, a: '', b: ''}); if (name === 'measure') { measure = value; pressFigure(root, value); chart(); } });
   }};
 }

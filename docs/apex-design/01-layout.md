@@ -26,7 +26,7 @@
 
 - 12 px around the page and between cards. Cards align to the top and share a row height.
 - The main table or chart comes first and full width. Supporting cards follow.
-- Header: title on the left with its filters, actions on the right, appearance button last.
+- Header: title on the left with its filters, actions on the right, appearance button last. On a phone it is two lines at most: the title, and one line with everything else that slides sideways, the drop-down of the page's subject first.
 - The sidebar holds only the pages. The race and the season are changed in the title: a page about one race has its name as a button, with arrows to its neighbours and a panel of every season and race; any other page has the season beside its title. The race goes along from page to page.
 - A table slightly too wide for its card shrinks to fit, down to 84%. Past that it scrolls sideways.
 - Tables that rank things sort by any heading.
@@ -108,9 +108,11 @@ A race shows every racing lap as a dot in its tyre's colour, one column per driv
 to driver, its time or gap under the name. Qualifying has no such chart. Stints, Position, Gap and Lap times share one card beside Best sectors.
 
 - A view is shaded by its own measure: the trap by speed, never by the lap's time.
+- A phone shows one part at a time (Laps, Tyres, Stints, Sectors, Undercuts), and only that part is drawn. In Choose laps it has four drivers abreast by their three letters.
 
 ## Live
 
+- Between weekends the last race can be watched again, lap by lap, from the published laps: the order with its gaps and tyres beside the positions so far. Nothing of what is still to come is shown.
 - Nothing to connect. The service on this PC starts by itself on session days and records every session; the page finds it. The only thing ever asked is the F1 TV sign-in.
 - A session that is on opens by itself. A replay never stops its recording: "Watch live" returns to it with every lap.
 - Track status, lap, closest battle, pit loss and weather are one 40 px line. From 1700 px timing with race control under it and telemetry share the first screen, and the three maps stand side by side under them.
@@ -119,7 +121,7 @@ to driver, its time or gap under the name. Qualifying has no such chart. Stints,
 
 ## Many figures at once
 
-- More than eight figures of one driver are lists side by side under faint heading lines (`factLists`), a line each. Never a wrapping row of label over number.
+- More than eight figures of one driver stand among everyone's, on lines side by side under faint heading lines (`kinds`). Never a wrapping row of label over number.
 - Who someone resembles is a table of scores, his own on top, shaded where they are alike. Never words to be compared by eye.
 
 ## Drop-downs

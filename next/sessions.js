@@ -1,6 +1,6 @@
 // Which session a page shows, and what every session page works out from its laps.
 import {rules} from './rules.js';
-import {finite, place, dataHex, plain, range, lapTime, nothing} from './core.js';
+import {finite, place, dataHex, plain, range, lapTime, nothing, know} from './core.js';
 import {NotPublished} from './data.js';
 import {knownPC} from './compute.js';
 
@@ -68,7 +68,7 @@ export function readSession(raw) {
     const sector = k => { const v = timed.map(l => l[k]).filter(x => finite(x) && x > 0); return v.length ? Math.min(...v) : null; };
     const best = ['s1', 's2', 's3'].map(sector), trap = laps.map(l => l.speed_st).filter(finite);
     const names = String(d.name || code).split(' '), family = names.slice(1).join(' ') || names[0];
-    return {code, number: d.number, name: names.map(nice).join(' '), family: nice(family), team: d.team, colour: dataHex(d.team_color), position: d.position, result: d.result, laps, timed, fastest, best,
+    know(code, nice(family), names.map(nice).join(' ')); return {code, number: d.number, name: names.map(nice).join(' '), family: nice(family), team: d.team, colour: dataHex(d.team_color), position: d.position, result: d.result, laps, timed, fastest, best,
       ideal: best.every(finite) ? best.reduce((a, b) => a + b, 0) : null, trap: trap.length || d.trap ? Math.max(...trap, d.trap || 0) : null};
   }).filter(d => d.code);
   drivers.sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || (a.fastest?.time ?? 1e9) - (b.fastest?.time ?? 1e9));

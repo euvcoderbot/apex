@@ -1,5 +1,5 @@
 // Charts, drawn as SVG strings with a shared keyboard and pointer reader (one tab stop per chart, arrows, Home, End, Escape).
-import {esc, fixed, range, finite, drawn, pillColours, segmented, flag} from './core.js';
+import {esc, fixed, range, finite, drawn, pillColours, segmented, flag, nameKey} from './core.js';
 import {niceTicks} from '../performance-format.js';
 
 // ---------- how many drivers a chart draws: one choice for the whole site, kept in this browser
@@ -27,6 +27,10 @@ const readers = new WeakMap(), choices = new Map(), REACH = 11;
 const away = (points, x, y) => points.reduce((d, p, i) => { if (!p) return d; const q = points[i + 1], dx = q ? q[0] - p[0] : 0, dy = q ? q[1] - p[1] : 0, t = q ? Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1))) : 0; return Math.min(d, Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y)); }, Infinity);
 /** A point: a circle, or a diamond for the second of two drivers. */
 export const marker = (x, y, r, colour, shape, edge = 2) => (shape === 'diamond' ? `<path d="M${n1(x)},${n1(y - r * 1.32)}L${n1(x + r * 1.32)},${n1(y)}L${n1(x)},${n1(y + r * 1.32)}L${n1(x - r * 1.32)},${n1(y)}Z" fill="${colour}" stroke="var(--card)" stroke-width="${edge}" stroke-linejoin="round"/>` : `<circle cx="${n1(x)}" cy="${n1(y)}" r="${r}" fill="${colour}" stroke="var(--card)" stroke-width="${edge}"/>`);
+// Charts below the window are drawn one after another once the page is up, so the first screen never waits for them.
+const waiting = []; let turn = 0;
+const next = () => { turn = 0; waiting.shift()?.(); if (waiting.length) turn = setTimeout(next); };
+const inTurn = job => { waiting.push(job); turn ||= setTimeout(next); };
 /**
  * Puts a chart in an element, redrawn when its width changes. draw(width) returns {svg, stops: [{x, y, html, label}], w, h}.
  * The nearest stop answers the pointer and the arrow keys; its label is what a screen reader hears. onStop hears of each one, null when it closes.
@@ -84,9 +88,9 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     placeTip(element, tip, px, py, x * scale, y * scale);
   };
   const paint = () => {
-    const next = Math.floor(element.clientWidth);
-    if (!next || next === width) return;
-    width = next; revision++; chart = draw(width);
+    const room = Math.floor(element.clientWidth);
+    if (!room || room === width) return;
+    width = room; revision++; chart = draw(width);
     element.innerHTML = `<svg viewBox="0 0 ${chart.w} ${chart.h}" style="width:${chart.w}px;height:${chart.h}px" aria-hidden="true">${chart.svg}<g class="reader" pointer-events="none"></g></svg>`;
     element.append(tip, say); tip.hidden = true; const names = memory && choices.get(memory); if (names) { chosen.clear(); chart.names?.forEach((n, i) => { if (names.has(n)) chosen.add(i); }); } light();
     const interactive = chart.stops?.length > 0;
@@ -103,7 +107,10 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     if (!chart.columns && !chart.rows) { if (hit !== null) near = chart.stops.findIndex(s => s.pick === hit); else if (distance > 24) near = -1; else hit = chart.stops[near].pick ?? null; }
     return {i: near, y, x, hit};
   };
-  const point = event => { const p = spot(event); over = p.hit; element.classList.toggle('can-press', p.hit !== null || chart.stops[p.i]?.pick !== undefined); show(p.i, p.y, p.x); if (p.i < 0) { over = p.hit; light(); } };
+  // Who is pointed at is told to the page, which shows him in the other cards; and what is pointed at there is lit here.
+  let told = ''; const tell = () => { const key = over === null ? '' : nameKey(chart?.names?.[over]); if (key !== told) { told = key; element.dispatchEvent(new CustomEvent('apex-over', {bubbles: true, detail: key})); } };
+  listen('apex-light', event => { const i = event.detail ? (chart?.names || []).findIndex(n => nameKey(n) === event.detail) : -1; over = i < 0 ? null : i; light(); });
+  const point = event => { const p = spot(event); over = p.hit; element.classList.toggle('can-press', p.hit !== null || chart.stops[p.i]?.pick !== undefined); show(p.i, p.y, p.x); if (p.i < 0) { over = p.hit; light(); } if (event.pointerType === 'mouse') tell(); };
   listen('pointermove', event => { if (chart?.stops?.length) point(event); });
   listen('pointerdown', event => { if (chart?.stops?.length && event.pointerType !== 'mouse') point(event); });
   listen('click', event => {
@@ -113,20 +120,41 @@ export function plot(element, label, draw, {onStop, memory = ''} = {}) {
     // Let go by pressing: it stays back until the pointer comes to it again.
     over = hit !== undefined && chosen.has(hit) ? hit : null; show(p.i, p.y, p.x);
   });
-  listen('pointerleave', () => show(-1));
+  listen('pointerleave', () => { show(-1); tell(); });
   listen('blur', () => show(-1));
   listen('keydown', event => {
     const last = (chart?.stops?.length || 0) - 1, move = {ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at < 0 ? last : at - 1, ArrowUp: at < 0 ? last : at - 1, Home: 0, End: last}[event.key];
     if (event.key === 'Escape') { chosen.clear(); store(); show(-1); }
     else if (event.key === 'Enter') { const all = [...new Set([...element.querySelectorAll('[data-series]')].map(g => Number(g.dataset.series)))].sort((a, b) => a - b), next = all[all.indexOf([...chosen].at(-1)) + 1]; chosen.clear(); if (next !== undefined) chosen.add(next); over = null; store(); show(at); } else if (move !== undefined && last >= 0) { event.preventDefault(); show(Math.max(0, Math.min(last, move))); }
   });
-  paint();
-  const watcher = new ResizeObserver(() => { if (element.clientWidth !== width) requestAnimationFrame(() => { if (!controller.signal.aborted && element.isConnected) paint(); }); }); watcher.observe(element); readers.set(element, {disconnect() { controller.abort(); watcher.disconnect(); }});
+  let queued = element.getBoundingClientRect().top > innerHeight + 200;
+  if (queued) inTurn(() => { queued = false; if (!controller.signal.aborted && element.isConnected) paint(); }); else paint();
+  const watcher = new ResizeObserver(() => { if (!queued && element.clientWidth !== width) requestAnimationFrame(() => { if (!controller.signal.aborted && element.isConnected) paint(); }); }); watcher.observe(element); readers.set(element, {disconnect() { controller.abort(); watcher.disconnect(); }});
   return {show};
 }
 const tipRows = rows => `<table>${rows.map(([name, value, colour]) => `<tr><td>${colour ? `<i class="swatch" style="display:inline-block;background:${colour};margin-right:6px"></i>` : ''}${esc(name)}</td><td>${esc(value)}</td></tr>`).join('')}</table>`;
 /** A long list goes in two columns, read down the first and then the second. */
 export const tipTable = (title, rows) => { const half = rows.length > 12 ? Math.ceil(rows.length / 2) : rows.length; return `<div class="mu">${esc(title)}</div>${half < rows.length ? `<div class="tip-two">${tipRows(rows.slice(0, half))}${tipRows(rows.slice(half))}</div>` : tipRows(rows)}`; };
+
+/**
+ * Where one stands among the others: a line a figure, a dot each, this one lit with its value. rows: [{name, of: [[whose, value, whether it is this one, its own words]], say, low}].
+ * low: less is better, so the scale runs the other way and further right is always better.
+ */
+export const among = (rows, colour = 'var(--a)') => w => {
+  const ROW = 45, stops = [], said = (row, q) => q[3] ?? row.say(q[1]); let svg = '';
+  rows.forEach((row, i) => {
+    const y = i * ROW + 31, v = row.of.filter(q => finite(q[1])), way = row.low ? -1 : 1, lo = Math.min(...v.map(q => q[1])), hi = Math.max(...v.map(q => q[1])), X = n => { const f = (n - lo) / (hi - lo || 1); return 7 + (row.low ? 1 - f : f) * (w - 14); }, own = v.find(q => q[2]), rank = 1 + v.filter(q => (q[1] - own[1]) * way > 1e-9).length, high = v.find(q => q[1] === (row.low ? lo : hi)), low = v.find(q => q[1] === (row.low ? hi : lo));
+    svg += text(0, y - 14, row.name, {size: 12.5}) + text(w, y - 14, said(row, own), {size: 14, weight: 600, anchor: 'end', fill: 'var(--ink)'}) + rect(0, y - 2, w, 4, 'var(--track)', 2);
+    for (const q of v) if (!q[2]) svg += `<circle cx="${n1(X(q[1]))}" cy="${y}" r="4" fill="var(--muted)" fill-opacity=".5"/>`;
+    svg += `<circle cx="${n1(X(own[1]))}" cy="${y}" r="7" fill="${colour}" stroke="var(--card)" stroke-width="2.5"/>`;
+    stops.push({x: X(own[1]), y, band: [0, y - 31, w, ROW - 1], near: v.map(q => [X(q[1]), y, q[0], [[row.name, said(row, q)]], q[2] ? colour : 'var(--muted)']), html: tipTable(row.name, [[own[0], `${said(row, own)}, ${rank} of ${v.length}`], ...(rank > 1 ? [[high[0], said(row, high)]] : []), ...(rank < v.length ? [[low[0], said(row, low)]] : [])])});
+  });
+  return {svg, w, h: rows.length * ROW, stops, rows: true};
+};
+
+/** Several of those side by side under headings: groups [[title, rows], …]. mountKinds draws them in place, his dot in his team's colour, or in ink for a white team. */
+export const kinds = groups => `<div class="kinds">${groups.map(([title], i) => `<section><h3>${title}</h3><div data-kind="${i}"></div></section>`).join('')}</div>`;
+export const mountKinds = (root, groups, label, colour) => groups.forEach(([title, rows], i) => plot(root.querySelector(`[data-kind="${i}"]`), `${title}: ${label}`, among(rows, !colour ? undefined : pillColours(colour)[2] ? 'var(--ink)' : drawn(colour))));
 
 /** Name tags down the right edge, moved apart so none overlap, each joined to its line's end: by dots where that line stopped earlier. */
 /** To the nearest whole screen pixel, so a box and the letters in it round together at any display scale. */
@@ -218,7 +246,7 @@ export function scatter(points, {height = 250, xLabel, yLabel, format = v => fix
       tags += `<g class="series tag" data-series="${s.series}">` + rect(at[0] - wide / 2, at[1] - tall / 2, wide, tall, fill, 6, rim(white)) + text(at[0], at[1] + 3.8, s.tag, {anchor: 'middle', weight: 700, fill: ink}) + '</g>';
     }
     const dots = spots.map(s => `<circle class="series" data-series="${s.series}" cx="${n1(s.px)}" cy="${n1(s.py)}" r="${dot}" fill="${drawn(s.colour)}" stroke="var(--card)" stroke-width="2"/>`).join('');
-    return {svg: svg + leaders + tags + dots, w, h: height, stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), sayX(s.x) + unit], [yLabel.replace(/, .*/, ''), sayY(s.y) + unit]])}))};
+    return {svg: svg + leaders + tags + dots, w, h: height, names: points.map(p => p.tag || p.name), stops: spots.sort((a, b) => a.px - b.px).map(s => ({x: s.px, y: s.py, cross: [left, bottom], dots: [[s.px, s.py, drawn(s.colour)]], ring: 9, pick: s.series, html: tipTable(s.name, [[xLabel.replace(/, .*/, ''), sayX(s.x) + unit], [yLabel.replace(/, .*/, ''), sayY(s.y) + unit]])}))};
   };
 }
 

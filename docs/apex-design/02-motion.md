@@ -57,6 +57,7 @@ Motion explains a change. If it does not help someone follow what changed, leave
 - Everything that can be pressed answers the pointer and has the hand; nothing else does. A row that opens nothing still lights faintly, to keep the eye on the line.
 - Four fills and no others: `hover` for what lies on the page or a card, `lift` for a control with its own fill, `selected` for what is chosen or being read, `ink` for the page, driver or lap in use. Pointed at is always fainter than chosen. All are grey in both themes: a colour under the pointer would read as data.
 - A cell, portrait or tile whose colour is data keeps it and gets a little lighter. A link in words is underlined.
+- A driver or team pointed at in one card is lit in every other card of the page: his row and his line.
 - Never an outline, a change of weight or size, or anything that moves its neighbours.
 - A finger leaves nothing lit: hover styles are inside `@media (hover:hover)`.
 - The focus ring is 2 px turquoise, 2 px outside the control, or inside it where the box around it scrolls and would cut it.
@@ -73,6 +74,7 @@ Motion explains a change. If it does not help someone follow what changed, leave
 - Under 200 ms: show nothing. After that: the line along the top. Never dots or a blank page.
 - A page that needs many files is drawn from the first of them; the rest take their places without moving anything.
 - Never show zeros while waiting.
+- On a slowed phone the main content is there within about 1 s (Cars 1.3 s, which adds up the season first) and the page is never busy for more than 0.15 s in all: `node scripts/check-speed.mjs` against a preview. Charts below the window are drawn after the first screen (`plot`), and what a long page needs further down is fetched on the way there (`near`).
 - Live shows its state in words and the time of the last update: Live, Paused, Reconnecting, Offline.
 - When updates stop, values fade to 55% and the notice appears. When they return, jump to the present. Never replay what was missed.
 - Live can always be paused.

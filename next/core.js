@@ -90,7 +90,7 @@ export const teamShort = name => TEAM_NAMES[name] || name;
 const TEAM_TAGS = {'Red Bull': 'RBR', 'Racing Bulls': 'VCARB', RB: 'RB', 'Aston Martin': 'AMR', AlphaTauri: 'AT', 'Toro Rosso': 'STR', 'Alfa Romeo': 'ALF', 'Racing Point': 'RP', 'Force India': 'FI', 'Kick Sauber': 'SAU', McLaren: 'MCL'};
 export const teamTag = name => TEAM_TAGS[teamShort(name)] || teamShort(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
 export const swatch = colour => `<i class="swatch" style="background:${drawn(colour)}"></i>`;
-export const teamCell = (name, colour) => `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
+export const teamCell = (name, colour) => know(teamTag(name), name, teamShort(name)) || `<span class="who">${swatch(colour)}<b>${esc(teamShort(name))}</b></span>`;
 /** The last season whose calendar ships with the site (assets/data/preseason). It can be opened before it begins. */
 export const CALENDAR_TO = 2027;
 /** The season under way. A new year has nothing to show before its first races, so until March it is still the last one. */
@@ -99,6 +99,16 @@ export const thisSeason = (now = new Date()) => now.getFullYear() - (now.getMont
 export const gauge = v => `<span class="lean plain" aria-hidden="true"><i style="left:0;width:${fixed(v, 1)}%"></i></span>`;
 /** A trait with two sides and no better one: a bar out from the middle, 50. */
 export const lean = v => `<span class="lean" aria-hidden="true"><i style="left:${fixed(Math.min(v, 50), 1)}%;width:${fixed(Math.abs(v - 50), 1)}%"></i></span>`;
+/** Lets the browser paint and answer a press between two heavy steps. */
+export const breathe = () => new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); });
+/** Runs once the reader is close to an element: what a long page needs only further down is fetched and drawn then. */
+export function near(element, run) {
+  if (!element) return; const watch = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) { watch.disconnect(); run(); } }, {rootMargin: '300px 0px'}); watch.observe(element);
+}
+/** Every name a driver or a team goes by, to the one his charts and tables share, so pointing at him in one card finds him in the others. */
+const known = new Map();
+export const know = (code, ...names) => { for (const n of [code, ...names]) if (n) known.set(plain(n), code); };
+export const nameKey = text => known.get(plain(String(text || ''))) || '';
 export const driverCell = (number, colour, name) => `<span class="who">${pill(number, colour)}<b>${esc(name)}</b></span>`;
 
 // ---------- photos (Wikimedia Commons; every page that shows one carries the credit line)
@@ -181,7 +191,9 @@ const NAMES = /^(Team|Driver|Circuit)$/;
 // Rows are always an even height: an 18px number pill then sits on whole pixels, with its digits in the middle.
 /** Rounds a table of rounds has room for from the first race on. */
 const EARLY = 12;
-export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true, sort = true, gaps = true} = {}) {
+export function table(columns, rows, {row = 26, selected = [], cls = '', attrs = [], min = 0, head = true, sort = true, gaps = true, groups = null} = {}) {
+  // groups: headings over several columns, [[words, how many columns], …]; the first column of each stands a little apart.
+  if (groups) { let at = 0; const firsts = new Set(groups.map(([name, n]) => { const i = at; at += n; return name ? i : -1; })); columns = columns.map((c, i) => (firsts.has(i) ? {...c, w: c.w + 13, cls: `${c.cls || ''} lead`} : c)); }
   // A leading column of positions always has room for two digits.
   columns = columns.map((c, i) => (!i && !c.label && c.w < 32 ? {...c, w: 32} : c));
   // Early in a season the few rounds keep their width: the free room stands after them, not inside their cells.
@@ -192,7 +204,7 @@ export function table(columns, rows, {row = 26, selected = [], cls = '', attrs =
   const sortable = sort && head && named === 1 && rows.length > 3 && columns.slice(0, 2).some(c => NAMES.test(c.label)), label = c => (c.cls === 'free' ? '' : !c.label ? '<span class="sr">Position</span>' : sortable && !/class="sr"/.test(c.label) ? `<button type="button" data-sort>${c.label}</button>` : c.label);
   // In a column of shaded values, a value nobody recorded is marked, so it cannot be taken for a fault.
   const show = (c, j) => (gaps && c === '' && columns[j].label && /\bc\b/.test(columns[j].cls || '') ? '<span class="none" title="Not recorded">–</span>' : c ?? '');
-  return `<div class="scroll"><table class="t ${cls}" style="--row:${Math.ceil(row / 2) * 2}px;--min:${min || total}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead><tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${label(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${show(c, j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="t ${cls}" style="--row:${Math.ceil(row / 2) * 2}px;--min:${min || total}px"><colgroup>${columns.map(c => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>${head ? `<thead>${groups ? `<tr class="over">${groups.map(([name, n]) => (name ? `<th scope="colgroup" colspan="${n}" class="l lead"><span>${name}</span></th>` : `<td colspan="${n}"></td>`)).join('')}</tr>` : ''}<tr>${columns.map(c => `<th scope="col" class="${c.cls || ''}"${c.title ? ` title="${esc(c.title)}"` : ''}>${label(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r, i) => `<tr class="${selected.includes(i) ? 'on' : ''}" ${attrs[i] || ''}>${r.map((c, j) => `<td class="${columns[j].cls || ''}">${show(c, j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 /** Short rankings side by side. groups: [[label, [[name html, value, share of the best, colour], …]], …]. */
 export const leaders = groups => `<div class="leaders">${groups.filter(g => g[1].length).map(([label, rows]) => `<div><h3>${label}</h3><ol>${rows.map(([name, value, share, colour]) => `<li>${name}${bar(share, colour)}<b>${value}</b></li>`).join('')}</ol></div>`).join('')}</div>`;

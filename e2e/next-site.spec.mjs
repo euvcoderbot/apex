@@ -407,7 +407,7 @@ test('a chart of places marks the last place, with room beyond it', async ({page
 });
 
 test('the lap speed of a circuit is a line without steps', async ({page}) => {
-  await open(page, 'tracks?round=1'); await expect(page.locator('#lap .plot svg').first()).toBeVisible();
+  await open(page, 'tracks?round=1'); await page.locator('#lap').scrollIntoViewIfNeeded(); await expect(page.locator('#lap .plot svg').first()).toBeVisible();
   const steep = await page.locator('#lap .plot svg').first().evaluate(svg => { const d = [...svg.querySelectorAll('g[clip-path*="speed"] > path')].map(p => p.getAttribute('d')).filter(d => d.length > 1500); let worst = 0; for (const line of d) { const q = [...line.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]); for (let i = 1; i < q.length; i++) if (q[i][0] - q[i - 1][0] < .2) worst = Math.max(worst, Math.abs(q[i][1] - q[i - 1][1])); } return {lines: d.length, worst}; });
   expect(steep.lines).toBeGreaterThan(0); expect(steep.worst).toBeLessThan(8);
 });
@@ -472,7 +472,7 @@ test('the next season can be opened before it starts: Home, Calendar, line-ups, 
   expect(await open(page, 'season/calendar?year=2027')).toEqual([]); await expect(page.locator('#main table').first().locator('tbody tr')).toHaveCount(24); expect(await open(page, 'drivers?year=2027')).toEqual([]); await expect(page.locator('.seat')).toHaveCount(22);
   for (const path of ['season', 'cars', 'telemetry', 'laps']) { expect(await open(page, path + '?year=2027'), path).toEqual([]); await expect(page.locator('.wait-links a')).toHaveCount(2); }
   expect(await open(page, 'tracks?year=2027&round=1')).toEqual([]); await expect(page.locator('#map svg')).toBeVisible();
-  await expect(page.locator('#lap [role=application], #lap[role=application]')).toBeVisible({timeout: 20000});
+  await page.locator('#lap').scrollIntoViewIfNeeded(); await expect(page.locator('#lap [role=application], #lap[role=application]')).toBeVisible({timeout: 20000});
   expect(await open(page, 'season/calendar')).toEqual([]); await expect(page).toHaveURL(/season\/results$/); await expect(page.locator('#rounds-table tbody tr')).toHaveCount(23); await expect(page.locator('#ahead')).toHaveCount(0); expect(await open(page, 'season/results?show=calendar')).toEqual([]); await expect(page).toHaveURL(/season\/results$/); await page.locator('#rounds-table tbody tr').nth(2).click(); await expect(page).toHaveURL(/weekend\?round=3$/); await expect(page.locator('#one tbody tr')).toHaveCount(22);
 });
 test('Career adds every season up: profile, head to head, teammates, all drivers and driving style', async ({page}) => {
@@ -498,7 +498,7 @@ test('who drives like whom, and what is the same and different in words', async 
   await page.getByRole('button', {name: 'Into corners', exact: true}).click(); await expect.poll(match).not.toEqual(whole);
 });
 test('careers go back to 1991 and add up to the known totals', async ({page}) => {
-  for (const [id, titles, dsq, more] of [['michael_schumacher', 7, 1, [['Wins', 91], ['Podiums', 155], ['Poles', 68], ['Fastest laps', 77]]], ['hamilton', 7, 0, []]]) { await open(page, 'season/history?a=' + id); await expect(page).toHaveURL(new RegExp('drivers\\?.*driver=' + id)); for (const [name, n] of [['Titles', titles], ...more]) await expect(page.locator('.profile-facts div:has(> dt)', {hasText: name}).locator('dd').first()).toContainText(new RegExp(`^${n}\\b`)); await expect(page.locator('#main table').getByText('DSQ')).toHaveCount(dsq); }
+  for (const [id, titles, dsq, more] of [['michael_schumacher', 7, 1, [['Wins', 91], ['Podiums', 155], ['Poles', 68], ['Fastest laps', 77]]], ['hamilton', 7, 0, []]]) { await open(page, 'season/history?a=' + id); await expect(page).toHaveURL(new RegExp('drivers\\?.*driver=' + id)); await expect(page.locator('.profile-facts div:has(> dt)', {hasText: 'Titles'}).locator('dd').first()).toContainText(new RegExp(`^${titles}\\b`)); const drawn = (await page.locator('.kinds svg').first().locator('text').allTextContents()).join(' '); for (const [name, n] of more) expect(drawn).toMatch(new RegExp(`${name} ${n}\\b`)); await expect(page.locator('#main table').getByText('DSQ')).toHaveCount(dsq); }
   await expect(page.locator('.stand img')).toHaveCount(1); await open(page, 'drivers?year=career&driver=michael_schumacher'); await expect(page.locator('.stand img')).toHaveCount(0);
 });
 test('a season is set beside the others, for a driver and a team', async ({page}) => {
@@ -543,7 +543,7 @@ test('two drivers are a circle and a diamond, in their team colour and white bet
 test('a season before 2026 draws its laps from the public archive', async ({page}) => {
   const asked = [], n = 600, tel = {time: [], distance: [], speed: [], throttle: [], brake: [], rpm: [], gear: [], drs: [], x: [], y: []}; for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI; tel.time.push(i / n * 79.327); tel.distance.push(i / n * 5760); tel.speed.push(260 + 40 * Math.sin(a * 6)); tel.throttle.push(100); tel.brake.push(0); tel.rpm.push(11000); tel.gear.push(8); tel.drs.push(0); tel.x.push(9000 * Math.cos(a)); tel.y.push(9000 * Math.sin(a)); }
   await page.route('https://raw.githubusercontent.com/**', r => { asked.push(decodeURIComponent(r.request().url())); const json = /laptimes/.test(r.request().url()) ? {lap: [1, 2], time: ['None', 79.327]} : {tel}; return r.fulfill({json, headers: {'access-control-allow-origin': '*'}}); });
-  await open(page, 'tracks?year=2024&round=16'); await expect(page.locator('#lap-title')).toHaveText('Lap by distance'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
+  await open(page, 'tracks?year=2024&round=16'); await page.locator('#lap').scrollIntoViewIfNeeded(); await expect(page.locator('#lap-title')).toHaveText('Lap by distance'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
 });
 
 test('a visitor’s own computer is never contacted, and Live gives him the next race', async ({page, baseURL}) => {
@@ -677,4 +677,15 @@ test('one way everywhere: Back and a reload keep the place, a menu keeps the whe
   for (const path of ['season/history', 'season/history?kind=teams', 'drivers?year=career&driver=alonso', 'drivers/head-to-head?year=career&a=hamilton&b=alonso']) { await open(page, path); await expect(page.locator('[data-pick=measure]')).toHaveCount(0); await page.locator('.figures [data-value=wins]').click(); await expect(page.locator('.figures [data-value=wins]')).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('#which, #what').first()).toContainText('Wins'); }
   await open(page, 'season/history'); await expect(page.locator('#field tr[data-subject=hamilton] .title')).toHaveCount(7); await expect(page.locator('#field tr[data-subject=alonso] .title')).toHaveCount(2); expect(await page.locator('#field tr[data-subject=max_verstappen] .q[title*="Red Bull"]').evaluateAll(v => new Set(v.map(q => getComputedStyle(q).backgroundColor)).size), 'one colour for a team over all its years').toBe(1);
   await open(page, 'tracks?round=3'); await expect(page.locator('.kinds svg')).toHaveCount(3); await expect(page.locator('#beside .runs li')).toHaveCount(7); await page.locator('#beside .runs li').first().hover(); await expect(page.locator('#map .lit')).toHaveCount(1); await expect(page.locator('.card', {hasText: 'Races since 2018'}).locator('tbody tr')).toHaveCount(7); const size = () => page.locator('.card').evaluateAll(v => v.map(e => Math.round(e.getBoundingClientRect().height)).join()); await page.waitForTimeout(1500); const before = await size(); for (const row of await page.locator('#main tbody tr').all()) await row.hover(); expect(await size()).toBe(before);
+});
+test('figures are drawn among the others, a driver is lit in every card, and the last race plays a lap at a time', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000}); expect(await open(page, 'drivers?driver=antonelli')).toEqual([]); await expect(page.locator('.profile .kinds svg')).toHaveCount(3); await expect(page.locator('.profile .fact-lists')).toHaveCount(0);
+  await open(page, 'cars'); await expect(page.locator('.over th')).toHaveText(['Lap time', 'Corners', 'Straights', 'Tyres and stops', 'Results']); await page.locator('.main-table tbody tr').nth(1).hover(); await expect(page.locator('.plot .series.on').first()).toBeAttached();
+  await page.locator('h1').hover(); await expect(page.locator('.plot .series.on')).toHaveCount(0); expect(await open(page, 'live')).toEqual([]);
+  const tower = page.locator('[data-tower] tbody tr'), lap = page.locator('#last-race .at b'); await expect(tower).toHaveCount(22); const last = await lap.textContent(); await page.locator('[data-play]').click(); await expect(lap).toHaveText('Lap 3', {timeout: 8000}); await page.locator('[data-play]').click(); await expect(tower).toHaveCount(22); expect(last).not.toBe('Lap 3');
+});
+test('a phone has two lines above a page and one part of a session at a time', async ({browser}) => {
+  const page = await (await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true})).newPage();
+  for (const path of ['drivers', 'cars/pace', 'drivers/style', 'drivers/head-to-head?a=antonelli&b=russell', 'telemetry', 'laps']) { await open(page, path); expect((await page.locator('.top').boundingBox()).height, path).toBeLessThan(105); }
+  const cards = page.locator('#main .card h2'); await expect(cards).toHaveText(['', 'Every lap'].slice(1)); await page.locator('[data-seg=section] [data-value=tyre]').click(); await expect(cards).toHaveText(['Race laps by tyre']); await page.context().close();
 });

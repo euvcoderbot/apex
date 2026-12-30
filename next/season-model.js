@@ -1,5 +1,5 @@
 // What the season file holds, with names, colours and the lookups every season page shares.
-import {teamHex, finite, driverCell, teamCell, cell, heatStep, roundHead} from './core.js';
+import {teamHex, finite, driverCell, teamCell, cell, heatStep, roundHead, know} from './core.js';
 
 const resultIndexes = new WeakMap();
 export async function loadSeason({data, year}) {
@@ -12,7 +12,7 @@ export async function loadSeason({data, year}) {
     results = new Map();
     for (const id of Object.keys(s.drivers)) results.set(id, new Map());
     for (const r of done) for (const x of r.race || []) { if (!results.has(x.driver)) results.set(x.driver, new Map()); results.get(x.driver).set(r.round, x); }
-    resultIndexes.set(s, results);
+    resultIndexes.set(s, results); for (const d of Object.values(s.drivers)) know(d.code, d.family, d.name);
   }
   return {...s, year, done, table: standings, constructors, driver, team, teamAt, results, stats: s.driver_stats || {}, cell: id => { const d = driver(id); return driverCell(d.number, d.colour, d.family); }, code: id => { const d = driver(id); return driverCell(d.number, d.colour, d.code); }, teamCell: id => { const t = team(id); return teamCell(t.name, t.colour); }, heads: done.map(roundHead)};
 }

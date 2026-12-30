@@ -1,5 +1,5 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
-import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
+import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, nothing, plain, dark, photo, picker, thisSeason, nameKey, CALENDAR_TO} from './core.js';
 import * as data from './data.js';
 import './menu.js';
 import {compute, knownPC, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
@@ -154,7 +154,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     clearTimeout(slow); line.hidden = true; if (quiet) leave?.(); leave = page.leave || null;
     document.title = (page.title ? page.title + ' · ' : '') + 'Apex Data';
     document.documentElement.dataset.tyres = at.year;
-    main.innerHTML = `<div class="${quiet || prepainted ? '' : 'page-in'}"><header class="top">${top}${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
+    main.innerHTML = `<div class="${quiet || prepainted || mine === 1 ? '' : 'page-in'}"><header class="top">${top}<div class="under">${page.bar || ''}<div class="right">${page.right || ''}<button class="round-btn big" data-do="theme" aria-label="${dark() ? 'Light' : 'Dark'} appearance">${icon('theme')}</button></div></div></header>${page.html}${page.noCredits ? '' : credits()}</div>`;
     page.mount?.(main.firstElementChild);
     if (at.page === 'home' && !quiet) warmComparison(main.firstElementChild);
     // A page drawn from part of its data is drawn again, in place, when the rest has come.
@@ -202,6 +202,17 @@ function warmComparison(root) {
   setTimeout(() => window.requestIdleCallback ? window.requestIdleCallback(run) : run(), 800);
 }
 const focusPath = el => (el.matches?.('.select .face') && el.nextElementSibling?.dataset.pick ? `.select:has([data-pick="${el.nextElementSibling.dataset.pick}"]) .face` : el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
+
+// ---------- one driver, or team, in every card of the page
+let lit = '';
+const rowsOf = () => $$('#main :is(tbody tr,.leaders li)'), rowKey = row => nameKey($('.who b,.pill.code', row)?.textContent);
+function follow(key, from) {
+  if (key === lit) return; lit = key; for (const row of $$('#main .lit-row')) row.classList.remove('lit-row');
+  if (key) for (const row of rowsOf()) if (!from?.contains(row) && rowKey(row) === key) row.classList.add('lit-row');
+  for (const plot of $$('#main .plot')) if (plot !== from) plot.dispatchEvent(new CustomEvent('apex-light', {detail: key}));
+}
+document.addEventListener('pointerover', event => { if (event.pointerType !== 'mouse' || event.target.closest?.('.plot')) return; const row = event.target.closest?.('#main :is(tbody tr,.leaders li)'); follow(row ? rowKey(row) : '', row?.closest('table')); });
+document.addEventListener('apex-over', event => follow(event.detail, event.target));
 
 // ---------- dialogs
 const dialog = $('#dialog');
