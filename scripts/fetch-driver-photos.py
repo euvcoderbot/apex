@@ -1,6 +1,6 @@
 """Driver photos for drivers who have none: each driver's lead photo on Wikipedia, from Wikimedia Commons, under a free
 licence only (CC BY, CC BY-SA, CC0 or public domain), cut out the way the existing ones are (rembg, background removed,
-a square headshot, 256 px WebP) and credited in assets/drivers/credits.json.
+a square headshot with the whole head in it, 512 px WebP, soft edges) and credited in assets/drivers/credits.json.
 
 The crop follows the cut-out itself: the top of the person is the top of the head, and the square is centred on the
 head's width there. Review the results (a contact sheet is written next to the downloads) before committing.
@@ -21,6 +21,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from rembg import new_session, remove
+
+from portrait_edges import finish, save
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'assets' / 'drivers'
@@ -85,7 +87,7 @@ def headshot(img, session):
     x0 = int(cx - side / 2)
     y0 = int(top - side * .1)
     box = (x0, y0, x0 + side, y0 + side)
-    return cut.crop(box).resize((256, 256), Image.LANCZOS)
+    return cut.crop(box).resize((512, 512), Image.LANCZOS)
 
 
 def main(pairs):
@@ -108,9 +110,7 @@ def main(pairs):
             raw = fetch(info['url'])
             (CACHE / f'{driver}.src').write_bytes(raw)
             img = Image.open(io.BytesIO(raw)).convert('RGB')
-            face = headshot(img, session); face.save(OUT / f'{driver}.webp', 'WEBP', quality=88, method=6)
-            # The one lists show, up to 56 px wide: half the size of the file above.
-            (OUT / 'small').mkdir(exist_ok=True); face.resize((128, 128), Image.LANCZOS).save(OUT / 'small' / f'{driver}.webp', 'WEBP', quality=80, method=6)
+            save(finish(headshot(img, session)), driver)
             credits['photos'][driver] = {'name': title.split(' (')[0], 'file': info['file'], 'page': info['page'], 'author': info['author'] or 'Unknown',
                                          'licence': info['licence'], 'licence_url': info['licence_url'], 'changes': 'cropped, background removed'}
             done.append(driver)

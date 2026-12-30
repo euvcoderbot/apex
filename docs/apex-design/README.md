@@ -58,7 +58,7 @@ the whole site, kept in the browser. Its height comes from `roomFor()`, so every
 - A white team colour stays white in a pill and takes a 1 px edge in `--muted` (`rim`), never a grey fill.
 - **Name box** where no name stands beside it (season strip, track map, chart axes, summary figures): the same pill with the three-letter code, `tag()` in `next/core.js`. Never a bare number.
 - Both: White number where it reaches 4.5:1, otherwise near-black. If white falls just short, darken the fill slightly.
-- **Portrait** where a driver is the subject of the page or a podium: Home, Race weekend, Profile, Head to head and Driving style. One part everywhere, `stand()`: his team's colour, his name and number on one side, the portrait on the other, never over each other. At the head of a profile the words stand above it.
+- **Portrait** where a driver is the subject of the page or a podium: Home, Race weekend, Profile, Head to head and Driving style. One part everywhere, `stand()`: his team's colour, his name and number on one side, the portrait on the other, never over each other. At the head of a profile the words stand under it. The tile is a little lighter behind the head and darker at the foot, and the portrait runs out into it at its side and foot, never at the head. It stands against the tile's top edge, so a photo cropped at the hair shows no cut. Every head is one size, eyes to chin (`scripts/data/portrait-faces.json`). Cut-outs have soft edges and none of the old background (`scripts/portrait_edges.py`).
 - **Small photo** where drivers are one of many: the lap cards on Telemetry and Live, pairs of teammates, the cards on Driving style, line-ups, search. A rounded square (radius 27% of size) on the team's colour. Never in a table row.
 - Any page with a photo credits it in one line at the foot, from `assets/drivers/credits.json`. The licences require it.
 - With no photo, use the number at photo size on the team colour.
@@ -72,7 +72,7 @@ What is asked of one page holds on all of them. Before drawing anything, use the
 | Up to eight figures | one row of `stats()` | a row that wraps to a third line on a desktop |
 | Many figures of one driver or circuit | `kinds()`: a line a figure, a dot for each of the others and this one lit, side by side under faint heading lines. Better is always to the right for a driver | a list of numbers, a rank in words |
 | Facts that compare with nothing | `factLists()`, or one short row of `stats()` | label over number in a grid |
-| A table of more than ten measures | `table({groups})`: headings over the columns that belong together, and only the better half of each column shaded | one long run of grey cells |
+| A table of more than ten measures | `table({groups})`: headings over the columns that belong together, a word or two under each, and a box only behind the better half of a column | one long run of grey cells |
 | A choice of up to seven, or of a figure over the seasons | `segmented()` or `figureRow()`, all in sight | a drop-down |
 | A choice of a driver, team, race, corner or trait | `picker()` with its number, flag or colour | the browser's list |
 | A driver as the subject | `stand()` | a small photo at the head of a page |
