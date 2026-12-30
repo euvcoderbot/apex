@@ -42,3 +42,7 @@ test('a place that stood still in the dropout does not pull the end of the estim
   const lead = v => [...Array(30).fill(0).map((_, i) => ({...v[0], ElapsedSeconds: v[0].ElapsedSeconds - 7.5 + i * .25, X: v[0].X - (30 - i) * 200})), ...v], own = lead(track(made())), gone = own.map((p, i) => (i > 44 && i < 55 ? {...p, Speed: null} : p)), stale = gone.map((p, i) => (i === 55 ? {...p, X: gone[52].X} : p));
   const [a] = fillGaps(gone, [own]), [b] = fillGaps(stale, [own]); assert.ok(a.points.every(([, v], i) => Math.abs(v - b.points[i][1]) < 8));
 });
+test('one packet sent five times up to the line goes, whatever its gear says, and so does a repeat before a step no car makes', () => {
+  const end = badReadings(made(r => { const n = r.length, f = r[n - 7]; for (let i = n - 6; i < n - 1; i++) Object.assign(r[i], {...f, ElapsedSeconds: r[i].ElapsedSeconds, nGear: 7}); })), n = made().length; assert.deepEqual([...end.keys()].sort((a, b) => a - b), [n - 6, n - 5, n - 4, n - 3, n - 2]);
+  assert.deepEqual([...badReadings(made(r => { r[26].Speed = r[25].Speed; r[26].RPM += 200; r[27].Speed += 4; })).keys()], [26]);
+});
