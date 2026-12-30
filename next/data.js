@@ -418,12 +418,11 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
   if (event.testing || TEST.test(sessionName)) {
     const name = data.traces?.[driver.code], recorded = name && (await testFile(name))?.[lap.lap];
     if (!recorded) throw new NotPublished('No telemetry for this lap');
-    const [start, rows] = recorded;
-    let distance = 0;
-    return {source: 'FastF1', corners: data.corners, samples: rows.map(([ms, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y], i) => {
+    const day = await testFile(name), read = ([start, rows]) => { let distance = 0; return rows.map(([ms, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y], i) => {
       if (i) distance += Speed * (ms - rows[i - 1][0]) / 3600;
       return {ElapsedSeconds: ms / 1000, Timestamp: (start + ms) / 1000, Distance: distance, Speed, Throttle, Brake, RPM, nGear, DRS, X, Y};
-    })};
+    }); };
+    return {source: 'FastF1', corners: data.corners, samples: read(recorded), like: async () => likeLaps(driver.laps || [], lap.lap, lap.time).filter(n => day[n]).map(n => read(day[n]))};
   }
   const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key, like = one => async () => (await Promise.all(likeLaps(driver.laps || [], lap.lap, lap.time).map(n => one(n).catch(() => null)))).filter(s => s?.length > 100);
   for (const folder of ['local-telemetry', 'telemetry']) {

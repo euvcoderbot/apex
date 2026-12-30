@@ -156,4 +156,4 @@ def main():
         (out / 'index.json').write_text(json.dumps(ships, indent=0, ensure_ascii=False) + '\n', encoding='utf8'); store.parent.mkdir(exist_ok=True); store.write_bytes(gzip.compress(json.dumps(speeds, allow_nan=False).encode(), 9, mtime=0)); print(f'{store.name}: {store.stat().st_size / 1024:.0f} KB')
 
 
-main()
+if __name__ == '__main__': main()

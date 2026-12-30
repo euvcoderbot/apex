@@ -34,7 +34,7 @@ export async function loadTraces(laps, ask) {
     try {
       let samples = cleaned.get(x.lap);
       const raw = samples ? null : await ask(x);
-      if (!samples) { samples = cleanSamples(raw, {...x.lap, time: x.lap.out_lap ? null : x.lap.time}, x.year); if (raw.like && silences(samples, 1).length) { const others = await Promise.race([raw.like(), new Promise(done => setTimeout(done, 4000, []))]).catch(() => []); putIn(samples, fillGaps(samples, others.map(o => cleanSamples({samples: o}, {}, x.year)))); } samples.localOnly=raw.localOnly; samples.cornerRows = raw.corners || []; cleaned.set(x.lap, samples); }
+      if (!samples) { samples = cleanSamples(raw, {...x.lap, time: x.lap.out_lap ? null : x.lap.time}, x.year); if (raw.like && silences(samples, 1).length) { const others = await Promise.race([raw.like(), new Promise(done => setTimeout(done, 4000, []))]).catch(() => []); const like = others.map(o => cleanSamples({samples: o}, {}, x.year)); putIn(samples, fillGaps(samples, like)); samples.filledToo = {Throttle: fillGaps(samples, like, 'Throttle'), RPM: fillGaps(samples, like, 'RPM')}; } samples.localOnly=raw.localOnly; samples.cornerRows = raw.corners || []; cleaned.set(x.lap, samples); }
       return samples.length > 20 ? {key: `${x.scope || ''}${key(x)}`, code: x.driver.code, lap: x.lap.lap, time: x.lap.out_lap ? null : x.lap.time, real: x.lap, samples, cornerMarkers: samples.cornerRows, x} : null;
     } catch (error) { return {missing: error.message, x}; }
   }));

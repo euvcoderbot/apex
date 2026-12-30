@@ -33,3 +33,8 @@ test('a missing stretch takes the shape of his other laps, meets his own reading
   assert.deepEqual(fillGaps(long(gone), []), []); const s = putIn(long(gone).map(p => ({...p})), g); assert.ok(s.every((p, i) => !i || !(p.Distance < s[i - 1].Distance))); assert.equal(silences(s).length, 1, 'still missing as a reading');
 });
 test('the laps asked for are the four nearest in time, his own left out', () => assert.deepEqual(likeLaps([{lap: 1, time: 120}, {lap: 2, time: 90.4}, {lap: 3, time: 90}, {lap: 4, time: 91}, {lap: 5, time: null}, {lap: 6, time: 92}, {lap: 7, time: 90.1}, {lap: 8, time: 93}], 3, 90), [7, 2, 4, 6]));
+test('throttle and revs are filled the same way, and never over 100 or under 0', () => {
+  const rows = track(made()), lead = v => [...Array(30).fill(0).map((_, i) => ({...v[0], ElapsedSeconds: v[0].ElapsedSeconds - 7.5 + i * .25, X: v[0].X - (30 - i) * 200})), ...v], gone = lead(rows).map((p, i) => (i > 44 && i < 55 ? {...p, Throttle: null, RPM: null} : p)), other = lead(rows);
+  const [t] = fillGaps(gone, [other], 'Throttle'), [r] = fillGaps(gone, [other], 'RPM'); assert.ok(t && r); assert.equal(fillGaps(gone, [other]).length, 0, 'the speed is all there');
+  assert.ok(t.points.every(([, v]) => v >= 0 && v <= 100)); assert.ok(t.points.some(([, v]) => v < 5), 'he lifts, as on the other lap'); assert.equal(r.points[0][1], gone[r.from].RPM);
+});

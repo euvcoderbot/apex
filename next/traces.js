@@ -3,7 +3,7 @@
 import {$, $$, esc, fixed, signed, delta, finite, range, sum, icon} from './core.js';
 import {path, text, rect, line, placeTip} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
-import {filledLines} from '../lib/fill-gaps.mjs';
+import {filledLines, laterLines} from '../lib/fill-gaps.mjs';
 
 export const STEPS = 720, LAPS = 6;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 120], ['throttle', 'Throttle', '%', 73], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 73], ['rpm', 'RPM', '', 73]];
@@ -43,8 +43,11 @@ export function linesOf(samples, gap = []) {
   const braked = new Set(samples.filter((p, i) => i > 1 && p.Brake > 0 && samples[i - 1].Brake === 0 && close(i - 2) && close(i - 1) && close(i)).map(at)), curved = [];
   speed.forEach((q, i) => { if (braked.has(q[0]) && i > 1 && i < speed.length - 1) curved.push(...bend(speed.slice(i - 2, i + 2))); curved.push(q); });
   // Where the car sent nothing, his own other laps say how it most likely went: points marked as estimates (fourth place), which no figure is read from.
-  for (const line of filledLines(samples, at)) { const [a, b] = [line[0][0], line.at(-1)[0]], from = curved.findIndex(q => q[0] >= a), to = curved.findIndex(q => q[0] >= b); if (from >= 0 && to > from && b > a) curved.splice(from + 1, to - from - 1, ...line.slice(1, -1).map(q => [...q, false, true])); }
-  return {speed: curved, throttle: line('Throttle'), rpm: line('RPM'), brake: steps('Brake', on), drs: steps('DRS', on), gear: steps('nGear', Math.round), gap};
+  const known = filledLines(samples, at), into = (list, more) => { for (const l of more) { const [a, b] = [l[0][0], l.at(-1)[0]], from = list.findIndex(q => q[0] >= a), to = list.findIndex(q => q[0] >= b); if (from >= 0 && to > from && b > a) list.splice(from + 1, to - from - 1, ...l.slice(1, -1).map(q => [...q, false, true])); } return list; };
+  // When he was where: his readings, and across a stretch without speed the estimate of it.
+  const times = samples.filter(p => finite(p.Speed)).map(p => [p.ElapsedSeconds, at(p)]); (samples.filled || []).forEach((g, i) => times.push(...g.points.slice(1, -1).map((q, k) => [q[0], known[i][k + 1][0]]))); times.sort((a, b) => a[0] - b[0]);
+  const place = t => { let a = 1, b = times.length - 1; while (a < b) { const m = (a + b) >> 1; if (times[m][0] < t) a = m + 1; else b = m; } const [p, q] = [times[a - 1], times[a]]; return p[1] + (q[1] - p[1]) * Math.max(0, Math.min(1, (t - p[0]) / (q[0] - p[0] || 1))); };
+  return {speed: into(curved, known), throttle: into(line('Throttle'), laterLines(samples.filledToo?.Throttle, place)), rpm: into(line('RPM'), laterLines(samples.filledToo?.RPM, place)), brake: steps('Brake', on), drs: steps('DRS', on), gear: steps('nGear', Math.round), gap};
 }
 /** Seven points between the middle two of four, on a curve through all four that never goes beyond its neighbours (Fritsch and Carlson). */
 function bend([a, b, c, d]) {
@@ -75,12 +78,13 @@ export function seriesOf(grid, laps, gaps = true) {
   });
 }
 /** Stretches where the car sent nothing for a while, as fractions of the lap: the line across them is dashed. */
-function dropouts(series) {
-  const s = series.samples; if (series.dropouts || !s?.length) return series.dropouts || [];
+const FIELD = {speed: 'Speed', throttle: 'Throttle', rpm: 'RPM'};
+function dropouts(series, k = 'speed') {
+  const s = series.samples, had = (series.dropouts ||= {}); if (had[k] || !s?.length) return had[k] || [];
   const steps = s.slice(1).map((p, i) => p.ElapsedSeconds - s[i].ElapsedSeconds).filter(d => d > 0 && d < 2).sort((a, b) => a - b), usual = steps[steps.length >> 1] || .27, limit = Math.max(.6, usual * 2.2), total = s.at(-1).Distance || 1, at = p => (finite(p.AlignedFraction) ? p.AlignedFraction : p.Distance / total);
   // Samples with no speed are a hole too: from the last reading before them to the first after.
-  const read = s.filter(p => finite(p.Speed));
-  return (series.dropouts = read.slice(1).flatMap((p, i) => (p.ElapsedSeconds - read[i].ElapsedSeconds > limit && at(p) > at(read[i]) ? [[at(read[i]), at(p)]] : [])));
+  const read = s.filter(p => finite(p[FIELD[k]]));
+  return (had[k] = read.slice(1).flatMap((p, i) => (p.ElapsedSeconds - read[i].ElapsedSeconds > limit && at(p) > at(read[i]) ? [[at(read[i]), at(p)]] : [])));
 }
 /** One lap's slowest speed in a corner, for the chart and the corner table alike: {value, f and y: where the line has it, dip}, or null where the car sent nothing. */
 export function lowest(grid, s, z) {
@@ -201,7 +205,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
             back += `<path d="${shape}" fill="${colourOf(0)}" fill-opacity=".2" clip-path="url(#behind-${side})"/><path d="${shape}" fill="${colourOf(j)}" fill-opacity=".2" clip-path="url(#ahead-${side})"/>`;
           } else if ((k === 'gap' ? prefs.tintGap : prefs.tint && k !== 'gear') && points.length > 1) { const floor = (k === 'gap' ? Y(0) : y + h).toFixed(1); back += `<path d="${under(floor)}" fill="${colourOf(j)}" fill-opacity="${k === 'gap' ? .16 : .1}"${k === 'gap' ? ` clip-path="url(#gap-${memory || 'main'})"` : ''}/>`; }
           ink += path(points, colourOf(j), k === 'speed' || k === 'gap' ? 2 : 1.7);
-          if (k === 'speed' || k === 'throttle') for (const [a, b] of dropouts(s)) if (b > f0 && a < f1) { const gone = between(s, k, Math.max(a, f0), Math.min(b, f1)).map(q => [X(q[0]), Y(q[1])]); if (gone.length > 1) ink += path(gone, 'var(--card)', 3, 'stroke-dasharray="3 5"').replace('stroke-linecap="round"', ''); }
+          if (FIELD[k]) for (const [a, b] of dropouts(s, k)) if (b > f0 && a < f1) { const gone = between(s, k, Math.max(a, f0), Math.min(b, f1)).map(q => [X(q[0]), Y(q[1])]); if (gone.length > 1) ink += path(gone, 'var(--card)', 3, 'stroke-dasharray="3 5"').replace('stroke-linecap="round"', ''); }
           // Close up, each reading shows as a point on its line.
           const read = part.filter(q => q[2]); if (read.length > 1 && (X(read.at(-1)[0]) - X(read[0][0])) / (read.length - 1) >= 14) ink += read.map(q => `<circle cx="${X(q[0]).toFixed(1)}" cy="${Y(q[1]).toFixed(1)}" r="2.5" fill="${colourOf(j)}" data-reading/>`).join('');
         });
@@ -253,7 +257,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
       activeCorner = nearest;
       $$('[data-corner]', plot).forEach(g => g.classList.toggle('on', Number(g.dataset.corner) === nearest));
     }
-    const value = (k, s) => { const v = valueAt(s, k, f); return k === 'gap' ? (s === series[0] ? '' : delta(v)) : !finite(v) ? '–' : k === 'speed' && dropouts(s).some(([a, b]) => f > a && f < b) ? '≈' + fixed(v, 0) : k === 'brake' || k === 'drs' ? (v ? 'On' : 'Off') : fixed(v, 0); };
+    const value = (k, s) => { const v = valueAt(s, k, f); return k === 'gap' ? (s === series[0] ? '' : delta(v)) : !finite(v) ? '–' : FIELD[k] && dropouts(s, k).some(([a, b]) => f > a && f < b) ? '≈' + fixed(v, 0) : k === 'brake' || k === 'drs' ? (v ? 'On' : 'Off') : fixed(v, 0); };
     const channel = prefs.hoverAll ? null : near || shown()[0][0];
     if (!readout || readout.channel !== channel) {
       tip.innerHTML = `<table><tr><td class="mu"></td>${live.map(([s, j]) => `<td style="color:${wordOf(j)}">${esc(named(s, j))}</td>`).join('')}</tr>${has.filter(([k]) => !channel || channel === k).map(([, name]) => `<tr><td>${name}</td>${'<td></td>'.repeat(live.length)}</tr>`).join('')}</table>`;
