@@ -543,7 +543,7 @@ test('two drivers are a circle and a diamond, in their team colour and white bet
 test('a season before 2026 draws its laps from the public archive', async ({page}) => {
   const asked = [], n = 600, tel = {time: [], distance: [], speed: [], throttle: [], brake: [], rpm: [], gear: [], drs: [], x: [], y: []}; for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI; tel.time.push(i / n * 79.327); tel.distance.push(i / n * 5760); tel.speed.push(260 + 40 * Math.sin(a * 6)); tel.throttle.push(100); tel.brake.push(0); tel.rpm.push(11000); tel.gear.push(8); tel.drs.push(0); tel.x.push(9000 * Math.cos(a)); tel.y.push(9000 * Math.sin(a)); }
   await page.route('https://raw.githubusercontent.com/**', r => { asked.push(decodeURIComponent(r.request().url())); const json = /laptimes/.test(r.request().url()) ? {lap: [1, 2], time: ['None', 79.327]} : {tel}; return r.fulfill({json, headers: {'access-control-allow-origin': '*'}}); });
-  await open(page, 'tracks?year=2024&round=16'); await expect(page.locator('#lap-title')).toHaveText('Fastest lap'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
+  await open(page, 'tracks?year=2024&round=16'); await expect(page.locator('#lap-title')).toHaveText('Lap by distance'); expect(asked.some(u => /TracingInsights\/2024\/main\/Italian Grand Prix\/Qualifying\/NOR\/2_tel\.json$/.test(u)), asked.join()).toBe(true);
 });
 
 test('a visitor’s own computer is never contacted, and Live gives him the next race', async ({page, baseURL}) => {
@@ -660,8 +660,8 @@ test('the 2018 races nobody captured have their qualifying, race and pit figures
   for (const [round, driver] of [[14, 'RIC'], [20, 'HUL'], [21, 'RAI']]) { await open(page, 'season/weekend?year=2018&round=' + round); await expect(page.locator('#one tbody tr', {hasText: {RIC: 'Ricciardo', HUL: 'Hülkenberg', RAI: 'Räikkönen'}[driver]})).toContainText('DNF'); }
 });
 test('drivers are matched by technique, or by technique and speed', async ({page}) => {
-  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card .style-like').first()).toBeVisible(); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-pick="matched"]').selectOption('pace'); expect(await kin()).not.toEqual(had);
-  await page.locator('[data-pick="matched"]').selectOption('style'); expect(await kin()).toEqual(had);
+  await open(page, 'drivers/style?year=2026'); await expect(page.locator('.style-card .style-like').first()).toBeVisible(); const kin = () => page.locator('.style-card .style-like').allInnerTexts(), had = await kin(); await page.locator('[data-seg=matched] [data-value=pace]').click(); expect(await kin()).not.toEqual(had);
+  await page.locator('[data-seg=matched] [data-value=style]').click(); expect(await kin()).toEqual(had);
 });
 test('a season whose file fails on the way is asked for again, and never left out in silence', async ({page}) => {
   let failed = 0; const url = '**/driving-style/2019.json'; await page.route(url, route => (failed++ ? route.continue() : route.fulfill({status: 503, body: ''})));
