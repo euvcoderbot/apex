@@ -5,7 +5,7 @@ import {nextWeekend} from '../pages/preseason.js';
 import {manyControl, setMany, few, roomFor, plot, lines, placeScale} from '../charts.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {colourOf, setLaps} from '../lap-colours.js';
-import {traceChart} from '../traces.js';
+import {STEPS, seriesOf, traceChart} from '../traces.js';
 import {trackMap, mapKey, pedalKey, cornerSpeeds, placeCorners} from '../pages/telemetry.js';
 import {liveService} from './service.js';
 import {morph} from './morph.js';
@@ -73,7 +73,7 @@ export function render({data, href}, origin) {
     const why = now.some(x => x.l && !x.t?.x) ? (s.source?.kind === 'live' && s.source.authenticated === false ? 'Sign in to F1 TV for telemetry' : mode === 'now' ? 'Waiting for a lap' : 'Waiting for telemetry') : 'Choose drivers on the timing screen';
     if (!ready.length) { box.innerHTML = nothing(why); detail(null); return; }
     const grid = alignLaps(ready.map(x => { const s = samples(x.t, x.l, year), marks = (x.t.corners || []).map(c => ({...c, number: String(c.number), fraction: finite(c.fraction) ? c.fraction : c.distance / x.t.x.at(-1)})); return {key: x.p.driver + mode, code: driver(x.p.driver).code, lap: x.l?.lap, time: x.l?.seconds ?? undefined, real: {time: x.l?.seconds, s1: x.l?.sectors?.[0]?.seconds, s2: x.l?.sectors?.[1]?.seconds, s3: x.l?.sectors?.[2]?.seconds}, samples: s, cornerMarkers: marks}; }));
-    const N = 720, series = grid.laps.map((l, k) => { const read = f => range(N + 1).map(i => grid.value(l.samples, i / N, f)); return {...l, speed: read('Speed'), throttle: read('Throttle'), brake: read('Brake'), gear: read('nGear'), rpm: read('RPM'), px: read('X'), py: read('Y'), drs: range(N + 1).map(() => null), gap: range(N + 1).map(i => (k && mode !== 'now' ? grid.gap(l.samples, i / N) : 0))}; });
+    const N = STEPS, series = seriesOf(grid, grid.laps, mode !== 'now');
     // The service sends no positions with a lap: its distance puts it on the circuit's own drawing, from the start line on.
     const round = path(); if (round) for (const x of series) if (!x.px.every(finite)) { x.px = range(N + 1).map(i => round(i / N)[0]); x.py = range(N + 1).map(i => round(i / N)[1]); }
     const corners = placeCorners(grid, null, profile), host = document.createElement('div'); box.replaceChildren(host);

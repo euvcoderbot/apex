@@ -19,6 +19,8 @@ export function alignLaps(laps, {estimate = false} = {}) {
     laps: loaded, length: referenceDistance(), sectors: loaded[0]?.samples.alignmentSectors || [],
     path: spatialReferenceTelemetry()?.samples || null, markers: circuitCornerMarkers() || [],
     value: (samples, fraction, field) => traceTelemetryValue(samples, fraction, field),
+    /** The gap to the first lap as its model has it: [[fraction, seconds]], the official sector lines and the finish among them. */
+    gapLine: samples => { displayDeltaAt(samples, loaded[0].samples, 0); const m = samples.deltaModel; return m ? [...m.values.map((v, i) => [i / m.resolution, v]).filter(([f]) => !m.anchors.some(a => Math.abs(a.fraction - f) < 1e-8)), ...m.anchors.map(a => [a.fraction, a.value])].sort((a, b) => a[0] - b[0]) : Array.from({length: 721}, (_, i) => [i / 720, displayDeltaAt(samples, loaded[0].samples, i / 720)]).filter(([, v]) => Number.isFinite(v)); },
     gap: (samples, fraction) => displayDeltaAt(samples, loaded[0].samples, fraction),
     /** Corner markers placed on this lap, then the timed sections: every corner, and the links between them. */
     place: rows => resolveCornerMarkers(spatialReferenceTelemetry()?.samples || loaded[0].samples, referenceDistance(), rows),
@@ -32,7 +34,7 @@ export function cleanSamples(payload, lap, season) {
   // A hole in the car's feed: the pedals read over 100 and the speed and gear stand still at their last value. Nothing was measured there, so nothing is kept.
   for (let i = 1; i < samples.length; i++) {
     const held = j => Number(samples[j]?.RawThrottle) > 100 && samples[j].Speed === samples[i - 1].Speed; if (!held(i)) continue;
-    let j = i; while (held(j + 1)) j++; if (samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6) for (let k = i; k <= j; k++) { samples[k].Speed = null; samples[k].nGear = null; } i = j;
+    let j = i; while (held(j + 1)) j++; const long = samples[j].ElapsedSeconds - samples[i - 1].ElapsedSeconds >= .6; for (let k = i; k <= j; k++) { samples[k].Speed = null; if (long) samples[k].nGear = null; } i = j;
   }
   const hasMode = samples.some(p => p.DRS !== null && p.DRS !== undefined && p.DRS !== '');
   for (const p of samples) {
@@ -775,7 +777,9 @@ function deltaAt(samples, reference, targetDistance) {
 }
 
 function buildDeltaModel(samples, reference) {
-  const resolution = 360;
+  // As fine as the time curves it is made from, about every 4 m.
+  performanceElapsed(samples, 0); performanceElapsed(reference, 0);
+  const resolution = samples.performanceTimeModel?.resolution || 720;
   const raw = Array.from({ length: resolution + 1 }, (_, index) => {
     const fraction = index / resolution;
     const timeHere = performanceElapsed(samples, fraction);

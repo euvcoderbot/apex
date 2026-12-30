@@ -1,7 +1,7 @@
 // Telemetry: laps from one session, compared from line to line.
 import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, tag, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
-import {lowest, traceChart, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
+import {lowest, traceChart, seriesOf, valueAt, reaches, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
@@ -38,11 +38,7 @@ export async function loadTraces(laps, ask) {
   }));
   const ready = loaded.filter(l => l?.samples);
   if (!ready.length) return {ready, missing: loaded.filter(l => l?.missing)};
-  const grid = alignLaps(ready, alignment), at = i => i / STEPS;
-  const series = ready.map(l => {
-    const read = field => range(STEPS + 1).map(i => grid.value(l.samples, at(i), field));
-    return {...l, speed: read('Speed'), throttle: read('Throttle'), brake: read('Brake'), gear: read('nGear'), rpm: read('RPM'), drs: read('DRS'), px: read('X'), py: read('Y'), gap: range(STEPS + 1).map(i => (l === ready[0] ? 0 : grid.gap(l.samples, at(i))))};
-  });
+  const grid = alignLaps(ready, alignment), series = seriesOf(grid, ready);
   // What each lap is called everywhere: the driver, with the session or the lap where the code alone is not enough.
   for (const s of series) s.label = s.code + (s.x.where ? ' ' + s.x.where : series.some(o => o !== s && o.code === s.code && !o.x.where) ? ' L' + s.lap : '');
   return {ready: series, grid, missing: loaded.filter(l => l?.missing)};
@@ -60,7 +56,7 @@ export function placeCorners(grid, session, profile) {
 
 // ---------- drawing
 const PEDALS = [['Full', 'var(--green)', 'f'], ['Part', 'var(--yellow)', 'p'], ['Brake', 'var(--b)', 'b'], ['Coast', 'var(--coast)', 'c']];
-const pedalAt = (s, i) => (s.brake[i] > 0 ? 'b' : s.throttle[i] >= 98 ? 'f' : s.throttle[i] > 5 ? 'p' : 'c');
+const pedalAt = (s, i) => (s.brake[i] > 0 ? 'b' : !finite(s.throttle[i]) ? 'n' : s.throttle[i] >= 98 ? 'f' : s.throttle[i] > 5 ? 'p' : 'c');
 export function trackMap(element, series, {mode = 'gain', corners = [], rotation = 0, height = 300, lap = 0, tags = true, level = false, onRead}) {
   const w = Math.max(200, Math.floor(element?.clientWidth || 300)), source = series.find(s => s.px.every(finite) && s.py.every(finite));
   if (!element) return () => {};
@@ -76,7 +72,7 @@ export function trackMap(element, series, {mode = 'gain', corners = [], rotation
       colours.fill(level && spread < .003 ? 'color-mix(in oklab, var(--muted) 45%, var(--card))' : colourOf(gains.indexOf(fastest)), a, end);
     }
   }
-  else if (mode === 'pedals') colours = range(STEPS).map(i => PEDALS.find(p => p[2] === pedalAt(s, i))[1]);
+  else if (mode === 'pedals') colours = range(STEPS).map(i => PEDALS.find(p => p[2] === pedalAt(s, i))?.[1] || 'var(--track)');
   else { const lo = Math.min(...s.speed.filter(finite)), hi = Math.max(...s.speed.filter(finite)); colours = range(STEPS).map(i => { const f = Math.round((s.speed[i] - lo) / (hi - lo) * 8) / 8; return `color-mix(in oklab, var(--quicker) ${Math.round(f * 100)}%, var(--slower))`; }); }
   const cx = sum(points.map(p => p[0])) / points.length, cy = sum(points.map(p => p[1])) / points.length;
   const at = c => { const p = points[Math.round(c.fraction * STEPS)]; return {x: p[0], y: p[1], label: c.label}; };
@@ -92,7 +88,7 @@ export function mapKey(ready, mode) {
 }
 /** The share of a lap's time spent on each pedal. */
 export function pedalKey(s) {
-  const o = {f: 0, p: 0, b: 0, c: 0}; for (let i = 0; i < STEPS; i++) o[pedalAt(s, i)] += 1 / Math.max(20, s.speed[i] || 20); const t = sum(Object.values(o));
+  const o = {f: 0, p: 0, b: 0, c: 0}; for (let i = 0; i < STEPS; i++) if (pedalAt(s, i) !== 'n') o[pedalAt(s, i)] += 1 / Math.max(20, s.speed[i] || 20); const t = sum(Object.values(o));
   return PEDALS.map(p => `<span><i style="background:${p[1]}"></i><span class="mu">${p[0]}</span><b>${fixed(o[p[2]] / t * 100, 0)}%</b></span>`).join('');
 }
 /**
@@ -101,13 +97,15 @@ export function pedalKey(s) {
  */
 /** What each lap does at one corner. Places are metres from the slowest point of the first lap; the car is read four or five times a second, so they are good to about 10 m and are given to 5. */
 export function cornerActions(ready, grid, z) {
-  const step = grid.length / STEPS, from = Math.floor(z.start * STEPS), to = Math.min(STEPS, Math.ceil(z.end * STEPS)), slowest = s => { let k = from; for (let i = from; i <= to; i++) if (finite(s.speed[i]) && (!finite(s.speed[k]) || s.speed[i] < s.speed[k])) k = i; return k; }, zero = slowest(ready[0]);
-  return ready.map(s => {
-    const low = slowest(s), reach = Math.round(350 / step); let end = -1, start = -1, press = -1, full = -1;
-    for (let i = low + Math.round(20 / step); i >= Math.max(0, low - reach); i--) { if (s.brake[i] > 50) { if (end < 0) end = i; start = i; } else if (end >= 0 && start - i > 25 / step) break; }
-    for (let i = Math.max(from, end >= 0 ? Math.min(end, low) : low); i <= Math.min(STEPS, low + reach); i++) { if (press < 0 && s.throttle[i] >= 10 && !(s.brake[i] > 50)) press = i; if (i >= low && s.throttle[i] >= 95) { full = i; break; } }
-    const metres = i => (i < 0 ? null : Math.round((i - zero) * step / 5) * 5), time = grid.sectionTime(s.samples, z);
-    return {brake: start < 0 ? null : -metres(start), entry: start < 0 ? null : s.speed[start], low: s.speed[low], at: metres(low), gear: Math.round(s.gear[low]) || null, press: metres(press), full: metres(full), time: finite(time) ? time : null};
+  const m = grid.length, lows = ready.map(s => lowest(grid, s, z)), zero = lows[0]?.f ?? (z.start + z.end) / 2;
+  return ready.map((s, n) => {
+    const low = lows[n], time = grid.sectionTime(s.samples, z); if (!low) return {brake: null, entry: null, low: null, at: null, gear: null, press: null, full: null, time: finite(time) ? time : null};
+    // The braking for this corner: the last stretch before 20 m past the slowest point, and those up to 25 m ahead of it.
+    let start = null, end = null; for (const q of s.lines.brake.filter(q => q.v === 1 && q.from <= low.f + 20 / m && q.to >= low.f - 350 / m).reverse()) { if (start !== null && start - q.to > 25 / m) break; start = q.from; end ??= q.to; }
+    const until = low.f + 350 / m; let from = Math.max(z.start, end === null ? low.f : Math.min(end, low.f)), press = reaches(s, 'throttle', 10, from, until);
+    for (const q of s.lines.brake) if (press !== null && q.v === 1 && press >= q.from && press < q.to) { from = q.to; press = reaches(s, 'throttle', 10, from, until); }
+    const metres = f => (f === null ? null : Math.round((f - zero) * m / 5) * 5);
+    return {brake: start === null ? null : -metres(start), entry: start === null ? null : valueAt(s, 'speed', start), low: low.value, at: metres(low.f), gear: valueAt(s, 'gear', low.f) || null, press: metres(press), full: metres(reaches(s, 'throttle', 95, low.f, until)), time: finite(time) ? time : null};
   });
 }
 /** What each lap does with the pedals, from its own readings: shares of the lap, and the seconds with the throttle shut and with both pedals down. */
