@@ -76,5 +76,5 @@ test('pairings with a driver in common are not counted as separate cases', () =>
   const list = Array.from({length: 60}, (_, i) => ({x: Math.sin(i * 7) + 1.5, y: .1 * (Math.sin(i * 7) + 1.5) + (i % 2 ? .05 : -.05), a: 'd' + (i % 2), b: 'x' + i})), apart = goesWith(list.map(p => ({...p, a: null})))[1]; assert.ok(goesWith(list)[1] > 2 * apart);
 });
 test('the ratings shipped are of the race pace shipped', async () => {
-  const {spawnSync} = await import('node:child_process'), r = spawnSync(process.execPath, [new URL('build-driving-style.mjs', import.meta.url).pathname, '--check'], {encoding: 'utf8'}); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const {spawnSync} = await import('node:child_process'), r = spawnSync(process.execPath, [(await import('node:url')).fileURLToPath(new URL('build-driving-style.mjs', import.meta.url)), '--check'], {encoding: 'utf8'}); assert.equal(r.status, 0, r.stdout + r.stderr);
 });

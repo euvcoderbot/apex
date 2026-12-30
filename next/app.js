@@ -356,3 +356,16 @@ document.addEventListener('change', event => {
 addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); void search(); } });
 addEventListener('popstate', () => { closeDialog(); void show({history: true}); });
 void show();
+
+// Keep the bottom rail anchored while browser controls move. Give a soft
+// keyboard the space instead of drawing navigation over the active field.
+const viewport = window.visualViewport, phoneNav = $('.phone-navigation');
+if(viewport && phoneNav){
+  const updateNav=()=>{
+    const editing=document.activeElement?.matches('input,textarea,[contenteditable=true]');
+    phoneNav.hidden=Boolean(editing&&viewport.scale===1&&innerHeight-viewport.height>140);
+  };
+  viewport.addEventListener('resize',updateNav);
+  document.addEventListener('focusin',updateNav);
+  document.addEventListener('focusout',()=>requestAnimationFrame(updateNav));
+}

@@ -1,5 +1,6 @@
 // Choosing the laps to compare: the drivers by team, and for those chosen their quick laps, or all of them with what each was.
 import {$, esc, pill, tyre, icon, lapTime, signed, finite, teamShort, FACE, $$} from './core.js';
+import {matched} from './matching.js';
 import {pushLaps, rules} from './sessions.js';
 import {lapRoles} from './lap-roles.js';
 import {LAPS} from './traces.js';
@@ -38,6 +39,9 @@ export function lapChooser(root, session, current, done, other = null) {
   const tone = (d, l, role) => (role?.kind === 'deleted' ? ' is-deleted' : ['in', 'out', 'inOut', 'warm', 'prep', 'cool', 'abort'].includes(role?.kind) ? ' is-slow' : l === d.fastest ? (l.time === session.record ? ' is-record' : ' is-best') : '');
   const lapRow = (d, l, role, all) => { const time = all ? shownTime(l) : l.time; return `<button class="lap-row${tone(d, l, role)}" data-lap="${d.code}.${l.lap}" aria-pressed="${on(d, l)}" title="${detail(l, role)}"${off(d, l)}><span class="mu">L${l.lap}</span>${tyre(l.compound, null, 18) || '<span></span>'}<b>${finite(time) ? (all && l.display_time_estimated ? '~' : '') + lapTime(time) : 'No time'}</b><span class="mu">${[all && role?.kind !== 'push' ? role?.label : '', said(l)].filter(Boolean).join(', ') || (finite(l.tyre_life) ? `age ${l.tyre_life}` : '')}</span></button>`; };
   /** One driver chosen: his quick laps by part of qualifying or stint, or all of them. */
+  let preset = '', message = '', exclusions=false;
+  const eligible=l=>rules.timed(l)&&!said(l);
+  const excluded=d=>d.laps.filter(l=>!eligible(l));
   const prepared = new WeakMap();
   const column = (d, race) => {
     // Only the selection changes while this session is open.
@@ -49,7 +53,7 @@ export function lapChooser(root, session, current, done, other = null) {
     }
     const {roles, groups, quick} = prepared.get(d);
     const none = !groups.some(g => quick.get(g).length), all = none || open.has(d.code), of = g => { if (all) return g.laps; const list = quick.get(g); return [...list, ...g.laps.filter(l => on(d, l) && !list.includes(l))].sort((a, b) => a.lap - b.lap); };
-    return `<section class="lap-column"><header>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><button data-driver="${d.code}" aria-label="Remove ${esc(d.family)}">${icon('close', 11)}</button></header><div class="lap-rows">${groups.map(g => [g, of(g)]).filter(([, list]) => list.length).map(([g, list]) => `<h3><span>${g.label}</span>${g.part ? '' : `<span>${count(g.laps.length, 'lap')}</span>`}</h3>${list.map(l => lapRow(d, l, roles.get(l.lap), all)).join('')}`).join('')}</div>${none ? '' : `<button class="every" data-open="${d.code}" aria-expanded="${all}">${all ? 'Quick laps' : `All ${count(d.laps.length, 'lap')}`}</button>`}</section>`;
+    return `<section class="lap-column"><header>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><button data-driver="${d.code}" aria-label="Remove ${esc(d.family)}">${icon('close', 11)}</button></header><div class="lap-rows">${exclusions?'<h3>Excluded from matching</h3>'+ (excluded(d).map(l=>lapRow(d,l,roles.get(l.lap),true)).join('')||'<span class="mu">None</span>'):groups.map(g => [g, of(g)]).filter(([, list]) => list.length).map(([g, list]) => `<h3><span>${g.label}</span>${g.part ? '' : `<span>${count(g.laps.length, 'lap')}</span>`}</h3>${list.map(l => lapRow(d, l, roles.get(l.lap), all)).join('')}`).join('')}</div>${none||exclusions ? '' : `<button class="every" data-open="${d.code}" aria-expanded="${all}">${all ? 'Quick laps' : `All ${count(d.laps.length, 'lap')}`}</button>`}</section>`;
   };
   /** Laps of another session, to set beside those already chosen. The page's own session is chosen in the bar over it, so this is no second place for that: it comes with the first lap, and says what it adds. */
   const sources = () => { const lists = groups.map(([title, list]) => [title, at ? list : list.filter(([key]) => key !== other.key)]).filter(([, list]) => list.length); return (picked.length || at) && (lists.length || more) && groups.length ? `<label class="select flat"><span class="sr">Add laps from another session</span><select data-source>${FACE}${at ? '' : '<option value="" hidden selected>Add from another session</option>'}${lists.map(([title, list]) => `<optgroup label="${esc(title)}"><legend>${esc(title)}</legend>${list.map(([key, name]) => `<option value="${esc(key)}"${at && key === at ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}${more ? '<option value="+">Earlier years</option>' : ''}</select>${icon('down', 14)}</label>` : ''; };
@@ -58,26 +62,57 @@ export function lapChooser(root, session, current, done, other = null) {
     const mine = list.filter(d => chosen.has(d.code)), away = picked.filter(p => p.at !== at), here = picked.filter(p => p.at === at), quick = mine.filter(d => d.fastest), same = here.length === quick.length && quick.every(d => on(d, d.fastest)), limit = picked.length >= LAPS;
     const tile = d => `<button class="driver-tile" data-driver="${d.code}" aria-pressed="${chosen.has(d.code)}" title="${esc(d.name)}" aria-label="${esc(d.name)}"${!chosen.has(d.code) && limit ? ' disabled' : ''}>${pill(d.number, d.colour)}<b><span>${esc(d.family)}</span><span class="short">${esc(d.code)}</span></b><small>${d.fastest ? (d.fastest.time === session.record ? lapTime(d.fastest.time) : signed(d.fastest.time - session.record)) : 'No time'}</small></button>`;
     const kept = $$('.lap-rows', root).map(x => [x.closest('section').querySelector('[data-driver]').dataset.driver, x.scrollTop]);
-    root.innerHTML = `<div class="lap-bar"><h2>Choose laps</h2><span class="mu" role="status">${waiting ? 'Loading' : problem ? esc(problem) : picked.length ? `${picked.length} of ${LAPS} laps` : `Up to ${LAPS} drivers`}</span><span class="grow"></span>${sources()}${quick.length && !same ? '<button class="btn" data-quickest>Fastest laps</button>' : ''}${picked.length || chosen.size ? '<button class="btn" data-clear>Clear</button>' : ''}<button class="btn main" data-apply${picked.length ? '' : ' disabled'}>${picked.length > 1 && same && !away.length ? 'Compare fastest laps' : picked.length === 1 ? 'Show lap' : 'Compare laps'}</button></div>
+    root.innerHTML = `<div class="lap-bar"><h2>Choose laps</h2><span class="mu" role="status">${waiting ? 'Loading' : problem ? esc(problem) : picked.length ? `${picked.length} of ${LAPS} laps` : `Up to ${LAPS} drivers`}</span><span class="grow"></span>${sources()}${mine.length<2 && quick.length && !same ? '<button class="btn" data-quickest>Fastest laps</button>' : ''}${picked.length || chosen.size ? '<button class="btn" data-clear>Clear</button>' : ''}<button class="btn main" data-apply${picked.length ? '' : ' disabled'}>${picked.length > 1 && same && !away.length ? 'Compare fastest laps' : picked.length === 1 ? 'Show lap' : 'Compare laps'}</button></div>
+      ${mine.length > 1 ? `<div class="match-tools"><div class="match-actions">${[['fastest','Fastest laps'],...(/qualifying|shootout/i.test(session.session)?[['phase','Same phase']]:[]),['tyres','Same compound'],['time','Closest in time'],...(race?[['pace','Median pace']]:[]),['excluded','Excluded']].map(([k,label])=>`<button class="btn" aria-pressed="${k==='excluded'?exclusions:preset===k}" data-match="${k}">${label}</button>`).join('')}</div><span class="mu" aria-live="polite">${esc(message || here.map(p=>p.driver.code+' L'+p.lap.lap).join(' · '))}</span></div>` : ''}
       <div class="lap-choice"><div class="driver-grid" style="--teams:${teams.size}">${[...teams].map(([team, own]) => `<div role="group" aria-label="${esc(teamShort(team))}"><span class="mu">${esc(teamShort(team))}</span>${own.map(tile).join('')}</div>`).join('')}</div>
       ${away.length ? `<div class="picked">${away.map(p => `<button class="live-head" data-unpick="${picked.indexOf(p)}" aria-label="Remove ${esc(p.driver.code)} lap ${p.lap.lap}">${pill(p.driver.number, p.driver.colour)}<b>${esc(p.driver.code)}</b><span class="mu">${esc(other?.label(p.at || other.key) || '')}, ${finite(p.lap.time) ? lapTime(p.lap.time) : 'L' + p.lap.lap}</span>${icon('close', 10)}</button>`).join('')}</div>` : ''}
-      ${mine.length ? `<div class="lap-columns" style="--of:${Math.max(3, mine.length)}">${mine.map(d => column(d, race)).join('')}</div>` : ''}</div>`;
+      ${mine.length ? `<div class="lap-columns" style="--of:${Math.max(2, mine.length)}">${mine.map(d => column(d, race)).join('')}</div>` : ''}</div>`;
+    if(!exclusions && mine.length>1 && !open.size && !session.session.startsWith("Day ") && matchMedia("(min-width:901px)").matches) {
+      const lists=[...root.querySelectorAll('.lap-rows')];
+      const headers=lists.map(v=>[...v.querySelectorAll('h3')]);
+      const order=[...new Set(headers.flat().map(h=>h.firstElementChild.textContent))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+      let start=1;
+      for(const label of order){
+        let height=0;
+        for(const group of headers){
+          let h=group.find(n=>n.firstElementChild.textContent===label);
+          let j=0;
+          while(h && (!j||h.tagName!=='H3')){h.style.gridRow=start+j++;h=h.nextElementSibling;}
+          height=Math.max(height,j);
+        }
+        start+=height;
+      }
+    }
     for (const [code, top] of kept) { const x = $(`.lap-column [data-driver="${code}"]`, root)?.closest('section').querySelector('.lap-rows'); if (x) x.scrollTop = top; }
   };
   draw(); other?.groups.then(g => { if (g.length && root.isConnected) { groups = g; draw(); } }).catch(() => {});
   root.onchange = async event => {
+    message=preset='';
     if (!event.target.matches('[data-source]')) return;
     if (event.target.value === '+') { const ask = more; more = null; waiting = '+'; draw(); groups = [...groups, ...await ask().catch(() => [])]; if (waiting !== '+' || !root.isConnected) return; waiting = ''; if (groups.length < 2) problem = 'No earlier years'; draw(); $('[data-source]', root)?.focus({preventScroll: true}); try { $('[data-source]', root)?.showPicker?.(); } catch { /* The browser opens it on the next press. */ } return; }
     const key = event.target.value === other.key ? '' : event.target.value, mine = waiting = event.target.value; problem = ''; draw();
     if (!held.has(key)) { const made = await other.load(key).catch(() => null); if (made) held.set(key, made); }
-    if (waiting !== mine) return; waiting = ''; if (!held.has(key)) problem = 'This session did not load'; else { at = key; session = held.get(key); open.clear();
+    if (waiting !== mine) return; preset=''; message=''; waiting = ''; if (!held.has(key)) problem = 'This session did not load'; else { at = key; exclusions=false; session = held.get(key); open.clear(); if(session.session.startsWith('Day ')) message='Testing · unknown fuel and engine modes';
       // Laps picked before this session was loaded here point at its own drivers from now on, and the drivers open are those with a lap in it.
       picked = picked.map(p => { if (p.at !== at) return p; const d = session.drivers.find(x => x.code === p.driver.code), l = d?.laps.find(x => x.lap === p.lap.lap); return l ? {driver: d, lap: l, at} : p; }); chosen.clear(); for (const p of picked) if (p.at === at) chosen.add(p.driver.code); }
     draw(); $('[data-source]', root)?.focus({preventScroll: true});
   };
   root.onclick = event => {
     const b = event.target.closest('button'); if (!b || !root.contains(b)) return; const {lap, unpick, driver} = b.dataset, fastest = d => ({driver: d, lap: d.fastest, at});
-    if (b.dataset.open) { if (!open.delete(b.dataset.open)) open.add(b.dataset.open); }
+    if (!b.dataset.open) {preset='';message='';}
+    if(b.dataset.match==='excluded'){exclusions=!exclusions;draw();$('[data-match="excluded"]',root)?.focus();return;}
+    exclusions=false;
+    if (b.dataset.match) {
+      const drivers = [...chosen].map(code=>session.drivers.find(d=>d.code===code)).filter(Boolean);
+      const laps = matched(drivers,b.dataset.match,eligible);
+      const kept = picked.filter(p=>p.at!==at);
+      if (!laps || kept.length+laps.length>LAPS) message = !laps ? 'No shared match · selection unchanged' : 'Six laps maximum';
+      else {
+        preset=b.dataset.match;
+        picked=[...kept,...drivers.map((driver,i)=>({driver,lap:laps[i],at}))];
+        message=laps.map((l,i)=>[drivers[i].code,l.phase,'L'+l.lap,preset==='tyres'?'age '+l.tyre_life:'',preset==='time'?signed(l.lap_start_seconds-laps[0].lap_start_seconds)+' s':''].filter(Boolean).join(' ')).join(' · ');
+      }
+    } else if (b.dataset.open) { if (!open.delete(b.dataset.open)) open.add(b.dataset.open); }
     else if (unpick) picked = picked.filter((_, i) => i !== Number(unpick));
     else if (lap) { const [code, n] = lap.split('.'), d = session.drivers.find(x => x.code === code), l = d.laps.find(x => x.lap === Number(n)); if (on(d, l)) picked = picked.filter(p => p.lap !== l || p.driver !== d); else if (!full()) picked = [...picked, {driver: d, lap: l, at}]; }
     else if (driver) { const d = session.drivers.find(x => x.code === driver); if (chosen.delete(driver)) picked = picked.filter(p => p.driver !== d); else { chosen.add(driver); if (d.fastest && !full()) picked = [...picked, fastest(d)]; } }

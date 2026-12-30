@@ -25,6 +25,7 @@ async function fetched(path, options, first) {
 }
 function file(path, {index = false} = {}) {
   const held = files.get(path);
+  if (held?.pending) return held.promise;
   if (held && (held.retryAt ? Date.now() < held.retryAt : !index || Date.now() - held.at < INDEX_LIFE)) {
     // A season can touch more than 160 files. Keep its hot indexes without extending their expiry.
     files.delete(path);
@@ -35,12 +36,20 @@ function file(path, {index = false} = {}) {
   const early = window.apexEarly?.[path]; if (early) delete window.apexEarly[path];
   const promise = fetched(path, {cache: HASHED.test(path) ? 'force-cache' : 'default'}, early).then(r => (r.ok ? json(r) : null));
   // Share a miss across the rounds of a season, then let a later visit retry.
-  const entry = {promise, at: Date.now()};
-  promise.then(result => { if (result == null) entry.retryAt = Date.now() + 15000; }, () => {
+  const entry = {promise, pending:true, at: Date.now()};
+  promise.then(result => { entry.pending=false; entry.at=Date.now(); trimFiles(); if (result == null) entry.retryAt = Date.now() + 15000; }, () => {
     if (files.get(path) === entry) files.delete(path);
   });
   files.set(path, entry);
-  if (files.size > 160) files.delete(files.keys().next().value);
+  function trimFiles(){
+    if(files.size<=160)return;
+    for(const [key,item] of files){
+      if(item.pending || item===entry)continue;
+      files.delete(key);
+      if(files.size<=160)break;
+    }
+  }
+  trimFiles();
   return promise;
 }
 /** A folder's list of published files: with a year, that season's part of it where the server cuts it (lib/index-slice.mjs); with an event's name, that event's lap telemetry. */
@@ -432,5 +441,5 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
   const path = '/api/telemetry?' + query({year, gp: event.name, session: sessionName, round: event.round, driver: driver.code, lap: lap.lap, alignment: 3,
     driver_number: driver.number || undefined, session_key: key || undefined, lap_start_seconds: lap.lap_start_seconds, lap_end_seconds: lap.lap_end_seconds,
     lap_time: lap.time || undefined, ...(key && lap.date_start && lap.time ? {lap_start: lap.date_start, next_start: next?.date_start} : {}), ...(lap.out_lap ? {pit_out: 'true'} : {})});
-  return api(path).then(structuredClone);
+  return api(path).then(raw=>({...structuredClone(raw),localOnly:true}));
 }

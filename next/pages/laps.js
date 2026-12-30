@@ -3,6 +3,7 @@ import {$, nothing, card, segmented, table, driverCell, flag, cell, heatStep, he
 import {plot, lines, placeScale, manyControl, setMany, few, roomFor, text, rect, tipTable} from '../charts.js';
 import {failed, pickSession, readSession, pushLaps, lapTimeSeries, sessionBar, title, rules} from '../sessions.js';
 
+import {raceLaps as modelLaps, fitRace} from '../race-pace.js';
 let view = 'time', compound = 'all', story = 'stints', reading = '';
 /** A finishing position, or R for a car that stopped. */
 const place = d => d.position ?? (d.result?.status === 'DNF' ? 'DNF' : '');
@@ -81,8 +82,15 @@ export function stopsThatPaid(drivers) {
   for (const x of cars) for (const y of cars) { if (x === y) continue; for (const p of x.stops) {
     const q = y.stops.find(n => n > p && n - p <= 8); if (!q || x.stops.some(n => n > p && n <= q + 2)) continue; let green = true; for (let l = p - 1; l <= q + 2; l++) if (x.held.has(l) || y.held.has(l)) green = false; if (!green) continue;
     const gap = l => (x.at.has(l) && y.at.has(l) ? x.at.get(l) - y.at.get(l) : NaN), before = gap(p - 1), after = gap(q + 2); if (!finite(before) || !finite(after) || Math.abs(before) > 5) continue;
+    // Partition each crossing interval once, even when one out-lap is the other in-lap.
+    const swing = [0,0,0,0];
+    for(let i=p;i<=q+2;i++){
+      const bucket = i===p || i===q ? (i===p+1?3:0) : i===p+1||i===q+1?1:2;
+      swing[bucket]+=Math.sign(before)*(gap(i-1)-gap(i));
+    }
+    const cycle={p,q,swing};
     // before > 0: the one who stopped first was behind.
-    if (before > 0 && after < 0) out.push({lap: p, by: x.d, past: y.d, kind: 'Undercut', before, after: -after}); if (before < 0 && after > 0) out.push({lap: q, by: y.d, past: x.d, kind: 'Overcut', before: -before, after});
+    if (before > 0 && after < 0) out.push({...cycle,lap: p, by: x.d, past: y.d, kind: 'Undercut', before, after: -after}); if (before < 0 && after > 0) out.push({...cycle,lap: q, by: y.d, past: x.d, kind: 'Overcut', before: -before, after});
   } }
   return out.sort((a, b) => a.lap - b.lap);
 }
@@ -120,17 +128,63 @@ export async function render(ctx) {
   const stories = [['stints', 'Stints', 'Stints', null], ...(position ? [['position', 'Position', 'Position, stops and safety cars', () => eventful(lines(each(d => position.map(p => { const k = p.findIndex(x => x.d === d); return k < 0 ? null : k + 1; })), numbers.map(String), {height: tall, ...placeScale(drivers.length), format: v => 'P' + v, titles}), few(drivers), numbers, session)], ['gap', 'Gap', 'Gap to the leader, s', () => lines(each(d => gaps.get(d)), numbers.map(String), {height: tall, invert: true, lo: 0, hi: gapTop(), format: v => fixed(v, 0), detail: v => (v ? '+' + fixed(v) : 'Leader'), titles})]] : []), ['times', 'Lap times', 'Lap times', lapTimes]];
   if (!stories.some(x => x[0] === story)) story = 'stints';
   const paid = clocked ? stopsThatPaid(drivers) : [];
+  const visits=paid.length&&name==='Race' ? (await data.seasonResult(year,event,'pits').catch(()=>null))?.visits||[] : [];
+  const lane=(d,n)=>visits.find(v=>(v.driver===d.code||Number(v.driver_number)===Number(d.number))&&Number(v.lap??v.lap_number)===n)?.lane_duration;
+  const laneGain=x=>{
+    const a=lane(x.by,x.lap),b=lane(x.past,x.lap===x.p?x.q:x.p);
+    return finite(a)&&finite(b)?signed(b-a):'–';
+  };
+  if(race)stories.push(['runs','Compare stints','Compare stints',null]);
   const html = `<div class="grid">${top ? card('', stats([top && ['Fastest lap', lapTime(session.record), who(top)], ideal && ['Best ideal lap', lapTime(ideal.ideal), who(ideal)], lost.length && ['Closest to ideal lap', fixed(lost[0].v) + ' s', lost[0].v < .0005 ? who(...lost.filter(x => x.v < .0005).map(x => x.d).slice(0, 3)) : who(lost[0].d)], lost.length && ['Furthest from ideal lap', fixed(lost.at(-1).v) + ' s', who(lost.at(-1).d)], trap && ['Top speed trap', fixed(trap.trap, 0) + ' km/h', who(...drivers.filter(d => d.trap === trap.trap).slice(0, 4))], race && [`${trackFlag('SC')} Neutralised`, String(caution), 'laps']])) : ''}
     ${card('Every lap', `<div id="laps-table">${narrow() ? oneDriver(session, link) : everyLap(session, link)}</div>`, {right: narrow() ? '' : segmented('laps', [['time', 'Time'], ['gap', 'Gap'], ['tyre', 'Tyre age'], ...(trapped ? [['trap', 'Trap']] : [])], view), id: 'every', cls: 'long'})}
     ${race ? card('Race laps by tyre', '<div id="laps-by-tyre"></div>', {right: `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${legend(compounds.map(c => [NAMES[c], shade(c)]))}${compounds.length > 1 ? segmented('compound', [['all', 'All tyres'], ...compounds.map(c => [c, NAMES[c]])], compound) : ''}</div>`}) : ''}
     ${race || numbers.length > 1 ? card('<span id="story-title"></span>', '<div id="story"></div>', {cls: 's8 full', right: `<div class="tools"><span id="many"></span>${race ? segmented('story', stories.map(x => [x[0], x[1]]), story) : ''}</div>`}) : ''}
     ${drivers.some(d => d.best.some(finite)) ? card('Best sectors', table([{label: 'Driver', w: 92, cls: 'l'}, {label: 'S1', w: 56, cls: 'c'}, {label: 'S2', w: 56, cls: 'c'}, {label: 'S3', w: 56, cls: 'c'}, {label: 'Ideal lap', w: 70, cls: 'c'}, {label: quali ? 'To ideal' : 'Median', w: quali ? 56 : 70, cls: 'c'}], drivers.map((d, i) => [driverCell(d.number, d.colour, d.code), ...[0, 1, 2].map(j => (drivers.cols ||= [0, 1, 2].map(k => heatColumn(drivers, x => x.best[k], v => fixed(v), {best: 'p'})))[j][i]), (drivers.ideals ||= heatColumn(drivers, x => x.ideal, lapTime, {best: 'p'}))[i], (drivers.middles ||= quali ? heatColumn(drivers, x => (finite(x.ideal) && x.fastest ? x.fastest.time - x.ideal : null), v => fixed(v), {best: 'g'}) : heatColumn(drivers, x => median(pushLaps(x).map(l => l.time)), lapTime, {best: 'p'}))[i]]), {row: race ? 25 : 23}), {cls: race || numbers.length > 1 ? 's4 full' : ''}) : ''}
-    ${paid.length ? card('Undercuts and overcuts', table([{label: 'Lap', w: 44, cls: 'c'}, {label: 'Driver', w: 130, cls: 'l'}, {label: 'Past', w: 130, cls: 'l'}, {label: 'How', w: 90, cls: 'l'}, {label: 'Behind before, s', w: 110, cls: 'c'}, {label: 'Ahead after, s', w: 110, cls: 'c'}, {label: 'Gained, s', w: 90, cls: 'c'}], paid.map(x => [x.lap, driverCell(x.by.number, x.by.colour, x.by.family), driverCell(x.past.number, x.past.colour, x.past.family), x.kind, fixed(x.before, 1), fixed(x.after, 1), `<b>${fixed(x.before + x.after, 1)}</b>`]), {row: 28, sort: false})) : ''}</div>`;
+    ${paid.length ? card('Undercuts and overcuts', (narrow()?paid.map(x=>`<div class="pit-bridge"><b>L${x.lap} · ${esc(x.by.code)} past ${esc(x.past.code)}</b><b>${fixed(x.before+x.after)} s</b>${[...x.swing.map((v,i)=>finite(v)&&(i!==3||x.q===x.p+1)?signed(v):'–'),laneGain(x)].map((v,i)=>'<span><small class="mu">'+['In','Out','Racing','Shared','Incl. lane'][i]+'</small>'+v+'</span>').join('')}</div>`).join(''):'')+table([{label: 'Lap', w: 44, cls: 'c'}, {label: 'Driver', w: 130, cls: 'l'}, {label: 'Past', w: 130, cls: 'l'}, {label: 'How', w: 90, cls: 'l'}, {label: 'Behind before, s', w: 110, cls: 'c'}, {label: 'Ahead after, s', w: 110, cls: 'c'}, ...['In, s','Out, s','Racing, s','Shared lap, s','Of which lane, s'].map(label=>({label,w:94,cls:'c'})),{label: 'Gained, s', w: 90, cls: 'c'}], paid.map(x => [x.lap, driverCell(x.by.number, x.by.colour, x.by.family), driverCell(x.past.number, x.past.colour, x.past.family), x.kind, fixed(x.before),fixed(x.after),...x.swing.map((v,i)=>finite(v)&&(i!==3||x.q===x.p+1)?signed(v):'–'),laneGain(x),`<b>${fixed(x.before + x.after)}</b>`]), {row: 28, sort: false}),{cls:'pit-cycles',right:'<span class="mu">Green laps · lane included where recorded</span>'}) : ''}</div>`;
   return {title: `${event.location || event.name} laps`, heading, round: event.round, session: name, bar, html, mount(root) {
     root.addEventListener('choose', e => { if (e.detail.name === 'session') void go({session: e.detail.value, round: event.round, laps: ''}); if (e.detail.name === 'laps' && view !== e.detail.value) { view = e.detail.value; press(e); $('#laps-table', root).innerHTML = everyLap(session, link); } if (e.detail.name === 'reading') { reading = e.detail.value; $('#laps-table', root).innerHTML = oneDriver(session, link); } });
     const fresh = id => { const old = $(id, root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); return box; };
     const byTyre = () => { if (!race) return; const box = fresh('#laps-by-tyre'), rows = paced(); if (rows.length) plot(box, 'Race laps by driver and tyre, with medians', raceLaps(rows)); else box.innerHTML = nothing('No racing laps on this tyre'); };
-    const tell = () => { if (!$('#story', root)) return; const x = stories.find(q => q[0] === (race ? story : 'times')), box = fresh('#story'); $('#story-title', root).textContent = x[2]; $('#many', root).innerHTML = x[3] ? manyControl(drivers.length) : ''; if (x[3]) plot(box, x[2], x[3]()); else box.innerHTML = stints(session); };
+    let runs,axis='age',metric='raw',entries,fit,selection;
+    const compareRuns=box=>{
+      if(!runs){
+        runs=drivers.flatMap(d=>[...new Set(d.laps.map(l=>l.stint).filter(finite))].map(stint=>{
+          const laps=d.laps.filter(l=>l.stint===stint);
+          return {d,laps,label:`${d.code} · ${NAMES[laps[0].compound]||'–'} · L${laps[0].lap}–${laps.at(-1).lap}`};
+        })).filter(r=>r.laps.length>1);
+        selection=[0,Math.max(0,runs.findIndex(r=>r.d!==runs[0].d))];
+        entries=modelLaps(session,'all'); fit=fitRace(entries);
+      }
+      if(!runs.length){box.textContent='No recorded stints';return;}
+      const choices=runs.map((r,i)=>[i,r.label]);
+      const selected=selection.map(i=>runs[i]), index=(l,r)=>axis==='age'?l.tyre_life:l.lap-r.laps[0].lap+1;
+      const ticks=[...new Set(selected.flatMap(r=>r.laps.map(l=>index(l,r))).filter(finite))].sort((a,b)=>a-b);
+      const steps=ticks.length?range(ticks.at(-1)-ticks[0]+1).map(i=>ticks[0]+i):[];
+      const items=selected.map((r,i)=>{
+        const why=[],values=steps.map((t,j)=>{
+          const l=r.laps.find(l=>index(l,r)===t);if(!l)return null;
+          const v=entries.find(x=>x.driver===r.d.code&&x.lap===l.lap);
+          const flag=l.neutralised|| (l.in_lap?'In lap':l.out_lap?'Out lap':l.deleted?'Deleted':!v?'Excluded':finite(v.gap)&&v.gap<2.5?'Traffic':'');
+          why[j]=`L${l.lap} · ${lapTime(l.time)} ${flag}`;
+          if(metric==='raw')return l.time||null;
+          if(!v||!fit||l.deleted)return null;
+          const correct=x=>x.time*Math.exp(-((finite(x.gap)?Math.max(0,1-x.gap/2.5):0)*fit.traffic[0]+(finite(x.gap)&&x.gap<1?fit.traffic[1]:0))/100);
+          const others=entries.filter(x=>x.lap===v.lap&&x.kind===v.kind).map(correct);
+          return others.length>=4?correct(v)-median(others):null;
+        });
+        return {name:r.label,tag:r.d.code,colour:r.d.colour,dash:i===1,values,why};
+      });
+      box.innerHTML=`<div class="match-tools">${selection.map((id,i)=>picker('run'+i,choices,id,'Stint '+(i+1))).join('')}${segmented('run-axis',[['age','Tyre age'],['lap','Lap in stint']],axis)}${segmented('run-metric',[['raw','Lap time'],['field','Traffic adjusted vs field, s',!fit]],metric)}</div><div class="run-plot"></div><div class="run-detail"></div>`;
+      const target=$('.run-plot',box);
+      if(items.every(r=>r.values.some(finite)))plot(target,'Stint comparison',lines(items,steps.map(String),{height:300,low:true,dots:true,bridge:false,format:v=>metric==='raw'?lapTime(v):signed(v)}));else target.textContent='Insufficient comparable laps';
+      $('.run-detail',box).innerHTML=table([{label:axis==='age'?'Age':'Lap',w:52},...items.map(r=>({label:esc(r.name),w:220}))],steps.map((v,i)=>[v,...items.map(r=>esc(r.why[i]||'–'))]),{row:28,sort:false});
+    };
+    root.addEventListener('choose',e=>{
+      const {name,value}=e.detail;if(!name.startsWith('run'))return;
+      if(name==='run-axis')axis=value;else if(name==='run-metric')metric=value;else selection[Number(name.at(-1))]=Number(value);
+      compareRuns(fresh('#story'));
+    });
+    const tell = () => { if (!$('#story', root)) return; const x = stories.find(q => q[0] === (race ? story : 'times')), box = fresh('#story'); $('#story-title', root).textContent = x[2]; $('#many', root).innerHTML = x[3] ? manyControl(drivers.length) : ''; if (x[0]==='runs')compareRuns(box);else if (x[3]) plot(box, x[2], x[3]()); else box.innerHTML = stints(session); };
     root.addEventListener('choose', e => { if (e.detail.name === 'compound') { compound = e.detail.value; press(e); byTyre(); } if (e.detail.name === 'many') { setMany(e.detail.value); tell(); } if (e.detail.name === 'story') { story = e.detail.value; press(e); tell(); } });
     byTyre(); tell();
   }};

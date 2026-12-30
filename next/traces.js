@@ -80,6 +80,7 @@ const zooms = new Map();
  */
 export function traceChart(element, series, {grid, corners = [], small = false, onMove, onDisplay, onEstimate, skip = [], zones = [], label = 'Lap traces', memory = '', heading = '', flag = '', note = '', facts}) {
   if (!element || !series.length) return {focus() {}, read() {}};
+  let pinned = false, tap;
   let view = zooms.get(memory) || [0, 1], width = 0, only = null, geometry = null, at = -1, drag = null; const off = new Set();
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
   const shown = () => { const list = has.filter(([k]) => (only ? only.includes(k) : !prefs.hidden.includes(k))); return list.length ? list : has.slice(0, 1); };
@@ -222,6 +223,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   let near = null; // The panel under the pointer, for a tooltip about that channel alone.
   /** i: a place in steps, not only whole ones. */
   function move(i, pointerY) {
+    if (pinned && i !== at) return;
     at = i; const cursor = $('.cursor', plot), tip = $('.tip', plot); if (!cursor) return;
     if (i < 0) { activeCorner = -1; cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; $$('[data-corner].on', plot).forEach(g => g.classList.remove('on')); onMove?.(-1); return; }
     const f = i / STEPS, x = geometry.X(f), corner = corners.length ? corners.reduce((a, c) => (Math.abs(c.fraction - f) < Math.abs(a.fraction - f) ? c : a)) : null, live = laps();
@@ -241,12 +243,18 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     const update = (cell, text, formatted = false) => { const key = formatted ? 'innerHTML' : 'textContent'; if (cell[key] !== text) cell[key] = text; };
     update(readout.rows[0].cells[0], `${(f * km).toFixed(2)} km${corner && Math.abs(corner.fraction - f) * km < .12 ? `, T${corner.label}` : ''}`);
     readout.keys.forEach((k, row) => live.forEach(([s], col) => update(readout.rows[row + 1].cells[col + 1], value(k, s), k === 'gap')));
+    if(pinned){
+      tip.hidden=true;
+      const grid=readout.rows;
+      dock.innerHTML=`<button class="btn">Unpin</button><div><table><tbody>${Array.from(grid[0].cells,(_,col)=>'<tr>'+Array.from(grid,row=>row.cells[col].outerHTML).join('')+'</tr>').join('')}</tbody></table></div>`;
+      dock.hidden=false;onMove?.(Math.round(i));return;
+    }
     tip.hidden = false; const scale = plot.clientWidth / geometry.w, sx = x * scale;
     placeTip(plot, tip, sx, pointerY ?? geometry.top + 24); onMove?.(Math.round(i));
   }
   // The first change is drawn at once; more within the same frame, as from a wheel or a drag, are drawn together at the next.
   let framed = false, stale = false; const redraw = () => { if (framed) { stale = true; return; } framed = true; draw(); requestAnimationFrame(() => { framed = false; if (stale) { stale = false; redraw(); } }); };
-  const setView = (a, b) => { const wide = Math.max(NARROWEST, Math.min(1, b - a)); a = Math.max(0, Math.min(1 - wide, a)); view = [a, a + wide]; if (memory) zooms.set(memory, view); at = -1; onMove?.(-1); redraw(); };
+  const setView = (a, b) => { pinned = false; dock.hidden=true; const wide = Math.max(NARROWEST, Math.min(1, b - a)); a = Math.max(0, Math.min(1 - wide, a)); view = [a, a + wide]; if (memory) zooms.set(memory, view); at = -1; onMove?.(-1); redraw(); };
   const zoom = (factor, centre = (view[0] + view[1]) / 2) => { const wide = (view[1] - view[0]) * factor, share = (centre - view[0]) / (view[1] - view[0]); setView(centre - wide * share, centre + wide * (1 - share)); };
   const under = (event, b = plot.getBoundingClientRect()) => { const x = (event.clientX - b.left) * geometry.w / b.width; return Math.max(view[0], Math.min(view[1], view[0] + (x - geometry.left) / geometry.W * (view[1] - view[0]))); };
   plot.addEventListener('pointerdown', e => { if (e.button || e.target.closest('[data-corner]') || e.pointerType !== 'mouse') return; drag = {from: under(e), x: e.clientX, on: false}; plot.setPointerCapture(e.pointerId); });
@@ -256,17 +264,24 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     move(f * STEPS, e.clientY - box.top);
   });
   const drop = () => { const d = drag; drag = null; if (!d?.on) return; const a = Math.min(d.from, d.to), b = Math.max(d.from, d.to); setView(a, b); };
-  plot.addEventListener('pointerup', drop); plot.addEventListener('pointercancel', () => { drag = null; draw(); });
+  plot.addEventListener('pointerdown', e => { tap = !e.button && !e.target.closest('[data-corner]') ? [e.clientX,e.clientY] : null; });
+  const pin = i => { dock.hidden=i<0; pinned=i>=0; at=i; move(i); };
+  plot.addEventListener('pointerup', e => {
+    if (tap && !drag?.on && Math.hypot(tap[0]-e.clientX,tap[1]-e.clientY)<5) pin(pinned ? -1 : under(e) * STEPS);
+    tap=null; drop();
+  }); plot.addEventListener('pointercancel', () => { drag = null; draw(); });
   plot.addEventListener('dblclick', () => setView(0, 1));
   plot.addEventListener('pointerleave', () => { if (!drag) move(-1); });
   plot.addEventListener('blur', () => move(-1));
   plot.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return; e.preventDefault(); if (e.shiftKey) { const d = (view[1] - view[0]) * Math.sign(e.deltaY || e.deltaX) * .15; setView(view[0] + d, view[1] + d); } else zoom(e.deltaY > 0 ? 1.25 : .8, under(e)); }, {passive: false});
   plot.addEventListener('click', e => { const mark = e.target.closest('[data-corner]'); if (mark) { const c = corners[mark.dataset.corner], half = 260 / grid.length; setView(c.fraction - half, c.fraction + half); } });
   plot.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && at>=0) { e.preventDefault(); pin(pinned?-1:at); return; }
+    if (e.key === 'Escape' && pinned) {pin(-1);e.stopPropagation();return;}
     if (e.key === 'Escape') { if (view[1] - view[0] < .999) setView(0, 1); else if (card?.classList.contains('trace-full')) return; else move(-1); e.stopPropagation(); return; }
     if (e.key === '+' || e.key === '=') return zoom(.6); if (e.key === '-') return zoom(1 / .6); if (e.key === '0') return setView(0, 1);
     const step = (e.shiftKey ? 20 : 3) * (view[1] - view[0]), from = at < 0 ? view[0] * STEPS : at, next = {ArrowRight: from + step, ArrowLeft: from - step, Home: view[0] * STEPS, End: view[1] * STEPS}[e.key];
-    if (next === undefined) return; e.preventDefault(); move(Math.max(view[0] * STEPS, Math.min(view[1] * STEPS, next)));
+    if (next === undefined) return; e.preventDefault(); (pinned ? pin : move)(Math.max(view[0] * STEPS, Math.min(view[1] * STEPS, next)));
     say.textContent = `${(at / STEPS * km).toFixed(2)} km. ` + laps().map(([s, j]) => `${named(s, j)} ${fixed(valueAt(s, 'speed', at / STEPS), 0)} km/h${j ? ', gap ' + signed(valueAt(s, 'gap', at / STEPS)) : ''}`).join('. ');
   });
   // The strip: drag inside the window to move it, at its edges to stretch it, elsewhere to choose a new one.
@@ -321,5 +336,5 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     document.removeEventListener('keydown', escape);
     if (card?.classList.contains('trace-full')) document.body.classList.remove('no-scroll');
   }
-  return {close, focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
+  return {close, pin, range:()=>view.slice(), focus: setView, read: i => { near = null; const f = i / STEPS; if (i >= 0 && (f < view[0] || f > view[1])) { move(-1); onMove?.(i); } else move(i); }};
 }
