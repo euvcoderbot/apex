@@ -324,7 +324,7 @@ button.every{height:30px;margin-top:4px;border-radius:var(--r-cell);text-align:c
 
 /* Two drivers side by side on a narrow card: each portrait stands over its name. */
 @container (max-width:860px){.versus .person,.versus .side-b{align-items:stretch}.versus .stand{height:168px}}
-@container (max-width:560px){.versus .stand,.versus .stand.side-b{display:grid;height:auto;text-align:left}.versus .stand img,.versus .stand.side-b img{position:static;grid-row:1;width:100%;height:112px;margin-top:8px;object-position:50% 100%}.versus .stand .stand-text,.versus .stand.side-b .stand-text{grid-row:2;max-width:100%;align-items:flex-start;padding:10px 12px;background:var(--fill)}.versus }
+@container (max-width:560px){.versus .stand,.versus .stand.side-b{display:grid;height:auto;text-align:left}.versus .stand img,.versus .stand.side-b img{position:static;grid-row:1;width:100%;height:112px;margin-top:8px;object-position:50% 100%}.versus .stand .stand-text,.versus .stand.side-b .stand-text{grid-row:2;max-width:100%;align-items:flex-start;padding:10px 12px;background:var(--fill)}}
 /* Beside the champion the three are as tall as his card: the words stand at the head, the driver under them. */
 @media (min-width:1361px){.last-race.s8 .stand-text{justify-content:flex-start;max-width:100%}.last-race.s8 .stand .nth{margin-bottom:6px}.last-race.s8 .stand img{width:min(84%,230px);height:66%}}
 .versus .stand h2{gap:7px}.versus .stand h2 .mk{width:10px;height:10px;margin:0;background:currentColor}@container (max-width:560px){.versus .stand h2{font-size:var(--t7)}}
