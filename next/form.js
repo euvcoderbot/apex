@@ -73,7 +73,9 @@ export async function circuitHistory(data, s, round) {
   const here = at.get(round.circuit_id) || []; if (!here.length) return null;
   const all = [...at.values()].filter(l => l.length > 1).map(measure), mine = measure(here);
   const rank = key => { const v = all.map(m => m[key]).filter(finite); return here.length > 1 && finite(mine[key]) ? [1 + v.filter(x => x > mine[key] + 1e-9).length, v.length] : null; };
-  return {races: [...here].reverse(), mine, rank};
+  /** Every circuit raced at more than once, with what `key` came to there: [[its latest round, value, whether it is this one]]. */
+  const every = key => [...at].filter(([, l]) => l.length > 1).map(([id, l]) => [l.at(-1).r, measure(l)[key], id === round.circuit_id]);
+  return {races: [...here].reverse(), mine, rank, every};
 }
 let circuits;
 /** What the circuit file says (altitude, opened, firstgp; cut from the outlines by scripts/sync-static.mjs) of the circuit nearest the round, within 30 km. */
