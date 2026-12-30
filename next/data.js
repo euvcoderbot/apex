@@ -413,6 +413,19 @@ export async function lapOfTime({year, name, sessionName, code, time}) {
   if (!archived(year)) return null;
   const list = await fromArchive(year, name, sessionName, code, 'laptimes.json').catch(() => null), i = list?.time?.findIndex(t => Math.abs(t - time) < .002) ?? -1, samples = i < 0 ? null : await archivedLap(year, name, sessionName, code, list.lap[i]); return samples && {source: 'TracingInsights', lap: list.lap[i], samples, like: async () => (await Promise.all(likeLaps(list.lap.map((n, j) => ({lap: n, time: Number(list.time[j])})), list.lap[i], time).map(n => archivedLap(year, name, sessionName, code, n).catch(() => null)))).filter(s => s?.length > 100)};
 }
+/** His laps of the weekend's other practice and qualifying sessions near this time, the latest session first, from two sessions at most. */
+async function practiceLaps(year, event, sessionName, code, time, most) {
+  const found = [], others = (event.sessions || []).filter(s => s !== sessionName && /^Practice|Qualifying|Shootout/.test(s)).reverse().slice(0, 2);
+  for (const session of others) {
+    if (found.length >= most) break; const id = [year, event.name, session, code].join(':'), left = most - found.length;
+    if (archived(year)) { const list = await fromArchive(year, event.name, session, code, 'laptimes.json').catch(() => null); if (list) found.push(...await Promise.all(likeLaps(list.lap.map((n, i) => ({lap: n, time: Number(list.time[i])})), null, time, left).map(n => archivedLap(year, event.name, session, code, n).catch(() => null)))); continue; }
+    for (const folder of ['local-telemetry', 'telemetry']) {
+      const list = await index(folder, year, '', event.name), name = list?.entries?.[id]; if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[id] || list.sourceRevision)) continue;
+      const {laps = {}} = await file(form(`${folder}/${name}`)).catch(() => null) || {}; found.push(...likeLaps(Object.entries(laps).map(([n, l]) => ({lap: Number(n), time: l.samples?.at(-1)?.ElapsedSeconds})), null, time, left).map(n => structuredClone(laps[n].samples))); break;
+    }
+  }
+  return found.filter(s => s?.length > 100);
+}
 /** One lap's raw samples: {samples, corners, source, like}. like() gives the samples of his laps nearest to it in time, for a stretch where the car sent nothing; asked for only then. */
 export async function telemetry({year, event, sessionName, data, driver, lap}) {
   if (event.testing || TEST.test(sessionName)) {
@@ -424,7 +437,10 @@ export async function telemetry({year, event, sessionName, data, driver, lap}) {
     }); };
     return {source: 'FastF1', corners: data.corners, samples: read(recorded), like: async () => likeLaps(driver.laps || [], lap.lap, lap.time).filter(n => day[n]).map(n => read(day[n]))};
   }
-  const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key, like = one => async () => (await Promise.all(likeLaps(driver.laps || [], lap.lap, lap.time).map(n => one(n).catch(() => null)))).filter(s => s?.length > 100);
+  const identity = [year, event.name, sessionName, driver.code].join(':'), key = data.openf1_session_key, own = one => async () => (await Promise.all(likeLaps(driver.laps || [], lap.lap, lap.time).map(n => one(n).catch(() => null)))).filter(s => s?.length > 100);
+  // With fewer than three laps like it here, his practice laps of the weekend join in, the latest session first: on 1,338 stretches of eight qualifyings of 2026 one other lap of his
+  // comes to 3.20 km/h, with his final practice 2.69, and a full set of qualifying laps 2.67. Nothing waits for more laps: they count as soon as they are there.
+  const like = one => async () => { const laps = await own(one)(); return laps.length < 3 ? [...laps, ...(await practiceLaps(year, event, sessionName, driver.code, lap.time, 4 - laps.length).catch(() => []))] : laps; };
   for (const folder of ['local-telemetry', 'telemetry']) {
     const list = await index(folder, year, '', event.name), name = list?.entries?.[identity];
     if (!name || !compatible('sourceRevision', list.entrySourceRevisions?.[identity] || list.sourceRevision)) continue;

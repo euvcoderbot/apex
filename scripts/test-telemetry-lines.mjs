@@ -38,3 +38,7 @@ test('throttle and revs are filled the same way, and never over 100 or under 0',
   const [t] = fillGaps(gone, [other], 'Throttle'), [r] = fillGaps(gone, [other], 'RPM'); assert.ok(t && r); assert.equal(fillGaps(gone, [other]).length, 0, 'the speed is all there');
   assert.ok(t.points.every(([, v]) => v >= 0 && v <= 100)); assert.ok(t.points.some(([, v]) => v < 5), 'he lifts, as on the other lap'); assert.equal(r.points[0][1], gone[r.from].RPM);
 });
+test('a place that stood still in the dropout does not pull the end of the estimate back', () => {
+  const lead = v => [...Array(30).fill(0).map((_, i) => ({...v[0], ElapsedSeconds: v[0].ElapsedSeconds - 7.5 + i * .25, X: v[0].X - (30 - i) * 200})), ...v], own = lead(track(made())), gone = own.map((p, i) => (i > 44 && i < 55 ? {...p, Speed: null} : p)), stale = gone.map((p, i) => (i === 55 ? {...p, X: gone[52].X} : p));
+  const [a] = fillGaps(gone, [own]), [b] = fillGaps(stale, [own]); assert.ok(a.points.every(([, v], i) => Math.abs(v - b.points[i][1]) < 8));
+});
