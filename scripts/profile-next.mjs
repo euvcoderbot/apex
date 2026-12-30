@@ -12,9 +12,9 @@ const routes = [
   'cars', 'cars/pace', 'cars/corners', 'cars/tyres', 'cars/starts', 'cars/upgrades', 'cars/reliability',
   'season', 'season/results', 'season/results?show=calendar', 'season/history',
   'drivers', 'drivers/head-to-head?a=antonelli&b=russell', 'drivers/style', 'drivers/style?a=max_verstappen',
-  'drivers/teammates', 'drivers/all', 'tracks', 'tracks?round=18', 'how-it-works',
+  'drivers/head-to-head', 'drivers/all', 'tracks', 'tracks?round=18', 'how-it-works',
   'drivers?year=career', 'drivers/head-to-head?year=career', 'drivers/style?year=career&a=perez',
-  'drivers/teammates?year=career', 'drivers/all?year=career', '?year=2027', 'season/results?year=2027',
+  'drivers/all?year=career', '?year=2027', 'season/results?year=2027',
   'laps?year=2018&round=14&session=Race', 'laps?year=2023&round=4&session=Sprint%20Shootout'
 ].filter(r => new RegExp(pattern).test(r));
 const browser = await chromium.launch();

@@ -1,5 +1,5 @@
 // Choosing the laps to compare: the drivers by team, and for those chosen their quick laps, or all of them with what each was.
-import {$, esc, pill, tyre, icon, lapTime, signed, finite, teamShort, FACE, $$} from './core.js';
+import {$, dropdown, faceOf, esc, pill, tyre, icon, lapTime, signed, finite, teamShort, $$} from './core.js';
 import {matched} from './matching.js';
 import {pushLaps, rules} from './sessions.js';
 import {lapRoles} from './lap-roles.js';
@@ -56,7 +56,7 @@ export function lapChooser(root, session, current, done, other = null) {
     return `<section class="lap-column"><header>${pill(d.number, d.colour)}<b>${esc(d.family)}</b><button data-driver="${d.code}" aria-label="Remove ${esc(d.family)}">${icon('close', 11)}</button></header><div class="lap-rows">${exclusions?'<h3>Excluded from matching</h3>'+ (excluded(d).map(l=>lapRow(d,l,roles.get(l.lap),true)).join('')||'<span class="mu">None</span>'):groups.map(g => [g, of(g)]).filter(([, list]) => list.length).map(([g, list]) => `<h3><span>${g.label}</span>${g.part ? '' : `<span>${count(g.laps.length, 'lap')}</span>`}</h3>${list.map(l => lapRow(d, l, roles.get(l.lap), all)).join('')}`).join('')}</div>${none||exclusions ? '' : `<button class="every" data-open="${d.code}" aria-expanded="${all}">${all ? 'Quick laps' : `All ${count(d.laps.length, 'lap')}`}</button>`}</section>`;
   };
   /** Laps of another session, to set beside those already chosen. The page's own session is chosen in the bar over it, so this is no second place for that: it comes with the first lap, and says what it adds. */
-  const sources = () => { const lists = groups.map(([title, list]) => [title, at ? list : list.filter(([key]) => key !== other.key)]).filter(([, list]) => list.length); return (picked.length || at) && (lists.length || more) && groups.length ? `<label class="select flat"><span class="sr">Add laps from another session</span><select data-source>${FACE}${at ? '' : '<option value="" hidden selected>Add from another session</option>'}${lists.map(([title, list]) => `<optgroup label="${esc(title)}"><legend>${esc(title)}</legend>${list.map(([key, name]) => `<option value="${esc(key)}"${at && key === at ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}${more ? '<option value="+">Earlier years</option>' : ''}</select>${icon('down', 14)}</label>` : ''; };
+  const sources = () => { const lists = groups.map(([title, list]) => [title, at ? list : list.filter(([key]) => key !== other.key)]).filter(([, list]) => list.length); return (picked.length || at) && (lists.length || more) && groups.length ? (all => dropdown('Add laps from another session', 'data-source', `${at ? '' : '<option value="" hidden selected>Add from another session</option>'}${all.map(([title, list]) => `<optgroup label="${esc(title)}">${list.map(([key, name]) => `<option value="${esc(key)}"${at && key === at ? ' selected' : ''}>${esc(title === 'This weekend' ? name : `${title} ${name}`)}</option>`).join('')}</optgroup>`).join('')}${more ? '<option value="+">Earlier years</option>' : ''}`, faceOf((x => (x ? `${x[0] === 'This weekend' ? '' : x[0] + ' '}${x[1].find(([key]) => key === at)[1]}` : 'Add from another session'))(at && all.find(([, list]) => list.some(([key]) => key === at)))), {cls: 'flat'}))(lists) : ''; };
   const draw = () => {
     const race = /^(race|sprint)$/i.test(session.session || ''), list = session.drivers.filter(d => d.laps.length), teams = new Map(); for (const d of list) teams.set(d.team, [...(teams.get(d.team) || []), d]);
     const mine = list.filter(d => chosen.has(d.code)), away = picked.filter(p => p.at !== at), here = picked.filter(p => p.at === at), quick = mine.filter(d => d.fastest), same = here.length === quick.length && quick.every(d => on(d, d.fastest)), limit = picked.length >= LAPS;
@@ -89,13 +89,13 @@ export function lapChooser(root, session, current, done, other = null) {
   root.onchange = async event => {
     message=preset='';
     if (!event.target.matches('[data-source]')) return;
-    if (event.target.value === '+') { const ask = more; more = null; waiting = '+'; draw(); groups = [...groups, ...await ask().catch(() => [])]; if (waiting !== '+' || !root.isConnected) return; waiting = ''; if (groups.length < 2) problem = 'No earlier years'; draw(); $('[data-source]', root)?.focus({preventScroll: true}); try { $('[data-source]', root)?.showPicker?.(); } catch { /* The browser opens it on the next press. */ } return; }
+    if (event.target.value === '+') { const ask = more; more = null; waiting = '+'; draw(); groups = [...groups, ...await ask().catch(() => [])]; if (waiting !== '+' || !root.isConnected) return; waiting = ''; if (groups.length < 2) problem = 'No earlier years'; draw(); $('.select:has([data-source]) .face', root)?.click(); return; }
     const key = event.target.value === other.key ? '' : event.target.value, mine = waiting = event.target.value; problem = ''; draw();
     if (!held.has(key)) { const made = await other.load(key).catch(() => null); if (made) held.set(key, made); }
     if (waiting !== mine) return; preset=''; message=''; waiting = ''; if (!held.has(key)) problem = 'This session did not load'; else { at = key; exclusions=false; session = held.get(key); open.clear(); if(session.session.startsWith('Day ')) message='Testing · unknown fuel and engine modes';
       // Laps picked before this session was loaded here point at its own drivers from now on, and the drivers open are those with a lap in it.
       picked = picked.map(p => { if (p.at !== at) return p; const d = session.drivers.find(x => x.code === p.driver.code), l = d?.laps.find(x => x.lap === p.lap.lap); return l ? {driver: d, lap: l, at} : p; }); chosen.clear(); for (const p of picked) if (p.at === at) chosen.add(p.driver.code); }
-    draw(); $('[data-source]', root)?.focus({preventScroll: true});
+    draw(); $('.select:has([data-source]) .face', root)?.focus({preventScroll: true});
   };
   root.onclick = event => {
     const b = event.target.closest('button'); if (!b || !root.contains(b)) return; const {lap, unpick, driver} = b.dataset, fastest = d => ({driver: d, lap: d.fastest, at});

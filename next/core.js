@@ -116,7 +116,10 @@ export function photoId(id, name) {
     }
     photoNames = {exact, family};
   }
-  return photoNames.exact.get(wanted) || photoNames.family.get(wanted.split(' ').at(-1)) || null;
+  if (photoNames.exact.has(wanted)) return photoNames.exact.get(wanted);
+  // A surname alone is not enough where a first name is known: Mick Schumacher is not Michael.
+  const words = wanted.split(' '), found = photoNames.family.get(words.at(-1)), given = found && plain(photoList[found].name).split(/[^a-z]+/).slice(0, -1);
+  return found && (words.length < 2 || words.slice(0, -1).some(w => given.some(g => w.startsWith(g) || g.startsWith(w)))) ? found : null;
 }
 /** A photo for a picture made outside the page, with what its licence asks to be named. */
 export const photoOf = (name, id = '') => { const key = photoId(id, name), p = photoList?.[key]; return p ? {src: `assets/drivers/${encodeURIComponent(key)}.webp`, name: p.name.split(' ').at(-1), author: p.author, licence: p.licence} : null; };
@@ -128,6 +131,11 @@ export function photo({id, name, colour, number}, size = 56) {
   shown.add(key);
   return `<span class="photo" style="${box}"><img src="assets/drivers/${size > 56 ? '' : 'small/'}${encodeURIComponent(key)}.webp" alt="${esc(name)}" width="${size}" height="${size}"></span>`;
 }
+/** A driver standing in his team's colour: his place where he has one, his name, and lines under it. */
+export function stand(d, {nth = '', lines = [], cls = '', heading = 'strong', name = d.family, side = ''} = {}) {
+  const key = photoId(d.id, d.name), [fill, text, white] = pillColours(d.colour); if (key) shown.add(key);
+  return `<div class="stand ${cls}${white ? ' rim' : ''}" style="--fill:${fill};--on-fill:${text}"><div class="stand-text">${nth ? `<span class="nth">${nth}</span>` : ''}<${heading}>${side ? mark(side) : ''}${esc(name)}</${heading}>${lines.filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>${key ? `<img src="assets/drivers/${encodeURIComponent(key)}.webp" alt="" width="256" height="256">` : ''}</div>`;
+}
 export const resetCredits = () => shown.clear();
 export const credits = () => (shown.size ? `<p class="credits">Photos: ${[...shown].map(id => { const p = photoList[id]; return `<a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.name.split(' ').at(-1))}</a> by ${esc(p.author)}, <a href="${esc(p.licence_url)}" target="_blank" rel="noopener">${esc(p.licence)}</a>`; }).join('; ')}. Cropped, background removed.</p>` : '');
 
@@ -135,11 +143,15 @@ export const credits = () => (shown.size ? `<p class="credits">Photos: ${[...sho
 export const card = (title, body, {right = '', cls = '', style = '', id = '', of = ''} = {}) => `<section class="card ${cls}"${style ? ` style="${style}"` : ''}${id ? ` id="${id}"` : ''}${of ? ` data-of="${of}"` : ''}>${title || right ? `<header><h2>${title}</h2>${right}</header>` : ''}<div class="body">${body}</div></section>`;
 /** items: [[value, label], …]. A change fires a bubbling 'choose' event with {name, value}. */
 export const segmented = (name, items, current, cls = '') => `<div class="seg ${cls}" role="group" aria-label="${esc(name)}" data-seg="${esc(name)}">${items.map(([value, label, off]) => `<button type="button" data-value="${esc(value)}" data-label="${esc(label)}" aria-pressed="${String(value) === String(current)}"${off ? ' data-off' : ''}>${esc(label)}</button>`).join('')}</div>`;
-/** What stands inside a drop-down list: items [value, words, mark]. The mark (a driver's number, a flag, a team's colour) is written after the words and set before them, so typing a name still finds it. */
-export const options = (items, current) => items.map(([value, text, own = '']) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}><span>${esc(text)}</span>${own ? ' ' + own : ''}</option>`).join('');
-/** The closed drop-down shows its choice with the mark, where the browser can (CSS appearance: base-select); others show their own list with the same words. */
-export const FACE = '<button type="button"><selectedcontent></selectedcontent></button>';
-export const picker = (name, items, current, label = name) => `<label class="select"><span class="sr">${esc(label)}</span><select data-pick="${esc(name)}">${FACE}${options(items, current)}</select>${icon('down', 14)}</label>`;
+/** What stands inside a drop-down list: items [value, words, mark, face]. mark: a driver's number, a flag, a team's colour. face: what the closed drop-down says instead while this one is chosen. */
+export const options = (items, current) => items.map(([value, text, own = '', face = '']) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}${own ? ` data-mark="${esc(own)}"` : ''}${face ? ` data-face="${esc(face)}"` : ''}>${esc(text)}</option>`).join('');
+/** The closed drop-down: the chosen one's mark and words. menu.js draws the list. */
+export const faceOf = (text, own = '') => `${own}<span>${esc(text)}</span>`;
+/** A drop-down around a select's own attributes and options. The select keeps the value; the button and its list are what is seen. */
+export const dropdown = (label, attrs, inside, face, {cls = '', empty = false} = {}) => `<span class="select ${cls}"><button type="button" class="face${empty ? ' empty' : ''}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}">${face}</button><select ${attrs} aria-label="${esc(label)}" tabindex="-1" aria-hidden="true">${inside}</select>${icon('down', 14)}</span>`;
+export const picker = (name, items, current, label = name) => { const own = items.find(x => String(x[0]) === String(current)) || items[0] || ['', '']; return dropdown(label, `data-pick="${esc(name)}"`, options(items, current), faceOf(own[3] || own[1], own[2]), {empty: Boolean(own[3])}); };
+/** The first choice of a second driver or team: no one, until the reader adds one. */
+export const NO_ONE = ['', 'None', '', 'Compare with'];
 /** The two drivers of a comparison: the first is a circle, the second a diamond, on every chart, in every heading and in the key. */
 export const mark = side => `<i class="mk ${side}" aria-hidden="true"></i>`;
 export const pairKey = (a, b) => `<span class="pair-key"><span>${mark('a')}${esc(a)}</span><span>${mark('b')}${esc(b)}</span></span>`;

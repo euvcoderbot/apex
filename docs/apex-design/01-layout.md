@@ -10,7 +10,7 @@
 | Live | one page | What is happening now |
 | Cars | Overview, Pace, Corners and straights, Tyres and stops, Starts, Upgrades, Reliability | Which car is good at what |
 | Season | Standings, Results, Race weekend, By season | Who is winning; what one weekend was like |
-| Drivers | Profile, Head to head, Teammates, All drivers | How one driver compares |
+| Drivers | Profile, Head to head, Driving style, All drivers | How one driver compares |
 | Tracks | All circuits; a circuit opens from its card | What a circuit is like |
 
 ## Adding something new
@@ -18,7 +18,9 @@
 1. Name the question it answers. Put it on the page that already answers that question.
 2. If no page does, add a page to a section. A new top-level section needs a very good reason.
 3. A page holds one main table or chart and up to about six supporting cards. When it passes that, split it.
-4. Each value has one home. Other pages link to it rather than repeat it. Race weekend is the exception: it brings one round's figures together and links each to its home.
+4. Each table, chart and figure has one home. Other pages link to it and never repeat it. Cars, Overview is the one summary: a column a page.
+   - One race: Race weekend. The season's races: Results. Points through the season: Standings. Stints: Laps. Quick laps of everyone: Telemetry before laps are chosen.
+   - A driver's season: Profile. His career: the same page under Career. Two drivers, or one against all: Head to head. Every driver in every season: By season.
 
 ## The page
 
@@ -56,7 +58,10 @@
 - Sector boxes are purple, green or yellow, never neutral, unless there is no time.
 - The chart takes the full width of the page below 2000 px. Maps go below it, or beside it from 2000 px. Display changes that either way.
 - The gap panel draws the reference lap as a line at zero, in its own colour. Each lap's gap at the right edge of the view stands beside the panel, never on a line; a narrow chart leaves it to the lap cards.
-- A dashed line marks a stretch where the car sent no data.
+- A dashed line marks a stretch where the car sent no data, and a gap in a pedal's row or the gears means the same. A missing reading says –, never Off or 0.
+- Every reading is drawn at its own place, joined by straight lines, at any zoom; no grid. Zoomed in, each shows as a point. Where the brake comes on, the speed runs on a curve between its two readings. A pedal is solid where it was read, and faint up to the readings either side, where it began and ended.
+- A speed no car can have had is left out (`impossible` in `next/engine/align.js`).
+- Laps are laid on each other by position. Two other ways were tried at corners on 23 circuits in December 2026: speed with the sector times was worse, the two together .1 to .2 m better, too little to change for.
 
 ## The compared laps
 
@@ -72,13 +77,14 @@ Each lap is one row when its panel is 1040 px or wider: driver, sectors, weather
 
 ## Home, Teammates and a circuit
 
-- Home leads with points through the season. Winners sit under their own round, on the chart's own axis. Standings is one card with drivers and constructors in it, beside season leaders five deep.
-- Teammates is one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. The leader's bars take the team's colour, the other's are grey.
+- Home is the last race, the champion or leader, every round's winner, the next race and the season's leaders. No standings and no points chart.
+- Head to head opens on every pair of teammates, one card per pair that shared at least half the season, the driver ahead in the championship on the left. Shorter pairings are a table. One driver chosen is set against everyone; the second drop-down says Compare with and is empty until someone is added. The same holds on Driving style and By season.
+- A driver stands in his team's colour (`stand` in `next/core.js`) on a podium, at the head of his page and in a comparison: the words on one side, the portrait on the other, never one over the other. The portraits are 256 px wide and are never drawn larger.
 - A circuit has one map, switched between speed and pedals, and one chart of the lap by distance. Reading the chart moves the dot on the map. Each figure says where it stands among the season's circuits.
 - `leaders()` in `next/core.js` draws every short ranking.
-- Teammates stand three abreast from 1380 px and four from 1800 px.
+- Pairs of teammates stand three abreast from 1380 px and four from 1800 px.
 - A circuit's small cards make one row of three: Full throttle; zones and sessions, one above the other; Most here. Two abreast, the last takes the row.
-- Home's points on a phone show the whole season with its scale; the winners are a row of their own below that slides, opened at the latest.
+- Home's winners slide on a phone, opened at the latest.
 
 ## Little to show
 
@@ -106,3 +112,8 @@ to driver, its time or gap under the name. Qualifying has no such chart. Stints,
 - Track status, lap, closest battle, pit loss and weather are one 40 px line. From 1700 px timing with race control under it and telemetry share the first screen, and the three maps stand side by side under them.
 - The session list is the calendar: every session of the season, those that cannot be played shown but not pressable. A replay that fails says why above the list.
 - A replay opens at the session's start. "Go to" holds the start, the laps and the flags.
+
+## Drop-downs
+
+- One kind everywhere (`picker` in `next/core.js`, drawn by `next/menu.js`): the choice with its number, flag or colour, closed and open. Over twelve choices it can be searched. Never the browser's own list.
+- A choice of no one is the first line, None, and the closed drop-down then says what it is for.

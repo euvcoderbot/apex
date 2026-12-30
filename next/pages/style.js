@@ -1,9 +1,10 @@
 // Driving style: how two drivers take a corner, and how good they are with the car taken out. One season at a time.
-import {$, card, picker, table, cell, photo, pill, segmented, driverCell, heatStep, esc, fixed, finite, sum, tag, mark, pairKey, teamHex, lean, gauge, stats, thisSeason, press} from '../core.js';
+import {$, NO_ONE, card, picker, table, cell, photo, pill, segmented, driverCell, heatStep, esc, fixed, finite, sum, tag, mark, pairKey, teamHex, lean, gauge, stats, thisSeason, press} from '../core.js';
 import {lines, plot, scatter, text, rect, marker, tipTable} from '../charts.js';
 import {loadSeason} from '../season-model.js';
 import {traitScales} from '../trait-scale.js';
 import {setPair} from '../lap-colours.js';
+import {syncMenu} from '../menu.js';
 import {HALVES, similarityOf} from '../../lib/driving-style.mjs';
 
 /** Style traits by part of the corner: name, what the low and the high end mean, the unit of a difference, its decimals, which way the measured value runs, and the words for a driver far to one side. */
@@ -74,12 +75,6 @@ function careerOf(file) {
   if (file) careerModels.set(file, model);
   return model;
 }
-/** One driver's career scores for his profile: pace, then each part of the corner. Empty without a style. */
-export async function styleSummary(data, id) {
-  const {known, styled, score} = careerOf(await data.careers()); if (!styled(id)) return null;
-  const part = (title, keys) => `<section><h3>${title}</h3>${keys.map(k => [k, score(k, id)]).filter(([, v]) => finite(v)).map(([k, v]) => `<div title="${esc(TITLES[k])}"><span>${(RATINGS[k] || ALL[k])[0]}</span>${isTrait(k) ? lean(v) : gauge(v)}<b>${said(v)}</b></div>`).join('')}</section>`;
-  return {seasons: known[id].seasons, html: `<div class="style-parts">${part('Pace', [...Object.keys(RATINGS), 'corner'])}${part('Braking', Object.keys(BRAKING))}${part('Cornering', Object.keys(CORNERING))}${part('Throttle', Object.keys(THROTTLE))}</div>`};
-}
 
 /** Every driver by his whole career since 2018: what sets him apart, who drives like him, and every trait. */
 async function everyone(ctx) {
@@ -131,7 +126,7 @@ export async function style(ctx) {
   const {params, go, data, year, href, yearParam} = ctx, lifelong = Boolean(ctx.career) || !Object.keys((await data.drivingStyle(year))?.drivers || {}).length, until = lifelong ? untilOf(params) : 0, [season0, every, before, types, career] = await Promise.all([loadSeason(ctx), Promise.all(SEASONS.map(y => data.drivingStyle(y))), data.teammatesBefore(), data.cornerStyle(lifelong ? 'career' + (until ? '-' + until : '') : year), data.careers(until)]), {s, file} = lifelong ? lifetime(season0, until ? every.filter((_, i) => SEASONS[i] <= until) : every, career) : {s: season0, file: await data.drivingStyle(year)}, known = file?.drivers || {}, at = Object.fromEntries((file?.traits || []).map((k, i) => [k, i]));
   const ids = s.table.map(d => d.id).filter(id => known[id]); if (!ids.length) return {title: 'Driving style', heading: 'Driving style', html: `<section class="card"><div class="wait"><p><b>No profiles for ${year}</b></p></div></section>`};
   const mateOf = id => { const t = s.teammates.filter(t => t.a === id || t.b === id).sort((x, y) => y.weekends.length - x.weekends.length)[0]; return t && (t.a === id ? t.b : t.a); };
-  const first = ids.includes(params.a) ? params.a : ids.includes(params.driver) ? params.driver : ids[0], second = ids.includes(params.b) && params.b !== first ? params.b : (known[mateOf(first)] && mateOf(first)) || ids.find(i => i !== first), pairOf = [first, second], [a, b] = pairOf.map(s.driver);
+  const first = ids.includes(params.a) ? params.a : ids.includes(params.driver) ? params.driver : ids[0], second = ids.includes(params.b) && params.b !== first ? params.b : '', pairOf = [first, second].filter(Boolean), [a, b] = pairOf.map(id => s.driver(id)); if (!b) historyOf = 'a';
   // A driver has a style for the season from a fifth of its qualifyings on.
   const total = file.rounds, seasonOf = (id, k) => (known[id]?.style && known[id].rounds >= total / 5 ? known[id].style[at[k]]?.[0] ?? NaN : NaN);
   const shown = ALL, styled = (file.rounds ? ids : []).filter(id => finite(seasonOf(id, 'corner'))), value = Object.fromEntries(Object.keys(shown).map(k => [k, new Map(styled.map(id => [id, seasonOf(id, k)]).filter(([, v]) => finite(v)))]));
@@ -140,18 +135,20 @@ export async function style(ctx) {
   const score = (k, id) => (RATINGS[k] ? (r => (r ? limit(50 + r[0] * RATINGS[k][3]) : NaN))(known[id]?.ratings?.[k]) : limit(50 + 17 * far(k, id)));
   /** The first against the second: {gap, sure}. Teammates by their own qualifyings together, anyone else with the car taken out. sure: well outside the margin. */
   const apart = (k, x, y) => {
+    if (!x || !y) return null;
     const both = file.pairs.find(p => (p[0] === x && p[1] === y) || (p[0] === y && p[1] === x)), own = RATINGS[k] ? null : both?.[3][at[k]]; if (own) return {gap: both[0] === x ? own[0] : -own[0], sure: Math.abs(own[0]) > 1.7 * own[1]};
     const of = id => (RATINGS[k] ? known[id]?.ratings?.[k] : known[id]?.style?.[at[k]]), p = of(x), q = of(y); return p && q ? {gap: p[0] - q[0], sure: Math.abs(p[0] - q[0]) > 1.4 * Math.hypot(p[1], q[1])} : null;
   };
   const unit = k => (RATINGS[k] ? RATINGS[k][1] : shown[k][3]), digits = k => (RATINGS[k] ? RATINGS[k][2] : shown[k][4]), name = k => (RATINGS[k] || shown[k])[0];
   const read = (k, id) => { if (RATINGS[k]) return ''; const d = value[k].get(id) - spread[k][0]; return `${fixed(Math.abs(d), digits(k))}${spaced(unit(k))}, ${(isTrait(k) ? ALL[k][d * ALL[k][5] < 0 ? 1 : 2] : d < 0 ? 'Slower' : 'Faster').toLowerCase()}`; };
+  const both = b ? `${a.family} and ${b.family}` : a.family;
   // The left column holds eight rows to the right one's nine: an eighth more air ends both level.
   /** How far a score may be off, in points. */
 const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : known[id]?.style?.[at[k]]; return r ? (RATINGS[k] ? r[1] * RATINGS[k][3] : r[1] / spread[k][1] * 17) : NaN; }, usual = new Map();
   const margin = (k, id) => { const by = rough(k, id); if (!finite(by)) return null; if (!usual.has(k)) { const v = ids.map(x => rough(k, x)).filter(finite).sort((x, y) => x - y); usual.set(k, v[v.length >> 1]); } return lifelong ? {by, few: known[id].mates < 2} : {by, few: false, most: usual.get(k) * 1.25}; };
   /** Every driver on one line a trait, the two chosen in front with the range each may lie in, their scores and the gap between them. */
   const strips = (keys, field, airy = 1) => w => {
-    const narrow = w < 560, left = narrow ? 0 : 152, right = narrow ? 96 : 176, tall = (narrow ? 62 : 46) * airy, h = keys.length * tall + 4, X = v => left + 8 + v / 100 * (w - left - right - 16), stops = []; let svg = '';
+    const narrow = w < 560, left = narrow ? 0 : 152, right = b ? (narrow ? 96 : 176) : 48, tall = (narrow ? 62 : 46) * airy, h = keys.length * tall + 4, X = v => left + 8 + v / 100 * (w - left - right - 16), stops = []; let svg = '';
     keys.forEach((k, i) => {
       const y = i * tall + (narrow ? 34 : 18), follows = RATINGS[k] || TRAITS[k], ends = RATINGS[k] ? ['', ''] : shown[k].slice(1, 3), gap = apart(k, first, second), near = [];
       svg += follows ? `<g data-trait="${k}" class="${k === followed ? 'on' : ''}"><rect class="row-bg" x="-8" y="${y - (narrow ? 32 : 17)}" width="${w + 16}" height="${tall - 3}" rx="8"/>` : '';
@@ -161,11 +158,11 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
       if (finite(q)) svg += marker(X(q), y, 6.5, 'var(--s)', 'diamond'); if (finite(p)) svg += marker(X(p), y, 7, 'var(--a)');
       // Who is who, over the marks. Two marks close together have their names to either side; where the trait's own name is in the way, they go under.
       const close = finite(p) && finite(q) && Math.abs(X(p) - X(q)) < 32, mid = (X(p) + X(q)) / 2, under = v => narrow && (close ? mid - 28 : X(v) - 13) < name(k).length * 6.6 + 4, clear = v => (under(v) ? ends[0].length * 6 + 26 : 0), reach = Math.max(0, ...[p, q].filter(v => finite(v) && under(v)).map(v => (close ? mid + 28 : X(v) + 13)));
-      const spot = v => Math.max(clear(v), X(v)), named = (v, code, fill, left) => (finite(v) ? text(close ? Math.max(clear(v), mid + (left ? -3 : 3)) : left || !finite(p) || !finite(q) ? spot(v) : Math.max(spot(v), spot(v === p ? q : p) + (under(p) === under(q) ? 28 : 0)), under(v) ? y + 19 : y - 11, code, {size: 10, weight: 700, anchor: close ? (left ? 'end' : 'start') : 'middle', fill}) : ''); svg += named(p, a.code, 'var(--a-text)', p <= q) + named(q, b.code, 'var(--s-text)', p > q); if (reach < X(100) - ends[1].length * 6) svg += text(X(100), y + 19, ends[1], {size: 11, anchor: 'end'});
-      const e = w - (narrow ? 0 : 84); svg += text(e - 34, y + 4, said(p), {size: 14, weight: 700, anchor: 'end', fill: 'var(--a-text)'}) + text(e, y + 4, said(q), {size: 14, weight: 700, anchor: 'end', fill: 'var(--s-text)'});
+      const spot = v => Math.max(clear(v), X(v)), named = (v, code, fill, left) => (finite(v) ? text(close ? Math.max(clear(v), mid + (left ? -3 : 3)) : left || !finite(p) || !finite(q) ? spot(v) : Math.max(spot(v), spot(v === p ? q : p) + (under(p) === under(q) ? 28 : 0)), under(v) ? y + 19 : y - 11, code, {size: 10, weight: 700, anchor: close ? (left ? 'end' : 'start') : 'middle', fill}) : ''); svg += named(p, a.code, 'var(--a-text)', p <= q) + (b ? named(q, b.code, 'var(--s-text)', p > q) : ''); if (reach < X(100) - ends[1].length * 6) svg += text(X(100), y + 19, ends[1], {size: 11, anchor: 'end'});
+      const e = w - (narrow ? 0 : 84); svg += text(b ? e - 34 : w, y + 4, said(p), {size: 14, weight: 700, anchor: 'end', fill: 'var(--a-text)'}) + (b ? text(e, y + 4, said(q), {size: 14, weight: 700, anchor: 'end', fill: 'var(--s-text)'}) : '');
       if (gap) svg += text(w, narrow ? y + 19 : y + 4, `${fixed(Math.abs(gap.gap), digits(k))}${spaced(unit(k))}`, {size: 12, weight: gap.sure ? 600 : 400, anchor: 'end', fill: gap.sure ? 'var(--ink)' : 'var(--muted)'});
       if (follows) svg += '</g>';
-      stops.push({x: X(finite(p) ? p : 50), y, band: [0, y - (narrow ? 32 : 17), w, tall - 2], near, html: tipTable(TITLES[k], [[a.code, `${said(p)} ${offBy(margin(k, first))}`], [b.code, `${said(q)} ${offBy(margin(k, second))}`], ...(gap ? [['Apart', `${fixed(Math.abs(gap.gap), digits(k))}${spaced(unit(k))}${gap.sure ? '' : ', within the margin'}`]] : [])])});
+      stops.push({x: X(finite(p) ? p : 50), y, band: [0, y - (narrow ? 32 : 17), w, tall - 2], near, html: tipTable(TITLES[k], [[a.code, `${said(p)} ${offBy(margin(k, first))}`], ...(b ? [[b.code, `${said(q)} ${offBy(margin(k, second))}`]] : []), ...(gap ? [['Apart', `${fixed(Math.abs(gap.gap), digits(k))}${spaced(unit(k))}${gap.sure ? '' : ', within the margin'}`]] : [])])});
     });
     // A row answers along its whole length, so every driver's dot can be read, not only those beside the first driver's.
     return {svg, w, h, stops, rows: true};
@@ -177,7 +174,7 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
   const gapCell = (k, v, sure) => { const t = (v >= 0 ? '+' : '') + fixed(v, digits(k)); return cell(sure ? `<b>${t}</b>` : t, !sure ? '' : isTrait(k) ? 'h4' : v > 0 ? 'g' : 'r'); };
   /** How alike the two are, whole and by half of the corner; the traits they are closest on, and those furthest between them, the sure ones first. */
   const between = () => {
-    if (!styled.includes(first) || !styled.includes(second)) return ''; const every = COMPARED.map(k => ({k, wide: Math.abs(score(k, first) - score(k, second)), gap: apart(k, first, second)})).filter(x => finite(x.wide) && x.gap), far2 = [...every].sort((x, y) => Number(y.gap.sure) - Number(x.gap.sure) || y.wide - x.wide).slice(0, 6), near = [...every].sort((x, y) => x.wide - y.wide).filter(x => !far2.includes(x)).slice(0, 3);
+    if (!b || !styled.includes(first) || !styled.includes(second)) return ''; const every = COMPARED.map(k => ({k, wide: Math.abs(score(k, first) - score(k, second)), gap: apart(k, first, second)})).filter(x => finite(x.wide) && x.gap), far2 = [...every].sort((x, y) => Number(y.gap.sure) - Number(x.gap.sure) || y.wide - x.wide).slice(0, 6), near = [...every].sort((x, y) => x.wide - y.wide).filter(x => !far2.includes(x)).slice(0, 3);
     const gain = k => { const [t, sure] = whole.worth(k).quali || [], d = score(k, first) - score(k, second); return sure && Math.abs(d) >= 5 ? `<br><small title="His side of this trait goes with the quicker qualifying lap">Favours ${esc((t * d > 0 ? a : b).code)}</small>` : ''; };
     const one = ({k, gap}) => [`<span title="${esc(TITLES[k])}">${name(k)}</span>`, [first, second].map(id => said(score(k, id))).join('<i>–</i>'), {html: `${fixed(Math.abs(gap.gap), digits(k))}${spaced(unit(k))}</small>${gain(k)}<small>`}], all = season.score(first, second);
     return `<div class="likeness"><section><h3>Similarity</h3>${stats([['Technique', degree(all)], ['With speed', degree(season.score(first, second, 'all', 'pace'))], ['Into corners', degree(season.score(first, second, 'in'))], ['Out of corners', degree(season.score(first, second, 'out'))]], 'alike')}</section><section><h3>Closest</h3>${stats(near.map(one), 'close')}</section><section><h3>Furthest apart</h3>${stats(far2.map(one), 'apart')}</section></div>`;
@@ -208,7 +205,7 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
   /** One trait or rating of the two in every season since 2018, each season against its own drivers. */
   const seasonal = root => {
     const k = followed, of = (f, id) => { const d = f?.drivers[id]; if (!d) return null; if (RATINGS[k]) return d.ratings[k] ? limit(50 + d.ratings[k][0] * RATINGS[k][3]) : null; const i = f.traits.indexOf(k), own = o => (f.drivers[o].style && f.drivers[o].rounds >= f.rounds / 5 ? f.drivers[o].style[i]?.[0] : null), v = Object.keys(f.drivers).map(own).filter(finite), mid = sum(v) / (v.length || 1), wide = Math.sqrt(sum(v.map(x => (x - mid) ** 2)) / Math.max(1, v.length - 1)) || 1, x = own(id); return finite(x) ? limit(50 + 17 * (x - mid) / wide * ALL[k][5]) : null; };
-    plot($('#seasons', root), `${name(k)} of ${a.family} and ${b.family} by season`, lines([a, b].map((d, i) => ({name: d.name, tag: d.code, colour: i ? 'var(--s)' : 'var(--a)', shape: i ? 'diamond' : undefined, values: every.map(f => of(f, d.id))})), SEASONS.map(String), {height: 272, lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100], format: said, dots: true, bridge: true}));
+    plot($('#seasons', root), `${name(k)} of ${both} by season`, lines([a, b].filter(Boolean).map((d, i) => ({name: d.name, tag: d.code, colour: i ? 'var(--s)' : 'var(--a)', shape: i ? 'diamond' : undefined, values: every.map(f => of(f, d.id))})), SEASONS.map(String), {height: 272, lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100], format: said, dots: true, bridge: true}));
   };
   /** Whom each of the two drives like, over whole careers and among everyone since 2018: the closest eight, what they share, and the nearest by half of the corner. */
   const whole = careerOf(career), relatives = id => {
@@ -217,16 +214,16 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
     // Speed kept for the entry or the exit is said in the half it is about, a light throttle on the way in.
     const say = v => v.filter(([k, x]) => corner === 'all' || k !== 'balance' || (corner === 'in') === (x < 0)).slice(0, 2).map(q => `<span>${words(q)}</span>`).join(''), row = ([o]) => [`<span class="who">${face(o)}<b>${esc(s.table.some(x => x.id === o) ? s.driver(o).family : whole.known[o].name.split(' ').slice(1).join(' ') || whole.known[o].name)}</b></span>`, `<span class="habits">${say(shared(whole.far, id, o, 4, keys))}</span>`, `<span class="habits mu">${say(unlike(whole.far, id, o, 4, keys))}</span>`];
     const part = (label, rows) => table([{label, w: 128, cls: 'l'}, {label: `Like ${name}`, w: 142, cls: 'l'}, {label: `Unlike ${name}`, w: 142, cls: 'l'}], rows.map(row), {row: 42, sort: false});
-    return `<div><h3>${mark(id === first ? 'a' : 'b')}${name}</h3>${part('Most alike', list.slice(0, 6))}${part('Most unlike', list.slice(-2).reverse())}</div>`;
+    return `<div><h3>${b ? mark(id === first ? 'a' : 'b') : ''}${name}</h3>${part('Most alike', list.slice(0, 6))}${part('Most unlike', list.slice(-2).reverse())}</div>`;
   };
-  const all = Object.keys(RATINGS), key = {right: pairKey(a.code, b.code)}; setPair(a.colour, b.colour); const html = `<div class="grid pair-page"${styled.length ? ` data-part="${part}"` : ''}>${card('', `<div class="versus style-head">${person(a, '')}${person(b, 'side-b')}</div>${between()}`)}${styled.length ? `<div class="part-tabs">${segmented('part', [['braking', 'Braking'], ['throttle', 'Throttle'], ['pace', 'Pace'], ['cornering', 'Cornering']], part)}</div>` : ''}
+  const all = Object.keys(RATINGS), key = b ? {right: pairKey(a.code, b.code)} : {}; setPair(a.colour, b?.colour || a.colour); const html = `<div class="grid pair-page"${styled.length ? ` data-part="${part}"` : ''}>${card('', `<div class="versus style-head">${person(a, '')}${b ? person(b, 'side-b') : ''}</div>${between()}`)}${styled.length ? `<div class="part-tabs">${segmented('part', [['braking', 'Braking'], ['throttle', 'Throttle'], ['pace', 'Pace'], ['cornering', 'Cornering']], part)}</div>` : ''}
     ${styled.length ? `<div class="col fill s6 full">${card('Braking', '<div id="braking"></div>', {...key, of: 'braking'})}${card('Throttle', '<div id="throttle"></div>', {...key, of: 'throttle'})}</div>` : ''}<div class="col fill ${styled.length ? 's6' : 's12'} full">${card('Pace', '<div id="rating"></div>', {...key, of: 'pace'})}${styled.length ? card('Cornering', '<div id="cornering"></div>', {...key, of: 'cornering'}) : ''}</div>
-    ${!lifelong&&styled.length ? card('Qualifying evidence','<div id="example"><button class="btn" data-example>Choose a weekend</button></div>') : ''}
+    ${b && !lifelong && styled.length ? card('Qualifying evidence','<div id="example"><button class="btn" data-example>Choose a weekend</button></div>') : ''}
     ${styled.length ? `<div class="col fill s6 full">${card('Season by season', '<div id="seasons"></div>', {right: picker('followed', CHOICES([...Object.keys(RATINGS), ...KEYS]), followed, 'Trait')})}</div><div class="col fill s6 full">${types ? card('Slow and fast corners', byCorner()) : ''}</div>` : ''}
     ${styled.length && pairOf.some(whole.styled) ? card('Drives like', `<div class="relatives" id="relatives">${pairOf.map(relatives).join('')}</div>`, {right: `<div class="tools">${segmented('matched', MATCHED, matched)}${segmented('corner', [['all', 'Whole corner'], ['in', 'Into corners'], ['out', 'Out of corners']], corner)}</div>`}) : ''}
-    ${card('Every driver', `<div id="everyone">${scaled() ? '' : grid()}</div>`, {right: `<div id="every-tools">${tools()}</div>`})}${styled.length ? card('Every teammate since 2007', `<div id="history">${history()}</div>`, {right: segmented('history', [['a', a.family], ['b', b.family]], historyOf)}) : ''}</div>`;
+    ${card('Every driver', `<div id="everyone">${scaled() ? '' : grid()}</div>`, {right: `<div id="every-tools">${tools()}</div>`})}${styled.length ? card('Every teammate since 2007', `<div id="history">${history()}</div>`, {right: b ? segmented('history', [['a', a.family], ['b', b.family]], historyOf) : ''}) : ''}</div>`;
   const people = ids.map(id => (d => [id, innerWidth < 700 ? d.family : d.name, pill(d.number, d.colour)])(s.driver(id)));
-  return {title: `Style, ${a.family} and ${b.family}${lifelong ? ', career' : ''}`, heading: 'Driving style', bar: `${picker('a', people, first, 'First driver')}<span class="mu">and</span>${picker('b', people, second, 'Second driver')}${lifelong ? segmented('until', SPANS, String(until || '')) : ''}`, right: `<a class="btn float" href="${href('drivers', 'style', {...yearParam, ...spanParam(until)})}">All drivers</a><a class="btn float" href="${href('drivers', 'head-to-head', {...yearParam, a: first, b: second})}">Head to head</a>`, html, mount(root) {
+  return {title: `Style, ${both}${lifelong ? ', career' : ''}`, heading: 'Driving style', bar: `${picker('a', people, first, 'First driver')}${b ? '<span class="mu">vs</span>' : ''}${picker('b', [NO_ONE, ...people.filter(x => x[0] !== first)], second, 'Second driver')}${lifelong ? segmented('until', SPANS, String(until || '')) : ''}`, right: `<a class="btn float" href="${href('drivers', 'style', {...yearParam, ...spanParam(until)})}">All drivers</a><a class="btn float" href="${href('drivers', 'head-to-head', {...yearParam, a: first, ...(second ? {b: second} : {})})}">Head to head</a>`, html, mount(root) {
     const box=$('#example',root);
     box?.querySelector('[data-example]').addEventListener('click',async()=>{
       box.textContent='Loading weekends…';
@@ -239,14 +236,14 @@ const rough = (k, id) => { const r = RATINGS[k] ? known[id]?.ratings?.[k] : know
       } catch { box.textContent='Weekend list unavailable'; }
     });
     // A row of the slow and fast table shows its trait over the seasons beside it.
-    const follow = k => { followed = k; $('[data-pick="followed"]', root).value = k; for (const row of root.querySelectorAll('[data-trait]')) row.classList.toggle('on', row.dataset.trait === k); seasonal(root); };
+    const follow = k => { followed = k; { const own = $('[data-pick="followed"]', root); own.value = k; syncMenu(own); } for (const row of root.querySelectorAll('[data-trait]')) row.classList.toggle('on', row.dataset.trait === k); seasonal(root); };
     // Two who did not share a car this season are set beside each other by career: one season says too little across teams. The season can still be chosen after.
-    const pick = (x, y) => void go({a: x, b: y, driver: '', ...(lifelong || s.teammates.some(t => (t.a === x && t.b === y) || (t.a === y && t.b === x)) || ![x, y].every(id => career?.drivers[id]?.style) ? {} : {year: 'career'})});
-    root.addEventListener('choose', e => { const {name: n, value: v} = e.detail; if (n === 'until') return void go({until: v}); if (n === 'a') pick(v, v === second ? first : mateOf(first) === second && known[mateOf(v)] ? mateOf(v) : second); if (n === 'b') pick(v === first ? second : first, v); if (n === 'against') { against = v; press(e); $('#everyone', root).innerHTML = grid(); } if (n === 'layout') { layout = v; if (v === 'scale') against = 'field'; const old = $('#everyone', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#every-tools', root).innerHTML = tools(); if (scaled()) scoresOf(root); else box.innerHTML = grid(); } if (n === 'history') { historyOf = v; press(e); $('#history', root).innerHTML = history(); } if (n === 'corner' || n === 'matched') { if (n === 'corner') corner = v; else matched = v; press(e); $('#relatives', root).innerHTML = pairOf.map(relatives).join(''); } if (n === 'followed') follow(v); if (n === 'part') { part = v; press(e); $('.pair-page', root).dataset.part = v; } }); if (styled.length) seasonal(root);
-    // A row of the table brings that driver and his teammate up.
-    root.addEventListener('click', e => { const trait = e.target.closest('[data-trait]')?.dataset.trait; if (trait) follow(trait); const id = e.target.closest('[data-driver]')?.dataset.driver; if (id && !e.target.closest('a,button')) void go({a: id, b: known[mateOf(id)] ? mateOf(id) : first === id ? second : first, driver: ''}); });
-    if (styled.length) for (const [id, keys, words] of [['braking', BRAKING, 'Braking'], ['throttle', THROTTLE, 'Throttle'], ['cornering', CORNERING, 'Cornering']]) plot($('#' + id, root), `${words} of ${a.family} and ${b.family} among every driver`, strips(Object.keys(keys), styled, id === 'cornering' ? 1 : 9 / 8));
+    const pick = (x, y) => void go({a: x, b: y, driver: '', ...(lifelong || !y || s.teammates.some(t => (t.a === x && t.b === y) || (t.a === y && t.b === x)) || ![x, y].every(id => career?.drivers[id]?.style) ? {} : {year: 'career'})});
+    root.addEventListener('choose', e => { const {name: n, value: v} = e.detail; if (n === 'until') return void go({until: v}); if (n === 'a') pick(v, v === second ? '' : second); if (n === 'b') pick(first, v); if (n === 'against') { against = v; press(e); $('#everyone', root).innerHTML = grid(); } if (n === 'layout') { layout = v; if (v === 'scale') against = 'field'; const old = $('#everyone', root), box = old.cloneNode(false); box.className = ''; old.replaceWith(box); $('#every-tools', root).innerHTML = tools(); if (scaled()) scoresOf(root); else box.innerHTML = grid(); } if (n === 'history') { historyOf = v; press(e); $('#history', root).innerHTML = history(); } if (n === 'corner' || n === 'matched') { if (n === 'corner') corner = v; else matched = v; press(e); $('#relatives', root).innerHTML = pairOf.map(relatives).join(''); } if (n === 'followed') follow(v); if (n === 'part') { part = v; press(e); $('.pair-page', root).dataset.part = v; } }); if (styled.length) seasonal(root);
+    // A row of the table brings that driver up.
+    root.addEventListener('click', e => { const trait = e.target.closest('[data-trait]')?.dataset.trait; if (trait) follow(trait); const id = e.target.closest('[data-driver]')?.dataset.driver; if (id && !e.target.closest('a,button')) void go({a: id, b: '', driver: ''}); });
+    if (styled.length) for (const [id, keys, words] of [['braking', BRAKING, 'Braking'], ['throttle', THROTTLE, 'Throttle'], ['cornering', CORNERING, 'Cornering']]) plot($('#' + id, root), `${words} of ${both} among every driver`, strips(Object.keys(keys), styled, id === 'cornering' ? 1 : 9 / 8));
     if (scaled()) scoresOf(root);
-    plot($('#rating', root), `Ratings of ${a.family} and ${b.family}`, strips(styled.length ? [...all, ...Object.keys(BANDS)] : all, ids, styled.length ? 1 : 1.24));
+    plot($('#rating', root), `Ratings of ${both}`, strips(styled.length ? [...all, ...Object.keys(BANDS)] : all, ids, styled.length ? 1 : 1.24));
   }};
 }

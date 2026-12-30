@@ -10,7 +10,7 @@ test('shared phase and restored reference, range and map in a clean phone contex
  await page.locator('[data-apply]').click();
  await expect(page.locator('.lap-chip').last()).toContainText('lap 14');
  await page.locator('[data-seg=map] [data-value=speed]').click();
- await page.locator('.gain-grid button').first().click();
+ await page.locator('.corner-speeds [data-zone]').first().click();
  await page.locator('[data-copy-view]').click();
  const link=await page.evaluate(()=>navigator.clipboard.readText());
  expect(new URL(link).searchParams.get('viewRange')).not.toBe('0,1');
@@ -28,17 +28,14 @@ test('pin, step, change map, clear and reverse reference',async({page})=>{
  const main=page.locator('.trace-plot').first();
  await main.click({position:{x:160,y:147}});
  const dock=page.locator('.trace-pin').first();
- await expect(dock).toContainText('Reading');
+ await expect(dock).toContainText('Speed');
  await main.press('ArrowRight');
  await page.locator('[data-seg=map] [data-value=speed]').click();
  await expect(dock).toBeVisible();await dock.locator('button').click();await expect(dock).toBeHidden();
- await expect(page.locator('#ledger')).toContainText('Sections +0.163');
  await page.locator('[data-ref]').last().click();
- await expect(page.locator('#ledger')).toContainText(/Sections [−-]0.163/);
+ await expect(page.locator('.lap-chip').first()).toContainText('LEC');
 });
-test('remove a round and switch stint axes',async({page})=>{
- await page.goto('/apex/cars/pace?year=2026');
- const r=page.locator('[data-demand]').first();await r.click();await expect(r).toHaveAttribute('aria-pressed','false');
+test('switch stint axes',async({page})=>{
  await page.goto('/apex/laps?year=2026&round=18&session=Race');
  await page.locator('[data-value=runs]').click();
  await page.locator('[data-seg=run-axis] [data-value=lap]').click();

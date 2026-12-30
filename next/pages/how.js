@@ -12,7 +12,7 @@ const HEAD = [
     <p>A team is its quicker car. The change through a season uses both cars.</p>`],
   ['Race pace', `<p>Percent off the quickest, from every representative lap of the race. Fuel, compound, tyre age, track and time spent behind another car are worked out from the race itself and taken out, so a car stuck in traffic is not marked down for it.</p>
     <p>Left out: the first two laps, laps in and out of the pits, and laps under a safety car, VSC or red flag. Two cars closer than the margin are level.</p>
-    <p>Race time is the plain result instead: what a car lost a lap over the whole race, stops included.</p>`],
+    <p>Race with stops, for drivers, is the plain result instead: what a car lost a lap over the whole race, with traffic and pit stops left in.</p>`],
   ['Tyre degradation', `<p>Seconds a lap lost for every lap on the set, with fuel, track and traffic taken out. .05 means the 20th lap of a stint is about a second slower than the first would be.</p>`],
   ['Corners and straights', `<p>Time lost to the best car, from the telemetry of two qualifying laps a car. Corners are sorted by their slowest speed: under 120 km/h is slow, up to 200 medium, above that fast. Over a season it is a share of the lap, so long and short circuits count alike.</p>
     <p>Braking is the distance a car needs from the same speed, against the middle of the field. Minus stops shorter.</p>`],

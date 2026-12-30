@@ -4,6 +4,7 @@ import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../char
 import {lowest, traceChart, seriesOf, valueAt, reaches, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
+import {syncMenu} from '../menu.js';
 import {alignLaps, cleanSamples} from '../engine/align.js';
 import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit, compatible, raceWeek} from '../sessions.js';
 
@@ -246,12 +247,9 @@ export async function render(ctx) {
     ${card('', `<div class="compare" style="--n:${picked.length === 4 ? 2 : Math.min(3, picked.length)}">${picked.map((x, i) => lapPanel(x, i, picked, session, slot(x))).join('')}</div>`)}
     ${n ? `<div class="trace-area${beside() ? ' beside' : ''}">${card('', '<div id="traces"></div>')}<div class="trace-maps">${card('Track', '<div id="map"></div><div class="shares" id="quicker"></div>', {right: `${segmented('map', [...(n > 1 ? [['gain', 'Quicker']] : []), ['speed', 'Speed']], n > 1 ? mapView : 'speed')}`})}${card('Pedals', '<div id="pedals"></div><div class="shares" id="shares"></div>', {right: n > 1 ? segmented('pedal', ready.map((s, i) => [i, s.label]), Math.min(pedalLap, n - 1)) : ''})}</div></div>` : card('', nothing('No telemetry for these laps', missing[0]?.missing || '', `<button class="btn" data-laps>Choose laps</button>`))}
     ${missing.length && n ? card('', `<p class="mu">No telemetry: ${missing.map(m => `${m.x.driver.code}${m.x.where ? ' ' + m.x.where : ''} lap ${m.x.lap.lap}`).join(', ')}</p>`) : ''}
-    ${b && turns.length ? card('Time gained and lost, s','<div id="ledger"></div>',{right:segmented('ledger',[['gap','Largest gaps'],['track','Lap order']],'gap')}) : ''}
     ${turns.length ? card('Slowest speed in each corner, km/h', cornerTable, {right: n === 2 ? legend([[`${a.label} faster`, colourOf(0)], [`${b.label} faster`, colourOf(1)]]) : n > 2 ? `<div class="note">${segmented('against', ready.slice(1).map((s, i) => [i + 1, s.label]), ready.indexOf(b))}<span class="mu">against ${esc(a.label)}</span></div>` : '', cls: 'corner-speeds'}) : ''}
     ${turn ? card('Corner by corner', `<div id="turn">${cornerDetail(ready, grid, turn)}</div>`, {cls: 's7 full', right: turnPicker()}) : ''}
-    ${n ? (html => (html ? card('Pedals over the lap', html, {cls: `pedal-lap${turn ? ' s5 full' : ''}`}) : ''))(pedalTable(ready)) : ''}
-    ${card(SHORT[name] || name, classification(session, tableView, picked, link), {right: segmented('table', [['best', 'Best laps'], ['sectors', 'Sectors and pace']], tableView)})}
-    ${n && picked.some(x => !x.at) ? card('Lap times', '<div id="times"></div>') : ''}</div>`;
+    ${n ? (html => (html ? card('Pedals over the lap', html, {cls: `pedal-lap${turn ? ' s5 full' : ''}`}) : ''))(pedalTable(ready)) : ''}</div>`;
   let cleanup;
   return {leave() { cleanup?.(); }, title: `${choice.event.testing ? event.name : event.location} telemetry`, heading, round: event.round, session: name, laps: params.laps || '', bar, right: chips, html, mount(root) {
     root.addEventListener('click', e => { const drop = e.target.closest('[data-drop]')?.dataset.drop; const ref = e.target.closest('[data-ref]')?.dataset.ref; if (drop) void open(picked.filter(x => key(x) !== drop)); else if (ref) void open([...picked].sort((x, y) => Number(key(y) === ref) - Number(key(x) === ref))); else if (e.target.closest('[data-laps]')) chooseLaps(session, picked, open, more); });
@@ -265,32 +263,6 @@ export async function render(ctx) {
     let cursorAt=-1;
     const drawMap = () => { dot = trackMap($('#map', root), ready, {mode: n > 1 ? mapView : 'speed', corners: marks, rotation, height: size(), level: prefs.level, onRead}); if(cursorAt>=0) dot(cursorAt); $('#quicker', root).innerHTML = mapKey(ready, mapView); };
     const drawPedals = () => { const i = Math.min(pedalLap, n - 1); pedalDot = trackMap($('#pedals', root), ready, {mode: 'pedals', rotation, height: size(), lap: i, corners: marks, onRead}); if(cursorAt>=0) pedalDot(cursorAt); $('#shares', root).innerHTML = pedalKey(ready[i]); };
-    let orderBy='gap';
-    const ledger = () => {
-      const node=$('#ledger',root); if(!node)return;
-      const rival=ready[against]||ready[1];
-      const ordered=sections.map((z,i)=>({z,i})).filter(({z})=>z.end>z.start).sort((x,y)=>x.z.start-y.z.start);
-      let edge=0,total=0;
-      const rows=[];
-      for(const {z,i} of ordered){
-        const from=Math.max(edge,z.start),to=z.end;
-        if(to<=from)continue;
-        const times=[a,rival].map(s=>grid.sectionTime(s.samples,{start:from,end:to}));
-        edge=to;
-        if(!times.every(finite))continue;
-        const gap=times[1]-times[0];total+=gap;
-        rows.push({gap,i,label:z.kind==='corner'?'T'+String(z.label).replace(/^T/,''):`Straight ${Math.round(from*grid.length)} m`,end:to});
-      }
-      const widest=Math.max(.001,...rows.map(r=>Math.abs(r.gap)));
-      const residual=finite(a.time)&&finite(rival.time)?signed(rival.time-a.time-total):'–';
-      for(const [j,r] of rows.entries()){
-        const next=rows[j+1];
-        r.net=sections[r.i].kind==='corner'&&next&&sections[next.i].kind!=='corner'&&Math.abs(sections[next.i].start-r.end)<.001?r.gap+next.gap:null;
-      }
-      if(orderBy==='gap')rows.sort((x,y)=>Math.abs(y.gap)-Math.abs(x.gap));
-      node.innerHTML=`<div class="match-tools"><b>${esc(rival.label)} vs ${esc(a.label)}</b><span class="mu">→ With next straight</span><span>Sections ${signed(total)}</span><span class="mu">Residual ${residual}</span></div><div class="gain-grid">${rows.map(r=>`<button data-zone="${r.i}" title="${finite(r.net)?'Including next straight '+signed(r.net)+' s':'Show section'}"><span>${esc(r.label)}</span>${split(r.gap,widest,colourOf(0),colourOf(ready.indexOf(rival)))}<b>${signed(r.gap)}</b><small class="mu">${finite(r.net)?'→ '+signed(r.net):''}</small></button>`).join('')}</div>`;
-    };
-    ledger();
     let trace = {focus() {}, read() {}};
     if (n) { drawMap(); drawPedals(); trace = traceChart($('#traces', root), ready, {grid, corners: marks, heading: `${event.testing ? event.name : placeName(event)} ${name}`, flag: flagFile(event), note: event.testing ? String(year) : `Round ${event.round}, ${year}`, facts: q => lapFacts(q.x, ready[0].x.lap, q.x.from.session), onMove: i => { cursorAt=i; dot(i); pedalDot(i);
       const zone=i<0?-1:sections.findIndex(z=>i/STEPS>=z.start&&i/STEPS<z.end);
@@ -304,9 +276,7 @@ export async function render(ctx) {
     }
     root.addEventListener('choose', e => {
       const {name: what, value} = e.detail;
-      if(what==='ledger'){orderBy=value;press(e);ledger();}
-      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); ledger(); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }
-      if (what === 'table') { tableView = value; press(e); $('.cls', root).closest('.scroll').outerHTML = classification(session, value, picked, link); }
+      if (what === 'session') void go({session: value, laps: '', round: event.round}); if (what === 'map') { mapView = value; press(e); drawMap(); } if (what === 'pedal') { pedalLap = Number(value); press(e); drawPedals(); } if (what === 'against') { against = Number(value); press(e); $('.corner-speeds .scroll', root).outerHTML = cornerSpeeds(ready, grid, sections, against).html; }
     });
     const rangeFromURL=String(params.viewRange||'').split(',').map(Number);
     if(n&&rangeFromURL.length===2&&rangeFromURL[0]>=0&&rangeFromURL[1]<=1&&rangeFromURL[0]<rangeFromURL[1])trace.focus(...rangeFromURL);
@@ -321,10 +291,8 @@ export async function render(ctx) {
     const zoom = e => { const row = e.target.closest('[data-zone]'); if (!row || (e.type === 'keydown' && e.key !== 'Enter')) return; const z = sections[row.dataset.zone], pad = 80 / grid.length; trace.focus(z.start - pad, z.end + pad); $('#traces', root).scrollIntoView({block: 'nearest', behavior: 'smooth'}); };
     root.addEventListener('click', zoom); root.addEventListener('keydown', zoom);
     // A corner pressed on the chart or in the table of speeds, or chosen here, is the one the table below the speeds is about.
-    const show = z => { if (!z || !$('#turn', root)) return; turn = z; $('#turn', root).innerHTML = cornerDetail(ready, grid, z); $('[data-pick="turn"]', root).value = turns.indexOf(z); };
+    const show = z => { if (!z || !$('#turn', root)) return; turn = z; $('#turn', root).innerHTML = cornerDetail(ready, grid, z); { const own = $('[data-pick="turn"]', root); own.value = turns.indexOf(z); syncMenu(own); } };
     root.addEventListener('click', e => { const c = e.target.closest('[data-corner]'), z = e.target.closest('[data-zone]'); if (c && corners[c.dataset.corner]) { const f = corners[c.dataset.corner].fraction; show(turns.find(q => f >= q.start && f <= q.end)); } else if (z) show(turns.find(q => q === sections[z.dataset.zone])); });
     root.addEventListener('choose', e => { if (e.detail.name === 'turn') { const z = turns[Number(e.detail.value)]; show(z); trace.focus(z.start - 80 / grid.length, z.end + 80 / grid.length); } });
-    const mine = [...new Set(picked.filter(p => !p.at).map(p => p.driver))], times = lapTimeSeries(mine, /^(Race|Sprint)$/.test(name));
-    plot($('#times', root), 'Lap times', lines(mine.map((d, i) => ({name: d.code, tag: d.code, colour: d.colour, values: times.values[i], why: times.why[i], dash: mine.slice(0, i).some(o => o.team === d.team)})), times.numbers.map(String), {height: 220, low: true, bridge: /^(Race|Sprint)$/.test(name), format: v => lapTime(v, 1), detail: v => lapTime(v), titles: times.titles, dots: times.numbers.length < 20}));
   }};
 }

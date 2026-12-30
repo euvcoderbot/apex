@@ -1,6 +1,7 @@
 // The frame: address, sidebar, page changes, search, appearance and settings. Pages live in next/pages.
 import {$, $$, esc, icon, flag, pill, place, date, teamHex, resetCredits, credits, nothing, plain, dark, photo, picker, thisSeason, CALENDAR_TO} from './core.js';
 import * as data from './data.js';
+import './menu.js';
 import {compute, knownPC, useThisPC, stopUsingPC, waitForLauncher} from './compute.js';
 
 const BASE = '/apex/';
@@ -18,7 +19,7 @@ export const NAV = [
   ['home', 'Home', []], ['telemetry', 'Telemetry', []], ['laps', 'Laps', []], ['live', 'Live', []],
   ['cars', 'Cars', [['', 'Overview'], ['pace', 'Pace'], ['corners', 'Corners and straights'], ['tyres', 'Tyres and stops'], ['starts', 'Starts'], ['upgrades', 'Upgrades'], ['reliability', 'Reliability']]],
   ['season', 'Season', [['', 'Standings'], ['results', 'Results'], ['weekend', 'Race weekend'], ['history', 'By season']]],
-  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['teammates', 'Teammates'], ['all', 'All drivers']]],
+  ['drivers', 'Drivers', [['', 'Profile'], ['head-to-head', 'Head to head'], ['style', 'Driving style'], ['all', 'All drivers']]],
   ['tracks', 'Tracks', []],
 ];
 // The next season can be chosen as soon as its calendar is here, and is the one opened from March.
@@ -30,7 +31,7 @@ const YEARS = Array.from({length: LAST - FIRST + 1}, (_, i) => LAST - i);
 function fromClassic(segments, q) {
   const tab = segments[1] || '', p = Object.fromEntries(q);
   if (segments[0] === 'session' || (!segments.length && q.has('round'))) return ['telemetry', '', p];
-  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'calendar', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', p.part === 'battles' ? 'teammates' : 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', '', p]})[tab] || null;
+  if (segments[0] === 'season') return ({results: ['season', 'results', p], schedule: ['season', 'calendar', p], standings: ['season', '', p], drivers: ['drivers', p.part === 'field' ? 'all' : '', p], h2h: ['drivers', 'head-to-head', p], form: ['drivers', 'all', p], upgrades: ['cars', 'upgrades', p], units: ['cars', 'reliability', p], tracks: ['tracks', '', p]})[tab] || null;
   if (segments[0] === 'cars') { const to = {straight: 'corners', braking: 'corners', pits: 'tyres', trend: 'pace', results: 'reliability'}[tab]; return to ? ['cars', to, p] : null; }
   return null;
 }
@@ -40,6 +41,9 @@ export function read() {
   let [page, view, params] = moved || [segments[0] || 'home', segments[1] || '', Object.fromEntries(q)], elsewhere = Boolean(moved);
   // The calendar stands in Results since 26 December 2026.
   if (page === 'season' && view === 'calendar') { view = 'results'; params = {...params, show: 'calendar'}; elsewhere = true; }
+  // One race has one page, and teammates stand in Head to head, since 30 December 2026.
+  if (page === 'season' && view === 'results' && params.round && !params.show) { view = 'weekend'; elsewhere = true; }
+  if (page === 'drivers' && view === 'teammates') { view = 'head-to-head'; if (params.year !== 'career') params = {...params, driver: ''}; elsewhere = true; }
   const entry = [...NAV, ...ASIDE].find(n => n[0] === page) || NAV[0]; page = entry[0];
   if (!entry[2].some(([key]) => key === view)) view = '';
   const year = Number(params.year);
@@ -66,7 +70,7 @@ const yearParam = year => (year === NOW ? {} : {year});
 const seasonOf = (at, page) => (at.career && page === 'drivers' ? {year: 'career'} : yearParam(at.year));
 /** The race last looked at goes along from page to page, until another is chosen or the season is changed. Between Telemetry and Laps its session goes too, and Telemetry gets back the laps that were compared there. */
 let held = {year: 0, round: 0, session: '', laps: ''};
-const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/results', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
+const RACE_PAGES = ['telemetry', 'laps', 'tracks', 'season/weekend', 'cars/starts'], ofRace = (page, view) => RACE_PAGES.includes([page, view].filter(Boolean).join('/'));
 const heldRound = (at, page, view) => (ofRace(page, view) && held.year === at.year && held.round ? {round: held.round, ...(['telemetry', 'laps'].includes(page) ? {session: held.session} : {}), ...(page === 'telemetry' ? {laps: held.laps} : {})} : {});
 let frameKey;
 function frame(at) {
@@ -186,7 +190,7 @@ function warmComparison(root) {
   };
   setTimeout(() => window.requestIdleCallback ? window.requestIdleCallback(run) : run(), 800);
 }
-const focusPath = el => (el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
+const focusPath = el => (el.matches?.('.select .face') && el.nextElementSibling?.dataset.pick ? `.select:has([data-pick="${el.nextElementSibling.dataset.pick}"]) .face` : el.dataset?.pick ? `[data-pick="${el.dataset.pick}"]` : el.closest?.('[data-seg]') ? `[data-seg="${el.closest('[data-seg]').dataset.seg}"] [data-value="${CSS.escape(el.dataset.value || '')}"]` : '');
 
 // ---------- dialogs
 const dialog = $('#dialog');
@@ -233,7 +237,7 @@ async function search() {
       if (ds.length >= 2 && covers(...ds)) groups.push(['Compare', [{icon: ds.slice(0, 2).map(x => pill(x.d.number, teamHex(year, x.d.team))).join(''), label: ds.slice(0, 2).map(x => x.d.family).join(' and '), note: 'Head to head', href: href('drivers', 'head-to-head', {...yearParam(year), a: ds[0].d.id, b: ds[1].d.id})}]]);
       const only = ds.filter(x => covers(x)).slice(0, 5), races = rs.filter(x => covers(x)).slice(0, 5);
       if (only.length) groups.push(['Drivers', only.map(({d}) => ({icon: photo({id: d.id, name: d.name, number: d.number, colour: teamHex(year, d.team)}, 28), label: d.name, note: season.teams[d.team]?.name, href: href('drivers', '', {...yearParam(year), driver: d.id})}))]);
-      if (races.length) groups.push(['Rounds', races.flatMap(({r}) => [{icon: flag(r, 22), label: place(r), note: `Round ${r.round}, ${date(r.date)}`, href: r.status === 'done' ? href('season', 'results', {...yearParam(year), round: r.round}) : href('tracks', '', {...yearParam(year), round: r.round})}])]);
+      if (races.length) groups.push(['Rounds', races.flatMap(({r}) => [{icon: flag(r, 22), label: place(r), note: `Round ${r.round}, ${date(r.date)}`, href: r.status === 'done' ? href('season', 'weekend', {...yearParam(year), round: r.round}) : href('tracks', '', {...yearParam(year), round: r.round})}])]);
       const ps = pages.filter(p => !words.length || hit(p.label)).slice(0, words.length ? 5 : 8);
       if (ps.length) groups.push(['Pages', ps]);
       let i = 0;
