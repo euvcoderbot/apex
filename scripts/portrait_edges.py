@@ -18,10 +18,12 @@ OUT = Path(__file__).resolve().parent.parent / 'assets' / 'drivers'
 CUTS = Path(__file__).resolve().parent / 'data' / 'portrait-cuts.json'
 FACES = CUTS.with_name('portrait-faces.json')
 PAD, FINE = 24, 4
-# Every face the same size, eyes to chin, in a square of 256, its middle here and the top of the head this far down.
-FACE, MIDDLE, ABOVE = 82, 132, 8
+# Every portrait alike, in a square of 256: eyes to chin, how far down the eyes are, the middle of the head, and where the shoulders have run out below the chin.
+FACE, EYES, MIDDLE, SHOULDERS = 84, 120, 128, 33
 # Where the old background shines far into the hair, more comes off.
 DEEP = {'colapinto': {'trim': 3, 'ramp': 3, 'rim': 9}}
+# A coloured lamp behind the hair, down to this row: the hair gets its own brown back.
+GLOW = {'colapinto': 60}
 
 
 def step(x, low, high):
@@ -66,16 +68,43 @@ def fade(picture, over=22):
     return Image.fromarray(np.round(data).astype('uint8'), 'RGBA')
 
 
+def crown(picture):
+    """(the picture, how much higher it got). Where the photo cut a cap or the hair off at the top there is a flat line: the last rows are drawn out a little and rounded off, as the head goes on. Nothing below them changes."""
+    data = np.array(picture)
+    line = np.where(data[2, :, 3] > 127)[0]
+    if len(line) < 9:
+        return picture, 0
+    # A flat line as wide as a cap was cut further down than one as wide as a tuft.
+    wide = int(line[-1] - line[0])
+    more, last = max(3, round(wide * .2)), max(8, min(34, round(wide * .3)))
+    top = np.array(picture.crop((0, 0, picture.width, last)).resize((picture.width, last + more), Image.LANCZOS))
+    tall = np.vstack([top, data[last:]]).astype(float)
+    # From the head's own width there, up over a dome to the middle of the line.
+    under = np.where(data[last, :, 3] > 127)[0]
+    deep = last + more
+    rows, columns = np.mgrid[0:tall.shape[0], 0:tall.shape[1]]
+    up = np.clip((deep - rows) / (deep - .5), 0, 1)
+    middle = (under[0] + under[-1]) / 2 * (1 - up) + (line[0] + line[-1]) / 2 * up
+    half = (under[-1] - under[0] + 2) / 2 * np.sqrt(1 - up ** 2.3)
+    tall[..., 3] *= np.where(rows < deep, step(half - np.abs(columns - middle), -.2, 2.4), 1)
+    return Image.fromarray(np.round(tall).astype('uint8'), 'RGBA'), more
+
+
 def frame(picture, face):
-    """Every driver's head at one size. face: [height of the eyes, of the chin, the middle of the head]. A head the photo cut off stands at the very top, where the tile's own edge hides the cut."""
+    """One head as large, as high and with as much shoulder as the next. face: [height of the eyes, of the chin, the middle of the head]."""
     eyes, chin, middle = face
-    scale = max(.55, min(1.14, FACE / (chin - eyes)))
-    alpha = np.array(picture)[..., 3]
-    top = int((alpha > 60).any(1).argmax())
-    size = round(256 * scale)
+    picture, more = crown(picture)
+    scale = max(.6, min(1.35, FACE / (chin - eyes)))
     out = Image.new('RGBA', (256, 256))
-    out.paste(picture.resize((size, size), Image.LANCZOS), (round(MIDDLE - middle * scale), 0 if top < 3 else round(ABOVE - top * scale)))
-    return out
+    out.paste(picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS), (round(MIDDLE - middle * scale), round(EYES - (eyes + more) * scale)))
+    data = np.array(out).astype(float)
+    rows, columns = np.mgrid[0:256, 0:256]
+    foot = min(EYES + FACE + SHOULDERS, 255 - int((data[..., 3] > 60).any(1)[::-1].argmax()))
+    data[..., 3] *= (1 - step(rows, foot - 36, foot)) * step(np.minimum(columns, 255 - columns), 0, 30)
+    # Where the photo itself ended beside a shoulder, the shoulder runs out too.
+    left = MIDDLE - middle * scale
+    data[..., 3] *= step(np.minimum(columns - left, left + 255 * scale - columns), 0, 26)
+    return Image.fromarray(np.round(data).astype('uint8'), 'RGBA')
 
 
 def tidy(picture, cuts=()):
@@ -114,21 +143,25 @@ def finish(picture, driver=''):
     soft = ((alpha > 8) & (alpha < 247)).mean() > .004
     # A photo fetched anew has another frame than the one the cuts were drawn on, so it is given no driver.
     cuts = cuts_of(driver) if driver else ()
+    if driver in GLOW:
+        data = np.array(picture.convert('RGBA')).astype(float)
+        light = data[..., :3].mean(-1)
+        lit = np.clip((data[..., 2] - data[..., 1] * 1.02) / 14, 0, 1) * (np.arange(len(data)) < GLOW[driver])[:, None]
+        data[..., :3] += (light[..., None] * np.array([1.16, .98, .8]) * .8 - data[..., :3]) * nd.gaussian_filter(lit, .8)[..., None]
+        picture = Image.fromarray(np.clip(np.round(data), 0, 255).astype('uint8'), 'RGBA')
     done = tidy(picture, cuts) if soft else soften(picture, cuts, **DEEP.get(driver, {}))
     face = json.loads(FACES.read_text(encoding='utf-8')).get(driver)
-    return fade(frame(done, face) if face else done)
+    done = fade(done)
+    return frame(done, face) if face else done
 
 
 def save(picture, driver, out=OUT):
     """The photo, and the one lists show, up to 56 px wide: half its size."""
     (out / 'small').mkdir(parents=True, exist_ok=True)
     picture.save(out / f'{driver}.webp', 'WEBP', quality=90, alpha_quality=95, method=6)
-    # A small one is cut closer where the photo ended high up, so little of the square stays empty.
     side = picture.width
-    foot = side - int((np.array(picture)[..., 3] > 200).any(1)[::-1].argmax())
-    near = max(round(side * .82), min(side, foot))
-    left = min(side - near, max(0, round(side * MIDDLE / 256 - near / 2)))
-    picture.crop((left, 0, left + near, near)).resize((128, 128), Image.LANCZOS).save(out / 'small' / f'{driver}.webp', 'WEBP', quality=84, alpha_quality=95, method=6)
+    small = picture.crop((round(side * .07), round(side * .03), round(side * .93), round(side * .89)))
+    small.resize((128, 128), Image.LANCZOS).save(out / 'small' / f'{driver}.webp', 'WEBP', quality=84, alpha_quality=95, method=6)
 
 
 def cuts_of(driver):
