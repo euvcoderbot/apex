@@ -56,6 +56,10 @@ Motion explains a change. If it does not help someone follow what changed, leave
 
 - Everything that can be pressed answers the pointer and has the hand; nothing else does. A row that opens nothing still lights faintly, to keep the eye on the line.
 - Four fills and no others: `hover` for what lies on the page or a card, `lift` for a control with its own fill, `selected` for what is chosen or being read, `ink` for the page, driver or lap in use. Pointed at is always fainter than chosen. All are grey in both themes: a colour under the pointer would read as data.
+- Pointed at is a step you can see on the ground it lies on: at least 3 in lightness (L*, 0 to 100). A menu, the sidebar and a switch have their own values, because their ground is another one.
+- Pressed goes one step further at once, with no fade: a wash of ink over whatever fill it has, on links, rows, menu items and buttons alike (one rule at the end of `next/app.css`). A control in full ink gets a wash of the card's colour.
+- What opens a page or changes a session is shown as chosen as soon as it is let go (`going()` in `next/app.js`), before the page is there.
+- `node scripts/check-feedback.mjs [address]` points at and presses one of every kind of control on every page and names those that answer too faintly.
 - A cell, portrait or tile whose colour is data keeps it and gets a little lighter. A link in words is underlined.
 - A driver or team pointed at in one card is lit in every other card of the page: his row and his line.
 - Never an outline, a change of weight or size, or anything that moves its neighbours.

@@ -87,7 +87,7 @@ What is asked of one page holds on all of them. Before drawing anything, use the
 
 ## Groups inside a card
 
-- A card with several groups in it gives each a heading of 13 px, bold, in full ink, with a 1 px line in `track` running from it to the end of its column. One rule in `next/app.css` draws it everywhere (Q1 to Q3 in Choose laps, Season leaders, a circuit's facts, a driver's style, a season's line-ups, How it works, search).
+- A card with several groups in it gives each a heading of 13 px, bold, in full ink, with a 1 px line in `track` running from it to the end of its column. One rule in `next/app.css` draws it everywhere (Season leaders, a circuit's facts, a driver's style, a season's line-ups, How it works, search).
 - The line replaces a rule between the groups: never both. Not on a table's column headings, not in or over a chart, not on a card's own title.
 
 ## Drop-downs
@@ -111,14 +111,17 @@ What is asked of one page holds on all of them. Before drawing anything, use the
 
 ## Choosing laps
 
-- The drivers stand under their team's name, every team in one line across the page, teammates one over the other, in tiles of one size. Number and name share a line. A tile narrower than 98 px has his three letters in place of his surname (never a cut name); one of 176 px or more has his gap too. Pressing one fills it and opens his laps below, his fastest already chosen, so Compare sets the fastest laps of the drivers chosen side by side. Never laps for a driver nobody asked for, never a check box, and never a shortcut that picks drivers for the reader.
+- Two halves. On the left every driver in order of his fastest lap, with its tyre, time and gap, so who was quickest is never a question. On the right all the laps of one, in the order he drove them. A round tick adds a driver's fastest lap; pressing his name shows his laps. On a phone they open under his name.
+- A run is a row: the tyre as its symbol with its name and whether it was new, then the laps from the out-lap to the in-lap. Under Q1, Q2 and Q3 in qualifying; a race has a row for each stint, with smaller cells. Every lap is there. A quick one is wide, with gap and sectors; an out, in, prep, cooldown or slow one is narrow and grey; a deleted one is struck through, in every session. An out-lap that includes the wait in the garage says Garage, and its time is in its title.
+- What is chosen stands above as pills in full team colour with tyre, name and time, and the lap's own cell takes that colour too. A press on a pill takes it away. There is no limit.
+- One press chooses for the reader: Top three, Add teammates, Fastest laps, Same phase, Same compound, Closest in time, and Median pace in a race. Those that cannot be used yet are there, but faint, so nothing moves when they can.
 - The session is chosen once, in the bar over the page. A list of other sessions appears only when a lap is chosen, and is called Add from another session.
-- A chosen driver's laps are plain rows (lap, tyre, time, age) under Q1, Q2 and Q3 or his stints, each a heading in full ink with a line beside it, so it is never taken for a row; All laps shows what each of the others was.
 
 ## Comparing two laps
 
 - A lap from another session at the circuit carries that session's name everywhere it is named (`label` from `loadTraces`): "ANT FP1". Its own session decides its sector colours and weather.
-- On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1` to `--lap6` and never a team colour directly.
+- On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1`, `--lap2` and on (`colourOf()`) and never a team colour directly. After the spare colours come lighter and darker ones of each.
+- More than six laps: no speeds written at the corners, the corner table has them; the lines keep the chart's height.
 - A lap's colour can be changed on its chip.
 - The first lap is the reference and says so. Any other lap can take its place with the swap button by its name.
 - A difference to the reference is `--green` when better and `--b-text` when worse, with its sign: `delta()` in `next/core.js` (`high: true` for speeds). Never in the driver's colour.

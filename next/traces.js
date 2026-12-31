@@ -5,7 +5,7 @@ import {path, text, rect, line, placeTip} from './charts.js';
 import {colourOf, wordOf, chooseColour} from './lap-colours.js';
 import {filledLines, laterLines} from '../lib/fill-gaps.mjs';
 
-export const STEPS = 720, LAPS = 6;
+export const STEPS = 720;
 const CHANNELS = [['speed', 'Speed', 'km/h', 290], ['gap', 'Gap', 's', 120], ['throttle', 'Throttle', '%', 73], ['brake', 'Brake', '', 0], ['drs', 'DRS', '', 0], ['gear', 'Gear', '', 73], ['rpm', 'RPM', '', 73]];
 const PRESETS = [['Speed and gap', ['throttle', 'brake', 'drs', 'gear', 'rpm']], ['Driver inputs', ['gap', 'rpm']], ['All channels', []]];
 const KEY = 'apex-next-traces-2', saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
@@ -106,6 +106,8 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
   const km = grid.length / 1000, card = element.closest('.card'), has = CHANNELS.filter(([k]) => !skip.includes(k) && (k === 'gap' ? series.length > 1 : series.some(s => s[k].some(finite))) && !(k === 'drs' && !series.some(s => s.drs.some(v => v > 0))));
   const shown = () => { const list = has.filter(([k]) => (only ? only.includes(k) : !prefs.hidden.includes(k))); return list.length ? list : has.slice(0, 1); };
   const laps = () => series.map((s, j) => [s, j]).filter(([, j]) => !off.has(j)), named = (s, j) => s.label || s.code + (series.some((o, i) => i !== j && o.code === s.code) ? ` L${s.lap}` : '');
+  /** Speeds are written at the corners for up to six laps; more would leave no room for the lines, and the corner table has them all. */
+  const labelled = () => prefs.speeds && laps().length <= 6;
   const button = (act, name, inner, extra = '') => `<button class="tool" data-act="${act}" aria-label="${name}" title="${name}" ${extra}>${inner}</button>`;
   const tick = (name, words, attr = `data-pref="${name}"`) => `<label><span>${words}</span><input type="checkbox" role="switch" ${attr}></label>`, group = (title, rows) => (rows ? `<h3>${title}</h3><div class="options">${rows}</div>` : ''), many = series.length > 1;
   const shot = (kind, words) => `<div class="shot"><button data-shot="${kind}">${words}</button>${globalThis.ClipboardItem && navigator.clipboard?.write ? `<button data-copy="${kind}" aria-label="Copy ${words.toLowerCase()}" title="Copy">${icon('copy', 14)}</button>` : ''}</div>`;
@@ -175,7 +177,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
     for (const [k, name, unit, tall] of rows) {
       const pair = k === 'brake' || k === 'drs', h = pair ? live.length * 13 : Math.round(tall * k0); if (bands.length) y += space; bands.push({k, name, y0: y, y1: y + h}); if (!pair) back += rect(left, y, W, h, 'var(--well)', 6);
       const values = pair ? [] : live.flatMap(([s]) => (k === 'gear' ? [] : between(s, k, f0, f1).map(q => q[1]))); let lo, hi, ticks;
-      if (k === 'speed') { lo = Math.min(...values); hi = Math.max(...values); const room = prefs.speeds ? live.length * 12 + 14 : 8, each = (hi - lo || 1) / Math.max(40, h - room * 2); lo -= room * each; hi += room * each; ticks = [50, 100, 150, 200, 250, 300, 350].filter(v => v > lo && v < hi && (h > 200 || v % 100 === 0)); }
+      if (k === 'speed') { lo = Math.min(...values); hi = Math.max(...values); const room = labelled() ? live.length * 12 + 14 : 8, each = (hi - lo || 1) / Math.max(40, h - room * 2); lo -= room * each; hi += room * each; ticks = [50, 100, 150, 200, 250, 300, 350].filter(v => v > lo && v < hi && (h > 200 || v % 100 === 0)); }
       else if (k === 'gap') { lo = Math.min(0, ...values); hi = Math.max(0, ...values); const pad = Math.max(.02, (hi - lo) * .08), mid = (lo + hi) / 2, half = ((hi - lo) / 2 + pad) / prefs.gapScale; lo = mid - half; hi = mid + half; const step = [.01, .02, .05, .1, .2, .5, 1, 2, 5].find(s => (hi - lo) / s <= 5) || 10; ticks = range(81).map(i => (i - 40) * step).filter(v => v >= lo && v <= hi); }
       else if (k === 'throttle') { lo = -6; hi = 106; ticks = [0, 50, 100]; } else if (k === 'gear') { lo = .6; hi = 8.4; ticks = [2, 4, 6, 8]; } else { lo = Math.min(...values); hi = Math.max(...values); const pad = (hi - lo) * .06; lo -= pad; hi += pad; ticks = [6000, 8000, 10000, 12000].filter(v => v > lo && v < hi); }
       const base = y; // Kept: y moves on to the next panel, and the reader's dots are placed later.
@@ -219,7 +221,7 @@ export function traceChart(element, series, {grid, corners = [], small = false, 
           front += ends.map(e => text(w, e.y, signed(e.v), {anchor: 'end', size: 11.5, weight: 600, fill: ends.length > 1 ? wordOf(e.j) : e.v < 0 ? 'var(--green)' : 'var(--b-text)'})).join('');
         }
         front += `<g clip-path="url(#${k}-${memory || 'main'})">${ink}</g>`; // Zoomed in, a line runs to the panel's edge and no further.
-        live.forEach(([s, j]) => { if (k !== 'gap' || j) dots.push([s, colourOf(j), Y, k, [y, y + h]]); }); if (k === 'speed') { if (prefs.speeds) front += speedLabels(X, Y, f0, f1, y, y + h); }
+        live.forEach(([s, j]) => { if (k !== 'gap' || j) dots.push([s, colourOf(j), Y, k, [y, y + h]]); }); if (k === 'speed') { if (labelled()) front += speedLabels(X, Y, f0, f1, y, y + h); }
       }
       y += h;
     }

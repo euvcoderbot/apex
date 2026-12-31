@@ -22,11 +22,13 @@ export function onCard(hex, theme) {
   for (let i = 0; i < 60 && contrast(hex, GROUND[theme]) < (theme === 'dark' ? 2.5 : 1.7); i++) hex = mix(hex, theme === 'dark' ? '#ffffff' : '#000000', .03);
   return hex;
 }
+/** Beyond the spare colours, for comparisons of a dozen laps and more: lighter and darker ones of each, tried in turn. */
+const more = (theme, ground) => [.35, .6].flatMap(k => SPARE[theme].slice(1).map(c => mix(c, ground, k)));
 /** One colour per lap. Every first car of a team is placed before any spare colour, so a teammate never takes a rival's colour. */
 export function lapColours(teams, theme) {
   const out = teams.map(() => null), free = (c, least = CLOSE) => out.every(o => !o || apart(o, c) >= least);
   teams.forEach((hex, i) => { const c = onCard(hex, theme); if (free(c)) out[i] = c; });
-  teams.forEach((_, i) => { if (!out[i]) out[i] = SPARE[theme].find(c => free(c, CLEAR)) || SPARE[theme].reduce((a, c) => { const gap = x => Math.min(...out.filter(Boolean).map(o => apart(o, x))); return gap(c) > gap(a) ? c : a; }); });
+  teams.forEach((_, i) => { if (!out[i]) out[i] = SPARE[theme].find(c => free(c, CLEAR)) || [...SPARE[theme], ...more(theme, theme === 'dark' ? '#ffffff' : '#000000')].reduce((a, c) => { const gap = x => Math.min(...out.filter(Boolean).map(o => apart(o, x))); return gap(c) > gap(a) ? c : a; }); });
   return out;
 }
 

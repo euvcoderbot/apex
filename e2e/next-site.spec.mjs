@@ -153,13 +153,14 @@ test('laps take their team colours, a teammate a different one, and the full-lap
   await open(page, 'telemetry?round=18&laps=ANT,RUS'); expect(await lap(1)).toBe(first); expect([first, second]).not.toContain(await lap(2));
 });
 test('telemetry starts blank, laps are chosen by hand, and each has a remove button', async ({page}) => {
-  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled(); await expect(page.locator('.lap-column')).toHaveCount(0); await expect(page.locator('[data-source]')).toHaveCount(0);
-  const tiles = page.locator('.driver-tile'), widths = await tiles.evaluateAll(list => list.map(x => x.getBoundingClientRect().width)); expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
-  await page.locator('.driver-tile[data-driver=VER]').click(); await expect(page.locator('.lap-column h3').first()).toHaveText('Q1'); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1); await page.locator('[data-open=VER]').click();
-  await expect(page.locator('.lap-row', {hasText: 'Out lap'})).not.toHaveCount(0); await expect(page.locator('.lap-row.is-deleted')).toHaveCount(1); await page.locator('.driver-tile[data-driver=ANT]').click(); await expect(page.locator('[data-apply]')).toHaveText('Compare fastest laps'); await page.locator('[data-apply]').click();
+  await open(page, 'telemetry?round=18'); await expect(page.locator('#traces')).toHaveCount(0); await expect(page.locator('[data-apply]')).toBeDisabled(); await expect(page.locator('.picked button')).toHaveCount(0); await expect(page.locator('[data-source]')).toHaveCount(0);
+  // In order of pace, the fastest first, with his laps open.
+  const times = await page.locator('.pace-row [data-see]').evaluateAll(l => l.map(b => b.querySelectorAll('b')[1].textContent).filter(t => /^\d/.test(t)).map(t => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]))); expect(times.length).toBeGreaterThan(18); expect(times).toEqual([...times].sort((a, b) => a - b)); await expect(page.locator('.his-laps')).toHaveCount(1);
+  await page.locator('[data-add=VER]').click(); await expect(page.locator('.his-laps h4').first()).toHaveText('Q1'); await expect(page.locator('.lap-cell[aria-pressed=true]')).toHaveCount(1);
+  await expect(page.locator('.lap-cell', {hasText: 'Out'})).toHaveCount(await page.locator('.run').count()); await expect(page.locator('.lap-cell.is-deleted')).toHaveCount(1); await expect(page.locator('.on-tyre svg')).toHaveCount(await page.locator('.run').count()); await page.locator('[data-add=ANT]').click(); await expect(page.locator('[data-apply]')).toHaveText('Compare fastest laps'); await page.locator('[data-apply]').click();
   await expect(page.locator('.lap-chip')).toHaveCount(2); await expect(page.locator('.trace-plot svg')).toBeVisible();
   await page.getByRole('button', {name: /^Remove Verstappen/}).click(); await expect(page.locator('.lap-chip')).toHaveCount(1);
-  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.driver-grid')).toBeVisible();
+  await page.getByRole('button', {name: /^Remove Antonelli/}).click(); await expect(page.locator('.by-pace')).toBeVisible();
 });
 test('the quicker map has no grey unless asked, and three lap cards stay inside their columns', async ({page}) => {
   await page.setViewportSize({width: 1210, height: 1000}); await open(page, 'telemetry?round=18&laps=VER,ANT,RUS');
@@ -356,7 +357,7 @@ test('laps of two sessions compare, named by session, and the biggest losses ope
   await expect(sources.last()).toHaveText('Earlier years');
   await expect(sources.filter({hasText: /^Practice 1$/})).toHaveCount(1);
   await expect(sources.filter({hasText: /^Qualifying$/})).toHaveCount(0);
-   await expect(page.locator('.picked button')).toHaveText(/ANT\s*FP1/); await expect(page.locator('.lap-row[aria-pressed=true]')).toHaveCount(1);
+   await expect(page.locator('.picked button').nth(1)).toHaveText(/Antonelli\s*FP1/); await expect(page.locator('.lap-cell[aria-pressed=true]')).toHaveCount(1);
 });
 test('race pace comes ready made, without the laps of every race', async ({page}) => {
   const asked = []; page.on('request', r => asked.push(r.url())); await open(page, 'cars/pace'); expect(asked.some(u => /race-pace\/2026\.json/.test(u))).toBe(true); expect(await page.locator('.pace tbody tr').count()).toBeGreaterThan(9);
@@ -369,7 +370,7 @@ test('a start counts from the moment the field launches, and signed figures are 
   await expect(page.locator('.starts tbody tr', {hasText: 'Bearman'}).locator('.none.said', {hasText: '+19s'})).toHaveAttribute('title', /after the field/);
   // Austria is whole, and cars that began in the pit lane say so.
   expect(await page.locator('.starts tbody tr td:nth-child(9) .q').count()).toBeGreaterThan(21); await expect(page.locator('.starts tbody tr', {hasText: 'Piastri'}).locator('.none.said', {hasText: 'PIT'})).toHaveCount(1);
-  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: 'Quali change'})).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
+  await open(page, 'cars?year=2026'); await expect(page.locator('th', {hasText: /^Change/}).first()).toBeVisible(); await expect(page.locator('td .q.g', {hasText: '−'}).first()).toBeVisible(); await expect(page.locator('td .q.r', {hasText: '+'}).first()).toBeVisible();
 });
 
 test('no point of a lap time chart sits on its frame', async ({page}) => {
@@ -509,7 +510,7 @@ test('the session goes along between Telemetry and Laps, and the compared laps a
   await open(page, 'telemetry?round=18&session=Qualifying&laps=ANT,LEC'); await expect(page.locator('#turn tbody tr')).toHaveCount(2); const nav = name => page.locator('#side nav > a', {hasText: name});
   await nav('Laps').click(); await expect(page).toHaveURL(/laps\?round=18&session=Qualifying$/); await nav('Season').click(); await nav('Telemetry').click(); await expect(page).toHaveURL(/session=Qualifying&laps=ANT,LEC/);
   for (let i = 0; i < 2; i++) { await page.locator('.lap-chip .x').first().click(); await expect(page.locator('.lap-chip')).toHaveCount(1 - i); } await nav('Laps').click(); await nav('Telemetry').click(); await expect(page.locator('#chooser')).toBeVisible();
-  for (const code of ['VER', 'NOR', 'HAM']) await page.locator(`.driver-tile[data-driver=${code}]`).click(); await page.locator('.lap-row[aria-pressed=false]').first().click(); await expect(page.locator('[data-apply]')).toHaveText('Compare laps');
+  for (const code of ['VER', 'NOR', 'HAM']) await page.locator(`[data-add=${code}]`).click(); await page.locator('.lap-cell[aria-pressed=false]:not(.short)').first().click(); await expect(page.locator('[data-apply]')).toHaveText('Compare laps');
   await page.getByRole('button', {name: 'Fastest laps', exact: true}).click(); await page.getByRole('button', {name: 'Compare fastest laps'}).click(); await expect(page.locator('.lap-chip')).toHaveCount(3);
 });
 test('a drop-down shows a driver\'s number and a race\'s flag, and is worked from the keyboard', async ({page}) => {
@@ -688,4 +689,14 @@ test('a phone has two lines above a page and one part of a session at a time', a
   const page = await (await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true})).newPage();
   for (const path of ['drivers', 'cars/pace', 'drivers/style', 'drivers/head-to-head?a=antonelli&b=russell', 'telemetry', 'laps']) { await open(page, path); expect((await page.locator('.top').boundingBox()).height, path).toBeLessThan(105); }
   const cards = page.locator('#main .card h2'); await expect(cards).toHaveText(['', 'Every lap'].slice(1)); await page.locator('[data-seg=section] [data-value=tyre]').click(); await expect(cards).toHaveText(['Race laps by tyre']); await page.context().close();
+});
+test('more than six laps compare, each in a colour of its own, and the arrows go from driver to driver', async ({page}) => {
+  await open(page, 'telemetry?round=18&session=Qualifying'); await page.locator('[data-match=top]').click(); await expect(page.locator('.picked button')).toHaveCount(3); await page.locator('[data-match=mates]').click(); const before = await page.locator('.picked button').count(); expect(before).toBeGreaterThan(3);
+  while (await page.locator('.picked button').count() < 9) await page.locator('.tick[aria-pressed=false]').first().click();
+  await page.locator('[data-see]').first().focus(); await page.keyboard.press('ArrowDown'); await expect(page.locator('[data-see]').nth(1)).toBeFocused(); await expect(page.locator('[data-see]').nth(1)).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('[data-apply]').click(); await expect(page.locator('.lap-chip')).toHaveCount(9); await expect(page.locator('.trace-plot svg')).toBeVisible(); const colours = await page.evaluate(() => Array.from({length: 9}, (_, i) => document.documentElement.style.getPropertyValue(`--lap${i + 1}`))); expect(new Set(colours).size).toBe(9);
+});
+test('the race menu answers the pointer, and the race pressed is shown at once', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 1000}); await open(page, 'telemetry?round=18&session=Qualifying'); await page.locator('.pick summary').click(); const race = page.locator('.races a:not([aria-current])').nth(2), fill = () => race.evaluate(e => getComputedStyle(e).backgroundColor), plain = await fill();
+  await race.hover(); await expect.poll(fill).not.toBe(plain); await race.evaluate(e => { window.lit = null; addEventListener('click', () => { window.lit = e.getAttribute('aria-current'); }); }); await race.click(); expect(await page.evaluate(() => window.lit)).toBe('true');
 });

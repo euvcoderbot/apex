@@ -34,3 +34,8 @@ test('pointing at something is one thing everywhere: only where there is a point
   const plain = css.replace(/@media \(hover:hover\)\{(?:[^{}]*\{[^{}]*\})+\}/g, ''); assert.deepEqual(plain.match(/[^{}]*:hover[^{}]*\{/g)?.filter(x => !/scrollbar|:is\(\.scroll/.test(x)) || [], []);
   for (const [, body] of css.matchAll(/:hover[^{}]*\{([^{}]*)\}/g)) assert.doesNotMatch(body, /outline|font-weight|padding|border|(?:^|;)(?:width|height|transform)/, body);
 });
+test('what is pointed at can be seen, and stays fainter than what is chosen', () => {
+  const light = v => { const y = v.replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/../g).map(h => parseInt(h, 16) / 255).map(c => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [.2126, .7152, .0722][i], 0); return y > .008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
+  const [first, second] = [css.slice(css.indexOf(':root{'), css.indexOf(':root[data-theme=dark]{')), css.slice(css.indexOf(':root[data-theme=dark]{'))], step = (block, a, b) => { const value = n => light(block.match(new RegExp(`--${n}:(#[0-9a-f]{3,6})`))[1]); return Math.abs(value(a) - value(b)); };
+  for (const block of [first, second]) { for (const [ground, over] of [['card', 'hover'], ['chip', 'lift'], ['seg', 'seg-over']]) assert.ok(step(block, ground, over) >= 3, `${over} on ${ground}: ${step(block, ground, over).toFixed(1)}`); assert.ok(step(block, 'card', 'hover') < step(block, 'card', 'on')); }
+});

@@ -2,7 +2,7 @@
 import {onto} from '../../lib/track-shape.mjs';
 import {signed, $, $$, esc, card, segmented, table, heatColumn, heatStep, cell, driverCell, pill, tag, photo, flag, tyre, icon, emoji, legend, lapTime, fixed, finite, range, sum, split, picker, best, nothing, delta, flagFile, place as placeName, press, thisSeason} from '../core.js';
 import {plot, readTrack, fitter, colouredTrack, cornerTags, lines} from '../charts.js';
-import {lowest, traceChart, seriesOf, valueAt, reaches, beside, prefs, alignment, WIDE, STEPS, LAPS} from '../traces.js';
+import {lowest, traceChart, seriesOf, valueAt, reaches, beside, prefs, alignment, WIDE, STEPS} from '../traces.js';
 import {lapChooser, chooseLaps} from '../lap-chooser.js';
 import {colourOf, wordOf, setLaps} from '../lap-colours.js';
 import {syncMenu} from '../menu.js';
@@ -10,7 +10,6 @@ import {alignLaps, cleanSamples} from '../engine/align.js';
 import {fillGaps, putIn, worthFilling} from '../../lib/fill-gaps.mjs';
 import {failed, pickSession, readSession, phaseBest, pushLaps, lapTimeSeries, compoundNames, sessionBar, title, SHORT, ordered, sessionKey, readKey, whereFrom, sameCircuit, compatible, raceWeek} from '../sessions.js';
 
-export const COLOURS = Array.from({length: LAPS}, (_, i) => `lap${i + 1}`);
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 let offered = '', tableView = 'best', mapView = 'gain', pedalLap = 0, against = 1;
 const cleaned = new WeakMap();
@@ -21,7 +20,7 @@ try { localStorage.removeItem(LAST); } catch { /* private window */ }
 
 /** The laps named in the address: "ANT.14,LEC.8", "ANT" for a driver's fastest, "VER.12@2025-18-Q" from another session. Nothing is chosen for the reader. */
 export function parseLaps(value, session, others = new Map()) {
-  return String(value || '').split(',').filter(Boolean).slice(0, COLOURS.length).map(item => {
+  return String(value || '').split(',').filter(Boolean).map(item => {
     const [own, at = ''] = item.split('@'), from = at ? others.get(at)?.session : session, [code, number] = own.split('.'), driver = from?.drivers.find(d => d.code === code.toUpperCase());
     const lap = driver && (number ? driver.laps.find(l => l.lap === Number(number)) : driver.fastest);
     return driver && lap ? {driver, lap, at} : null;
@@ -133,7 +132,7 @@ function cornerDetail(ready, grid, z) {
 export function cornerSpeeds(ready, grid, sections, against = ready.length === 2 ? 1 : 0) {
   const turns = sections.filter(z => z.kind === 'corner'), n = ready.length, a = ready[0], b = ready[against], time = (s, z) => grid.sectionTime(s.samples, z), minimum = turns.map(z => ready.map(s => lowest(grid, s, z)?.value ?? null));
   // The difference is between the whole numbers shown, so that it always adds up.
-  const rows = ready.map((s, j) => [lapName(s, j), ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? cell(fixed(v[j], 0), n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max)) ? `lc lc${j + 1}` : '') : ''; })]);
+  const rows = ready.map((s, j) => [lapName(s, j), ...minimum.map(v => { const max = Math.max(...v.filter(finite)); return finite(v[j]) ? (quick => `<span class="q${quick ? ` lc" style="--own:${colourOf(j)}` : ''}">${fixed(v[j], 0)}</span>`)(n > 1 && Math.round(v[j]) === Math.round(max) && v.some(q => Math.round(q) < Math.round(max))) : ''; })]);
   const columns = [{label: 'Turn', w: against ? 88 : 76, cls: 'l'}, ...turns.map(z => ({label: `<button data-zone="${sections.indexOf(z)}" title="Show on the chart">${esc(z.label)}</button>`, w: 48, cls: 'c'}))];
   if (against) {
     // The links follow the corners in `sections`: one before each turn, and the last one runs to the line.
@@ -200,7 +199,7 @@ function openSession(data, key) {
 export async function render(ctx) {
   const {data, year, params, go, href, yearParam} = ctx, before = last();
   if (params.viewRange) {
-    against=/^[1-5]$/.test(params.rival)?Number(params.rival):1; mapView=params.trackMode==='speed'?'speed':'gain'; pedalLap=/^[0-5]$/.test(params.inputs)?Number(params.inputs):0;
+    against=/^[1-9]\d?$/.test(params.rival)?Number(params.rival):1; mapView=params.trackMode==='speed'?'speed':'gain'; pedalLap=/^\d\d?$/.test(params.inputs)?Number(params.inputs):0;
   }
   // Opened without a session of its own: back to the one last looked at and the laps compared there, unless another race was asked for.
   if ((!params.round || Number(params.round) === before.round) && before.session && !params.session && !params.laps && before.year === year && before.round) { void go({round: before.round, session: before.session, laps: before.laps || ''}, {replace: true}); return {title: 'Telemetry', html: '', moved: true}; }
@@ -237,7 +236,7 @@ export async function render(ctx) {
   const order = [...ready.map(s => s.x), ...missing.map(m => m.x)], slot = x => Math.max(0, order.findIndex(o => key(o) === key(x)));
   setLaps(order.map(x => ({key: key(x), colour: x.driver.colour})));
   const corners = ready.length ? placeCorners(grid, raw, profile) : [], sections = ready.length && corners.length ? grid.sections(corners) : [], turns = sections.filter(z => z.kind === 'corner'), n = ready.length;
-  const query = {...yearParam, round: event.round, session: name}, link = d => { const now = picked.map(key), mine = `${d.code}.${d.fastest.lap}`; return href('telemetry', '', {...query, laps: (now.includes(mine) ? now.filter(q => q !== mine) : [...now, mine].slice(0, LAPS)).join(',')}); };
+  const query = {...yearParam, round: event.round, session: name}, link = d => { const now = picked.map(key), mine = `${d.code}.${d.fastest.lap}`; return href('telemetry', '', {...query, laps: (now.includes(mine) ? now.filter(q => q !== mine) : [...now, mine]).join(',')}); };
   const chips = `<div class="chips">${picked.map(x => `<span class="lap-chip"><button data-laps aria-label="Change laps, ${esc(x.driver.family)} lap ${x.lap.lap}"><i style="background:${colourOf(slot(x))}"></i>${x.driver.code}<span class="mu" style="font-weight:400">${x.where ? esc(x.where) + ', ' : ''}${x.lap.phase ? x.lap.phase + ', ' : ''}lap ${x.lap.lap}</span></button><button class="x" data-drop="${key(x)}" aria-label="Remove ${esc(x.driver.family)} lap ${x.lap.lap}">${icon('close', 11)}</button></span>`).join('')}${n?'<button class="btn" data-copy-view>Copy view</button>':''}<button class="add" data-laps aria-label="Add a lap">${icon('plus')}</button></div>`;
 
   const a = ready[0], b = ready[Math.min(against, n - 1) || 1], cornerTable = cornerSpeeds(ready, grid, sections, b ? ready.indexOf(b) : 0).html;

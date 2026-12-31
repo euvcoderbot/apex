@@ -108,7 +108,7 @@ A race shows every racing lap as a dot in its tyre's colour, one column per driv
 to driver, its time or gap under the name. Qualifying has no such chart. Stints, Position, Gap and Lap times share one card beside Best sectors.
 
 - A view is shaded by its own measure: the trap by speed, never by the lap's time.
-- A phone shows one part at a time (Laps, Tyres, Stints, Sectors, Undercuts), and only that part is drawn. In Choose laps it has four drivers abreast by their three letters.
+- A phone shows one part at a time (Laps, Tyres, Stints, Sectors, Undercuts), and only that part is drawn. In Choose laps the drivers are one list, and a driver's laps open under his name.
 
 ## Live
 

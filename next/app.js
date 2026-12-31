@@ -162,6 +162,7 @@ export async function show({quiet = false, history: travelled = false} = {}) {
     if (!quiet && !travelled && !prepainted) { if (!reloaded) scrollTo(0, 0); if (mine > 1) main.focus({preventScroll: true}); }
     if (!quiet) { if (left) backTo(left); else { if (travelled) scrollTo(0, 0); settled = true; } }
     if (focusKey) $(focusKey, main)?.focus({preventScroll: true});
+    for (const x of $$('[data-going]')) delete x.dataset.going;
   } catch (error) {
     clearTimeout(slow); if (mine !== visit) return; line.hidden = true;
     if (!(error instanceof data.NotPublished)) console.error(error);
@@ -352,6 +353,11 @@ function choose(control, name, value) {
   hold(); watch.observe($('#main')); requestAnimationFrame(hold); for (const wait of [60, 200, 500]) setTimeout(hold, wait); setTimeout(stop, 1200);
   for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(e, stop, {passive: true});
 }
+/** What was pressed is shown as chosen at once, not when the page it opens is there. In the race menu it takes the place of the race in use. */
+function going(el) {
+  for (const x of $$('[data-going]')) delete x.dataset.going; if (!el.isConnected) return; el.dataset.going = '';
+  if (el.closest('.races')) { for (const x of $$('.races [aria-current]')) x.removeAttribute('aria-current'); el.setAttribute('aria-current', 'true'); }
+}
 document.addEventListener('click', event => {
   const action = event.target.closest('[data-do]'); if (action && ACTIONS[action.dataset.do]) { ACTIONS[action.dataset.do](action); if (action.tagName !== 'A') return; }
   const heading = event.target.closest('[data-sort]'); if (heading) { sortRows(heading.closest('th')); return; }
@@ -359,7 +365,7 @@ document.addEventListener('click', event => {
   if (seg) {
     const name = seg.parentElement.dataset.seg;
     // The race scope can reopen its picker even when already selected.
-    if (name === 'scope' || seg.getAttribute('aria-pressed') !== 'true') choose(seg, name, seg.dataset.value);
+    if (name === 'scope' || seg.getAttribute('aria-pressed') !== 'true') { const held = seg.parentElement; choose(seg, name, seg.dataset.value); if (name !== 'scope' && seg.isConnected && held.contains(seg)) for (const b of $$('button', held)) b.setAttribute('aria-pressed', String(b === seg)); }
     return;
   }
   const row = event.target.closest('[data-go]'), link = event.target.closest('a[href]') || (row && {getAttribute: () => row.dataset.go, dataset: {}, target: ''});
@@ -367,7 +373,7 @@ document.addEventListener('click', event => {
   const to = link.getAttribute('href');
   if (to === '#main') { event.preventDefault(); $('#main').focus(); return; }
   if (!to.startsWith(BASE)) return;
-  event.preventDefault(); closeDialog();
+  event.preventDefault(); going(row || link); closeDialog();
   if (to !== location.pathname + location.search) history.pushState({}, '', to);
   void show();
 });
