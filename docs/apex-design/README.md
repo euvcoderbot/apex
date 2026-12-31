@@ -112,13 +112,14 @@ What is asked of one page holds on all of them. Before drawing anything, use the
 ## Choosing laps
 
 - Two halves. On the left every driver in order of his fastest lap, with its tyre, time and gap, so who was quickest is never a question. On the right all the laps of one, in the order he drove them. A round tick adds a driver's fastest lap; pressing his name shows his laps. On a phone they open under his name.
-- A run is a row: the tyre as its symbol with its name and whether it was new, then the laps from the out-lap to the in-lap. Under Q1, Q2 and Q3 in qualifying; a race has a row for each stint, with smaller cells. Every lap is there. A quick one is wide, with gap and sectors; an out, in, prep, cooldown or slow one is narrow and grey; a deleted one is struck through, in every session. An out-lap that includes the wait in the garage says Garage, and its time is in its title.
+- A run is a row: the tyre as its symbol with its name and whether it was new, then the laps from the out-lap to the in-lap. Under Q1, Q2 and Q3 in qualifying; a race has a row for each stint. Every lap is there. All cells are one size and stand in columns, each with the lap's number, its time and, outside a race, the gap; no sector times. An out, in, prep, cooldown or slow lap is grey; a deleted one is struck through, in every session. An out-lap that includes the wait in the garage says Garage, and its time is in its title.
 - What is chosen stands above as pills in full team colour with tyre, name and time, and the lap's own cell takes that colour too. A press on a pill takes it away. There is no limit.
 - One press chooses for the reader: Top three, Add teammates, Fastest laps, Same phase, Same compound, Closest in time, and Median pace in a race. Those that cannot be used yet are there, but faint, so nothing moves when they can.
 - The session is chosen once, in the bar over the page. A list of other sessions appears only when a lap is chosen, and is called Add from another session.
 
 ## Comparing two laps
 
+- Up to three laps: a card each. More than three: one table, a row for each lap, with everything the cards say: time, gap, tyre, lap, sectors with their gap and mini sectors, weather.
 - A lap from another session at the circuit carries that session's name everywhere it is named (`label` from `loadTraces`): "ANT FP1". Its own session decides its sector colours and weather.
 - On Telemetry and Live a lap takes its team's exact formula1.com colour, on traces, maps, corner cells and bars alike. A teammate, or a team whose colour is too close to one already there (Ferrari and Audi, Red Bull and Williams), takes a clearly different colour. `next/lap-colours.js` decides; pages use `--lap1`, `--lap2` and on (`colourOf()`) and never a team colour directly. After the spare colours come lighter and darker ones of each.
 - More than six laps: no speeds written at the corners, the corner table has them; the lines keep the chart's height.
@@ -150,7 +151,7 @@ What is asked of one page holds on all of them. Before drawing anything, use the
 
 ## Dark
 
-- Dark is black. The page is `ground` #000000, cards are #141414, and every surface above is a neutral grey with no blue in it.
+- Dark is black. The page is `ground` #000000, cards are #141414, and every surface above is a neutral grey with no blue in it. Shaded cells in light mode are grey too, a darker grey the quicker.
 - Shaded cells step from near black to grey, and the best is white. Colour on a dark page is always data: a driver, a team, a tyre, a session best.
 
 ## Keep separate things separate

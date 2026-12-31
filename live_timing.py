@@ -342,6 +342,7 @@ class LiveState:
             # Completed laps, cut from each car's telemetry between consecutive lap-count changes (see _check_laps).
             self.laps: dict[str, dict[int, dict]] = collections.defaultdict(dict)
             self.observed_sector_bests: dict[str, list[str | None]] = {}
+            self.observed_top: dict[str, int] = {}   # best speed at the trap, for a feed without TimingStats
             self.lap_counts: dict[str, int] = {}
             self.lap_marks: dict[str, float] = {}
             self.lap_pit: dict[str, bool] = collections.defaultdict(bool)
@@ -431,7 +432,7 @@ class LiveState:
                 self.data_time = moment
 
     # ---------- checkpoints (replays) ----------
-    TIMING_ONLY = ('topics', 'observed_sector_bests', 'lap_counts', 'lap_marks', 'lap_pit', 'lap_waiting', 'data_time')
+    TIMING_ONLY = ('topics', 'observed_sector_bests', 'observed_top', 'lap_counts', 'lap_marks', 'lap_pit', 'lap_waiting', 'data_time')
     TRACE_KEYS = ('t', 'd', *TRACE_CHANNELS, 'distance', 'spatial')
 
     def checkpoint(self) -> dict[str, Any]:
@@ -490,6 +491,9 @@ class LiveState:
             if not isinstance(change, dict):
                 continue
             number = str(number)
+            trap = (change.get('Speeds') or {}).get('ST') if isinstance(change.get('Speeds'), dict) else None
+            if isinstance(trap, dict) and str(trap.get('Value') or '').isdigit():
+                self.observed_top[number] = max(self.observed_top.get(number, 0), int(trap['Value']))
             sectors = change.get('Sectors')
             if sectors:
                 best = self.observed_sector_bests.setdefault(number, [None] * 3)
@@ -525,6 +529,12 @@ class LiveState:
             if near:
                 self.line_points.append(near)
             if previous is None or count != previous + 1 or mark is None:
+                if previous is None and count == 1 and moment is not None and (self.topics.get('SessionInfo') or {}).get('Type') == 'Race' and 1 not in self.laps[number]:
+                    # A race's first lap has no time in the feed, but the place, the gap and the tyre at its end are known.
+                    line = timing.get(number) or {}
+                    self.laps[number][1] = {'lap': 1, 'time': None, 'seconds': None, 'pit': bool(line.get('InPit')), 'sectors': [], 'tyre': self._tyre(number),
+                                            'gap': line.get('GapToLeader') if isinstance(line.get('GapToLeader'), str) else None,
+                                            'position': int(line['Position']) if str(line.get('Position') or '').isdigit() else None}
                 if mark is not None:
                     self.lap_marks[number] = mark
                 self.lap_pit[number] = False
@@ -910,7 +920,7 @@ class LiveState:
                     'in_pit': bool(line.get('InPit')), 'pit_out': bool(line.get('PitOut')),
                     'retired': bool(line.get('Retired')), 'stopped': bool(line.get('Stopped')), 'knocked_out': bool(line.get('KnockedOut')),
                     'stint': {'compound': stint.get('Compound'), 'new': str(stint.get('New')).lower() == 'true', 'laps': stint.get('TotalLaps')} if stint else None,
-                    'top_speed': (speeds.get('ST') or {}).get('Value') if isinstance(speeds.get('ST'), dict) else None,
+                    'top_speed': ((speeds.get('ST') or {}).get('Value') if isinstance(speeds.get('ST'), dict) else None) or self.observed_top.get(str(number)),
                 })
             rows.sort(key=lambda r: (r['position'] is None, r['position'] or 99, r['number']))
             race_control = []
@@ -940,7 +950,9 @@ class LiveState:
                             'circuit': (meeting.get('Circuit') or {}).get('ShortName'), 'path': info.get('Path'),
                             'circuit_key': (meeting.get('Circuit') or {}).get('Key'), 'year': _session_year(info),
                             'country': (meeting.get('Country') or {}).get('Name'),
-                            'status': status.get('Status') or (info.get('ArchiveStatus') or {}).get('Status')},
+                            'status': status.get('Status') or (info.get('ArchiveStatus') or {}).get('Status'),
+                            # 1, 2 or 3 in qualifying; absent in every other session.
+                            'part': (t.get('TimingData') or {}).get('SessionPart') or None},
                 'track_status': {'code': str(track.get('Status')) if track.get('Status') is not None else None,
                                  'label': TRACK_STATUS.get(str(track.get('Status')), track.get('Message'))},
                 'clock': {'remaining': _remaining(clock, self.data_time), 'extrapolating': bool(clock.get('Extrapolating')), 'utc': clock.get('Utc')},

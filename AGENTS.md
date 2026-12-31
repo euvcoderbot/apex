@@ -21,7 +21,7 @@ already published stops being used until it is made again.
 | `assets/data/past-sessions/`, `scripts/data/past-speeds.json.gz` | Weekends never captured (Monza, São Paulo and Abu Dhabi 2018), made from the public archive by `build-past-sessions.mjs` (laps) and `build-past-performance.py` (race figures, pit visits, corner speeds; `--compare` checks it against a published round). Used only where nothing is published |
 | `next/pages/career.js` | Career on the Drivers pages (`?year=career`): every season since 1991 added up |
 | `next/traces.js`, `next/charts.js` | The lap traces and every other chart. Do not draw another of either |
-| `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `signin.html`. Without the service `next/pages/live.js` shows the next race. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
+| `next/live/` | Live with the timing service answering: `screen.js` (the timing screen, loaded only then), `service.js` (connection and state), `player.js` (replay bar), `map.js`, `sessions.js`, `figures.js` (reading times, pit loss), `signin.html`. Without the service `next/pages/live.js` shows the next race. A visitor's own computer is never contacted (`knownPC` in `next/compute.js`) |
 | `live_timing.py`, `local_api.py`, `f1tv_login.py` | Live timing on this PC: F1's feed, recording, replays, F1 TV sign-in |
 | `lib/local-*.mjs`, `lib/session-days.mjs`, `scripts/*local*.mjs` | Starting, updating and closing that service |
 | `server.py`, `performance.py`, … | Calculations that prepare the published data |
@@ -36,7 +36,7 @@ Plain ES modules, no framework in `next/`. `npm run sync:apex` bundles it into `
 
 - A copy to look at on a PC without deploying: `npm run build`, then `node scripts/pack-preview.mjs <folder>`; `Open Apex.cmd` in it starts `serve-preview.mjs` (shared data folder first, then the live site).
 - `npm ci`, `npm run -s sync:apex`, then `node scripts/serve-static.mjs 54140` and open `http://127.0.0.1:54140/apex/`.
-- Checks for a change to the site: `npx eslint .` and `npx playwright test next-site`. For Live: `python scripts/test-live-timing.py`.
+- Checks for a change to the site: `npx eslint .` and `npx playwright test next-site`. For Live: `python scripts/test-live-timing.py`, and `python scripts/rehearse-live.py <recorded session>`, which plays a session to the real service as if it were on now.
   Do not run the full suite or CI for each change.
 - The new site's branch is `feature/parallel-work`. Work in a checkout or worktree of your own; keep it clean when you finish.
 - `C:\Users\eufra\apex-live` is not for work: it runs Live for the owner and updates itself from that branch. Never edit files there;

@@ -93,7 +93,6 @@ LIVE = live_timing.LiveManager(Path(os.environ.get('APEX_LIVE_DIR') or Path.home
 # Records every session from its start while this service runs (see live_timing.SessionWatch); APEX_LIVE_AUTO=0 turns it off.
 KEPT_LOGIN = SavedLogin(LIVE.recording_dir / 'f1tv-login.bin')
 WATCH = live_timing.SessionWatch(LIVE, server.event_calendar, renew=lambda auth: KEPT_LOGIN.renew(auth, _sign_in))
-threading.Thread(target=WATCH.run_forever, daemon=True, name='live-session-watch').start()
 _SESSION_DIR = re.compile(r'^\d{4}-\d{2}-\d{2}_(.+)$')
 
 
@@ -549,5 +548,8 @@ async def live_stream(request: Request, drivers: str = Query('', max_length=200)
 
     return StreamingResponse(events(), media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
+
+# Last, when everything it calls is there: started earlier, its first look failed, and a service started during a session missed a minute of it.
+threading.Thread(target=WATCH.run_forever, daemon=True, name='live-session-watch').start()
 
 app.mount('/', server.app)

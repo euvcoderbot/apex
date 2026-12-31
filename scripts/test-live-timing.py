@@ -280,12 +280,22 @@ class CompletedLaps(unittest.TestCase):
         for state in (race, practice):
             state.apply('TimingData', {'Lines': {'1': {'Sectors': [{'Value': '18.315', 'OverallFastest': True}, {'Value': '36.460'}, {'Value': '15.988'}]}}})
             drive(state, laps=3)
-        self.assertEqual(sorted(race.laps['1']), [2, 3])
+        self.assertEqual(sorted(race.laps['1']), [1, 2, 3])   # a race's first lap has no time, but a place, a gap and a tyre
+        self.assertIsNone(race.laps['1'][1]['seconds'])
+        self.assertFalse(race.missing_laps())
         self.assertEqual(sorted(practice.laps['1']), [1, 2])   # F1's counter also counts the first pit exit outside races
         sectors = practice.lap_trace('1', 2)['sectors']
         self.assertEqual([s['time'] for s in sectors], ['18.315', '36.460', '15.988'])
         self.assertTrue(sectors[0]['overall'])
         self.assertFalse(practice.missing_laps())
+
+    def test_the_trap_speed_comes_from_the_timing_when_there_are_no_statistics(self):
+        state = lt.LiveState()
+        for speed in ('301', '318', '', '296'):
+            state.apply('TimingData', {'Lines': {'1': {'Position': '1', 'Speeds': {'ST': {'Value': speed}}}}}, T0)
+        self.assertEqual(state.snapshot()['drivers'][0]['top_speed'], 318)
+        state.apply('TimingStats', {'Lines': {'1': {'BestSpeeds': {'ST': {'Value': '320'}}}}}, T0)
+        self.assertEqual(state.snapshot()['drivers'][0]['top_speed'], '320')
 
     def test_latest_push_lap_skips_cool_down_and_pit_laps(self):
         state = lt.LiveState()

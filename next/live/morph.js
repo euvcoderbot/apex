@@ -3,8 +3,10 @@ const same = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName &&
 function patch(a, b) {
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   if (a.isEqualNode(b)) return;
-  for (const {name, value} of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-  for (const {name} of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  // A table made smaller to fit its card (fit() in app.js) keeps that size: its new HTML knows nothing of it.
+  const fitted = a.dataset?.row && a.style.getPropertyValue('--min') === b.style.getPropertyValue('--min'), kept = name => fitted && (name === 'style' || name === 'data-row');
+  for (const {name, value} of b.attributes) if (a.getAttribute(name) !== value && !kept(name)) a.setAttribute(name, value);
+  for (const {name} of [...a.attributes]) if (!b.hasAttribute(name) && !kept(name)) a.removeAttribute(name);
   if (a.nodeName !== 'SELECT' || a !== document.activeElement) children(a, b);
 }
 function children(a, b) {

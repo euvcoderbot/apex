@@ -62,7 +62,10 @@ export function liveService(origin) {
     // Joining a live session part-way: the PC is asked for the laps already driven until it has them.
     if (s.source?.kind === 'live' && s.source.running && Date.now() - archiveTimer > 90000) { archiveTimer = Date.now(); void earlier(); }
   }
+  /** Whether any car lacks a lap it has driven: the first ones after joining late, or some in between. */
+  const lacking = () => Object.values(s.laps).some(rows => { const n = rows.map(r => r.lap).filter(Number.isFinite).sort((a, b) => a - b); return n.length && (n[0] > 2 || n.at(-1) - n[0] + 1 > n.length); });
   async function earlier() {
+    if (!lacking()) { if (s.history !== 'done') { s.history = 'done'; tell('laps'); } return; }
     const token=generation, own = s.session; try { let b = (await call('status')).backfill; if(token!==generation||closed)return; if (!b?.running) b = await post('backfill');
       while (b?.running && token===generation && own === s.session && !closed) { s.history = 'loading'; tell('laps'); await new Promise(r => setTimeout(r, 5000)); b = (await call('status')).backfill; } if(token!==generation||closed)return; s.history = b?.error ? 'late' : 'done'; void laps(true);
     } catch { if(token===generation)s.history = 'late'; }
